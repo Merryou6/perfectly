@@ -31,7 +31,11 @@ docs/foundation.md          模块边界与并行开发约定
 
 ## 本地启动
 
-推荐 Node.js 22 LTS，仓库已提供 `.nvmrc`。本地脚本使用隔离的 MySQL 数据目录和 `3307` 端口。
+推荐 Node.js 22 LTS，仓库已提供 `.nvmrc`。依赖安装和脚本执行统一使用 `pnpm`。
+
+### Bash 环境
+
+`scripts/start-local-mysql.sh` 默认从 `/usr/local/mysql` 启动 MySQL，使用仓库内隔离的数据目录和 `3307` 端口。适用于已经安装对应 MySQL 的 Linux、macOS 或 WSL 环境。
 
 ```bash
 pnpm install
@@ -43,11 +47,50 @@ pnpm db:seed
 pnpm dev
 ```
 
+### Windows PowerShell
+
+Windows 环境不能直接使用 `scripts/start-local-mysql.sh`，因为该脚本依赖 Unix 路径和进程管理命令。推荐使用 Docker Desktop 启动 MySQL 8.4；开始前先确认 Docker Desktop 已经运行。
+
+第一次启动时，在项目根目录执行：
+
+```powershell
+pnpm install
+Copy-Item .env.example .env
+docker run --name perfectly-mysql `
+  -e MYSQL_ALLOW_EMPTY_PASSWORD=yes `
+  -e MYSQL_DATABASE=perfectly `
+  -p 3307:3306 `
+  -d mysql:8.4
+```
+
+`Copy-Item .env.example .env` 不能省略。Prisma 从项目根目录的 `.env` 读取 `DATABASE_URL`；缺少该文件时，`pnpm db:generate`、`pnpm db:migrate` 和 `pnpm db:seed` 都会因为无法解析数据库连接而失败。`.env` 已被 `.gitignore` 排除，不会提交到仓库。
+
+等待 MySQL 完成初始化。下面的命令返回 `mysqld is alive` 后，再生成 Prisma 客户端、执行迁移并写入演示数据：
+
+```powershell
+docker exec perfectly-mysql mysqladmin ping -uroot
+pnpm db:generate
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+`pnpm dev` 会并行启动 NestJS API 和 Taro H5。若只需要其中一个服务，可以分别运行 `pnpm dev:server` 或 `pnpm dev:web`。
+
+后续重新启动已经创建的数据库容器时，不需要再次执行 `docker run`：
+
+```powershell
+docker start perfectly-mysql
+pnpm dev
+```
+
 默认地址：
 
 - Web: `http://localhost:10086`
 - API: `http://127.0.0.1:3000/api/v1`
 - Health: `http://127.0.0.1:3000/api/v1/health`
+
+H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` 请求会由 H5 开发服务器代理到 NestJS，因此通过 `localhost`、`127.0.0.1` 或 Taro 输出的本机地址访问时都能正常加载数据。生产环境部署时，需要把 `TARO_APP_API_BASE` 改为实际 API 地址，并在后端 `WEB_ORIGIN` 中填写允许访问的 Web 来源；多个来源以逗号分隔。
 
 演示账号密码均为 `demo12345`：
 
@@ -67,8 +110,14 @@ pnpm --filter @perfectly/web build
 pnpm --filter @perfectly/server build
 ```
 
-停止本地数据库：
+停止 Bash 环境中的本地数据库：
 
 ```bash
 ./scripts/stop-local-mysql.sh
+```
+
+停止 Windows Docker 数据库：
+
+```powershell
+docker stop perfectly-mysql
 ```

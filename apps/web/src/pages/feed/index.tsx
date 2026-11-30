@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Taro, { useDidShow, useRouter } from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
 import {
@@ -29,30 +29,108 @@ import type {
 } from "@/types";
 import "./index.css";
 
+const POST_PAGE_SIZE = 20;
+
+function postsPath(
+  communityId: number,
+  sectionId: number | null,
+  page: number,
+) {
+  return `/posts?communityId=${communityId}${
+    sectionId ? `&sectionId=${sectionId}` : ""
+  }&page=${page}&pageSize=${POST_PAGE_SIZE}`;
+}
+
+function mergeUniquePosts(current: Post[], incoming: Post[]) {
+  const seen = new Set<number>();
+  return [...current, ...incoming].filter((post) => {
+    if (seen.has(post.id)) return false;
+    seen.add(post.id);
+    return true;
+  });
+}
+
 export default function FeedPage() {
   const router = useRouter();
   const initialCommunityId = Number(router.params.communityId || 0);
+  const initialSectionId = Number(router.params.sectionId || 0);
   const { user, token, restoreSession } = useAuthStore();
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
+  const [selectedCommunityId, setSelectedCommunityId] = useState<number | null>(
+    initialCommunityId > 0 ? initialCommunityId : null,
+  );
   const [viewerState, setViewerState] = useState<CommunityViewerState | null>(null);
   const [cardPage, setCardPage] = useState<PublishedCommunityPage | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
-  const [activeSectionId, setActiveSectionId] = useState<number | null>(null);
+  const [activeSectionId, setActiveSectionId] = useState<number | null>(
+    initialSectionId > 0 ? initialSectionId : null,
+  );
+  const [postPage, setPostPage] = useState(1);
+  const [postTotal, setPostTotal] = useState(0);
+  const [hasMorePosts, setHasMorePosts] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [listLoading, setListLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState("");
+  const [postError, setPostError] = useState("");
+  const selectedCommunityIdRef = useRef<number | null>(
+    initialCommunityId > 0 ? initialCommunityId : null,
+  );
+  const activeSectionIdRef = useRef<number | null>(
+    initialSectionId > 0 ? initialSectionId : null,
+  );
+  const feedRequestIdRef = useRef(0);
+  const bootstrapRequestIdRef = useRef(0);
+  const loadingMoreRef = useRef(false);
+  const initialRouteConsumedRef = useRef(false);
+
+  const selectCommunityContext = (communityId: number | null) => {
+    selectedCommunityIdRef.current = communityId;
+    setSelectedCommunityId(communityId);
+  };
+
+  const selectSectionContext = (sectionId: number | null) => {
+    activeSectionIdRef.current = sectionId;
+    setActiveSectionId(sectionId);
+  };
+
+  const resetPostList = (sectionId: number | null) => {
+    selectSectionContext(sectionId);
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+    setPosts([]);
+    setPostPage(1);
+    setPostTotal(0);
+    setHasMorePosts(false);
+    setPostError("");
+  };
+
+  const applyFirstPostPage = (result: PageResult<Post>) => {
+    setPosts(mergeUniquePosts([], result.items));
+    setPostPage(result.page);
+    setPostTotal(result.total);
+    setHasMorePosts(
+      result.items.length > 0 && result.page * result.pageSize < result.total,
+    );
+  };
 
   const loadCommunity = async (communityId: number, sectionId: number | null = null) => {
+    const requestId = ++feedRequestIdRef.current;
+    selectCommunityContext(communityId);
+    resetPostList(sectionId);
     setLoading(true);
+    setListLoading(false);
     setError("");
+    setCommunity(null);
+    setViewerState(null);
+    setCardPage(null);
     try {
       const [detail, postResult, membershipState, publishedPage] = await Promise.all([
         request<CommunityDetail>({ path: `/communities/${communityId}` }),
         request<PageResult<Post>>({
-          path: `/posts?communityId=${communityId}${
-            sectionId ? `&sectionId=${sectionId}` : ""
-          }&page=1&pageSize=20`,
+          path: postsPath(communityId, sectionId, 1),
         }),
         token
           ? request<CommunityViewerState>({
@@ -64,38 +142,58 @@ export default function FeedPage() {
           path: `/communities/${communityId}/pages/home`,
         }),
       ]);
+      if (requestId !== feedRequestIdRef.current) return;
       setCommunity(detail);
       setViewerState(membershipState);
       setCardPage(publishedPage);
-      setPosts(postResult.items);
-      setActiveSectionId(sectionId);
+      applyFirstPostPage(postResult);
     } catch (err) {
+      if (requestId !== feedRequestIdRef.current) return;
       setError(err instanceof Error ? err.message : "社区内容加载失败");
     } finally {
-      setLoading(false);
+      if (requestId === feedRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   const bootstrap = async () => {
+    const requestId = ++bootstrapRequestIdRef.current;
+    feedRequestIdRef.current += 1;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
     setLoading(true);
     setError("");
     try {
       const result = await request<PageResult<CommunitySummary>>({
         path: "/communities?page=1&pageSize=20",
       });
+      if (requestId !== bootstrapRequestIdRef.current) return;
       setCommunities(result.items);
+      const routeCommunityId = !initialRouteConsumedRef.current
+        ? result.items.find((item) => item.id === initialCommunityId)?.id
+        : undefined;
+      initialRouteConsumedRef.current = true;
       const targetId =
-        (initialCommunityId > 0
-          ? result.items.find((item) => item.id === initialCommunityId)?.id
-          : undefined) ??
-        community?.id ??
+        routeCommunityId ??
+        result.items.find((item) => item.id === selectedCommunityIdRef.current)?.id ??
         result.items[0]?.id;
       if (!targetId) {
+        selectCommunityContext(null);
+        resetPostList(null);
+        setCommunity(null);
         setLoading(false);
         return;
       }
-      await loadCommunity(targetId);
+      const targetSectionId =
+        targetId === selectedCommunityIdRef.current
+          ? activeSectionIdRef.current
+          : routeCommunityId
+            ? initialSectionId || null
+            : null;
+      await loadCommunity(targetId, targetSectionId);
     } catch (err) {
+      if (requestId !== bootstrapRequestIdRef.current) return;
       setError(err instanceof Error ? err.message : "社区列表加载失败");
       setLoading(false);
     }
@@ -107,28 +205,84 @@ export default function FeedPage() {
     }
   }, [token, restoreSession]);
 
+  useEffect(
+    () => () => {
+      feedRequestIdRef.current += 1;
+      bootstrapRequestIdRef.current += 1;
+      loadingMoreRef.current = false;
+    },
+    [],
+  );
+
   useDidShow(() => {
     void bootstrap();
   });
 
   const selectCommunity = (communityId: number) => {
-    if (communityId === community?.id) return;
+    if (communityId === selectedCommunityIdRef.current) return;
     void loadCommunity(communityId);
   };
 
-  const selectSection = async (sectionId: number | null) => {
-    if (!community || sectionId === activeSectionId) return;
-    setActiveSectionId(sectionId);
-    setError("");
+  const loadFirstPostPage = async (sectionId: number | null) => {
+    if (!community) return;
+    const requestId = ++feedRequestIdRef.current;
+    resetPostList(sectionId);
+    setListLoading(true);
     try {
       const result = await request<PageResult<Post>>({
-        path: `/posts?communityId=${community.id}${
-          sectionId ? `&sectionId=${sectionId}` : ""
-        }&page=1&pageSize=20`,
+        path: postsPath(community.id, sectionId, 1),
       });
-      setPosts(result.items);
+      if (requestId !== feedRequestIdRef.current) return;
+      applyFirstPostPage(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "帖子加载失败");
+      if (requestId !== feedRequestIdRef.current) return;
+      setPostError(err instanceof Error ? err.message : "帖子加载失败");
+    } finally {
+      if (requestId === feedRequestIdRef.current) {
+        setListLoading(false);
+      }
+    }
+  };
+
+  const selectSection = (sectionId: number | null) => {
+    if (!community || sectionId === activeSectionIdRef.current) return;
+    void loadFirstPostPage(sectionId);
+  };
+
+  const loadMorePosts = async () => {
+    if (
+      !community ||
+      !hasMorePosts ||
+      loadingMoreRef.current ||
+      listLoading
+    ) {
+      return;
+    }
+
+    const requestId = feedRequestIdRef.current;
+    const nextPage = postPage + 1;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setPostError("");
+    try {
+      const result = await request<PageResult<Post>>({
+        path: postsPath(community.id, activeSectionIdRef.current, nextPage),
+      });
+      if (requestId !== feedRequestIdRef.current) return;
+      setPosts((current) => mergeUniquePosts(current, result.items));
+      setPostPage(result.page);
+      setPostTotal(result.total);
+      setHasMorePosts(
+        result.items.length > 0 && result.page * result.pageSize < result.total,
+      );
+    } catch (err) {
+      if (requestId !== feedRequestIdRef.current) return;
+      setPostError(err instanceof Error ? err.message : "更多帖子加载失败");
+    } finally {
+      if (requestId === feedRequestIdRef.current) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   };
 
@@ -245,7 +399,9 @@ export default function FeedPage() {
                     type="button"
                     key={item.id}
                     className={`community-nav__item ${
-                      item.id === community?.id ? "community-nav__item--active" : ""
+                      item.id === selectedCommunityId
+                        ? "community-nav__item--active"
+                        : ""
                     }`}
                     onClick={() => selectCommunity(item.id)}
                   >
@@ -278,7 +434,9 @@ export default function FeedPage() {
                   type="button"
                   key={item.id}
                   className={`community-chip ${
-                    item.id === community?.id ? "community-chip--active" : ""
+                    item.id === selectedCommunityId
+                      ? "community-chip--active"
+                      : ""
                   }`}
                   onClick={() => selectCommunity(item.id)}
                 >
@@ -409,16 +567,65 @@ export default function FeedPage() {
                 </View>
 
                 <View id="community-posts" />
-                {loading ? (
+                {listLoading ? (
                   <View className="feed-state feed-state--loading">
                     <LoaderCircle className="spin" size={22} />
                     <Text className="feed-state__copy">正在加载帖子</Text>
                   </View>
                 ) : posts.length ? (
-                  <View className="post-list">
-                    {posts.map((post) => (
-                      <PostCard key={post.id} post={post} onOpen={openPost} />
-                    ))}
+                  <>
+                    <View className="post-list">
+                      {posts.map((post) => (
+                        <PostCard key={post.id} post={post} onOpen={openPost} />
+                      ))}
+                    </View>
+                    <View
+                      className={`post-list-footer ${
+                        postError ? "post-list-footer--error" : ""
+                      }`}
+                    >
+                      {loadingMore ? (
+                        <>
+                          <LoaderCircle className="spin" size={18} />
+                          <Text>正在加载更多帖子</Text>
+                        </>
+                      ) : postError ? (
+                        <>
+                          <Text className="post-list-footer__copy">{postError}</Text>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => void loadMorePosts()}
+                          >
+                            <RotateCcw size={15} />
+                            重试
+                          </button>
+                        </>
+                      ) : hasMorePosts ? (
+                        <button
+                          type="button"
+                          className="secondary-button post-list-footer__more"
+                          onClick={() => void loadMorePosts()}
+                        >
+                          加载更多
+                        </button>
+                      ) : (
+                        <Text>已经到底，共 {postTotal} 篇帖子</Text>
+                      )}
+                    </View>
+                  </>
+                ) : postError ? (
+                  <View className="feed-state">
+                    <Text className="feed-state__title">帖子暂时没有加载出来</Text>
+                    <Text className="feed-state__copy">{postError}</Text>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => void loadFirstPostPage(activeSectionIdRef.current)}
+                    >
+                      <RotateCcw size={16} />
+                      重试
+                    </button>
                   </View>
                 ) : (
                   <View className="feed-state">

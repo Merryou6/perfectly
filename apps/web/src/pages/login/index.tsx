@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Taro from "@tarojs/taro";
 import { Input, Text, View } from "@tarojs/components";
 import {
@@ -21,10 +21,19 @@ export default function LoginPage() {
   const [displayName, setDisplayName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const leavingRef = useRef(false);
+
+  const leaveLogin = () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    Taro.navigateBack({
+      fail: () => Taro.redirectTo({ url: "/pages/feed/index" }),
+    });
+  };
 
   useEffect(() => {
     if (token) {
-      Taro.redirectTo({ url: "/pages/feed/index" });
+      leaveLogin();
     }
   }, [token]);
 
@@ -62,7 +71,7 @@ export default function LoginPage() {
       });
       setSession(result.token, result.user);
       Taro.showToast({ title: mode === "login" ? "欢迎回来" : "账号已创建", icon: "none" });
-      Taro.redirectTo({ url: "/pages/feed/index" });
+      leaveLogin();
     } catch (err) {
       setError(err instanceof Error ? err.message : "提交失败，请稍后重试");
     } finally {
