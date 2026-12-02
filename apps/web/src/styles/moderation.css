@@ -1,0 +1,624 @@
+/* ============================================================
+   内容审核与人工复核 —— 样式
+   纯 CSS，不依赖 sass/less，Taro H5 默认即可编译；
+   移动端优先，桌面端（>=768px）自动转为两列/宽版布局。
+   ============================================================ */
+
+.mo-page {
+  min-height: 100vh;
+  background: #f5f6f8;
+  padding: 12px 12px 24px;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* 顶部标题条 */
+.mo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 12px;
+}
+
+.mo-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1f1f1f;
+}
+
+.mo-subtitle {
+  font-size: 12px;
+  color: #8c8c8c;
+  margin-top: 4px;
+}
+
+.mo-role-badge {
+  font-size: 11px;
+  color: #0958d9;
+  background: #e6f0ff;
+  border-radius: 10px;
+  padding: 2px 8px;
+}
+
+/* 筛选区 */
+.mo-filter {
+  background: #fff;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.mo-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.mo-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #595959;
+}
+
+.mo-field-label {
+  color: #8c8c8c;
+  white-space: nowrap;
+}
+
+.mo-select {
+  min-width: 104px;
+  height: 30px;
+  line-height: 30px;
+  padding: 0 8px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 12px;
+  color: #262626;
+}
+
+/* 状态分段器：待复核 / 已通过 / 已隐藏 / 已删除 */
+.mo-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mo-seg-item {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: #f0f0f0;
+  color: #595959;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mo-seg-item.active {
+  background: #1677ff;
+  color: #fff;
+}
+
+/* 按钮 */
+.mo-btn {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid #d9d9d9;
+  background: #fff;
+  color: #262626;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mo-btn-primary {
+  background: #1677ff;
+  border-color: #1677ff;
+  color: #fff;
+}
+
+.mo-btn-danger {
+  background: #cf1322;
+  border-color: #cf1322;
+  color: #fff;
+}
+
+.mo-btn-warn {
+  border-color: #d48806;
+  color: #d48806;
+}
+
+.mo-btn-ghost {
+  background: transparent;
+}
+
+.mo-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 列表卡片 */
+.mo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mo-card {
+  background: #fff;
+  border-radius: 10px;
+  padding: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+}
+
+.mo-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.mo-card-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mo-tag {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #f0f0f0;
+  color: #595959;
+  white-space: nowrap;
+}
+
+.mo-tag-high {
+  background: #fff1f0;
+  color: #cf1322;
+  border: 1px solid #ffccc7;
+}
+
+.mo-tag-medium {
+  background: #fff7e6;
+  color: #d46b08;
+  border: 1px solid #ffe7ba;
+}
+
+.mo-tag-low {
+  background: #f6ffed;
+  color: #389e0d;
+  border: 1px solid #b7eb8f;
+}
+
+.mo-tag-pending {
+  background: #e6f0ff;
+  color: #0958d9;
+  border: 1px solid #adc6ff;
+}
+
+.mo-tag-pass {
+  background: #f6ffed;
+  color: #389e0d;
+  border: 1px solid #b7eb8f;
+}
+
+.mo-tag-hide {
+  background: #fff7e6;
+  color: #d46b08;
+  border: 1px solid #ffe7ba;
+}
+
+.mo-tag-delete {
+  background: #fff1f0;
+  color: #cf1322;
+  border: 1px solid #ffccc7;
+}
+
+.mo-excerpt {
+  font-size: 13px;
+  color: #262626;
+  line-height: 1.55;
+  margin-bottom: 8px;
+  word-break: break-all;
+}
+
+.mo-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: #8c8c8c;
+}
+
+.mo-meta-item {
+  max-width: 100%;
+}
+
+/* 空状态 / 加载 */
+.mo-empty {
+  background: #fff;
+  border-radius: 10px;
+  padding: 48px 16px;
+  text-align: center;
+  color: #8c8c8c;
+  font-size: 13px;
+}
+
+.mo-loading {
+  padding: 24px 0;
+  text-align: center;
+  color: #8c8c8c;
+  font-size: 12px;
+}
+
+/* 分页 */
+.mo-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px 0 4px;
+  font-size: 12px;
+  color: #595959;
+}
+
+/* 复核弹层 */
+.mo-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.mo-dialog {
+  width: 100%;
+  max-width: 560px;
+  background: #fff;
+  border-radius: 14px 14px 0 0;
+  padding: 16px 16px 24px;
+  box-sizing: border-box;
+}
+
+.mo-dialog-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f1f1f;
+  margin-bottom: 4px;
+}
+
+.mo-dialog-sub {
+  font-size: 12px;
+  color: #8c8c8c;
+  margin-bottom: 12px;
+  line-height: 1.5;
+}
+
+/* 处置结论单选 */
+.mo-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #262626;
+  cursor: pointer;
+}
+
+.mo-option.active {
+  border-color: #1677ff;
+  background: #f0f7ff;
+}
+
+.mo-option-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid #bfbfbf;
+  flex: none;
+  box-sizing: border-box;
+}
+
+.mo-option.active .mo-option-dot {
+  border: 4px solid #1677ff;
+}
+
+.mo-option-desc {
+  font-size: 11px;
+  color: #8c8c8c;
+  margin-left: auto;
+}
+
+/* 理由输入 */
+.mo-textarea {
+  width: 100%;
+  min-height: 76px;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  box-sizing: border-box;
+  resize: none;
+  background: #fff;
+}
+
+.mo-counter {
+  text-align: right;
+  font-size: 11px;
+  color: #8c8c8c;
+  margin-top: 4px;
+}
+
+.mo-counter-error {
+  color: #cf1322;
+}
+
+/* 详情页 */
+.mo-section {
+  background: #fff;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.mo-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f1f1f;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mo-section-title::before {
+  content: '';
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: #1677ff;
+}
+
+.mo-kv {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: #595959;
+}
+
+.mo-kv-key {
+  width: 76px;
+  flex: none;
+  color: #8c8c8c;
+}
+
+.mo-kv-value {
+  flex: 1;
+  color: #262626;
+  word-break: break-all;
+}
+
+.mo-body {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #262626;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin-top: 8px;
+  padding: 10px;
+  background: #fafafa;
+  border-radius: 8px;
+}
+
+.mo-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.mo-attachment {
+  width: 150px;
+  height: 150px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f0f0f0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mo-attachment-img {
+  width: 100%;
+  height: 100%;
+}
+
+.mo-attachment-file {
+  width: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  font-size: 11px;
+  color: #595959;
+  word-break: break-all;
+  text-align: center;
+}
+
+.mo-ai-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mo-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mo-label-chip {
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #f0f0f0;
+  color: #595959;
+}
+
+.mo-rationale {
+  font-size: 12px;
+  color: #595959;
+  line-height: 1.7;
+  background: #fafafa;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+/* 处置记录时间线 */
+.mo-timeline {
+  position: relative;
+  padding-left: 14px;
+}
+
+.mo-timeline::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: #e5e5e5;
+}
+
+.mo-record {
+  position: relative;
+  padding-bottom: 12px;
+}
+
+.mo-record::before {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d9d9d9;
+}
+
+.mo-record.manual::before {
+  background: #1677ff;
+}
+
+.mo-record-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #262626;
+}
+
+.mo-record-reason {
+  font-size: 12px;
+  color: #8c8c8c;
+  line-height: 1.6;
+  margin-top: 3px;
+}
+
+/* 底部操作条：整块吸附，权限提示/Mock 说明一起固定 */
+.mo-actions-band {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  margin: 4px -12px 0;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid #f0f0f0;
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
+}
+
+.mo-warn-tip {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #cf1322;
+  background: #fff1f0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+}
+
+.mo-mock-note {
+  font-size: 11px;
+  color: #bfbfbf;
+  text-align: center;
+  padding-top: 6px;
+}
+
+.mo-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.mo-actions .mo-btn {
+  flex: 1;
+  height: 38px;
+}
+
+/* 桌面端：列表两列、详情右侧固定操作 */
+@media (min-width: 768px) {
+  .mo-page {
+    padding: 20px 24px 28px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  /* 桌面端图片可放大，审核时更容易看清细节 */
+  .mo-attachment {
+    width: 220px;
+    height: 220px;
+  }
+
+  .mo-actions-band {
+    margin-left: -24px;
+    margin-right: -24px;
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .mo-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .mo-dialog {
+    border-radius: 14px;
+    width: 520px;
+  }
+
+  .mo-mask {
+    align-items: center;
+  }
+}
