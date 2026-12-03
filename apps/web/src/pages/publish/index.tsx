@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { request } from "@/services/request";
 import { useAuthStore } from "@/store/auth";
+// ⚠️ 这里引入你刚才新建的组件，注意文件名大小写！
+import MediaUpLoader from "@/components/MediaUpLoader"; 
 import type {
   CommunityDetail,
   CommunitySummary,
@@ -30,6 +32,10 @@ export default function PublishPage() {
   const [sectionId, setSectionId] = useState(Number(router.params.sectionId || 0));
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  
+  // 👇 1. 新增附件状态
+  const [attachments, setAttachments] = useState<{ url: string; type: "image" | "video" }[]>([]);
+
   const [canPost, setCanPost] = useState(true);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -60,6 +66,7 @@ export default function PublishPage() {
         setBody(post.body);
         setCommunityId(post.community.id);
         setSectionId(post.section.id);
+        // 如果你后端返回了附件，可以在这里回显：setAttachments(post.attachments || []);
         await loadCommunity(post.community.id, post.section.id, true);
       } else {
         const targetId =
@@ -122,8 +129,9 @@ export default function PublishPage() {
   };
 
   const publish = async () => {
-    if (!body.trim()) {
-      setError("写点正文再发布吧");
+    // 👇 2. 修改校验：正文为空且没有附件时才拦截
+    if (!body.trim() && attachments.length === 0) {
+      setError("写点正文或上传附件再发布吧");
       return;
     }
     if (!communityId || !sectionId) {
@@ -146,12 +154,14 @@ export default function PublishPage() {
           ? {
               title: title.trim() || undefined,
               body: body.trim(),
+              attachments, // 👈 3. 编辑时提交附件
             }
           : {
               communityId,
               sectionId,
               title: title.trim() || undefined,
               body: body.trim(),
+              attachments, // 👈 4. 发布时提交附件
             },
       });
       Taro.showToast({ title: isEditing ? "帖子已更新" : "帖子已发布", icon: "none" });
@@ -283,6 +293,12 @@ export default function PublishPage() {
                   placeholder="写下你想分享的内容、问题或见闻。"
                   onInput={(event) => setBody(event.detail.value)}
                 />
+              </View>
+
+              {/* 👇 5. 在正文下方引入多媒体组件 */}
+              <View className="publish-field">
+                <Text className="field-label">附件（图片/视频）</Text>
+                <MediaUpLoader onChange={(files) => setAttachments(files)} />
               </View>
 
               {error ? <Text className="form-error">{error}</Text> : null}
