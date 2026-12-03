@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { request } from "@/services/request";
 import { useAuthStore } from "@/store/auth";
+import MediaUpLoader from "@/components/MediaUpLoader";
 import type {
   CommunityDetail,
   CommunitySummary,
@@ -283,6 +284,12 @@ export default function PublishPage() {
                   placeholder="写下你想分享的内容、问题或见闻。"
                   onInput={(event) => setBody(event.detail.value)}
                 />
+              </View>
+
+              <View className="publish-field">
+                <Text className="field-label">图片 / 视频预览</Text>
+                <MediaUpLoader />
+                <Text className="field-label">预览仅在当前页面，附件随帖发布待接入。</Text>
               </View>
 
               {error ? <Text className="form-error">{error}</Text> : null}
