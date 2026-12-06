@@ -31,3 +31,34 @@ export class RollbackPageDto {
   @MaxLength(255)
   changeSummary?: string;
 }
+
+export class GeneratePageDto {
+  @IsString()
+  @MaxLength(500)
+  prompt: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  baseVersionId?: number;
+}
+
+export class PreviewPageDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  versionId?: number;
+
+  @IsOptional()
+  @IsObject()
+  schema?: Record<string, unknown>;
+}
+
+export class PublishVersionDto extends PreviewPageDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  changeSummary?: string;
+}

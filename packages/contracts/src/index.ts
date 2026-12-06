@@ -11,7 +11,10 @@ export type CommunityCardType = "hero" | "notice" | "stats" | "action";
 export type CommunityCardAction =
   | "publish-post"
   | "join-community"
-  | "browse-posts";
+  | "browse-posts"
+  | "view-post"
+  | "refresh"
+  | "filter-posts";
 
 export interface ApiEnvelope<T> {
   code: number;
@@ -129,18 +132,48 @@ export interface Post {
   author: PostAuthor;
   community: PostCommunityRef;
   section: PostSectionRef;
+  commentsEnabled?: boolean;
+  ratingEnabled?: boolean;
+  commentCount?: number;
+  rating?: { average: number | null; count: number };
+  tags?: Tag[];
+  attachments?: ContentAttachment[];
+  special?: SpecialPost | null;
 }
 
 export interface CreatePostInput {
   communityId: number;
   sectionId: number;
   title?: string;
-  body: string;
+  body?: string;
+  tagIds?: number[];
+  fileIds?: string[];
+  commentsEnabled?: boolean;
+  ratingEnabled?: boolean;
+  postType?: PostType;
+  special?: SpecialConfigInput;
 }
 
 export interface UpdatePostInput {
-  title?: string;
+  title?: string | null;
   body?: string;
+  tagIds?: number[];
+  fileIds?: string[];
+  commentsEnabled?: boolean;
+  ratingEnabled?: boolean;
+  special?: SpecialConfigInput;
+}
+
+export type CommunityCardDataSource = "community" | "posts" | "members" | "leaderboard" | "custom-fields";
+
+export interface CommunityCardBinding {
+  source: CommunityCardDataSource;
+  resourceId?: number;
+  sectionId?: number;
+  order?: "newest" | "oldest";
+  limit?: number;
+  fields?: string[];
+  hideWhenEmpty?: boolean;
 }
 
 export interface CommunityCard {
@@ -149,6 +182,9 @@ export interface CommunityCard {
   title: string;
   body: string;
   action: CommunityCardAction | null;
+  access?: "public" | "members";
+  binding?: CommunityCardBinding;
+  actionParams?: { postId?: number; sectionId?: number };
 }
 
 export interface CommunityPageSchema {
@@ -157,6 +193,7 @@ export interface CommunityPageSchema {
     accent: CommunityPageAccent;
   };
   cards: CommunityCard[];
+  layout?: { type: "stack" | "grid"; columns: 1 | 2 | 3 };
 }
 
 export interface PageVersionSummary {
@@ -165,6 +202,7 @@ export interface PageVersionSummary {
   status: PageVersionStatus;
   changeSummary: string | null;
   createdBy: Pick<UserSummary, "id" | "displayName">;
+  model?: { provider: string; name: string } | null;
   publishedAt: string | null;
   createdAt: string;
 }
@@ -183,4 +221,64 @@ export interface CommunityPageDraftState {
   draftSchema: CommunityPageSchema;
   published: PublishedCommunityPage | null;
   versions: PageVersionSummary[];
+}
+
+
+export interface Tag {
+  id: number;
+  name: string;
+  active: boolean;
+}
+
+export interface ContentAttachment {
+  id: string;
+  kind: "IMAGE" | "VIDEO" | "AUDIO" | "FILE";
+  url: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  duration?: number;
+  doodle?: boolean;
+  reusable?: boolean;
+  copiedFromId?: string | null;
+}
+
+export type PostType = "NORMAL" | "POLL" | "RATING" | "LOTTERY" | "QNA" | "PREDICTION";
+
+export interface SpecialConfigInput {
+  topic?: string;
+  options?: string[];
+  startsAt?: string;
+  endsAt?: string;
+  maxChoices?: number;
+  resultsAfterClose?: boolean;
+  min?: number;
+  max?: number;
+  description?: string;
+  prize?: string;
+  winnerCount?: number;
+  memberOnly?: boolean;
+}
+
+export interface SpecialPost {
+  config: unknown;
+  startsAt: string | null;
+  endsAt: string | null;
+  closedAt: string | null;
+  cancelled: boolean;
+  result: unknown;
+}
+
+export interface Comment {
+  id: number;
+  postId: number;
+  authorId: number;
+  parentId: number | null;
+  author: UserSummary;
+  body: string;
+  attachments: ContentAttachment[];
+  status: PostStatus;
+  accepted: boolean;
+  createdAt: string;
+  updatedAt: string;
 }

@@ -1,11 +1,14 @@
 import { Module } from "@nestjs/common";
+import { AiModule } from "../ai/ai.module";
+import { CustomizationModule } from "../customization/customization.module";
+import { CardResourcesService } from "./card-resources.service";
 import { AuthModule } from "../auth/auth.module";
-import { CommunityPageController } from "./community-page.controller";
+import { CommunityPageController, CommunityPageVersionController } from "./community-page.controller";
 import { CommunityPageService } from "./community-page.service";
 
 @Module({
-  imports: [AuthModule],
-  controllers: [CommunityPageController],
-  providers: [CommunityPageService],
+  imports: [AuthModule, AiModule, CustomizationModule],
+  controllers: [CommunityPageController, CommunityPageVersionController],
+  providers: [CommunityPageService, CardResourcesService],
 })
 export class CommunityPageModule {}
