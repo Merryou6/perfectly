@@ -89,7 +89,7 @@ H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` �
 ## 后端扩展配置
 
 - 视频依赖本机 `ffmpeg` 和 `ffprobe`。可通过 `FFMPEG_PATH` 和 `FFPROBE_PATH` 指定可执行文件。文件默认写入仓库的 `.local/uploads`，将 `UPLOAD_DIR` 设为持久化目录可以覆盖该位置。
-- `AI_BASE_URL` 指向兼容 Chat Completions 的 API 基地址，通常以 `/v1` 结尾。用 `AI_API_KEY` 配置凭据，用 `AI_MODEL` 指定默认模型，或分别用 `AI_MODERATION_MODEL`、`AI_CARDS_MODEL`、`AI_HOOKS_MODEL` 覆盖。未配置时审核执行词库降级，AI 草稿生成返回服务不可用。兼容图片输入且允许发送审核媒体时，可设 `AI_VISION_ENABLED=true` 发送小图片或视频首帧。
+- `AI_BASE_URL` 指向兼容 Chat Completions 的 API 基地址，通常以 `/v1` 结尾。用 `AI_API_KEY` 配置凭据，用 `AI_MODEL` 指定默认模型，或分别用 `AI_MODERATION_MODEL`、`AI_CARDS_MODEL`、`AI_HOOKS_MODEL` 覆盖。未配置时审核执行词库降级，AI 草稿生成返回服务不可用。兼容图片输入且允许发送审核媒体时，可设 `AI_VISION_ENABLED=true` 发送小图片或视频首帧。语音可配置 `AI_TRANSCRIPTION_MODEL`，服务需兼容 `/audio/transcriptions`，转写文本进入词库和 AI 审核。
 - 语音使用 WebRTC。通过 `WEBRTC_ICE_URLS` 提供逗号分隔的 STUN/TURN 地址。需要 TURN 鉴权时设置 `WEBRTC_TURN_USERNAME` 和 `WEBRTC_TURN_CREDENTIAL`。反向代理需转发 `/ws` 的 WebSocket Upgrade 和 API 上传请求。
 - 生产构建后，可通过 `pnpm --filter @perfectly/server start` 启动后端。新环境先执行 `pnpm db:generate`，并使用 `pnpm --filter @perfectly/server db:deploy` 执行迁移。
 

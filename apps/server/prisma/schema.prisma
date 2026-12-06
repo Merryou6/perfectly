@@ -326,31 +326,36 @@ enum FileStatus {
 }
 
 model DriveFile {
-  id           String                     @id @db.VarChar(36)
-  moderationId Int                        @unique @default(autoincrement()) @map("moderation_id")
-  reviewStatus PostStatus                 @default(PUBLISHED) @map("review_status")
-  communityId  Int                        @map("community_id")
-  uploaderId   Int                        @map("uploader_id")
-  name         String                     @db.VarChar(255)
-  mimeType     String                     @map("mime_type") @db.VarChar(100)
-  kind         FileKind
-  size         Int
-  status       FileStatus
-  shared       Boolean                    @default(false)
-  duration     Float?
-  doodle       Boolean                    @default(false)
-  reusable     Boolean                    @default(false)
-  copiedFromId String?                    @map("copied_from_id") @db.VarChar(36)
-  error        String?                    @db.VarChar(255)
-  createdAt    DateTime                   @default(now()) @map("created_at")
-  community    Community                  @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  uploader     User                       @relation(fields: [uploaderId], references: [id])
-  posts        PostAttachment[]
-  comments     CommentAttachment[]
-  messages     ChannelMessageAttachment[]
+  id              String                     @id @db.VarChar(36)
+  moderationId    Int                        @unique @default(autoincrement()) @map("moderation_id")
+  reviewStatus    PostStatus                 @default(PUBLISHED) @map("review_status")
+  communityId     Int                        @map("community_id")
+  uploaderId      Int                        @map("uploader_id")
+  name            String                     @db.VarChar(255)
+  mimeType        String                     @map("mime_type") @db.VarChar(100)
+  kind            FileKind
+  size            Int
+  status          FileStatus
+  shared          Boolean                    @default(false)
+  duration        Float?
+  doodle          Boolean                    @default(false)
+  reusable        Boolean                    @default(false)
+  copiedFromId    String?                    @map("copied_from_id") @db.VarChar(36)
+  error           String?                    @db.VarChar(255)
+  storageKey      String?                    @map("storage_key") @db.VarChar(80)
+  reviewType      ModerationTargetType?      @map("review_type")
+  processingLease String?                    @map("processing_lease") @db.VarChar(36)
+  leaseExpiresAt  DateTime?                  @map("lease_expires_at")
+  createdAt       DateTime                   @default(now()) @map("created_at")
+  community       Community                  @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  uploader        User                       @relation(fields: [uploaderId], references: [id])
+  posts           PostAttachment[]
+  comments        CommentAttachment[]
+  messages        ChannelMessageAttachment[]
 
   @@index([communityId, shared, status, createdAt])
   @@index([uploaderId])
+  @@index([status, leaseExpiresAt, createdAt])
   @@map("drive_file")
 }
 

@@ -1,12 +1,12 @@
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, Logger,
-  NotFoundException, ServiceUnavailableException,
+  NotFoundException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { PermissionService } from "../../common/permissions/permission.service";
@@ -32,8 +32,13 @@ interface Upload {
   size: number;
 }
 
-type UploadReview = (file: Pick<DriveFile, "moderationId" | "name" | "mimeType">, imageDataUrl?: string) =>
+export type FileReviewType = "FILE" | "COMMENT_ATTACHMENT";
+type MediaEvidence = { imageDataUrl?: string; audioPath?: string };
+type UploadReview = (file: DriveFile, evidence: MediaEvidence) =>
   Promise<{ status: PostStatus; record(tx: Prisma.TransactionClient): Promise<void> }>;
+
+const LEASE_MS = 4 * 60_000;
+const STAGING_TIMEOUT_MS = 3 * 60_000;
 
 const formats = [
   { extensions: [".png"], mimes: ["image/png"], kind: "IMAGE", matches: (b: Buffer) => b.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) },
@@ -62,7 +67,6 @@ export function attachmentData(file: DriveFile, previewUrl?: string) {
 @Injectable()
 export class FileService {
   private readonly directory: string;
-  private processing = 0;
   private readonly logger = new Logger(FileService.name);
 
   constructor(
@@ -72,9 +76,9 @@ export class FileService {
     this.directory = resolve(config.get("UPLOAD_DIR", "../../.local/uploads"));
   }
 
-  async upload(user: AuthUser, communityId: number, shared: boolean, upload: Upload | undefined,
-    options: { doodle: boolean; reusable: boolean; review: UploadReview }) {
-    const { doodle, reusable, review } = options;
+  async stage(user: AuthUser, communityId: number, shared: boolean, upload: Upload | undefined,
+    options: { doodle: boolean; reusable: boolean; reviewType: FileReviewType }) {
+    const { doodle, reusable, reviewType } = options;
     if (!upload?.buffer.length || upload.size > MAX_UPLOAD_BYTES) {
       throw new BadRequestException("请上传非空文件，单文件最大 64 MiB");
     }
@@ -92,8 +96,6 @@ export class FileService {
     if (!format) throw new BadRequestException("文件类型不受支持，或扩展名、MIME 与文件内容不一致");
     if ((doodle && format.kind !== "IMAGE") || (reusable && !doodle)) throw new BadRequestException("只有图片涂鸦支持复用");
     const media = format.kind === "VIDEO" || format.kind === "AUDIO";
-    if (media && this.processing >= 2) throw new ServiceUnavailableException("媒体处理繁忙，请稍后重试");
-    if (media) this.processing++;
     const id = randomUUID();
     const input = `${this.path(id)}.input`;
     let staged: DriveFile | undefined;
@@ -104,26 +106,46 @@ export class FileService {
           kind: format.kind, size: upload.size, status: "PROCESSING", reviewStatus: "PENDING", shared, doodle, reusable },
       });
       await writeFile(input, upload.buffer, { mode: 0o600, flag: "wx" });
+      const lease = media ? undefined : randomUUID();
+      const file = await this.prisma.driveFile.update({
+        where: { id, status: "PROCESSING" },
+        data: { reviewType, processingLease: lease, leaseExpiresAt: lease ? new Date(Date.now() + LEASE_MS) : undefined },
+      });
+      return { file, lease };
     } catch (error) {
-      if (media) this.processing--;
-      if (staged) await this.fail(id, "接收文件失败，请重新上传");
+      if (staged) await this.fail(id, null, "接收文件失败，请重新上传");
       await rm(input, { force: true });
       throw error;
     }
-    if (!media) return this.completeUpload(staged, review);
-    void this.completeUpload(staged, review).catch((error) => {
-      if (!(error instanceof BadRequestException)) {
-        this.logger.error(`File processing failed for ${id}`, error instanceof Error ? error.stack : undefined);
-      }
-    }).finally(() => { this.processing--; });
-    return this.describe(staged);
   }
 
-  private async completeUpload(staged: DriveFile, review: UploadReview) {
+  async claim() {
+    const now = new Date();
+    const where = {
+      status: "PROCESSING" as const,
+      reviewType: { in: ["FILE" as const, "COMMENT_ATTACHMENT" as const] },
+      OR: [{ processingLease: null }, { leaseExpiresAt: { lte: now } }],
+    };
+    const file = await this.prisma.driveFile.findFirst({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+    if (!file) return null;
+    const lease = randomUUID();
+    const claimed = await this.prisma.driveFile.updateMany({
+      where: { ...where, id: file.id },
+      data: { processingLease: lease, leaseExpiresAt: new Date(+now + LEASE_MS) },
+    });
+    if (!claimed.count) return null;
+    if (file.processingLease) {
+      const abandoned = this.path(`${file.id}-${file.processingLease}`);
+      await Promise.all([this.cleanup(abandoned), this.cleanup(`${abandoned}.jpg`)]);
+    }
+    return { file, lease };
+  }
+
+  async completeUpload(staged: DriveFile, lease: string, review: UploadReview, propagateInputError = false) {
     const id = staged.id;
-    const path = this.path(id);
-    const input = `${path}.input`;
-    const output = `${path}.mp4`;
+    const storageKey = `${id}-${lease}`;
+    const path = this.path(storageKey);
+    const input = `${this.path(id)}.input`;
     const still = `${path}.jpg`;
     const extension = extname(staged.name).toLowerCase();
     const media = staged.kind === "VIDEO" || staged.kind === "AUDIO";
@@ -142,19 +164,27 @@ export class FileService {
           await run(this.config.get("FFMPEG_PATH", "ffmpeg"), [
             "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", input, "-map", "0:v:0", "-map", "0:a:0?",
             "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-            "-pix_fmt", "yuv420p", "-c:a", "aac", "-fs", String(MAX_UPLOAD_BYTES + 1), "-movflags", "+faststart", output,
+            "-pix_fmt", "yuv420p", "-c:a", "aac", "-fs", String(MAX_UPLOAD_BYTES + 1), "-movflags", "+faststart", "-f", "mp4", path,
           ], { timeout: 120_000, maxBuffer: 256_000 });
           mimeType = "video/mp4";
-          await rename(output, path);
         } else {
           if (!data.streams?.some(({ codec_type }) => codec_type === "audio")) throw new Error("Missing audio stream");
           if (staged.kind === "VIDEO" && extension !== ".webm") throw new Error("Missing video stream");
           kind = "AUDIO";
           if (extension === ".webm") mimeType = "audio/webm";
-          await rename(input, path);
+          if (duration === undefined) {
+            const decoded = await run(this.config.get("FFMPEG_PATH", "ffmpeg"), [
+              "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", input, "-map", "0:a:0",
+              "-progress", "pipe:1", "-nostats", "-f", "null", "-",
+            ], { timeout: 20_000, maxBuffer: 256_000 });
+            const time = [...decoded.stdout.matchAll(/^out_time_us=(\d+)$/gm)].at(-1)?.[1];
+            duration = Number(time) / 1_000_000;
+            if (!Number.isFinite(duration) || duration <= 0) throw new Error("Audio duration is unavailable");
+          }
+          await copyFile(input, path);
         }
       } else {
-        await rename(input, path);
+        await copyFile(input, path);
       }
       const { size } = await stat(path);
       if (size <= 0 || size >= MAX_UPLOAD_BYTES + 1) throw new Error("Output exceeds upload size limit");
@@ -169,30 +199,53 @@ export class FileService {
           if (frame && frame.length <= 512_000) imageDataUrl = `data:image/jpeg;base64,${frame.toString("base64")}`;
         }
       }
-      const result = await review({ moderationId: staged.moderationId, name: staged.name, mimeType }, imageDataUrl);
+      const result = await review({ ...staged, mimeType, kind }, { imageDataUrl, audioPath: kind === "AUDIO" ? path : undefined });
       const file = await this.prisma.$transaction(async (tx) => {
         const completed = await tx.driveFile.update({
-          where: { id, status: "PROCESSING" }, data: { status: "READY", reviewStatus: result.status, size, kind, mimeType, duration },
+          where: { id, status: "PROCESSING", processingLease: lease },
+          data: { status: "READY", reviewStatus: result.status, storageKey, size, kind, mimeType, duration,
+            processingLease: null, leaseExpiresAt: null },
         });
         await result.record(tx);
         return completed;
       });
+      await this.cleanup(input);
       return this.describe(file);
     } catch (error) {
-      await rm(path, { force: true });
       const message = error instanceof BadRequestException ? error.message : "文件处理失败，请检查格式或重新上传";
-      await this.fail(id, message);
-      if (error instanceof BadRequestException && !media) throw error;
-      return this.describe(await this.prisma.driveFile.findUniqueOrThrow({ where: { id } }));
+      const file = await this.prisma.driveFile.findUniqueOrThrow({ where: { id } });
+      if (file.storageKey === storageKey) return this.describe(file);
+      const failed = await this.fail(id, lease, message);
+      await this.cleanup(path);
+      if (failed.count) await this.cleanup(input);
+      if (error instanceof BadRequestException && propagateInputError) throw error;
+      return this.describe(failed.count ? await this.prisma.driveFile.findUniqueOrThrow({ where: { id } }) : file);
     } finally {
-      await Promise.all([rm(input, { force: true }), rm(output, { force: true }), rm(still, { force: true })]);
+      await this.cleanup(still);
     }
   }
 
-  private async fail(id: string, error: string) {
-    await this.prisma.driveFile.updateMany({
-      where: { id, status: "PROCESSING" },
-      data: { status: "FAILED", error: error.slice(0, 255) },
+  async expireAbandonedStaging() {
+    const where = { status: "PROCESSING" as const, reviewType: null, createdAt: { lte: new Date(Date.now() - STAGING_TIMEOUT_MS) } };
+    const candidates = await this.prisma.driveFile.findMany({ where, take: 20, orderBy: { createdAt: "asc" }, select: { id: true } });
+    for (const { id } of candidates) {
+      const result = await this.prisma.driveFile.updateMany({
+        where: { id, ...where }, data: { status: "FAILED", error: "上传中断，请重新上传" },
+      });
+      if (result.count) await this.cleanup(`${this.path(id)}.input`);
+    }
+  }
+
+  private fail(id: string, lease: string | null, error: string) {
+    return this.prisma.driveFile.updateMany({
+      where: { id, status: "PROCESSING", processingLease: lease },
+      data: { status: "FAILED", processingLease: null, leaseExpiresAt: null, error: error.slice(0, 255) },
+    });
+  }
+
+  private async cleanup(path: string) {
+    await rm(path, { force: true }).catch((error: unknown) => {
+      this.logger.warn(error instanceof Error ? error.message : "媒体临时文件清理失败");
     });
   }
 
@@ -225,12 +278,7 @@ export class FileService {
   }
 
   async inspect(user: AuthUser, id: string) {
-    const file = await this.authorizedFile(user, id);
-    if (file.status === "PROCESSING" && Date.now() - +file.createdAt > 180_000) {
-      await this.fail(id, "文件处理超时，请重新上传");
-      return this.describe(await this.authorizedFile(user, id));
-    }
-    return this.describe(file);
+    return this.describe(await this.authorizedFile(user, id));
   }
 
   async remove(user: AuthUser, id: string) {
@@ -255,7 +303,7 @@ export class FileService {
         await tx.community.update({ where: { id: file.communityId }, data: { theme: { ...theme, backgroundFileId: null } } });
       }
     }, { isolationLevel: "Serializable" });
-    await rm(this.path(id), { force: true });
+    await this.cleanup(this.storagePath(file));
     return null;
   }
 
@@ -267,7 +315,7 @@ export class FileService {
     });
     if (!file) return this.publicContent(id);
     if (file.status !== "READY" || file.reviewStatus !== "PUBLISHED") throw new NotFoundException("文件不可用");
-    return { file, path: this.path(file.id) };
+    return { file, path: this.storagePath(file) };
   }
 
   private async authorizedFile(user: AuthUser, id: string) {
@@ -284,7 +332,7 @@ export class FileService {
       where: { id, status: "READY", reviewStatus: "PUBLISHED", messages: { some: { message: { channelId, status: "PUBLISHED" } } } },
     });
     if (!file) throw new NotFoundException("频道附件不存在或不可用");
-    return { file, path: this.path(file.id) };
+    return { file, path: this.storagePath(file) };
   }
 
   async publicContent(id: string, ticket?: string) {
@@ -310,7 +358,7 @@ export class FileService {
       }
     }
     if (!file) throw new NotFoundException("文件不存在或不可公开访问");
-    return { file, path: this.path(file.id) };
+    return { file, path: this.storagePath(file) };
   }
 
   async duplicateDoodle(user: AuthUser, id: string) {
@@ -346,12 +394,16 @@ export class FileService {
     return attachmentData(file, `${FILE_ROUTE}/${file.id}/content?ticket=${ticket}`);
   }
 
-  private describe(file: DriveFile) {
+  describe(file: DriveFile) {
     return {
       ...attachmentData(file), communityId: file.communityId, uploaderId: file.uploaderId,
       status: file.status, reviewStatus: file.reviewStatus, moderationId: file.moderationId, shared: file.shared, error: file.error, createdAt: file.createdAt,
       downloadUrl: `${FILE_ROUTE}/${file.id}/download`,
     };
+  }
+
+  private storagePath(file: DriveFile) {
+    return this.path(file.storageKey ?? file.id);
   }
 
   private path(id: string) {

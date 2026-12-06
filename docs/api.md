@@ -86,7 +86,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 文件 ID 为 UUID，审核对象使用响应的整数 `moderationId`。通过 `purpose=COMMENT` 区分 `COMMENT_ATTACHMENT`，其余媒体按 `FILE` 审核。云盘上传要求是社区成员，使用 `shared=true` 或 `purpose=CLOUD`。上传上限为 64 MiB，校验扩展名、内容头与 MIME。图片支持 PNG、JPEG、GIF、WebP，视频支持 MP4、MOV、M4V、WebM，音频支持 MP3、WAV、OGG、Opus 和录音 WebM，云盘也支持 PDF、ZIP。
 
-`status` 是文件处理状态 `PROCESSING`、`READY`、`FAILED`、`DELETED`。`reviewStatus` 是可见性审核结果。音视频上传返回文件 ID 和 `PROCESSING`，客户端轮询 `GET /files/:id` 直到状态为 `READY` 或 `FAILED`。视频经 FFmpeg 处理为浏览器可播放的 MP4，读取支持 Range。源文件为涂鸦时可声明 `doodle=true`、`reusable=true`。删除、隐藏、审核未通过的附件在帖子或评论响应中返回 `available=false, url=null`。
+`status` 是文件处理状态 `PROCESSING`、`READY`、`FAILED`、`DELETED`。`reviewStatus` 是可见性审核结果。音视频上传返回文件 ID 和 `PROCESSING`，客户端轮询 `GET /files/:id` 直到状态为 `READY` 或 `FAILED`。后台任务保存在 MySQL，原文件进入 `UPLOAD_DIR`。重启后可重新领取队列中的任务，中断的处理中任务会在领取租约到期后恢复。视频经 FFmpeg 处理为浏览器可播放的 MP4，读取支持 Range。源文件为涂鸦时可声明 `doodle=true`、`reusable=true`。删除、隐藏、审核未通过的附件在帖子或评论响应中返回 `available=false, url=null`。
 
 ## 审核和平台管理
 
@@ -103,7 +103,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `PATCH /admin/users/:id/status`、`DELETE /admin/users/:id` | 平台管理员，修改状态提交 `{status, reason}`。注销账号为软删除，保留历史内容和审计 |
 | `GET /admin/statistics` | 管理员，使用 `communityId?`、`from?`、`to?`，返回总量、按日趋势、社区及分区明细 |
 
-审核支持 `POST`、`COMMENT`、`COMMENT_ATTACHMENT`、`CHANNEL_MESSAGE`、`FILE`。账号状态通过用户管理接口处置。AI 高风险转人工、低风险自动通过，中风险默认待审，可设为通过。模型失败后使用规范化敏感词与社区降级策略，允许 `PASS`、`PENDING`、`BLOCK`。失败记录区分 `FALLBACK`、`ERROR`、`TIMEOUT`、`INVALID_OUTPUT`。人工处置追加审计记录，并通知作者。
+审核支持 `POST`、`COMMENT`、`COMMENT_ATTACHMENT`、`CHANNEL_MESSAGE`、`FILE`。账号状态通过用户管理接口处置。AI 高风险转人工、低风险自动通过，中风险默认待审，可设为通过。模型失败后使用规范化敏感词与社区降级策略，允许 `PASS`、`PENDING`、`BLOCK`。失败记录区分 `FALLBACK`、`ERROR`、`TIMEOUT`、`INVALID_OUTPUT`。人工处置追加审计记录，并通知作者。启用 AI 的社区上传语音时，通过配置的转写服务将语音内容纳入敏感词和 AI 审核。未配置转写、服务失败或输出无效时，按社区的 `onFailure` 设置处置并记录原因。
 
 ## 朋友和通知
 
