@@ -3,6 +3,7 @@ import { PermissionService } from "../../common/permissions/permission.service";
 import { dateRange, pagination } from "../../common/query";
 import type { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
+import { activePostingRules } from "../community/posting-rules";
 import type { AuthUser } from "../auth/current-user.decorator";
 import { attachmentData, FileService } from "../file/file.service";
 import { HookService } from "../hooks/hook.service";
@@ -115,8 +116,10 @@ export class PostsService {
     const result = await this.prisma.$transaction(async (tx) => {
       const currentSection = await tx.section.findFirst({
         where: { id: dto.sectionId, communityId: dto.communityId, status: "NORMAL", community: { status: "NORMAL" } },
+        include: { community: true },
       });
       if (!currentSection) throw new ConflictException("社区或分区状态已变化");
+      await this.permissions.assertCanPost(user, currentSection.community, tx);
       this.checkRules(currentSection.postingRules, postType, { title, body, attachments: fileIds.length, tags: tagIds.length });
       await this.validateTags(tx, tagIds);
       await this.files.attachable(tx, fileIds, dto.communityId, authorId);
@@ -239,9 +242,9 @@ export class PostsService {
     }
   }
 
-  private checkRules(rules: Prisma.JsonValue, type: string, fields: { title: string | null; body: string; attachments: number; tags: number }) {
-    if (!rules || typeof rules !== "object" || Array.isArray(rules)) return;
-    if (typeof rules.effectiveAt === "string" && Date.parse(rules.effectiveAt) > Date.now()) return;
+  private checkRules(input: Prisma.JsonValue, type: string, fields: { title: string | null; body: string; attachments: number; tags: number }) {
+    const rules = activePostingRules(input);
+    if (!rules) return;
     if (Array.isArray(rules.allowedTypes) && !rules.allowedTypes.includes(type)) throw new BadRequestException("该分区不允许发布此类帖子");
     const labels = { title: "标题", body: "正文", attachments: "附件", tags: "标签" } as const;
     for (const field of Array.isArray(rules.requiredFields) ? rules.requiredFields : []) {

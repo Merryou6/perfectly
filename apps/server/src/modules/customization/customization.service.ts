@@ -147,7 +147,11 @@ export class CustomizationService {
     const community = await this.prisma.community.findUnique({ where: { id: communityId }, select: { theme: true } });
     if (!community) throw new NotFoundException("社区不存在");
     const theme = { ...defaultTheme, ...(community.theme as Partial<ThemeDto> | null) };
-    return { ...theme, backgroundUrl: theme.backgroundFileId ? `/api/v1/files/${theme.backgroundFileId}/content` : null };
+    const available = theme.backgroundFileId && await this.prisma.driveFile.count({
+      where: { id: theme.backgroundFileId, communityId, kind: "IMAGE", status: "READY", reviewStatus: "PUBLISHED", shared: true },
+    });
+    return { ...theme, backgroundFileId: available ? theme.backgroundFileId : null,
+      backgroundUrl: available ? `/api/v1/files/${theme.backgroundFileId}/content` : null };
   }
 
   async setTheme(user: AuthUser, communityId: number, dto: ThemeDto | null, preview = false) {
@@ -159,7 +163,7 @@ export class CustomizationService {
       backgroundFileId: dto.backgroundFileId === undefined ? previous.backgroundFileId : dto.backgroundFileId,
     };
     if (theme.backgroundFileId && !(await this.prisma.driveFile.count({
-      where: { id: theme.backgroundFileId, communityId, kind: "IMAGE", status: "READY", shared: true },
+      where: { id: theme.backgroundFileId, communityId, kind: "IMAGE", status: "READY", reviewStatus: "PUBLISHED", shared: true },
     }))) throw new BadRequestException("社区背景必须选择本社区已就绪的共享图片");
     if (!preview) {
       await this.prisma.$transaction(async (tx) => {

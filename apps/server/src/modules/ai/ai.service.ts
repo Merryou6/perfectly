@@ -18,7 +18,7 @@ export class AiService {
     };
   }
 
-  async generate(purpose: "MODERATION" | "CARDS" | "HOOKS", instructions: string, data: unknown) {
+  async generate(purpose: "MODERATION" | "CARDS" | "HOOKS", instructions: string, data: unknown, imageDataUrl?: string) {
     const base = this.config.get<string>("AI_BASE_URL");
     const key = this.config.get<string>("AI_API_KEY");
     const { modelName } = this.metadata(purpose);
@@ -31,7 +31,13 @@ export class AiService {
         body: JSON.stringify({
           model: modelName,
           response_format: { type: "json_object" },
-          messages: [{ role: "system", content: instructions }, { role: "user", content: JSON.stringify(data) }],
+          messages: [
+            { role: "system", content: instructions },
+            { role: "user", content: imageDataUrl ? [
+              { type: "text", text: JSON.stringify(data) },
+              { type: "image_url", image_url: { url: imageDataUrl } },
+            ] : JSON.stringify(data) },
+          ],
         }),
       });
       if (!response.ok) throw new AiRequestError("ERROR", `模型服务返回 HTTP ${response.status}`);

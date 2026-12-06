@@ -1,37 +1,14 @@
 import {
-  Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, Res,
-  Headers, UploadedFile, UseGuards, UseInterceptors,
+  Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, Res,
+  Headers, UseGuards,
 } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
-import { Transform, Type } from "class-transformer";
-import { IsBoolean, IsInt, IsOptional, Min } from "class-validator";
+import { Type } from "class-transformer";
+import { IsInt, Min } from "class-validator";
 import type { Response } from "express";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
-import { FileService, MAX_UPLOAD_BYTES } from "./file.service";
-
-class UploadDto {
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  communityId: number;
-
-  @IsOptional()
-  @Transform(({ value }) => value === "true" ? true : value === "false" ? false : value)
-  @IsBoolean()
-  shared?: boolean;
-
-  @IsOptional()
-  @Transform(({ value }) => value === "true" ? true : value === "false" ? false : value)
-  @IsBoolean()
-  doodle?: boolean;
-
-  @IsOptional()
-  @Transform(({ value }) => value === "true" ? true : value === "false" ? false : value)
-  @IsBoolean()
-  reusable?: boolean;
-}
+import { FileService } from "./file.service";
 
 class ListFilesDto extends PaginationQueryDto {
   @Type(() => Number)
@@ -43,14 +20,6 @@ class ListFilesDto extends PaginationQueryDto {
 @Controller("files")
 export class FileController {
   constructor(private readonly files: FileService, private readonly auth: JwtAuthGuard) {}
-
-  @Post()
-  @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 4 } }))
-  upload(@CurrentUser() user: AuthUser, @Body() dto: UploadDto,
-    @UploadedFile() upload: Parameters<FileService["upload"]>[3]) {
-    return this.files.upload(user, dto.communityId, dto.shared ?? false, upload, dto.doodle, dto.reusable);
-  }
 
   @Get()
   list(@Query() query: ListFilesDto) {

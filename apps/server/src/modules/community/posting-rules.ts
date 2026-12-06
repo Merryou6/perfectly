@@ -1,0 +1,11 @@
+import type { Prisma } from "../../generated/prisma/client";
+
+export function activePostingRules(input: Prisma.JsonValue): Prisma.JsonObject | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  if (typeof input.effectiveAt === "string" && Date.parse(input.effectiveAt) > Date.now()) {
+    const previous = input.previous;
+    return previous && typeof previous === "object" && !Array.isArray(previous) ? previous : null;
+  }
+  const { previous, ...rules } = input;
+  return rules;
+}

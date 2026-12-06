@@ -1,23 +1,8 @@
 # Perfectly
 
-多媒体贴吧社区系统的可运行基础切片，按《软件架构文档 V0.6》和《用户故事文档 V1.3》收敛为“社区 -> 分区 -> 帖子”主模型。
+多媒体贴吧社区系统依据《软件架构文档 V0.6》和《用户故事文档 V1.3》开发。后端使用 NestJS、Prisma 和 MySQL，接口见 [API V1](docs/api.md)。
 
-当前目标不是完成全部功能，而是先固定前后端共同依赖的身份、权限、数据模型、响应格式和接口边界。
-
-## 当前范围
-
-- React + TypeScript + Taro H5 用户端
-- NestJS + Prisma + MySQL 后端
-- 用户名密码注册、登录、退出、当前用户、资料修改和密码修改
-- 数据库可撤销登录会话，退出或改密后旧令牌立即失效
-- 社区列表、社区详情、分区切换
-- 加入社区；支持直接加入和待审核两种配置
-- 社区成员发帖权限与平台管理员/社区管理员统一判断
-- 帖子列表、详情、发布、编辑、软删除
-- 社区卡片页面的草稿编辑、实时预览、发布与版本回滚
-- 共享 TypeScript 契约、数据库迁移和可重复种子数据
-
-暂不展开：评论、评分、文件上传、媒体转码、实时频道、事件回调、AI 审核、自然语言生成卡片和后台管理。这些模块应沿现有边界继续实现，不直接修改主流程表结构。
+后端覆盖账号、社区与成员、帖子与检索、评论与评分、媒体与云盘、AI 与人工审核、特殊帖子、好友通知、实时频道、社区卡片与主题、自定义字段、事件回调、排行榜和平台统计。Taro H5 已有基础页面，扩展功能由前端按接口接入。
 
 ## 目录
 
@@ -25,8 +10,8 @@
 apps/server                 NestJS API 与 Prisma
 apps/web                    Taro H5 客户端
 packages/contracts          前后端共享接口类型
-docs/api.md                 当前 API 契约
-docs/foundation.md          模块边界与并行开发约定
+docs/api.md                 API 契约
+docs/foundation.md          模块边界与三人联调约定
 ```
 
 ## 本地启动
@@ -99,7 +84,14 @@ H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` �
 - `admin`：平台管理员
 - `newbie`：尚未加入社区，可用于体验加入流程
 
-社区管理员可以从社区首页进入“管理卡片”。当前支持主视觉、公告、数据统计和动作四种白名单卡片，草稿不会影响线上页面。
+社区管理员可以从社区首页进入“管理卡片”。卡片支持主视觉、公告、数据统计和动作四种白名单组件，可增配布局、数据源和访问范围。草稿经过校验后才能发布。
+
+## 后端扩展配置
+
+- 视频依赖本机 `ffmpeg` 和 `ffprobe`。可通过 `FFMPEG_PATH` 和 `FFPROBE_PATH` 指定可执行文件。文件默认写入仓库的 `.local/uploads`，将 `UPLOAD_DIR` 设为持久化目录可以覆盖该位置。
+- `AI_BASE_URL` 指向兼容 Chat Completions 的 API 基地址，通常以 `/v1` 结尾。用 `AI_API_KEY` 配置凭据，用 `AI_MODEL` 指定默认模型，或分别用 `AI_MODERATION_MODEL`、`AI_CARDS_MODEL`、`AI_HOOKS_MODEL` 覆盖。未配置时审核执行词库降级，AI 草稿生成返回服务不可用。兼容图片输入且允许发送审核媒体时，可设 `AI_VISION_ENABLED=true` 发送小图片或视频首帧。
+- 语音使用 WebRTC。通过 `WEBRTC_ICE_URLS` 提供逗号分隔的 STUN/TURN 地址。需要 TURN 鉴权时设置 `WEBRTC_TURN_USERNAME` 和 `WEBRTC_TURN_CREDENTIAL`。反向代理需转发 `/ws` 的 WebSocket Upgrade 和 API 上传请求。
+- 生产构建后，可通过 `pnpm --filter @perfectly/server start` 启动后端。新环境先执行 `pnpm db:generate`，并使用 `pnpm --filter @perfectly/server db:deploy` 执行迁移。
 
 ## 常用检查
 

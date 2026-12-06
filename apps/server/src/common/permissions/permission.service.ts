@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { CommunityStatus } from "@perfectly/contracts";
+import type { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../../modules/auth/current-user.decorator";
 
@@ -45,13 +46,13 @@ export class PermissionService {
       where: { communityId_userId: { communityId, userId: user.sub } },
       select: { status: true },
     });
-    if (membership?.status !== "APPROVED") throw new ForbiddenException("只有社区成员可以访问共享文件");
+    if (membership?.status !== "APPROVED") throw new ForbiddenException("此操作仅对已加入的社区成员开放");
   }
 
-  async assertCanPost(user: AuthUser, community: PostingCommunity) {
+  async assertCanPost(user: AuthUser, community: PostingCommunity, tx: Prisma.TransactionClient = this.prisma) {
     if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可发布内容");
     if (user.role === "ADMIN" || community.ownerId === user.sub) return;
-    const membership = await this.prisma.communityMember.findUnique({
+    const membership = await tx.communityMember.findUnique({
       where: { communityId_userId: { communityId: community.id, userId: user.sub } },
       select: { status: true, postingRestricted: true },
     });
@@ -84,5 +85,4 @@ export class PermissionService {
       throw new ForbiddenException("只有社区管理员可以执行此操作");
     }
   }
-
 }

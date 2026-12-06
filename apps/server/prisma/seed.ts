@@ -135,6 +135,10 @@ async function main() {
     220,
   );
 
+  for (const name of ["日常", "摄影", "经验分享"]) {
+    await prisma.tag.upsert({ where: { name }, create: { name }, update: {} });
+  }
+
   await ensureCommunityPage(cityWalk.id, momo.id, {
     version: 1,
     theme: { accent: "forest" },
@@ -200,11 +204,11 @@ async function mergeLegacyDailySection(communityId: number) {
   ]);
   if (!daily || !legacy) return;
 
-  await prisma.post.updateMany({
-    where: { sectionId: legacy.id },
-    data: { sectionId: daily.id },
-  });
-  await prisma.section.delete({ where: { id: legacy.id } });
+  await prisma.$transaction([
+    prisma.post.updateMany({ where: { sectionId: legacy.id }, data: { sectionId: daily.id } }),
+    prisma.moderationTarget.updateMany({ where: { sectionId: legacy.id }, data: { sectionId: daily.id } }),
+    prisma.section.delete({ where: { id: legacy.id } }),
+  ]);
 }
 
 async function ensureMember(
@@ -233,22 +237,25 @@ async function ensurePost(
   body: string,
   minutesAgo: number,
 ) {
-  const existing = await prisma.post.findFirst({
-    where: { communityId, authorId, title },
-    select: { id: true },
-  });
-  if (existing) return existing;
-
-  return prisma.post.create({
-    data: {
-      communityId,
-      sectionId,
-      authorId,
-      title,
-      body,
-      createdAt: new Date(Date.now() - minutesAgo * 60_000),
-    },
-    select: { id: true },
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.post.findFirst({ where: { communityId, authorId, title } });
+    const post = existing ?? await tx.post.create({
+      data: { communityId, sectionId, authorId, title, body, createdAt: new Date(Date.now() - minutesAgo * 60_000) },
+    });
+    const targetType = "POST";
+    const targetId = post.id;
+    const target = await tx.moderationTarget.findUnique({ where: { targetType_targetId: { targetType, targetId } } });
+    if (!target) {
+      const status = { PUBLISHED: "PASS", PENDING: "PENDING", HIDDEN: "HIDE", DELETED: "DELETE" } as const;
+      await tx.moderationTarget.create({
+        data: {
+          targetType, targetId, communityId, sectionId: post.sectionId, authorId, status: status[post.status], source: "RULE",
+          hitRules: [], createdAt: post.createdAt,
+          records: { create: { source: "RULE", result: status[post.status], reason: "演示数据", createdAt: post.createdAt } },
+        },
+      });
+    }
+    return post;
   });
 }
 

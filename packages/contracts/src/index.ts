@@ -233,7 +233,8 @@ export interface Tag {
 export interface ContentAttachment {
   id: string;
   kind: "IMAGE" | "VIDEO" | "AUDIO" | "FILE";
-  url: string;
+  url: string | null;
+  available?: boolean;
   name: string;
   mimeType: string;
   size: number;

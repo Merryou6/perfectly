@@ -4,6 +4,7 @@ import { Prisma } from "../../generated/prisma/client";
 import { pagination } from "../../common/query";
 import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { PrismaService } from "../../prisma/prisma.service";
+import { activePostingRules } from "./posting-rules";
 import type { AuthUser } from "../auth/current-user.decorator";
 import type { CreateCommunityDto, JoinRequestsDto, MemberDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
 
@@ -85,6 +86,9 @@ export class CommunityManagementService {
         allowedTypes: allowedTypes ?? ["NORMAL"],
         requiredFields: requiredFields ?? [],
         effectiveAt: effectiveAt ?? null,
+        ...(effectiveAt && Date.parse(effectiveAt) > Date.now() ? {
+          previous: activePostingRules(section?.postingRules ?? null) as Prisma.InputJsonObject | null,
+        } : {}),
       };
     }
     return this.prisma.$transaction(async (tx) => {

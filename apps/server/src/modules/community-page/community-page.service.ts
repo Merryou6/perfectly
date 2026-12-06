@@ -206,7 +206,7 @@ export class CommunityPageService {
     if (!page) throw new NotFoundException("卡片页面不存在");
 
     const version = await this.prisma.communityPageVersion.findFirst({
-      where: { id: dto.versionId, pageId: page.id, status: { in: ["PUBLISHED", "ARCHIVED"] } },
+      where: { id: dto.versionId, pageId: page.id, status: { in: ["PUBLISHED", "ARCHIVED"] }, publishedAt: { not: null } },
       select: { versionNo: true, schemaJson: true, promptText: true, modelProvider: true, modelName: true, unsupported: true },
     });
     if (!version) throw new NotFoundException("目标版本不存在");
@@ -304,7 +304,7 @@ export class CommunityPageService {
 
   async discardVersion(user: AuthUser, pageId: number, versionId: number) {
     await this.managedPage(user, pageId);
-    const affected = await this.prisma.communityPageVersion.deleteMany({ where: { id: versionId, pageId, status: "DRAFT" } });
+    const affected = await this.prisma.communityPageVersion.updateMany({ where: { id: versionId, pageId, status: "DRAFT" }, data: { status: "ARCHIVED" } });
     if (!affected.count) throw new ConflictException("仅能删除当前页面的草稿版本");
     return null;
   }
@@ -323,7 +323,7 @@ export class CommunityPageService {
     if (version && version.status !== "DRAFT") throw new ConflictException("请使用回滚接口恢复历史版本");
     const schema = validateCommunityPageSchema(dto.schema ?? version?.schemaJson ?? page.draftSchema);
     await this.resources.validate(page.communityId, schema);
-    await this.publishSchema(page.communityId, page.pageKey, user.sub, schema, dto.changeSummary?.trim() || version?.changeSummary || "发布社区卡片页面", version ?? undefined);
+    await this.publishSchema(page.communityId, page.pageKey, user.sub, schema, dto.changeSummary?.trim() || version?.changeSummary || "发布社区卡片页面", version ?? undefined, version ?? undefined);
     return this.getDraftState(page.communityId, page.pageKey, user);
   }
 
@@ -383,6 +383,7 @@ export class CommunityPageService {
     schema: CommunityPageSchema,
     changeSummary: string,
     metadata?: { promptText: string | null; modelProvider: string | null; modelName: string | null; unsupported: Prisma.JsonValue },
+    draft?: { id: number; updatedAt: Date },
   ) {
     await this.prisma.$transaction(async (tx) => {
       await lockCommunity(tx, communityId);
@@ -392,6 +393,13 @@ export class CommunityPageService {
         create: { communityId, pageKey },
         select: { id: true, currentVersionId: true },
       });
+      if (draft) {
+        const archived = await tx.communityPageVersion.updateMany({
+          where: { id: draft.id, pageId: page.id, status: "DRAFT", updatedAt: draft.updatedAt },
+          data: { status: "ARCHIVED" },
+        });
+        if (!archived.count) throw new ConflictException("草稿已更新，请重新预览后发布");
+      }
       const versionNo = await this.nextVersion(tx, page.id);
       const version = await tx.communityPageVersion.create({
         data: {

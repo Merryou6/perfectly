@@ -58,35 +58,35 @@ enum PageVersionStatus {
 }
 
 model User {
-  id                   Int                    @id @default(autoincrement())
-  username             String                 @unique @db.VarChar(32)
-  passwordHash         String                 @map("password_hash") @db.VarChar(100)
-  displayName          String                 @map("display_name") @db.VarChar(32)
-  avatarUrl            String?                @map("avatar_url") @db.VarChar(255)
-  role                 UserRole               @default(USER)
-  status               UserStatus             @default(ACTIVE)
-  createdAt            DateTime               @default(now()) @map("created_at")
-  updatedAt            DateTime               @updatedAt @map("updated_at")
-  posts                Post[]
-  ownedCommunities     Community[]            @relation("CommunityOwner")
-  memberships          CommunityMember[]
-  joinRequests         CommunityJoinRequest[] @relation("JoinRequester")
-  reviewedJoinRequests CommunityJoinRequest[] @relation("JoinReviewer")
-  pageVersions         CommunityPageVersion[]
-  sessions             AuthSession[]
-  failedLogins         Int                    @default(0) @map("failed_logins")
-  loginLockedUntil     DateTime?              @map("login_locked_until")
-  comments             Comment[]
-  ratings              PostRating[]
-  files                DriveFile[]
-  notifications        Notification[]
-  participations       SpecialParticipation[]
-  messages             ChannelMessage[]
-  sentFriendRequests   Friendship[] @relation("FriendRequester")
-  receivedFriendRequests Friendship[] @relation("FriendRecipient")
-  fieldValues          CustomFieldValue[]
+  id                     Int                    @id @default(autoincrement())
+  username               String                 @unique(map: "users_username_key") @db.VarChar(32)
+  passwordHash           String                 @map("password_hash") @db.VarChar(100)
+  displayName            String                 @map("display_name") @db.VarChar(32)
+  avatarUrl              String?                @map("avatar_url") @db.VarChar(255)
+  role                   UserRole               @default(USER)
+  status                 UserStatus             @default(ACTIVE)
+  createdAt              DateTime               @default(now()) @map("created_at")
+  updatedAt              DateTime               @updatedAt @map("updated_at")
+  posts                  Post[]
+  ownedCommunities       Community[]            @relation("CommunityOwner")
+  memberships            CommunityMember[]
+  joinRequests           CommunityJoinRequest[] @relation("JoinRequester")
+  reviewedJoinRequests   CommunityJoinRequest[] @relation("JoinReviewer")
+  pageVersions           CommunityPageVersion[]
+  sessions               AuthSession[]
+  failedLogins           Int                    @default(0) @map("failed_logins")
+  loginLockedUntil       DateTime?              @map("login_locked_until")
+  comments               Comment[]
+  ratings                PostRating[]
+  files                  DriveFile[]
+  notifications          Notification[]
+  participations         SpecialParticipation[]
+  messages               ChannelMessage[]
+  sentFriendRequests     Friendship[]           @relation("FriendRequester")
+  receivedFriendRequests Friendship[]           @relation("FriendRecipient")
+  fieldValues            CustomFieldValue[]
 
-  @@index([status])
+  @@index([status], map: "users_status_idx")
   @@map("user")
 }
 
@@ -103,17 +103,17 @@ model AuthSession {
 }
 
 model Community {
-  id                   Int                    @id @default(autoincrement())
-  name                 String                 @db.VarChar(40)
-  slug                 String                 @unique @db.VarChar(64)
-  description          String                 @default("") @db.VarChar(255)
-  ownerId              Int                    @map("owner_id")
-  joinApprovalRequired Boolean                @default(false) @map("join_approval_required")
-  memberPostingOnly    Boolean                @default(true) @map("member_posting_only")
-  status               CommunityStatus        @default(NORMAL)
-  createdAt            DateTime               @default(now()) @map("created_at")
-  updatedAt            DateTime               @updatedAt @map("updated_at")
-  owner                User                   @relation("CommunityOwner", fields: [ownerId], references: [id])
+  id                   Int                     @id @default(autoincrement())
+  name                 String                  @db.VarChar(40)
+  slug                 String                  @unique @db.VarChar(64)
+  description          String                  @default("") @db.VarChar(255)
+  ownerId              Int                     @map("owner_id")
+  joinApprovalRequired Boolean                 @default(false) @map("join_approval_required")
+  memberPostingOnly    Boolean                 @default(true) @map("member_posting_only")
+  status               CommunityStatus         @default(NORMAL)
+  createdAt            DateTime                @default(now()) @map("created_at")
+  updatedAt            DateTime                @updatedAt @map("updated_at")
+  owner                User                    @relation("CommunityOwner", fields: [ownerId], references: [id])
   sections             Section[]
   members              CommunityMember[]
   joinRequests         CommunityJoinRequest[]
@@ -133,18 +133,18 @@ model Community {
 }
 
 model CommunityMember {
-  id          Int                   @id @default(autoincrement())
-  communityId Int                   @map("community_id")
-  userId      Int                   @map("user_id")
-  role        CommunityMemberRole   @default(MEMBER)
-  status      CommunityMemberStatus @default(PENDING)
-  postingRestricted Boolean @default(false) @map("posting_restricted")
-  muted             Boolean @default(false)
-  joinedAt    DateTime?             @map("joined_at")
-  createdAt   DateTime              @default(now()) @map("created_at")
-  updatedAt   DateTime              @updatedAt @map("updated_at")
-  community   Community             @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                Int                   @id @default(autoincrement())
+  communityId       Int                   @map("community_id")
+  userId            Int                   @map("user_id")
+  role              CommunityMemberRole   @default(MEMBER)
+  status            CommunityMemberStatus @default(PENDING)
+  postingRestricted Boolean               @default(false) @map("posting_restricted")
+  muted             Boolean               @default(false)
+  joinedAt          DateTime?             @map("joined_at")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+  community         Community             @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([communityId, userId])
   @@index([communityId, status])
@@ -152,19 +152,19 @@ model CommunityMember {
 }
 
 model CommunityJoinRequest {
-  id          Int               @id @default(autoincrement())
-  communityId Int               @map("community_id")
-  userId      Int               @map("user_id")
-  status      JoinRequestStatus @default(PENDING)
-  reason      String?           @db.VarChar(255)
-  reviewReason String? @map("review_reason") @db.VarChar(255)
-  reviewerId  Int?              @map("reviewer_id")
-  reviewedAt  DateTime?         @map("reviewed_at")
-  createdAt   DateTime          @default(now()) @map("created_at")
-  updatedAt   DateTime          @updatedAt @map("updated_at")
-  community   Community         @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  user        User              @relation("JoinRequester", fields: [userId], references: [id], onDelete: Cascade)
-  reviewer    User?             @relation("JoinReviewer", fields: [reviewerId], references: [id])
+  id           Int               @id @default(autoincrement())
+  communityId  Int               @map("community_id")
+  userId       Int               @map("user_id")
+  status       JoinRequestStatus @default(PENDING)
+  reason       String?           @db.VarChar(255)
+  reviewReason String?           @map("review_reason") @db.VarChar(255)
+  reviewerId   Int?              @map("reviewer_id")
+  reviewedAt   DateTime?         @map("reviewed_at")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+  community    Community         @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user         User              @relation("JoinRequester", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer     User?             @relation("JoinReviewer", fields: [reviewerId], references: [id])
 
   @@index([communityId, status, createdAt])
   @@index([userId, status])
@@ -188,30 +188,31 @@ model Section {
 }
 
 model Post {
-  id          Int        @id @default(autoincrement())
-  communityId Int        @map("community_id")
-  sectionId   Int        @map("section_id")
-  authorId    Int        @map("author_id")
-  title       String?    @db.VarChar(100)
-  body        String?    @db.Text
-  commentsEnabled Boolean @default(true) @map("comments_enabled")
-  ratingEnabled Boolean @default(true) @map("rating_enabled")
-  comments    Comment[]
-  ratings     PostRating[]
-  tags        PostTag[]
-  attachments PostAttachment[]
-  special     SpecialPost?
-  postType    String     @default("NORMAL") @map("post_type") @db.VarChar(16)
-  status      PostStatus @default(PUBLISHED)
-  createdAt   DateTime   @default(now()) @map("created_at")
-  updatedAt   DateTime   @updatedAt @map("updated_at")
-  author      User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  community   Community  @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  section     Section    @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  id              Int              @id @default(autoincrement())
+  communityId     Int              @map("community_id")
+  sectionId       Int              @map("section_id")
+  authorId        Int              @map("author_id")
+  title           String?          @db.VarChar(100)
+  body            String?          @db.Text
+  commentsEnabled Boolean          @default(true) @map("comments_enabled")
+  ratingEnabled   Boolean          @default(true) @map("rating_enabled")
+  comments        Comment[]
+  ratings         PostRating[]
+  tags            PostTag[]
+  attachments     PostAttachment[]
+  special         SpecialPost?
+  postType        String           @default("NORMAL") @map("post_type") @db.VarChar(16)
+  status          PostStatus       @default(PUBLISHED)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  author          User             @relation(fields: [authorId], references: [id], onDelete: Cascade, map: "posts_author_id_fkey")
+  community       Community        @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  section         Section          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
 
   @@index([communityId, status, createdAt])
   @@index([sectionId, status, createdAt])
-  @@index([authorId, createdAt])
+  @@index([status, createdAt], map: "posts_status_created_at_idx")
+  @@index([authorId, createdAt], map: "posts_author_id_created_at_idx")
   @@map("post")
 }
 
@@ -228,7 +229,6 @@ model CommunityPage {
   versions         CommunityPageVersion[] @relation("PageVersions")
 
   @@unique([communityId, pageKey])
-  @@index([currentVersionId])
   @@map("community_page")
 }
 
@@ -237,8 +237,8 @@ model CommunityPageVersion {
   pageId        Int               @map("page_id")
   versionNo     Int               @map("version_no")
   schemaJson    Json              @map("schema_json")
-  modelProvider String? @map("model_provider") @db.VarChar(64)
-  modelName     String? @map("model_name") @db.VarChar(128)
+  modelProvider String?           @map("model_provider") @db.VarChar(64)
+  modelName     String?           @map("model_name") @db.VarChar(128)
   unsupported   Json?
   promptText    String?           @map("prompt_text") @db.VarChar(500)
   changeSummary String?           @map("change_summary") @db.VarChar(255)
@@ -257,19 +257,19 @@ model CommunityPageVersion {
 }
 
 model Tag {
-  id        Int       @id @default(autoincrement())
-  name      String    @unique @db.VarChar(40)
-  active    Boolean   @default(true)
-  posts     PostTag[]
+  id     Int       @id @default(autoincrement())
+  name   String    @unique @db.VarChar(40)
+  active Boolean   @default(true)
+  posts  PostTag[]
 
   @@map("tag")
 }
 
 model PostTag {
-  postId Int @map("post_id")
-  tagId Int @map("tag_id")
-  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-  tag Tag @relation(fields: [tagId], references: [id])
+  postId Int  @map("post_id")
+  tagId  Int  @map("tag_id")
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id])
 
   @@id([postId, tagId])
   @@index([tagId, postId])
@@ -277,18 +277,18 @@ model PostTag {
 }
 
 model Comment {
-  id          Int          @id @default(autoincrement())
-  postId      Int          @map("post_id")
-  authorId    Int          @map("author_id")
-  parentId    Int?         @map("parent_id")
-  body        String       @db.Text
-  status      PostStatus   @default(PUBLISHED)
-  createdAt   DateTime     @default(now()) @map("created_at")
-  updatedAt   DateTime     @updatedAt @map("updated_at")
-  post        Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
-  author      User         @relation(fields: [authorId], references: [id])
-  parent      Comment?     @relation("Replies", fields: [parentId], references: [id])
-  replies     Comment[]    @relation("Replies")
+  id          Int                 @id @default(autoincrement())
+  postId      Int                 @map("post_id")
+  authorId    Int                 @map("author_id")
+  parentId    Int?                @map("parent_id")
+  body        String              @db.Text
+  status      PostStatus          @default(PUBLISHED)
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+  post        Post                @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author      User                @relation(fields: [authorId], references: [id])
+  parent      Comment?            @relation("Replies", fields: [parentId], references: [id])
+  replies     Comment[]           @relation("Replies")
   attachments CommentAttachment[]
 
   @@index([postId, status, createdAt])
@@ -325,25 +325,27 @@ enum FileStatus {
 }
 
 model DriveFile {
-  id          String     @id @db.VarChar(36)
-  communityId Int        @map("community_id")
-  uploaderId  Int        @map("uploader_id")
-  name        String     @db.VarChar(255)
-  mimeType    String     @map("mime_type") @db.VarChar(100)
-  kind        FileKind
-  size        Int
-  status      FileStatus
-  shared      Boolean    @default(false)
-  duration    Float?
-  doodle      Boolean    @default(false)
-  reusable    Boolean    @default(false)
-  copiedFromId String?   @map("copied_from_id") @db.VarChar(36)
-  error       String?    @db.VarChar(255)
-  createdAt   DateTime   @default(now()) @map("created_at")
-  community   Community  @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  uploader    User       @relation(fields: [uploaderId], references: [id])
-  posts       PostAttachment[]
-  comments    CommentAttachment[]
+  id           String              @id @db.VarChar(36)
+  moderationId Int                 @unique @default(autoincrement()) @map("moderation_id")
+  reviewStatus PostStatus          @default(PUBLISHED) @map("review_status")
+  communityId  Int                 @map("community_id")
+  uploaderId   Int                 @map("uploader_id")
+  name         String              @db.VarChar(255)
+  mimeType     String              @map("mime_type") @db.VarChar(100)
+  kind         FileKind
+  size         Int
+  status       FileStatus
+  shared       Boolean             @default(false)
+  duration     Float?
+  doodle       Boolean             @default(false)
+  reusable     Boolean             @default(false)
+  copiedFromId String?             @map("copied_from_id") @db.VarChar(36)
+  error        String?             @db.VarChar(255)
+  createdAt    DateTime            @default(now()) @map("created_at")
+  community    Community           @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  uploader     User                @relation(fields: [uploaderId], references: [id])
+  posts        PostAttachment[]
+  comments     CommentAttachment[]
 
   @@index([communityId, shared, status, createdAt])
   @@index([uploaderId])
@@ -434,17 +436,17 @@ model ModerationTarget {
 }
 
 model ModerationRecord {
-  id               Int                @id @default(autoincrement())
-  moderationId     Int                @map("moderation_id")
+  id               Int               @id @default(autoincrement())
+  moderationId     Int               @map("moderation_id")
   source           ModerationSource
   result           ModerationVerdict
-  reason           String             @db.VarChar(255)
-  reviewerId       Int?               @map("reviewer_id")
-  reviewedAt       DateTime?          @map("reviewed_at")
-  aiReviewResultId Int?               @map("ai_review_result_id")
-  aiReview         AiReviewResult?    @relation(fields: [aiReviewResultId], references: [id])
-  createdAt        DateTime           @default(now()) @map("created_at")
-  target           ModerationTarget   @relation(fields: [moderationId], references: [id])
+  reason           String            @db.VarChar(255)
+  reviewerId       Int?              @map("reviewer_id")
+  reviewedAt       DateTime?         @map("reviewed_at")
+  aiReviewResultId Int?              @map("ai_review_result_id")
+  aiReview         AiReviewResult?   @relation(fields: [aiReviewResultId], references: [id])
+  createdAt        DateTime          @default(now()) @map("created_at")
+  target           ModerationTarget  @relation(fields: [moderationId], references: [id])
 
   @@index([moderationId, id])
   @@index([aiReviewResultId])
@@ -523,15 +525,15 @@ model Notification {
 }
 
 model SpecialPost {
-  postId      Int       @id @map("post_id")
-  config      Json
-  startsAt    DateTime? @map("starts_at")
-  endsAt      DateTime? @map("ends_at")
-  closedAt    DateTime? @map("closed_at")
-  cancelled   Boolean   @default(false)
-  result      Json?
-  post        Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
-  entries     SpecialParticipation[]
+  postId    Int                    @id @map("post_id")
+  config    Json
+  startsAt  DateTime?              @map("starts_at")
+  endsAt    DateTime?              @map("ends_at")
+  closedAt  DateTime?              @map("closed_at")
+  cancelled Boolean                @default(false)
+  result    Json?
+  post      Post                   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  entries   SpecialParticipation[]
 
   @@map("special_post")
 }
@@ -552,15 +554,15 @@ model SpecialParticipation {
 
 model Friendship {
   id          Int      @id @default(autoincrement())
-  requesterId Int     @map("requester_id")
-  recipientId Int     @map("recipient_id")
-  lowerUserId Int     @map("lower_user_id")
-  upperUserId Int     @map("upper_user_id")
-  status       String  @default("PENDING") @db.VarChar(16)
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
-  requester    User @relation("FriendRequester", fields: [requesterId], references: [id])
-  recipient    User @relation("FriendRecipient", fields: [recipientId], references: [id])
+  requesterId Int      @map("requester_id")
+  recipientId Int      @map("recipient_id")
+  lowerUserId Int      @map("lower_user_id")
+  upperUserId Int      @map("upper_user_id")
+  status      String   @default("PENDING") @db.VarChar(16)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  requester   User     @relation("FriendRequester", fields: [requesterId], references: [id])
+  recipient   User     @relation("FriendRecipient", fields: [recipientId], references: [id])
 
   @@unique([lowerUserId, upperUserId])
   @@index([requesterId])
@@ -569,15 +571,15 @@ model Friendship {
 }
 
 model Channel {
-  id          Int       @id @default(autoincrement())
-  communityId Int       @map("community_id")
-  name        String    @db.VarChar(40)
-  description String    @default("") @db.VarChar(255)
-  kind        String    @default("TEXT") @db.VarChar(16)
-  memberOnly  Boolean   @default(true) @map("member_only")
-  active      Boolean   @default(true)
-  createdAt   DateTime  @default(now()) @map("created_at")
-  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  id          Int              @id @default(autoincrement())
+  communityId Int              @map("community_id")
+  name        String           @db.VarChar(40)
+  description String           @default("") @db.VarChar(255)
+  kind        String           @default("TEXT") @db.VarChar(16)
+  memberOnly  Boolean          @default(true) @map("member_only")
+  active      Boolean          @default(true)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  community   Community        @relation(fields: [communityId], references: [id], onDelete: Cascade)
   messages    ChannelMessage[]
 
   @@unique([communityId, name])
@@ -600,30 +602,30 @@ model ChannelMessage {
 }
 
 model CustomField {
-  id            Int       @id @default(autoincrement())
-  communityId   Int       @map("community_id")
-  key           String    @db.VarChar(40)
-  name          String    @db.VarChar(40)
-  kind          String    @db.VarChar(16)
-  public        Boolean   @default(false)
-  memberEditable Boolean  @default(false) @map("member_editable")
-  active        Boolean   @default(true)
-  community     Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  values        CustomFieldValue[]
-  leaderboards  Leaderboard[]
+  id             Int                @id @default(autoincrement())
+  communityId    Int                @map("community_id")
+  key            String             @db.VarChar(40)
+  name           String             @db.VarChar(40)
+  kind           String             @db.VarChar(16)
+  public         Boolean            @default(false)
+  memberEditable Boolean            @default(false) @map("member_editable")
+  active         Boolean            @default(true)
+  community      Community          @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  values         CustomFieldValue[]
+  leaderboards   Leaderboard[]
 
   @@unique([communityId, key])
   @@map("custom_field")
 }
 
 model CustomFieldValue {
-  fieldId     Int         @map("field_id")
-  userId      Int         @map("user_id")
-  value       Json
-  numericValue Float?     @map("numeric_value")
-  updatedAt   DateTime    @updatedAt @map("updated_at")
-  field       CustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
-  user        User        @relation(fields: [userId], references: [id])
+  fieldId      Int         @map("field_id")
+  userId       Int         @map("user_id")
+  value        Json
+  numericValue Float?      @map("numeric_value")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  field        CustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  user         User        @relation(fields: [userId], references: [id])
 
   @@id([fieldId, userId])
   @@index([fieldId, numericValue, userId])
@@ -650,14 +652,14 @@ model Leaderboard {
 }
 
 model EventHook {
-  id          Int       @id @default(autoincrement())
-  communityId Int       @map("community_id")
-  name        String    @db.VarChar(40)
-  event       String    @db.VarChar(40)
+  id          Int            @id @default(autoincrement())
+  communityId Int            @map("community_id")
+  name        String         @db.VarChar(40)
+  event       String         @db.VarChar(40)
   program     Json
-  enabled     Boolean   @default(false)
-  createdAt   DateTime  @default(now()) @map("created_at")
-  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  enabled     Boolean        @default(false)
+  createdAt   DateTime       @default(now()) @map("created_at")
+  community   Community      @relation(fields: [communityId], references: [id], onDelete: Cascade)
   runs        EventHookRun[]
 
   @@index([communityId, event, enabled])
@@ -665,14 +667,14 @@ model EventHook {
 }
 
 model EventHookRun {
-  id         Int      @id @default(autoincrement())
-  hookId     Int      @map("hook_id")
-  hookName   String   @map("hook_name") @db.VarChar(40)
-  test       Boolean  @default(false)
-  success    Boolean
-  info       Json
-  createdAt  DateTime @default(now()) @map("created_at")
-  hook       EventHook @relation(fields: [hookId], references: [id], onDelete: Cascade)
+  id        Int       @id @default(autoincrement())
+  hookId    Int       @map("hook_id")
+  hookName  String    @map("hook_name") @db.VarChar(40)
+  test      Boolean   @default(false)
+  success   Boolean
+  info      Json
+  createdAt DateTime  @default(now()) @map("created_at")
+  hook      EventHook @relation(fields: [hookId], references: [id], onDelete: Cascade)
 
   @@index([hookId, id])
   @@map("event_hook_run")
@@ -681,8 +683,8 @@ model EventHookRun {
 model CommunityAnnouncement {
   id          Int       @id @default(autoincrement())
   communityId Int       @map("community_id")
-  text        String     @db.VarChar(255)
-  createdAt   DateTime   @default(now()) @map("created_at")
+  text        String    @db.VarChar(255)
+  createdAt   DateTime  @default(now()) @map("created_at")
   community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
 
   @@index([communityId, id])
