@@ -12,7 +12,7 @@ import type { ModerationPolicyDto, ModerationQueryDto, ReviewDto, SensitiveWordD
 const statusByVerdict = { PASS: "PUBLISHED", PENDING: "PENDING", HIDE: "HIDDEN", DELETE: "DELETED" } as const;
 const withAi = { latestAi: true } as const;
 type Target = Prisma.ModerationTargetGetPayload<{ include: typeof withAi }>;
-type ContentRef = { targetType: "POST" | "COMMENT"; targetId: number; communityId: number; sectionId: number; authorId: number };
+type ContentRef = { targetType: "POST" | "COMMENT" | "CHANNEL_MESSAGE"; targetId: number; communityId: number; sectionId: number | null; authorId: number };
 type AiData = Omit<Prisma.AiReviewResultUncheckedCreateInput, "moderationId" | "targetType" | "targetId">;
 type Decision = { verdict: ModerationVerdict; source: ModerationSource; reason: string; hitRules: string[]; ai?: AiData };
 const defaults = { aiEnabled: true, mediumRisk: "PENDING", onFailure: "PASS" };
@@ -55,7 +55,7 @@ export class ModerationService {
       this.prisma.sensitiveWord.findMany({ where: { communityId: { in: [0, ref.communityId] }, active: true } }),
     ]);
     const configuration = policy ?? defaults;
-    const text = normalize([input.title, input.body, ...input.attachments ?? []].join(" "));
+    const text = normalize([input.title, input.body, ...(input.attachments ?? [])].join(" "));
     const hits = rules.filter((rule) => text.includes(normalize(rule.word)));
     const hitRules = hits.map(({ id }) => `敏感词规则 #${id}`);
     if (hits.some((rule) => rule.action === "BLOCK")) {
@@ -153,13 +153,15 @@ export class ModerationService {
     };
     const keyword = query.keyword?.trim();
     if (keyword) {
-      const [posts, comments] = await Promise.all([
+      const [posts, comments, messages] = await Promise.all([
         this.prisma.post.findMany({ where: { OR: [{ title: { contains: keyword } }, { body: { contains: keyword } }] }, select: { id: true } }),
         this.prisma.comment.findMany({ where: { body: { contains: keyword } }, select: { id: true } }),
+        this.prisma.channelMessage.findMany({ where: { body: { contains: keyword } }, select: { id: true } }),
       ]);
       where.OR = [
         { targetType: "POST", targetId: { in: posts.map(({ id }) => id) } },
         { targetType: "COMMENT", targetId: { in: comments.map(({ id }) => id) } },
+        { targetType: "CHANNEL_MESSAGE", targetId: { in: messages.map(({ id }) => id) } },
       ];
     }
     const [rows, total] = await this.prisma.$transaction([
@@ -196,6 +198,7 @@ export class ModerationService {
       let changed;
       if (target.targetType === "POST") changed = await tx.post.updateMany({ where: targetWhere, data: { status } });
       else if (target.targetType === "COMMENT") changed = await tx.comment.updateMany({ where: targetWhere, data: { status } });
+      else if (target.targetType === "CHANNEL_MESSAGE") changed = await tx.channelMessage.updateMany({ where: targetWhere, data: { status } });
       else throw new BadRequestException("当前内容类型不支持人工处置");
       if (!changed.count) throw new ConflictException("内容状态已变化，请刷新后再试");
       const updated = await tx.moderationTarget.updateMany({
@@ -285,6 +288,24 @@ export class ModerationService {
 
   private async item(user: AuthUser, target: Target) {
     const { targetType, targetId, latestAi, ...row } = target;
+    if (targetType === "CHANNEL_MESSAGE") {
+      const message = await this.prisma.channelMessage.findUnique({
+        where: { id: targetId }, select: { body: true, status: true, createdAt: true, author: contentSelect.author,
+          channel: { select: { name: true, community: { select: { id: true, name: true } } } } },
+      });
+      if (!message) throw new NotFoundException("审核对象已不存在");
+      return {
+        id: row.id, targetType, targetId, status: row.status, source: row.source, createdAt: row.createdAt,
+        hitRules: row.hitRules, riskLevel: latestAi?.riskLevel, aiLabels: latestAi?.labels, aiRecommendation: latestAi?.recommendation, aiStatus: latestAi?.status,
+        snapshot: {
+          authorId: message.author.id, authorName: message.author.displayName, authorAvatarUrl: message.author.avatarUrl,
+          communityId: message.channel.community.id, communityName: message.channel.community.name,
+          title: message.channel.name, sectionId: null, sectionName: null, body: message.body,
+          excerpt: message.body.slice(0, 160), publishedAt: message.createdAt, attachments: [],
+          visibleState: message.status === "PUBLISHED" ? "VISIBLE" : message.status === "DELETED" ? "DELETED" : "HIDDEN",
+        },
+      };
+    }
     const content = targetType === "POST"
       ? await this.prisma.post.findUnique({ where: { id: targetId }, select: { ...contentSelect, ...contextSelect, title: true } })
       : targetType === "COMMENT"

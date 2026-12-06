@@ -12,6 +12,7 @@ import type { AuthUser } from "./current-user.decorator";
 interface TokenPayload extends AuthUser {
   iat: number;
   exp: number;
+  aud?: string | string[];
 }
 
 @Injectable()
@@ -30,15 +31,20 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException("请先登录");
     }
 
+    request.user = await this.authenticate(authorization.slice(7));
+    return true;
+  }
+
+  async authenticate(token: string): Promise<AuthUser> {
     let payload: TokenPayload;
     try {
       payload = await this.jwt.verifyAsync<TokenPayload>(
-        authorization.slice(7),
+        token,
       );
     } catch {
       throw new UnauthorizedException("登录已过期，请重新登录");
     }
-    if (!payload.sessionId) {
+    if (!payload.sessionId || payload.aud !== undefined) {
       throw new UnauthorizedException("登录状态已失效，请重新登录");
     }
 
@@ -67,12 +73,11 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException("登录状态已失效，请重新登录");
     }
 
-    request.user = {
+    return {
       sub: session.userId,
       username: session.user.username,
       role: session.user.role,
       sessionId: payload.sessionId,
     };
-    return true;
   }
 }

@@ -4,6 +4,7 @@ import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { PermissionService } from "../../common/permissions/permission.service";
 import type { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
+import type { HookService } from "../hooks/hook.service";
 import type { FileService } from "../file/file.service";
 import type { ModerationService } from "../moderation/moderation.service";
 import { PostsService } from "./posts.service";
@@ -37,7 +38,7 @@ function setup(status: "PUBLISHED" | "DELETED" = "PUBLISHED") {
     community: { findUnique: async () => ({ ownerId: 24 }) },
     communityMember: { findUnique: async () => null },
   } as unknown as PrismaService;
-  return { service: new PostsService(prisma, new PermissionService(prisma), {} as FileService, moderation as unknown as ModerationService), post, moderation };
+  return { service: new PostsService(prisma, new PermissionService(prisma), {} as FileService, moderation as unknown as ModerationService, {} as HookService), post, moderation };
 }
 
 test("普通用户不能修改或删除他人的帖子", async () => {

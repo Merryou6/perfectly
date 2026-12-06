@@ -12,6 +12,7 @@ import { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { ChangePasswordDto } from "../user/dto/change-password.dto";
 import type { AuthUser } from "./current-user.decorator";
+import { AuthSessionEvents } from "./auth-session.events";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
 
@@ -32,6 +33,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly events: AuthSessionEvents,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -44,13 +46,14 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const { sessionId: _, ...session } = await this.prisma.$transaction(async (tx) => {
         const user = await tx.user.create({
           data: { username, passwordHash, displayName: dto.displayName?.trim() || username },
           select: publicUserSelect,
         });
         return this.issueSession(user, tx);
       });
+      return session;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         throw new ConflictException("用户名已被占用");
@@ -83,7 +86,9 @@ export class AuthService {
       return { session: await this.issueSession(safeUser, tx) };
     });
     if (!result.session) throw new UnauthorizedException(result.error);
-    return result.session;
+    const { user: account, sessionId, ...session } = result.session;
+    this.events.emit("online", { sub: account.id, username: account.username, role: account.role, sessionId } satisfies AuthUser);
+    return { ...session, user: account };
   }
 
   async getProfile(userId: number) {
@@ -128,7 +133,7 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
-    return this.prisma.$transaction(async (tx) => {
+    const { sessionId: _, ...session } = await this.prisma.$transaction(async (tx) => {
       const changed = await tx.user.updateMany({
         where: { id: user.sub, status: "ACTIVE", passwordHash: currentUser.passwordHash },
         data: { passwordHash, failedLogins: 0, loginLockedUntil: null },
@@ -141,6 +146,7 @@ export class AuthService {
       });
       return this.issueSession(updated, tx);
     });
+    return session;
   }
 
   private async issueSession(user: {
@@ -170,6 +176,7 @@ export class AuthService {
     return {
       token,
       expiresIn: SESSION_SECONDS,
+      sessionId,
       user,
     };
   }

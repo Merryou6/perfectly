@@ -3,6 +3,9 @@ import { ConfigModule } from "@nestjs/config";
 import { APP_FILTER, APP_INTERCEPTOR } from "@nestjs/core";
 import { SocialModule } from "./modules/social/social.module";
 import { AdminModule } from "./modules/admin/admin.module";
+import { ChannelModule } from "./modules/channel/channel.module";
+import { CustomizationModule } from "./modules/customization/customization.module";
+import { HookModule } from "./modules/hooks/hook.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CommunityModule } from "./modules/community/community.module";
 import { CommunityPageModule } from "./modules/community-page/community-page.module";
@@ -35,6 +38,9 @@ import { ResponseInterceptor } from "./common/response.interceptor";
     UserModule,
     SocialModule,
     AdminModule,
+    ChannelModule,
+    CustomizationModule,
+    HookModule,
   ],
   controllers: [HealthController],
   providers: [

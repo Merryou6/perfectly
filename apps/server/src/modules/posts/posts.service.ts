@@ -5,6 +5,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 import { attachmentData, FileService } from "../file/file.service";
+import { HookService } from "../hooks/hook.service";
 import { ModerationService } from "../moderation/moderation.service";
 import { CreatePostDto } from "./dto/create-post.dto";
 import { ListPostsDto } from "./dto/list-posts.dto";
@@ -44,6 +45,7 @@ export class PostsService {
   constructor(
     private readonly prisma: PrismaService, private readonly permissions: PermissionService,
     private readonly files: FileService, private readonly moderation: ModerationService,
+    private readonly hooks: HookService,
   ) {}
 
   async list(query: ListPostsDto) {
@@ -78,12 +80,18 @@ export class PostsService {
     return { items: items.map((post) => serializePost(post, byPost.get(post.id))), total, page, pageSize };
   }
 
-  async get(id: number, user?: AuthUser) {
+  async get(id: number, owner?: AuthUser, viewer?: AuthUser) {
     const post = await this.prisma.post.findFirst({
-      where: user ? { id, authorId: user.sub, status: { not: "DELETED" } } : { id, status: "PUBLISHED" },
+      where: owner ? { id, authorId: owner.sub, status: { not: "DELETED" } } : { id, status: "PUBLISHED" },
       select: postSelect,
     });
     if (!post) throw new NotFoundException("帖子不存在或不可见");
+    if (!owner) {
+      const event = { actor: viewer, post: { id, authorId: post.author.id, postType: post.postType } };
+      const denied = await this.hooks.dispatch(post.community.id, "BEFORE_POST_VIEW", event);
+      if (denied) throw new ForbiddenException(denied);
+      void this.hooks.dispatch(post.community.id, "AFTER_POST_VIEW", event);
+    }
     const rating = await this.prisma.postRating.aggregate({ where: { postId: id }, _avg: { score: true }, _count: { _all: true } });
     return serializePost(post, { average: rating._avg.score, count: rating._count._all });
   }
@@ -104,7 +112,7 @@ export class PostsService {
     const files = await this.files.attachable(this.prisma, fileIds, dto.communityId, authorId);
     const ref = { authorId, communityId: dto.communityId, sectionId: dto.sectionId, targetType: "POST" as const };
     const decision = await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name) });
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const currentSection = await tx.section.findFirst({
         where: { id: dto.sectionId, communityId: dto.communityId, status: "NORMAL", community: { status: "NORMAL" } },
       });
@@ -126,6 +134,12 @@ export class PostsService {
       await this.moderation.record(tx, { ...ref, targetId: post.id }, decision);
       return serializePost(post);
     }, { isolationLevel: "Serializable" });
+    if (result.status === "PUBLISHED") {
+      void this.hooks.dispatch(dto.communityId, "AFTER_POST_PUBLISH", {
+        actor: user, post: { id: result.id, authorId, postType },
+      });
+    }
+    return result;
   }
 
   async update(user: AuthUser, id: number, dto: UpdatePostDto) {

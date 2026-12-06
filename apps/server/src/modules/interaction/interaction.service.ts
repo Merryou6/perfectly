@@ -6,6 +6,7 @@ import type { Post, Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 import { attachmentData, FileService } from "../file/file.service";
+import { HookService } from "../hooks/hook.service";
 import { ModerationService } from "../moderation/moderation.service";
 import type { CommentDto } from "./interaction.dto";
 
@@ -34,6 +35,7 @@ export class InteractionService {
   constructor(
     private readonly prisma: PrismaService, private readonly permissions: PermissionService,
     private readonly files: FileService, private readonly moderation: ModerationService,
+    private readonly hooks: HookService,
   ) {}
 
   async comments(postId: number, query: PaginationQueryDto) {
@@ -55,10 +57,18 @@ export class InteractionService {
     const post = await this.prisma.post.findUnique({ where: { id: postId } });
     if (!post || post.status !== "PUBLISHED") throw new NotFoundException("帖子不存在或不可见");
     const prepared = await this.prepare(user, post, dto);
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, postId);
       return this.insert(tx, user, post, prepared);
     }, { isolationLevel: "Serializable" });
+    this.commentPublished(user, post, result);
+    return result;
+  }
+
+  commentPublished(user: AuthUser, post: Post, comment: { id: number; authorId: number; status: string }) {
+    if (comment.status === "PUBLISHED") {
+      void this.hooks.dispatch(post.communityId, "AFTER_COMMENT", { actor: user, post, comment });
+    }
   }
 
   async prepare(user: AuthUser, post: Post, dto: CommentDto) {

@@ -6,7 +6,7 @@ import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { PermissionService } from "../../common/permissions/permission.service";
@@ -50,6 +50,7 @@ export function attachmentData(file: DriveFile, url = `${FILE_ROUTE}/${file.id}/
   return {
     id: file.id, kind: file.kind, url, name: file.name, mimeType: file.mimeType,
     size: file.size, duration: file.duration ?? undefined,
+    doodle: file.doodle, reusable: file.doodle && file.reusable, copiedFromId: file.copiedFromId,
   };
 }
 
@@ -65,7 +66,7 @@ export class FileService {
     this.directory = resolve(config.get("UPLOAD_DIR", "../../.local/uploads"));
   }
 
-  async upload(user: AuthUser, communityId: number, shared: boolean, upload: Upload | undefined) {
+  async upload(user: AuthUser, communityId: number, shared: boolean, upload: Upload | undefined, doodle = false, reusable = false) {
     if (!upload?.buffer.length || upload.size > MAX_UPLOAD_BYTES) {
       throw new BadRequestException("请上传非空文件，单文件最大 64 MiB");
     }
@@ -86,6 +87,7 @@ export class FileService {
       && (entry.mimes as readonly string[]).includes(upload.mimetype) && entry.matches(upload.buffer),
     );
     if (!format) throw new BadRequestException("文件类型不受支持，或扩展名、MIME 与文件内容不一致");
+    if ((doodle && format.kind !== "IMAGE") || (reusable && !doodle)) throw new BadRequestException("只有图片涂鸦支持复用");
     const media = format.kind === "VIDEO" || format.kind === "AUDIO";
     if (media && this.processing >= 2) throw new ServiceUnavailableException("媒体处理繁忙，请稍后重试");
     if (media) this.processing++;
@@ -97,7 +99,7 @@ export class FileService {
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
       await this.prisma.driveFile.create({
         data: { id, communityId, uploaderId: user.sub, name, mimeType: upload.mimetype,
-          kind: format.kind, size: upload.size, status: "PROCESSING", shared },
+          kind: format.kind, size: upload.size, status: "PROCESSING", shared, doodle, reusable },
       });
       try {
         await writeFile(input, upload.buffer, { mode: 0o600, flag: "wx" });
@@ -159,15 +161,17 @@ export class FileService {
     return ids.map((id) => map.get(id)!);
   }
 
-  async list(user: AuthUser, communityId: number, query: PaginationQueryDto) {
-    await this.permissions.assertCanAccessSharedFiles(user, communityId);
+  async list(communityId: number, query: PaginationQueryDto) {
     const { page, pageSize, skip } = pagination(query);
     const where = { communityId, shared: true, status: "READY" as const };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.driveFile.findMany({ where, skip, take: pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }),
       this.prisma.driveFile.count({ where }),
     ]);
-    return { items: items.map((item) => this.describe(item)), total, page, pageSize };
+    const authors = await this.prisma.user.findMany({ where: { id: { in: items.map(({ uploaderId }) => uploaderId) } },
+      select: { id: true, username: true, displayName: true, avatarUrl: true } });
+    const byId = new Map(authors.map((author) => [author.id, author]));
+    return { items: items.map((item) => ({ ...this.describe(item), uploader: byId.get(item.uploaderId) })), total, page, pageSize };
   }
 
   async inspect(user: AuthUser, id: string) {
@@ -183,13 +187,23 @@ export class FileService {
       if (references._count.posts || references._count.comments) throw new ConflictException("请先从帖子或评论中移除文件引用");
       await tx.driveFile.update({ where: { id }, data: { status: "DELETED" } });
       await tx.auditLog.create({ data: { actorId: user.sub, communityId: file.communityId, action: "DELETE_FILE", details: { id } } });
+      const community = await tx.community.findUnique({ where: { id: file.communityId }, select: { theme: true } });
+      const theme = community?.theme as { backgroundFileId?: string } | null;
+      if (theme?.backgroundFileId === id) {
+        await tx.community.update({ where: { id: file.communityId }, data: { theme: { ...theme, backgroundFileId: null } } });
+      }
     }, { isolationLevel: "Serializable" });
     await rm(this.path(id), { force: true });
     return null;
   }
 
-  async downloadable(user: AuthUser, id: string) {
-    const file = await this.authorizedFile(user, id);
+  async downloadable(user: AuthUser | undefined, id: string) {
+    if (!user) return this.publicContent(id);
+    const file = await this.authorizedFile(user, id).catch((error) => {
+      if (error instanceof NotFoundException || error instanceof ForbiddenException) return null;
+      throw error;
+    });
+    if (!file) return this.publicContent(id);
     if (file.status !== "READY") throw new NotFoundException("文件不可用");
     return { file, path: this.path(file.id) };
   }
@@ -206,6 +220,7 @@ export class FileService {
   async publicContent(id: string, ticket?: string) {
     let file = await this.prisma.driveFile.findFirst({
       where: { id, status: "READY", OR: [
+        { shared: true },
         { posts: { some: { post: { status: "PUBLISHED" } } } },
         { comments: { some: { comment: publicComment } } },
       ] },
@@ -226,6 +241,26 @@ export class FileService {
     }
     if (!file) throw new NotFoundException("文件不存在或不可公开访问");
     return { file, path: this.path(file.id) };
+  }
+
+  async duplicateDoodle(user: AuthUser, id: string) {
+    const { file, path } = await this.publicContent(id);
+    if (!file.doodle || !file.reusable) throw new ForbiddenException("该涂鸦未开放复用");
+    const community = await this.prisma.community.findFirst({ where: { id: file.communityId, status: "NORMAL" } });
+    if (!community) throw new ForbiddenException("社区当前不可上传文件");
+    const copiedId = randomUUID();
+    const target = this.path(copiedId);
+    await copyFile(path, target);
+    try {
+      const copy = await this.prisma.driveFile.create({
+        data: { id: copiedId, uploaderId: user.sub, communityId: file.communityId, name: file.name, kind: file.kind,
+          size: file.size, mimeType: file.mimeType, status: "READY", doodle: true, copiedFromId: id },
+      });
+      return this.describe(copy);
+    } catch (error) {
+      await rm(target, { force: true });
+      throw error;
+    }
   }
 
   preview(file: DriveFile, user: AuthUser) {

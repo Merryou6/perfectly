@@ -1,6 +1,6 @@
 import {
   Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, Res,
-  UploadedFile, UseGuards, UseInterceptors,
+  Headers, UploadedFile, UseGuards, UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Transform, Type } from "class-transformer";
@@ -21,6 +21,16 @@ class UploadDto {
   @Transform(({ value }) => value === "true" ? true : value === "false" ? false : value)
   @IsBoolean()
   shared?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }) => value === "true" ? true : value === "false" ? false : value)
+  @IsBoolean()
+  doodle?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }) => value === "true" ? true : value === "false" ? false : value)
+  @IsBoolean()
+  reusable?: boolean;
 }
 
 class ListFilesDto extends PaginationQueryDto {
@@ -32,20 +42,19 @@ class ListFilesDto extends PaginationQueryDto {
 
 @Controller("files")
 export class FileController {
-  constructor(private readonly files: FileService) {}
+  constructor(private readonly files: FileService, private readonly auth: JwtAuthGuard) {}
 
   @Post()
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 2 } }))
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 4 } }))
   upload(@CurrentUser() user: AuthUser, @Body() dto: UploadDto,
     @UploadedFile() upload: Parameters<FileService["upload"]>[3]) {
-    return this.files.upload(user, dto.communityId, dto.shared ?? false, upload);
+    return this.files.upload(user, dto.communityId, dto.shared ?? false, upload, dto.doodle, dto.reusable);
   }
 
   @Get()
-  @UseGuards(JwtAuthGuard)
-  list(@CurrentUser() user: AuthUser, @Query() query: ListFilesDto) {
-    return this.files.list(user, query.communityId, query);
+  list(@Query() query: ListFilesDto) {
+    return this.files.list(query.communityId, query);
   }
 
   @Get(":id")
@@ -60,9 +69,15 @@ export class FileController {
     return this.files.remove(user, id);
   }
 
-  @Get(":id/download")
+  @Post(":id/copy-doodle")
   @UseGuards(JwtAuthGuard)
-  async download(@CurrentUser() user: AuthUser, @Param("id", new ParseUUIDPipe()) id: string, @Res() res: Response) {
+  copyDoodle(@CurrentUser() user: AuthUser, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.files.duplicateDoodle(user, id);
+  }
+
+  @Get(":id/download")
+  async download(@Headers("authorization") authorization: string | undefined, @Param("id", new ParseUUIDPipe()) id: string, @Res() res: Response) {
+    const user = authorization?.startsWith("Bearer ") ? await this.auth.authenticate(authorization.slice(7)) : undefined;
     const { file, path } = await this.files.downloadable(user, id);
     res.setHeader("Content-Type", file.mimeType);
     res.setHeader("X-Content-Type-Options", "nosniff");

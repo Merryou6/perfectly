@@ -92,6 +92,7 @@ export class SpecialService {
       const comment = prepared ? await this.comments.insert(tx, user, current.post, prepared) : null;
       return { participation, comment };
     });
+    if (entry.comment) this.comments.commentPublished(user, post, entry.comment);
     return { ...entry, activity: await this.details(id, user) };
   }
 
