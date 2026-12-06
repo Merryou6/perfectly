@@ -11,10 +11,11 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `POST /auth/register` | 公开，提交 `{username, password, displayName?}` |
 | `POST /auth/login` | 公开，提交 `{username, password}` |
 | `GET /auth/me`、`POST /auth/logout` | 登录 |
+| `GET /users/:id`、`GET /users/search?keyword=...` | 公开个人资料及登录后的用户名或昵称搜索，仅返回公开字段 |
 | `PATCH /users/me` | 本人，提交 `{displayName?, avatarUrl?}`。头像地址可置空 |
 | `PATCH /users/me/password` | 本人，提交 `{oldPassword, newPassword}` |
 
-登录、注册和改密返回 `{ token, expiresIn, user }`。退出撤销当前会话，改密撤销全部旧会话并签发新会话。同一账号连续登录失败 5 次后锁定 15 分钟。密码要求至少 8 字符，UTF-8 编码至多 72 字节，至少包含两类字母、数字或符号。
+登录、注册和改密返回 `{ token, expiresIn, user }`。`user.role` 保存平台角色，`user.moderationRole` 和 `user.communityIds` 提供审核菜单所需的管理身份和作用域。退出撤销当前会话，改密撤销全部旧会话并签发新会话。同一账号连续登录失败 5 次后锁定 15 分钟。密码要求至少 8 字符，UTF-8 编码至多 72 字节，至少包含两类字母、数字或符号。
 
 ## 社区、分区和成员
 
@@ -85,13 +86,13 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 文件 ID 为 UUID，审核对象使用响应的整数 `moderationId`。通过 `purpose=COMMENT` 区分 `COMMENT_ATTACHMENT`，其余媒体按 `FILE` 审核。云盘上传要求是社区成员，使用 `shared=true` 或 `purpose=CLOUD`。上传上限为 64 MiB，校验扩展名、内容头与 MIME。图片支持 PNG、JPEG、GIF、WebP，视频支持 MP4、MOV、M4V、WebM，音频支持 MP3、WAV、OGG、Opus 和录音 WebM，云盘也支持 PDF、ZIP。
 
-`status` 是文件处理状态 `PROCESSING`、`READY`、`FAILED`、`DELETED`。`reviewStatus` 是可见性审核结果。视频经 FFmpeg 处理为适合浏览器播放的 MP4，读取支持 Range。源文件为涂鸦时可声明 `doodle=true`、`reusable=true`。删除、隐藏、审核未通过的附件在帖子或评论响应中返回 `available=false, url=null`。
+`status` 是文件处理状态 `PROCESSING`、`READY`、`FAILED`、`DELETED`。`reviewStatus` 是可见性审核结果。音视频上传返回文件 ID 和 `PROCESSING`，客户端轮询 `GET /files/:id` 直到状态为 `READY` 或 `FAILED`。视频经 FFmpeg 处理为浏览器可播放的 MP4，读取支持 Range。源文件为涂鸦时可声明 `doodle=true`、`reusable=true`。删除、隐藏、审核未通过的附件在帖子或评论响应中返回 `available=false, url=null`。
 
 ## 审核和平台管理
 
 | 方法和路径 | 权限与参数 |
 | --- | --- |
-| `GET /moderation`、`GET /admin/contents` | 社区管理员，分页，支持 `communityId`、`sectionId`、`targetType`、`status`、`authorId`、`from`、`to`、`keyword`。审核队列默认待审，内容管理默认全部 |
+| `GET /moderation`、`GET /admin/contents` | 社区管理员，分页，支持 `communityId`、`sectionId`、`targetType`、`status`、`authorId`、`from`、`to`、`keyword`。传 `status=PENDING` 查看待审，省略状态查看全部 |
 | `GET /moderation/:targetId?targetType=POST` | 内容快照、AI 结果和人工处置记录 |
 | `GET /moderation/:targetId/ai-review`、`GET /moderation/:targetId/ai-reviews` | 当前决策关联模型结果或历次 AI 调用，均需要 `targetType` 查询参数 |
 | `POST /moderation/:targetId/review` | 社区管理员，提交 `{targetType, verdict, reason}`，结论为 `PASS`、`HIDE` 或 `DELETE` |
@@ -112,7 +113,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `POST /friends/requests` | 提交 `{userId}` |
 | `POST /friends/requests/:id/review` | 收件人提交 `{status: "APPROVED" \| "REJECTED"}` |
 | `DELETE /friends/:id` | 解除好友关系或撤回申请 |
-| `GET /notifications` | 本人分页查询，返回 `unread` |
+| `GET /notifications` | 本人分页查询，返回 `unread`，帖子和评论关联提供 `targetAvailable` |
 | `PATCH /notifications/:id/read`、`PATCH /notifications/read-all` | 标记已读 |
 
 ## 社区卡片、主题、自定义字段和排行榜
@@ -132,7 +133,8 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `POST /communities/:id/pages/:pageKey/cards/:cardId/action` | 解析卡片动作及参数，并校验身份、作用域和目标可见性。真正提交仍走业务 API |
 | `GET /communities/:id/theme`、`PUT /communities/:id/theme`、`DELETE /communities/:id/theme` | 读取、保存或重置主题。配置包含 `accentColor`、`mode`、`backgroundFileId` |
 | `POST /communities/:id/theme/preview` | 管理员预览，不写入正式主题 |
-| `GET /communities/:id/custom-fields`、`POST /communities/:id/custom-fields`、`PATCH /communities/:id/custom-fields/:fieldId` | 管理字段定义。配置 `{key,name,kind,public?,memberEditable?,active?}` |
+| `GET /communities/:id/custom-fields`、`POST /communities/:id/custom-fields`、`PATCH /communities/:id/custom-fields/:fieldId` | 管理字段定义。配置 `{key,name,kind,defaultValue?,constraints?,public?,memberEditable?,active?}`。类型为 `NUMBER`、`TEXT`、`BOOLEAN`、`DATE`，限制包含数值 `min/max` 或文本 `maxLength` |
+| `GET /communities/:id/profile-card`、`PUT /communities/:id/profile-card` | 读取公开资料卡字段配置。管理员提交有序的 `{fieldIds}` |
 | `GET /communities/:id/profiles/:userId` | 读取已加入成员的公开字段 |
 | `GET /communities/:id/profiles/:userId/fields`、`PUT /communities/:id/profiles/:userId/fields/:fieldId` | 本人或社区管理员。设置时提交 `{value}`，`null` 清空 |
 | `GET /communities/:id/leaderboards`、`GET /communities/:id/leaderboards/:boardId` | 访客读公开榜。成员版为 `/leaderboards/member` 及 `/leaderboards/:boardId/member` |
@@ -142,20 +144,20 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 `GET /hooks/events` 返回事件、字段与动作清单。社区管理员可用 `GET /communities/:id/hooks` 和 `POST /communities/:id/hooks` 查看或建立回调，提交 `{name,event,program}`。通过 `PATCH /hooks/:id` 编辑或提交 `{enabled:true}` 启用，通过 `DELETE /hooks/:id` 删除。验证接口为 `POST /hooks/:id/validate`，试运行为 `POST /hooks/:id/test`，接收 `{context}`，执行记录由 `GET /hooks/:id/runs` 分页返回。自然语言生成使用 `POST /communities/:id/hooks/generate`，提交 `{event,prompt}`，只返回草稿。公告由 `GET /communities/:id/announcements` 读取。
 
-回调使用受控 JSON，支持 `USER_ONLINE`、`BEFORE_POST_VIEW`、`AFTER_POST_VIEW`、`AFTER_POST_PUBLISH`、`AFTER_COMMENT`。例如 `{"when":[{"field":"actor.id","op":"eq","value":7}],"actions":[{"type":"INCREMENT","fieldKey":"points","amount":1}]}`。访问前事件仅可用 `DENY`，其他事件可发布 `ANNOUNCE` 或 `INCREMENT` 已开放的数值字段。每次最多 8 个条件与 5 个动作，试运行仅写入执行日志。写动作有事务超时与频率限制。
+回调使用受控 JSON，支持 `USER_ONLINE`、`BEFORE_POST_VIEW`、`AFTER_POST_VIEW`、`AFTER_POST_PUBLISH`、`AFTER_COMMENT`。例如 `{"when":[{"field":"actor.id","op":"eq","value":7}],"actions":[{"type":"INCREMENT","fieldKey":"points","amount":1}]}`。访问前事件仅可用 `DENY`，其他事件可发布 `ANNOUNCE` 或 `INCREMENT` 已开放的数值字段。每次最多 8 个条件与 5 个动作，试运行仅写入执行日志。写动作有事务超时与频率限制，同一个回调 5 秒内最多执行一次写动作。
 
 ## 实时频道
 
-管理员用 `POST /communities/:id/channels` 创建、`PATCH /communities/:id/channels/:channelId` 更新，参数为 `{name,description?,kind?,memberOnly?,active?}`，类型为 `TEXT`、`VOICE`、`MIXED`。登录后可通过 `GET /communities/:id/channels` 获取有权访问的频道。频道文字记录通过 `GET /communities/:id/channels/:channelId/messages` 分页。可用同路径 `POST` 提交 `{body}`，通过 `POST /communities/:id/channels/:channelId/messages/:messageId/remove` 处置消息。
+管理员用 `POST /communities/:id/channels` 创建、`PATCH /communities/:id/channels/:channelId` 更新，参数为 `{name,description?,kind?,memberOnly?,active?}`，类型为 `TEXT`、`VOICE`、`MIXED`。登录后可通过 `GET /communities/:id/channels` 获取有权访问的频道。频道文字记录通过 `GET /communities/:id/channels/:channelId/messages` 分页。可用同路径 `POST` 提交 `{body?,fileIds?}`，正文和附件至少提供一种。作者可 `PATCH /communities/:id/channels/:channelId/messages/:messageId` 编辑。频道附件使用返回的 URL 携带 Bearer 令牌读取，支持 Range。通过 `POST /communities/:id/channels/:channelId/messages/:messageId/remove` 处置消息。
 
 先请求 `POST /communities/:id/channels/:channelId/ticket`，随后连接 WebSocket 返回的 `path?ticket=token`。票据短效且绑定频道。前端用返回的 `iceServers` 建立 WebRTC 音频连接。
 
 | 方向 | 消息 |
 | --- | --- |
 | 服务端 → 客户端 | `{type:"ready",peerId,kind,peers}` |
-| 客户端 → 服务端 | `{type:"message.send",body}`，收到 `message.ack`，通过审核后广播 `message` |
+| 客户端 → 服务端 | `{type:"message.send",body?,fileIds?}`，收到 `message.ack`，通过审核后广播 `message` |
 | 双向 | `signal`，发送方传 `{type:"signal",to,signal}`，接收方获得 `from` 和信令对象 |
 | 客户端 → 服务端 | `{type:"mic",enabled}`，服务端广播 `peer.mic` |
-| 服务端 → 客户端 | `peer.joined`、`peer.left`、`message.deleted`、`error` |
+| 服务端 → 客户端 | `peer.joined`、`peer.left`、`message.updated`、`message.deleted`、`error` |
 
 文字频道最多 100 个在线连接，语音及混合频道最多 12 个。当前服务端承担信令，浏览器通过 WebRTC 传输音频，跨 NAT 部署可接入 TURN。会话撤销、频道关闭或权限变化后，服务端撤销连接访问。

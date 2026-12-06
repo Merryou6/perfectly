@@ -99,7 +99,7 @@ export class AuthService {
     if (!user || user.status !== "ACTIVE") {
       throw new UnauthorizedException("登录状态已失效");
     }
-    return user;
+    return this.withCommunityScope(user, this.prisma);
   }
 
   async logout(user: AuthUser) {
@@ -149,6 +149,18 @@ export class AuthService {
     return session;
   }
 
+  private async withCommunityScope<T extends { id: number; role: UserRole }>(user: T, tx: Prisma.TransactionClient) {
+    const managed = user.role === "ADMIN" ? [] : await tx.community.findMany({
+      where: { OR: [{ ownerId: user.id }, { members: { some: { userId: user.id, role: "ADMIN", status: "APPROVED" } } }] },
+      select: { id: true }, orderBy: { id: "asc" },
+    });
+    return {
+      ...user,
+      moderationRole: user.role === "ADMIN" ? "PLATFORM_ADMIN" as const : managed.length ? "COMMUNITY_ADMIN" as const : "USER" as const,
+      communityIds: managed.map(({ id }) => id),
+    };
+  }
+
   private async issueSession(user: {
     id: number;
     username: string;
@@ -177,7 +189,7 @@ export class AuthService {
       token,
       expiresIn: SESSION_SECONDS,
       sessionId,
-      user,
+      user: await this.withCommunityScope(user, tx),
     };
   }
 

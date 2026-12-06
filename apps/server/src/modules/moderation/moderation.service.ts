@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { EventEmitter } from "node:events";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { dateRange, pagination } from "../../common/query";
 import { Prisma, type AiReviewResult } from "../../generated/prisma/client";
@@ -44,6 +45,7 @@ const contextSelect = {
 
 @Injectable()
 export class ModerationService {
+  readonly events = new EventEmitter();
   constructor(
     private readonly prisma: PrismaService, private readonly permissions: PermissionService,
     private readonly ai: AiService, private readonly files: FileService,
@@ -143,13 +145,13 @@ export class ModerationService {
     });
   }
 
-  async list(user: AuthUser, query: ModerationQueryDto, allByDefault = false) {
+  async list(user: AuthUser, query: ModerationQueryDto) {
     const communityId = await this.permissions.managementScope(user, query.communityId);
     const { page, pageSize, skip } = pagination(query);
     const where: Prisma.ModerationTargetWhereInput = {
       communityId, sectionId: query.sectionId, authorId: query.authorId,
       targetType: query.targetType === "ALL" ? undefined : query.targetType,
-      status: query.status === "ALL" ? undefined : query.status ?? (allByDefault ? undefined : "PENDING"),
+      status: query.status === "ALL" ? undefined : query.status,
       createdAt: dateRange(query.from, query.to),
     };
     const keyword = query.keyword?.trim();
@@ -220,6 +222,7 @@ export class ModerationService {
           data: { targetType: dto.targetType, targetId: id, status: dto.verdict, reason } },
       });
     });
+    if (target.targetType === "CHANNEL_MESSAGE") this.events.emit("channel.review", id);
     return { success: true };
   }
 
@@ -315,7 +318,7 @@ export class ModerationService {
     }
     if (targetType === "CHANNEL_MESSAGE") {
       const message = await this.prisma.channelMessage.findUnique({
-        where: { id: targetId }, select: { body: true, status: true, createdAt: true, author: contentSelect.author,
+        where: { id: targetId }, select: { body: true, status: true, createdAt: true, author: contentSelect.author, attachments: contentSelect.attachments,
           channel: { select: { name: true, community: { select: { id: true, name: true } } } } },
       });
       if (!message) throw new NotFoundException("审核对象已不存在");
@@ -326,7 +329,8 @@ export class ModerationService {
           authorId: message.author.id, authorName: message.author.displayName, authorAvatarUrl: message.author.avatarUrl,
           communityId: message.channel.community.id, communityName: message.channel.community.name,
           title: message.channel.name, sectionId: null, sectionName: null, body: message.body,
-          excerpt: message.body.slice(0, 160), publishedAt: message.createdAt, attachments: [],
+          excerpt: message.body.slice(0, 160), publishedAt: message.createdAt,
+          attachments: message.attachments.map(({ file }) => this.files.preview(file, user)),
           visibleState: message.status === "PUBLISHED" ? "VISIBLE" : message.status === "DELETED" ? "DELETED" : "HIDDEN",
         },
       };

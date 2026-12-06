@@ -25,7 +25,7 @@ export class ModerationController {
 
   @Get("admin/contents")
   contents(@CurrentUser() user: AuthUser, @Query() query: ModerationQueryDto) {
-    return this.service.list(user, query, true);
+    return this.service.list(user, query);
   }
 
   @Get("moderation/:id")

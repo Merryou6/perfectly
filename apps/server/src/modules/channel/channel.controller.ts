@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
-import { IsBoolean, IsIn, IsOptional, IsString, MaxLength } from "class-validator";
+import { Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Res, UseGuards } from "@nestjs/common";
+import type { Response } from "express";
+import { ArrayMaxSize, IsArray, IsBoolean, IsUUID, IsIn, IsOptional, IsString, MaxLength } from "class-validator";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -30,9 +31,16 @@ class ChannelDto {
 }
 
 class MessageDto {
+  @IsOptional()
   @IsString()
   @MaxLength(2000)
-  body: string;
+  body?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsUUID("4", { each: true })
+  fileIds?: string[];
 }
 
 class ReasonDto {
@@ -78,7 +86,24 @@ export class ChannelController {
 
   @Post("channels/:id/messages")
   send(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("id", ParseIntPipe) id: number, @Body() dto: MessageDto) {
-    return this.channels.send(user, { communityId, id }, dto.body);
+    return this.channels.send(user, { communityId, id }, dto);
+  }
+
+  @Patch("channels/:id/messages/:messageId")
+  edit(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("id", ParseIntPipe) id: number,
+    @Param("messageId", ParseIntPipe) messageId: number, @Body() dto: MessageDto) {
+    return this.channels.send(user, { communityId, id }, dto, messageId);
+  }
+
+  @Get("channels/:id/files/:fileId")
+  async attachment(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("id", ParseIntPipe) id: number,
+    @Param("fileId", new ParseUUIDPipe()) fileId: string, @Res() response: Response) {
+    const { file, path } = await this.channels.attachment(user, { communityId, id }, fileId);
+    response.setHeader("Content-Type", file.mimeType);
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("Cache-Control", "private, no-store");
+    if (file.kind === "FILE") response.attachment(file.name);
+    await new Promise<void>((resolve, reject) => response.sendFile(path, (error) => error ? reject(error) : resolve()));
   }
 
   @Post("channels/:id/messages/:messageId/remove")

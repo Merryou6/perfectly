@@ -1,4 +1,5 @@
-import { Body, Controller, Patch, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Query, UseGuards } from "@nestjs/common";
+import { SearchQueryDto } from "../../common/dto/search-query.dto";
 import { AuthService } from "../auth/auth.service";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -7,22 +8,35 @@ import { UpdateProfileDto } from "./dto/update-profile.dto";
 import { UserService } from "./user.service";
 
 @Controller("users")
-@UseGuards(JwtAuthGuard)
 export class UserController {
   constructor(
     private readonly users: UserService,
     private readonly auth: AuthService,
   ) {}
 
+  @Get("search")
+  @UseGuards(JwtAuthGuard)
+  search(@Query() query: SearchQueryDto) {
+    return this.users.search(query);
+  }
+
+  @Get(":id")
+  profile(@Param("id", ParseIntPipe) id: number) {
+    return this.users.publicProfile(id);
+  }
+
   @Patch("me")
-  updateProfile(
+  @UseGuards(JwtAuthGuard)
+  async updateProfile(
     @CurrentUser() user: AuthUser,
     @Body() dto: UpdateProfileDto,
   ) {
-    return this.users.updateProfile(user.sub, dto);
+    await this.users.updateProfile(user.sub, dto);
+    return this.auth.getProfile(user.sub);
   }
 
   @Patch("me/password")
+  @UseGuards(JwtAuthGuard)
   changePassword(
     @CurrentUser() user: AuthUser,
     @Body() dto: ChangePasswordDto,

@@ -122,6 +122,7 @@ model Community {
   files                DriveFile[]
   moderationPolicy     ModerationPolicy?
   theme                Json?
+  profileFields        Json?                   @map("profile_fields")
   channels             Channel[]
   fields               CustomField[]
   leaderboards         Leaderboard[]
@@ -325,27 +326,28 @@ enum FileStatus {
 }
 
 model DriveFile {
-  id           String              @id @db.VarChar(36)
-  moderationId Int                 @unique @default(autoincrement()) @map("moderation_id")
-  reviewStatus PostStatus          @default(PUBLISHED) @map("review_status")
-  communityId  Int                 @map("community_id")
-  uploaderId   Int                 @map("uploader_id")
-  name         String              @db.VarChar(255)
-  mimeType     String              @map("mime_type") @db.VarChar(100)
+  id           String                     @id @db.VarChar(36)
+  moderationId Int                        @unique @default(autoincrement()) @map("moderation_id")
+  reviewStatus PostStatus                 @default(PUBLISHED) @map("review_status")
+  communityId  Int                        @map("community_id")
+  uploaderId   Int                        @map("uploader_id")
+  name         String                     @db.VarChar(255)
+  mimeType     String                     @map("mime_type") @db.VarChar(100)
   kind         FileKind
   size         Int
   status       FileStatus
-  shared       Boolean             @default(false)
+  shared       Boolean                    @default(false)
   duration     Float?
-  doodle       Boolean             @default(false)
-  reusable     Boolean             @default(false)
-  copiedFromId String?             @map("copied_from_id") @db.VarChar(36)
-  error        String?             @db.VarChar(255)
-  createdAt    DateTime            @default(now()) @map("created_at")
-  community    Community           @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  uploader     User                @relation(fields: [uploaderId], references: [id])
+  doodle       Boolean                    @default(false)
+  reusable     Boolean                    @default(false)
+  copiedFromId String?                    @map("copied_from_id") @db.VarChar(36)
+  error        String?                    @db.VarChar(255)
+  createdAt    DateTime                   @default(now()) @map("created_at")
+  community    Community                  @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  uploader     User                       @relation(fields: [uploaderId], references: [id])
   posts        PostAttachment[]
   comments     CommentAttachment[]
+  messages     ChannelMessageAttachment[]
 
   @@index([communityId, shared, status, createdAt])
   @@index([uploaderId])
@@ -587,18 +589,32 @@ model Channel {
 }
 
 model ChannelMessage {
-  id        Int        @id @default(autoincrement())
-  channelId Int        @map("channel_id")
-  authorId  Int        @map("author_id")
-  body      String     @db.Text
-  status    PostStatus @default(PUBLISHED)
-  createdAt DateTime   @default(now()) @map("created_at")
-  channel   Channel    @relation(fields: [channelId], references: [id], onDelete: Cascade)
-  author    User       @relation(fields: [authorId], references: [id])
+  id          Int                        @id @default(autoincrement())
+  channelId   Int                        @map("channel_id")
+  authorId    Int                        @map("author_id")
+  body        String                     @db.Text
+  updatedAt   DateTime                   @default(now()) @updatedAt @map("updated_at")
+  attachments ChannelMessageAttachment[]
+  status      PostStatus                 @default(PUBLISHED)
+  createdAt   DateTime                   @default(now()) @map("created_at")
+  channel     Channel                    @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  author      User                       @relation(fields: [authorId], references: [id])
 
   @@index([channelId, status, id])
   @@index([authorId])
   @@map("channel_message")
+}
+
+model ChannelMessageAttachment {
+  messageId    Int            @map("message_id")
+  fileId       String         @map("file_id") @db.VarChar(36)
+  displayOrder Int            @map("display_order")
+  message      ChannelMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  file         DriveFile      @relation(fields: [fileId], references: [id])
+
+  @@id([messageId, fileId])
+  @@index([fileId])
+  @@map("channel_message_attachment")
 }
 
 model CustomField {
@@ -609,6 +625,8 @@ model CustomField {
   kind           String             @db.VarChar(16)
   public         Boolean            @default(false)
   memberEditable Boolean            @default(false) @map("member_editable")
+  defaultValue   Json?              @map("default_value")
+  constraints    Json?
   active         Boolean            @default(true)
   community      Community          @relation(fields: [communityId], references: [id], onDelete: Cascade)
   values         CustomFieldValue[]

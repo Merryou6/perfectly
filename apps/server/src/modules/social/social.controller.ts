@@ -97,7 +97,37 @@ export class SocialService {
       this.prisma.notification.count({ where }),
       this.prisma.notification.count({ where: { ...where, readAt: null } }),
     ]);
-    return { items, total, page, pageSize, unread };
+    const references = items.map((item) => {
+      const data = item.data as { postId?: number; commentId?: number; targetType?: string; targetId?: number } | null;
+      return {
+        postId: data?.postId ?? (data?.targetType === "POST" ? data.targetId : undefined),
+        commentId: data?.commentId ?? (data?.targetType === "COMMENT" ? data.targetId : undefined),
+      };
+    });
+    const ids = (key: "postId" | "commentId") => [...new Set(references.flatMap((item) => item[key] ?? []))];
+    const [posts, comments] = await Promise.all([
+      this.prisma.post.findMany({
+        where: { id: { in: ids("postId") }, OR: [{ status: "PUBLISHED" }, { authorId: user.sub, status: { not: "DELETED" } }] },
+        select: { id: true },
+      }),
+      this.prisma.comment.findMany({
+        where: { id: { in: ids("commentId") }, OR: [
+          { authorId: user.sub, status: { not: "DELETED" } },
+          { status: "PUBLISHED", post: { status: "PUBLISHED" }, OR: [{ parentId: null }, { parent: { status: "PUBLISHED" } }] },
+        ] },
+        select: { id: true },
+      }),
+    ]);
+    const postIds = new Set(posts.map(({ id }) => id));
+    const commentIds = new Set(comments.map(({ id }) => id));
+    return {
+      items: items.map((item, index) => {
+        const { postId, commentId } = references[index];
+        if (postId === undefined && commentId === undefined) return item;
+        return { ...item, targetAvailable: (postId === undefined || postIds.has(postId)) && (commentId === undefined || commentIds.has(commentId)) };
+      }),
+      total, page, pageSize, unread,
+    };
   }
 
   async read(user: AuthUser, id?: number) {

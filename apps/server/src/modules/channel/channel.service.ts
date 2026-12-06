@@ -8,9 +8,26 @@ import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
+import { attachmentData, FileService } from "../file/file.service";
 import { ModerationService } from "../moderation/moderation.service";
 
 const author = { select: { id: true, username: true, displayName: true, avatarUrl: true } };
+const messageInclude = {
+  author, attachments: { orderBy: { displayOrder: "asc" }, select: { file: true } },
+} as const satisfies Prisma.ChannelMessageInclude;
+type Message = Prisma.ChannelMessageGetPayload<{ include: typeof messageInclude }>;
+type MessageInput = { body?: unknown; fileIds?: unknown };
+
+function describeMessage(message: Message, key: { communityId: number; id: number }) {
+  const { attachments, ...data } = message;
+  return {
+    ...data,
+    attachments: attachments.map(({ file }) => {
+      const data = attachmentData(file);
+      return { ...data, url: data.available ? `/api/v1/communities/${key.communityId}/channels/${key.id}/files/${file.id}` : null };
+    }),
+  };
+}
 type ChannelInput = { name?: string; description?: string; kind?: string; memberOnly?: boolean; active?: boolean };
 type ChannelKey = Pick<Prisma.ChannelGetPayload<{}>, "id" | "communityId">;
 
@@ -21,7 +38,12 @@ export class ChannelService {
   constructor(
     private readonly prisma: PrismaService, private readonly permissions: PermissionService,
     private readonly moderation: ModerationService, private readonly jwt: JwtService, private readonly config: ConfigService,
-  ) {}
+    private readonly files: FileService,
+  ) {
+    this.moderation.events.on("channel.review", (id: number) => {
+      void this.broadcastReview(id).catch(() => undefined);
+    });
+  }
 
   async list(user: AuthUser, communityId: number, manage: boolean) {
     if (manage) await this.permissions.assertCanManageCommunity(user, communityId);
@@ -106,44 +128,96 @@ export class ChannelService {
     const { page, pageSize, skip } = pagination(query);
     const where = { channelId: key.id, status: "PUBLISHED" as const };
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.channelMessage.findMany({ where, orderBy: { id: "desc" }, include: { author }, skip, take: pageSize }),
+      this.prisma.channelMessage.findMany({ where, orderBy: { id: "desc" }, include: messageInclude, skip, take: pageSize }),
       this.prisma.channelMessage.count({ where }),
     ]);
-    return { items, total, page, pageSize };
+    return { items: items.map((message) => describeMessage(message, key)), total, page, pageSize };
   }
 
-  async send(user: AuthUser, key: ChannelKey, value: unknown) {
-    if (typeof value !== "string" || !value.trim() || value.length > 2000) {
-      throw new BadRequestException("消息须填写且不超过 2000 字");
-    }
+  async send(user: AuthUser, key: ChannelKey, input: MessageInput, editId?: number) {
     const channel = await this.access(user, key);
     if (channel.kind === "VOICE" || channel.muted || channel.community.status !== "NORMAL") {
-      throw new ForbiddenException("当前无法发送文字消息");
+      throw new ForbiddenException("当前无法发送频道消息");
     }
-    const body = value.trim();
-    const ref = { targetType: "CHANNEL_MESSAGE" as const, authorId: user.sub, communityId: key.communityId, sectionId: null };
-    const decision = await this.moderation.evaluate(ref, { body });
-    const message = await this.prisma.$transaction(async (tx) => {
-      const current = await tx.channel.findFirst({ where: { id: key.id, active: true, kind: { not: "VOICE" }, community: { status: "NORMAL" } } });
-      if (!current) throw new ConflictException("频道状态已变化");
-      const message = await tx.channelMessage.create({
-        data: { channelId: key.id, authorId: user.sub, body, status: this.moderation.contentStatus(decision) },
-        include: { author },
-      });
-      await this.moderation.record(tx, { ...ref, targetId: message.id }, decision);
-      return message;
+    const previous = editId === undefined ? null : await this.prisma.channelMessage.findFirst({
+      where: { id: editId, channelId: key.id, status: { in: ["PENDING", "PUBLISHED"] } }, include: messageInclude,
     });
-    if (message.status === "PUBLISHED") this.events.emit("message", key, { type: "message", message });
+    if (editId !== undefined && !previous) throw new NotFoundException("消息不存在或无法编辑");
+    if (previous && previous.authorId !== user.sub) throw new ForbiddenException("只能编辑自己的频道消息");
+    if (input.body !== undefined && (typeof input.body !== "string" || input.body.length > 2000)) {
+      throw new BadRequestException("消息最多 2000 字");
+    }
+    const body = input.body === undefined ? previous?.body ?? "" : (input.body as string).trim();
+    const oldFiles = previous?.attachments.map(({ file }) => file.id) ?? [];
+    let fileIds = oldFiles;
+    if (input.fileIds !== undefined) {
+      if (!Array.isArray(input.fileIds) || input.fileIds.length > 20
+        || input.fileIds.some((id) => typeof id !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))) {
+        throw new BadRequestException("附件必须为最多 20 个有效文件 ID");
+      }
+      fileIds = [...new Set(input.fileIds as string[])];
+    }
+    if (!body && !fileIds.length) throw new BadRequestException("消息正文和附件至少填写一项");
+    const files = await this.files.attachable(this.prisma, fileIds, key.communityId, user.sub, oldFiles);
+    const ref = { targetType: "CHANNEL_MESSAGE" as const, authorId: user.sub, communityId: key.communityId, sectionId: null };
+    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name) });
+    const message = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.channel.findFirst({ where: { id: key.id, active: true, kind: { not: "VOICE" }, community: { status: "NORMAL" } }, include: { community: true } });
+      if (!current) throw new ConflictException("频道状态已变化");
+      const membership = await tx.communityMember.findUnique({ where: { communityId_userId: { communityId: key.communityId, userId: user.sub } } });
+      if (membership?.muted || (current.memberOnly && membership?.status !== "APPROVED" && user.role !== "ADMIN" && current.community.ownerId !== user.sub)) {
+        throw new ForbiddenException("频道访问权限已变化");
+      }
+      await this.files.attachable(tx, fileIds, key.communityId, user.sub, oldFiles);
+      const status = this.moderation.contentStatus(decision);
+      const attachments = fileIds.map((fileId, displayOrder) => ({ fileId, displayOrder }));
+      let saved: Message;
+      if (previous) {
+        const updated = await tx.channelMessage.updateMany({
+          where: { id: previous.id, status: previous.status, updatedAt: previous.updatedAt }, data: { body, status },
+        });
+        if (!updated.count) throw new ConflictException("消息已更新，请刷新后重试");
+        await tx.channelMessageAttachment.deleteMany({ where: { messageId: previous.id } });
+        await tx.channelMessageAttachment.createMany({ data: attachments.map((file) => ({ ...file, messageId: previous.id })) });
+        saved = await tx.channelMessage.findUniqueOrThrow({ where: { id: previous.id }, include: messageInclude });
+      } else {
+        saved = await tx.channelMessage.create({
+          data: { channelId: key.id, authorId: user.sub, body, status, attachments: { create: attachments } },
+          include: messageInclude,
+        });
+      }
+      await this.moderation.record(tx, { ...ref, targetId: saved.id }, decision);
+      return describeMessage(saved, key);
+    }, { isolationLevel: "Serializable" });
+    if (message.status === "PUBLISHED") this.events.emit("message", key, { type: previous ? "message.updated" : "message", message });
+    else if (previous?.status === "PUBLISHED") this.events.emit("message", key, { type: "message.deleted", messageId: previous.id });
     return message;
+  }
+
+  async attachment(user: AuthUser, key: ChannelKey, id: string) {
+    await this.access(user, key);
+    return this.files.channelContent(key.id, id);
+  }
+
+  private async broadcastReview(id: number) {
+    const message = await this.prisma.channelMessage.findUnique({
+      where: { id }, include: { ...messageInclude, channel: { select: { communityId: true, id: true } } },
+    });
+    if (!message) return;
+    const key = message.channel;
+    if (message.status === "PUBLISHED") {
+      const { channel, ...content } = message;
+      this.events.emit("message", key, { type: "message.updated", message: describeMessage(content, key) });
+    } else {
+      this.events.emit("message", key, { type: "message.deleted", messageId: id });
+    }
   }
 
   async remove(user: AuthUser, key: ChannelKey, messageId: number, reason: string) {
     await this.permissions.assertCanManageCommunity(user, key.communityId);
     const message = await this.prisma.channelMessage.findFirst({ where: { id: messageId, channelId: key.id, channel: { communityId: key.communityId } } });
     if (!message) throw new NotFoundException("消息不存在");
-    const result = await this.moderation.review(user, messageId, { targetType: "CHANNEL_MESSAGE", verdict: "DELETE", reason: reason.trim() });
-    this.events.emit("message", key, { type: "message.deleted", messageId });
-    return result;
+    return this.moderation.review(user, messageId, { targetType: "CHANNEL_MESSAGE", verdict: "DELETE", reason: reason.trim() });
   }
 
   private membership(user: AuthUser, communityId: number) {

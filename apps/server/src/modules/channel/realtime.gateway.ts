@@ -21,7 +21,13 @@ export class RealtimeGateway implements OnModuleDestroy {
   attach(server: Server, origins: string[]) {
     server.on("upgrade", (request, socket: Duplex, head) => {
       socket.on("error", () => socket.destroy());
-      const url = new URL(request.url ?? "/", "http://localhost");
+      let url: URL;
+      try {
+        url = new URL(request.url ?? "/", "http://localhost");
+      } catch {
+        socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+        return;
+      }
       const match = /^\/ws\/communities\/(\d+)\/channels\/(\d+)$/.exec(url.pathname);
       if (!match || (request.headers.origin && !origins.includes(request.headers.origin))) {
         socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
@@ -86,9 +92,9 @@ export class RealtimeGateway implements OnModuleDestroy {
   private async receive(peer: Peer, raw: string) {
     const current = await this.refresh(peer);
     if (!current) return;
-    const data = JSON.parse(raw) as { type?: string; body?: unknown; enabled?: boolean; to?: string; signal?: unknown } | null;
+    const data = JSON.parse(raw) as { type?: string; body?: unknown; fileIds?: unknown; enabled?: boolean; to?: string; signal?: unknown } | null;
     if (data?.type === "message.send") {
-      const message = await this.channels.send(peer.user, peer.key, data.body);
+      const message = await this.channels.send(peer.user, peer.key, { body: data.body, fileIds: data.fileIds });
       this.send(peer, { type: "message.ack", id: message.id, status: message.status });
       return;
     }

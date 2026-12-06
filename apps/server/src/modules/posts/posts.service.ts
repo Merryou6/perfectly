@@ -33,10 +33,11 @@ export const postSelect = {
 type PostResult = Prisma.PostGetPayload<{ select: typeof postSelect }>;
 
 function serializePost(post: PostResult, rating?: { average: number | null; count: number }) {
-  const { _count, tags, attachments, ...data } = post;
+  const { _count, tags, attachments, special, ...data } = post;
   return {
     ...data, body: post.body ?? "", tags: tags.map(({ tag }) => tag),
     attachments: attachments.map(({ file }) => attachmentData(file)),
+    special: post.postType === "QNA" && special ? { ...special, result: null } : special,
     commentCount: _count.comments, rating: rating ?? { average: null, count: 0 },
   };
 }
@@ -94,7 +95,12 @@ export class PostsService {
       void this.hooks.dispatch(post.community.id, "AFTER_POST_VIEW", event);
     }
     const rating = await this.prisma.postRating.aggregate({ where: { postId: id }, _avg: { score: true }, _count: { _all: true } });
-    return serializePost(post, { average: rating._avg.score, count: rating._count._all });
+    const response = serializePost(post, { average: rating._avg.score, count: rating._count._all });
+    const answer = post.postType === "QNA" ? post.special?.result as { commentId?: number } | null : null;
+    if (response.special && answer?.commentId && await this.prisma.comment.count({
+      where: { id: answer.commentId, postId: id, parentId: null, status: "PUBLISHED" },
+    })) response.special.result = { commentId: answer.commentId };
+    return response;
   }
 
   async create(authorId: number, user: AuthUser, dto: CreatePostDto) {

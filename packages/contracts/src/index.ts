@@ -44,6 +44,8 @@ export interface UserSummary {
 
 export interface User extends UserSummary {
   role: UserRole;
+  moderationRole?: "PLATFORM_ADMIN" | "COMMUNITY_ADMIN" | "USER";
+  communityIds?: number[];
   status: UserStatus;
   createdAt: string;
 }
@@ -282,4 +284,17 @@ export interface Comment {
   accepted: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+
+export interface UploadedFile extends ContentAttachment {
+  communityId: number;
+  uploaderId: number;
+  status: "PROCESSING" | "READY" | "FAILED" | "DELETED";
+  reviewStatus: PostStatus;
+  moderationId: number;
+  shared: boolean;
+  error: string | null;
+  createdAt: string;
+  downloadUrl: string;
 }

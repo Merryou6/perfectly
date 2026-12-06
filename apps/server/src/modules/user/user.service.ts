@@ -1,12 +1,13 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { SearchQueryDto } from "../../common/dto/search-query.dto";
+import { pagination } from "../../common/query";
 import { PrismaService } from "../../prisma/prisma.service";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 
+const publicSelect = { id: true, username: true, displayName: true, avatarUrl: true } as const;
+
 const profileSelect = {
-  id: true,
-  username: true,
-  displayName: true,
-  avatarUrl: true,
+  ...publicSelect,
   role: true,
   status: true,
   createdAt: true,
@@ -15,6 +16,24 @@ const profileSelect = {
 @Injectable()
 export class UserService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async publicProfile(id: number) {
+    const user = await this.prisma.user.findFirst({ where: { id, status: "ACTIVE" }, select: publicSelect });
+    if (!user) throw new NotFoundException("用户不存在或不可用");
+    return user;
+  }
+
+  async search(query: SearchQueryDto) {
+    const keyword = query.keyword?.trim();
+    const { page, pageSize, skip } = pagination(query);
+    if (!keyword) return { items: [], total: 0, page, pageSize };
+    const where = { status: "ACTIVE" as const, OR: [{ username: { contains: keyword } }, { displayName: { contains: keyword } }] };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({ where, skip, take: pageSize, orderBy: { id: "asc" }, select: publicSelect }),
+      this.prisma.user.count({ where }),
+    ]);
+    return { items, total, page, pageSize };
+  }
 
   async updateProfile(userId: number, dto: UpdateProfileDto) {
     if (dto.displayName === undefined && dto.avatarUrl === undefined) {

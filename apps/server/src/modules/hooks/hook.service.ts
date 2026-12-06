@@ -6,6 +6,7 @@ import type { EventHook, Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AiRequestError, AiService } from "../ai/ai.service";
 import { AuthSessionEvents } from "../auth/auth-session.events";
+import { validateCustomFieldValue } from "../customization/customization.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 import { contextFields, hookEvents, runProgram, validateProgram, type HookAction, type HookEvent } from "./hook-program";
 
@@ -223,8 +224,8 @@ export class HookService {
     if (!approved) return;
     const where = { fieldId_userId: { fieldId: field.id, userId } };
     const current = await tx.customFieldValue.findUnique({ where });
-    const value = (current?.numericValue ?? 0) + action.amount;
-    if (Math.abs(value) > 1_000_000_000) throw new BadRequestException("数值超出字段允许范围");
+    const value = (current?.numericValue ?? (typeof field.defaultValue === "number" ? field.defaultValue : 0)) + action.amount;
+    validateCustomFieldValue(field.kind, field.constraints, value);
     await tx.customFieldValue.upsert({ where, create: { fieldId: field.id, userId, value, numericValue: value }, update: { value, numericValue: value } });
   }
 

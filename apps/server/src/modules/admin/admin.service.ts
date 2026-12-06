@@ -67,7 +67,10 @@ export class AdminService {
     if (start > end || +end - +start > 366 * 86400_000) throw new BadRequestException("统计时间范围最长为 366 天");
     const createdAt = { gte: start, lte: end };
     const postWhere = { communityId: scope, status: "PUBLISHED" as const, createdAt };
-    const commentWhere = { post: { communityId: scope, status: "PUBLISHED" as const }, status: "PUBLISHED" as const, createdAt };
+    const commentWhere: Prisma.CommentWhereInput = {
+      post: { communityId: scope, status: "PUBLISHED" }, status: "PUBLISHED", createdAt,
+      OR: [{ parentId: null }, { parent: { status: "PUBLISHED" } }],
+    };
     const memberWhere = { communityId: scope, status: "APPROVED" as const, user: { status: "ACTIVE" as const } };
     const [people, newRows, posts, comments, logins, communities] = await this.prisma.$transaction([
       scope === undefined

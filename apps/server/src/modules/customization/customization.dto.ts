@@ -1,6 +1,13 @@
-import { Allow, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
+import { Allow, ArrayMaxSize, IsArray, IsObject, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
 
 export class FieldDto {
+  @Allow()
+  defaultValue?: unknown;
+
+  @IsOptional()
+  @IsObject()
+  constraints?: Record<string, unknown>;
+
   @IsOptional()
   @Matches(/^[a-z][a-z0-9_]{0,39}$/)
   key?: string;
@@ -11,7 +18,7 @@ export class FieldDto {
   name?: string;
 
   @IsOptional()
-  @IsIn(["NUMBER", "TEXT", "BOOLEAN"])
+  @IsIn(["NUMBER", "TEXT", "BOOLEAN", "DATE"])
   kind?: string;
 
   @IsOptional()
@@ -25,6 +32,14 @@ export class FieldDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+}
+
+export class ProfileCardDto {
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  fieldIds: number[];
 }
 
 export class FieldValueDto {

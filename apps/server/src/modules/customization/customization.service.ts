@@ -30,7 +30,15 @@ export class CustomizationService {
         if (existing && ((dto.kind && dto.kind !== existing.kind) || (dto.key && dto.key !== existing.key))) {
           throw new BadRequestException("已建立的字段不能更换类型或标识");
         }
-        const data = { name, public: dto.public ?? undefined, memberEditable: dto.memberEditable ?? undefined, active: dto.active ?? undefined };
+        const kind = existing?.kind ?? dto.kind!;
+        const limits = fieldConstraints(kind, dto.constraints === undefined ? existing?.constraints : dto.constraints);
+        const defaultValue = dto.defaultValue === undefined ? existing?.defaultValue : dto.defaultValue;
+        if (defaultValue !== null && defaultValue !== undefined) validFieldValue(kind, limits, defaultValue);
+        const data = {
+          name, public: dto.public ?? undefined, memberEditable: dto.memberEditable ?? undefined, active: dto.active ?? undefined,
+          constraints: limits,
+          defaultValue: defaultValue === undefined || defaultValue === null ? Prisma.DbNull : defaultValue as Prisma.InputJsonValue,
+        };
         const field = existing
           ? await tx.customField.update({ where: { id: existing.id }, data })
           : await tx.customField.create({ data: { ...data, communityId, name: name!, key: dto.key!, kind: dto.kind! } });
@@ -49,11 +57,14 @@ export class CustomizationService {
       where: { communityId, userId, status: "APPROVED", user: { status: "ACTIVE" } }, select: { user: { select: profile } },
     });
     if (!member) throw new NotFoundException("社区成员不存在");
-    const where = { communityId, active: true, public: reader ? undefined : true };
+    const visible = reader ? undefined : (await this.profileCard(communityId)).fieldIds;
+    const where = { communityId, active: true, public: reader ? undefined : true,
+      id: visible === null || visible === undefined ? undefined : { in: visible } };
     const fields = await this.prisma.customField.findMany({
       where, include: { values: { where: { userId }, select: { value: true } } }, orderBy: { id: "asc" },
     });
-    return { ...member, fields: fields.map(({ values, ...field }) => ({ ...field, value: values[0]?.value ?? null })) };
+    if (visible) fields.sort((a, b) => visible.indexOf(a.id) - visible.indexOf(b.id));
+    return { ...member, fields: fields.map(({ values, ...field }) => ({ ...field, value: values[0]?.value ?? field.defaultValue })) };
   }
 
   async setValue(user: AuthUser, communityId: number, userId: number, fieldId: number, value: unknown) {
@@ -63,12 +74,7 @@ export class CustomizationService {
     if (!admin && (user.sub !== userId || !field.memberEditable)) throw new ForbiddenException("没有权限修改此字段");
     const member = await this.prisma.communityMember.count({ where: { communityId, userId, status: "APPROVED", user: { status: "ACTIVE" } } });
     if (!member) throw new NotFoundException("社区成员不存在");
-    const valid = (
-      (field.kind === "NUMBER" && typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1_000_000_000) ||
-      (field.kind === "TEXT" && typeof value === "string" && value.length <= 500) ||
-      (field.kind === "BOOLEAN" && typeof value === "boolean")
-    );
-    if (value !== null && !valid) throw new BadRequestException("字段值与定义的类型不匹配");
+    if (value !== null) validateCustomFieldValue(field.kind, field.constraints, value);
     const where = { fieldId_userId: { fieldId, userId } };
     if (value === null) {
       await this.prisma.customFieldValue.deleteMany({ where: { fieldId, userId } });
@@ -76,6 +82,31 @@ export class CustomizationService {
     }
     const data = { value: value as Prisma.InputJsonValue, numericValue: typeof value === "number" ? value : null };
     return this.prisma.customFieldValue.upsert({ where, create: { fieldId, userId, ...data }, update: data });
+  }
+
+  async profileCard(communityId: number) {
+    const community = await this.prisma.community.findUnique({ where: { id: communityId }, select: { profileFields: true } });
+    if (!community) throw new NotFoundException("社区不存在");
+    if (!Array.isArray(community.profileFields)) return { fieldIds: null };
+    const ids = community.profileFields.filter((id): id is number => typeof id === "number");
+    const fields = await this.prisma.customField.findMany({
+      where: { communityId, active: true, public: true, id: { in: ids } }, select: { id: true },
+    });
+    const enabled = new Set(fields.map(({ id }) => id));
+    return { fieldIds: ids.filter((id) => enabled.has(id)) };
+  }
+
+  async setProfileCard(user: AuthUser, communityId: number, input: number[]) {
+    await this.permissions.assertCanManageCommunity(user, communityId);
+    const fieldIds = [...new Set(input)];
+    if (await this.prisma.customField.count({ where: { id: { in: fieldIds }, communityId, active: true, public: true } }) !== fieldIds.length) {
+      throw new BadRequestException("资料卡只能选择本社区已启用的公开字段");
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.community.update({ where: { id: communityId }, data: { profileFields: fieldIds } });
+      await tx.auditLog.create({ data: { actorId: user.sub, communityId, action: "UPDATE_PROFILE_CARD", details: { fieldIds } } });
+    });
+    return { fieldIds };
   }
 
   async boards(communityId: number, user?: AuthUser) {
@@ -173,4 +204,45 @@ export class CustomizationService {
     }
     return { ...theme, backgroundUrl: theme.backgroundFileId ? `/api/v1/files/${theme.backgroundFileId}/content` : null };
   }
+}
+
+
+type FieldConstraints = { min?: number; max?: number; maxLength?: number };
+
+function fieldConstraints(kind: string, input: unknown): FieldConstraints {
+  if (input === undefined || input === null) return {};
+  if (typeof input !== "object" || Array.isArray(input)) throw new BadRequestException("字段限制不合法");
+  const { min, max, maxLength } = input as Record<string, unknown>;
+  if (kind === "NUMBER") {
+    if (maxLength !== undefined
+      || (min !== undefined && (typeof min !== "number" || !Number.isFinite(min) || Math.abs(min) > 1e9))
+      || (max !== undefined && (typeof max !== "number" || !Number.isFinite(max) || Math.abs(max) > 1e9))
+      || (typeof min === "number" && typeof max === "number" && min > max)) {
+      throw new BadRequestException("数值字段范围不合法");
+    }
+    return { ...(min !== undefined ? { min: min as number } : {}), ...(max !== undefined ? { max: max as number } : {}) };
+  }
+  if (min !== undefined || max !== undefined || (maxLength !== undefined && (kind !== "TEXT" || typeof maxLength !== "number"
+    || !Number.isInteger(maxLength) || maxLength < 1 || maxLength > 500))) throw new BadRequestException("字段限制与类型不匹配");
+  return maxLength === undefined ? {} : { maxLength: maxLength as number };
+}
+
+function validFieldValue(kind: string, limits: FieldConstraints, value: unknown) {
+  let valid = false;
+  if (kind === "NUMBER") {
+    valid = typeof value === "number" && Number.isFinite(value) && value >= (limits.min ?? -1e9) && value <= (limits.max ?? 1e9);
+  } else if (kind === "TEXT") {
+    valid = typeof value === "string" && value.length <= (limits.maxLength ?? 500);
+  } else if (kind === "BOOLEAN") {
+    valid = typeof value === "boolean";
+  } else if (kind === "DATE" && typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const date = new Date(`${value}T00:00:00Z`);
+    valid = Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+  }
+  if (!valid) throw new BadRequestException("字段值超出定义的类型或范围");
+}
+
+
+export function validateCustomFieldValue(kind: string, constraints: unknown, value: unknown) {
+  validFieldValue(kind, fieldConstraints(kind, constraints), value);
 }

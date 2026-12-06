@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, Logger,
   NotFoundException, ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -63,6 +63,7 @@ export function attachmentData(file: DriveFile, previewUrl?: string) {
 export class FileService {
   private readonly directory: string;
   private processing = 0;
+  private readonly logger = new Logger(FileService.name);
 
   constructor(
     private readonly prisma: PrismaService, private readonly permissions: PermissionService,
@@ -79,13 +80,8 @@ export class FileService {
     }
     const community = await this.prisma.community.findUnique({ where: { id: communityId } });
     if (!community) throw new NotFoundException("社区不存在");
-    if (shared) {
-      await this.permissions.assertCanAccessSharedFiles(user, communityId);
-      if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可上传文件");
-    } else {
-      // An authenticated non-member can upload for a public-posting community or for a comment.
-      if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可上传文件");
-    }
+    if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可上传文件");
+    if (shared) await this.permissions.assertCanAccessSharedFiles(user, communityId);
     const name = upload.originalname.split(/[\\/]/).pop()?.replace(/[\x00-\x1f\x7f]/g, "") ?? "";
     if (!name || name.length > 255) throw new BadRequestException("文件名长度不合法");
     const extension = extname(name).toLowerCase();
@@ -99,80 +95,105 @@ export class FileService {
     if (media && this.processing >= 2) throw new ServiceUnavailableException("媒体处理繁忙，请稍后重试");
     if (media) this.processing++;
     const id = randomUUID();
+    const input = `${this.path(id)}.input`;
+    let staged: DriveFile | undefined;
+    try {
+      await mkdir(this.directory, { recursive: true, mode: 0o700 });
+      staged = await this.prisma.driveFile.create({
+        data: { id, communityId, uploaderId: user.sub, name, mimeType: upload.mimetype,
+          kind: format.kind, size: upload.size, status: "PROCESSING", reviewStatus: "PENDING", shared, doodle, reusable },
+      });
+      await writeFile(input, upload.buffer, { mode: 0o600, flag: "wx" });
+    } catch (error) {
+      if (media) this.processing--;
+      if (staged) await this.fail(id, "接收文件失败，请重新上传");
+      await rm(input, { force: true });
+      throw error;
+    }
+    if (!media) return this.completeUpload(staged, review);
+    void this.completeUpload(staged, review).catch((error) => {
+      if (!(error instanceof BadRequestException)) {
+        this.logger.error(`File processing failed for ${id}`, error instanceof Error ? error.stack : undefined);
+      }
+    }).finally(() => { this.processing--; });
+    return this.describe(staged);
+  }
+
+  private async completeUpload(staged: DriveFile, review: UploadReview) {
+    const id = staged.id;
     const path = this.path(id);
     const input = `${path}.input`;
     const output = `${path}.mp4`;
     const still = `${path}.jpg`;
+    const extension = extname(staged.name).toLowerCase();
+    const media = staged.kind === "VIDEO" || staged.kind === "AUDIO";
     try {
-      await mkdir(this.directory, { recursive: true, mode: 0o700 });
-      const staged = await this.prisma.driveFile.create({
-        data: { id, communityId, uploaderId: user.sub, name, mimeType: upload.mimetype,
-          kind: format.kind, size: upload.size, status: "PROCESSING", reviewStatus: "PENDING", shared, doodle, reusable },
-      });
-      try {
-        await writeFile(input, upload.buffer, { mode: 0o600, flag: "wx" });
-        let duration: number | undefined;
-        let mimeType = upload.mimetype;
-        let kind: DriveFile["kind"] = format.kind;
-        if (media) {
-          const probe = await run(this.config.get("FFPROBE_PATH", "ffprobe"), [
-            "-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", "-protocol_whitelist", "file", input,
-          ], { timeout: 12_000, maxBuffer: 256_000 });
-          const data = JSON.parse(probe.stdout) as { streams?: { codec_type: string }[]; format?: { duration?: string } };
-          const seconds = Number(data.format?.duration);
-          if (Number.isFinite(seconds) && seconds > 0) duration = seconds;
-          if (format.kind === "VIDEO" && data.streams?.some(({ codec_type }) => codec_type === "video")) {
-            await run(this.config.get("FFMPEG_PATH", "ffmpeg"), [
-              "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", input, "-map", "0:v:0", "-map", "0:a:0?",
-              "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-              "-pix_fmt", "yuv420p", "-c:a", "aac", "-fs", String(MAX_UPLOAD_BYTES + 1), "-movflags", "+faststart", output,
-            ], { timeout: 120_000, maxBuffer: 256_000 });
-            mimeType = "video/mp4";
-            await rename(output, path);
-          } else {
-            if (!data.streams?.some(({ codec_type }) => codec_type === "audio")) throw new Error("Missing audio stream");
-            if (format.kind === "VIDEO" && extension !== ".webm") throw new Error("Missing video stream");
-            kind = "AUDIO";
-            if (extension === ".webm") mimeType = "audio/webm";
-            await rename(input, path);
-          }
+      let duration: number | undefined;
+      let mimeType = staged.mimeType;
+      let kind = staged.kind;
+      if (media) {
+        const probe = await run(this.config.get("FFPROBE_PATH", "ffprobe"), [
+          "-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", "-protocol_whitelist", "file", input,
+        ], { timeout: 12_000, maxBuffer: 256_000 });
+        const data = JSON.parse(probe.stdout) as { streams?: { codec_type: string }[]; format?: { duration?: string } };
+        const seconds = Number(data.format?.duration);
+        if (Number.isFinite(seconds) && seconds > 0) duration = seconds;
+        if (staged.kind === "VIDEO" && data.streams?.some(({ codec_type }) => codec_type === "video")) {
+          await run(this.config.get("FFMPEG_PATH", "ffmpeg"), [
+            "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", input, "-map", "0:v:0", "-map", "0:a:0?",
+            "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            "-pix_fmt", "yuv420p", "-c:a", "aac", "-fs", String(MAX_UPLOAD_BYTES + 1), "-movflags", "+faststart", output,
+          ], { timeout: 120_000, maxBuffer: 256_000 });
+          mimeType = "video/mp4";
+          await rename(output, path);
         } else {
+          if (!data.streams?.some(({ codec_type }) => codec_type === "audio")) throw new Error("Missing audio stream");
+          if (staged.kind === "VIDEO" && extension !== ".webm") throw new Error("Missing video stream");
+          kind = "AUDIO";
+          if (extension === ".webm") mimeType = "audio/webm";
           await rename(input, path);
         }
-        const { size } = await stat(path);
-        if (size <= 0 || size >= MAX_UPLOAD_BYTES + 1) throw new Error("Output exceeds upload size limit");
-        let imageDataUrl: string | undefined;
-        if (this.config.get("AI_VISION_ENABLED") === "true") {
-          if (kind === "IMAGE" && size <= 4 * 1024 * 1024) {
-            imageDataUrl = `data:${mimeType};base64,${upload.buffer.toString("base64")}`;
-          } else if (kind === "VIDEO") {
-            const frame = await run(this.config.get("FFMPEG_PATH", "ffmpeg"), [
-              "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", path, "-frames:v", "1", "-vf", "scale=480:-2", still,
-            ], { timeout: 5000, maxBuffer: 256_000 }).then(() => readFile(still)).catch(() => undefined);
-            if (frame && frame.length <= 512_000) imageDataUrl = `data:image/jpeg;base64,${frame.toString("base64")}`;
-          }
-        }
-        const result = await review({ moderationId: staged.moderationId, name, mimeType }, imageDataUrl);
-        const file = await this.prisma.$transaction(async (tx) => {
-          const completed = await tx.driveFile.update({
-            where: { id }, data: { status: "READY", reviewStatus: result.status, size, kind, mimeType, duration },
-          });
-          await result.record(tx);
-          return completed;
-        });
-        return this.describe(file);
-      } catch (error) {
-        await rm(path, { force: true });
-        const file = await this.prisma.driveFile.update({
-          where: { id }, data: { status: "FAILED", error: "文件处理失败，请检查格式或重新上传" },
-        });
-        if (error instanceof BadRequestException) throw error;
-        return this.describe(file);
+      } else {
+        await rename(input, path);
       }
+      const { size } = await stat(path);
+      if (size <= 0 || size >= MAX_UPLOAD_BYTES + 1) throw new Error("Output exceeds upload size limit");
+      let imageDataUrl: string | undefined;
+      if (this.config.get("AI_VISION_ENABLED") === "true") {
+        if (kind === "IMAGE" && size <= 4 * 1024 * 1024) {
+          imageDataUrl = `data:${mimeType};base64,${(await readFile(path)).toString("base64")}`;
+        } else if (kind === "VIDEO") {
+          const frame = await run(this.config.get("FFMPEG_PATH", "ffmpeg"), [
+            "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", path, "-frames:v", "1", "-vf", "scale=480:-2", still,
+          ], { timeout: 5000, maxBuffer: 256_000 }).then(() => readFile(still)).catch(() => undefined);
+          if (frame && frame.length <= 512_000) imageDataUrl = `data:image/jpeg;base64,${frame.toString("base64")}`;
+        }
+      }
+      const result = await review({ moderationId: staged.moderationId, name: staged.name, mimeType }, imageDataUrl);
+      const file = await this.prisma.$transaction(async (tx) => {
+        const completed = await tx.driveFile.update({
+          where: { id, status: "PROCESSING" }, data: { status: "READY", reviewStatus: result.status, size, kind, mimeType, duration },
+        });
+        await result.record(tx);
+        return completed;
+      });
+      return this.describe(file);
+    } catch (error) {
+      await rm(path, { force: true });
+      const message = error instanceof BadRequestException ? error.message : "文件处理失败，请检查格式或重新上传";
+      await this.fail(id, message);
+      if (error instanceof BadRequestException && !media) throw error;
+      return this.describe(await this.prisma.driveFile.findUniqueOrThrow({ where: { id } }));
     } finally {
-      if (media) this.processing--;
       await Promise.all([rm(input, { force: true }), rm(output, { force: true }), rm(still, { force: true })]);
     }
+  }
+
+  private async fail(id: string, error: string) {
+    await this.prisma.driveFile.updateMany({
+      where: { id, status: "PROCESSING" },
+      data: { status: "FAILED", error: error.slice(0, 255) },
+    });
   }
 
   async attachable(tx: Prisma.TransactionClient, ids: string[], communityId: number, uploaderId: number, existing: string[] = []) {
@@ -204,7 +225,12 @@ export class FileService {
   }
 
   async inspect(user: AuthUser, id: string) {
-    return this.describe(await this.authorizedFile(user, id));
+    const file = await this.authorizedFile(user, id);
+    if (file.status === "PROCESSING" && Date.now() - +file.createdAt > 180_000) {
+      await this.fail(id, "文件处理超时，请重新上传");
+      return this.describe(await this.authorizedFile(user, id));
+    }
+    return this.describe(file);
   }
 
   async remove(user: AuthUser, id: string) {
@@ -251,6 +277,14 @@ export class FileService {
     if (!file.shared || file.reviewStatus !== "PUBLISHED") throw new NotFoundException("文件不存在");
     await this.permissions.assertCanAccessSharedFiles(user, file.communityId);
     return file;
+  }
+
+  async channelContent(channelId: number, id: string) {
+    const file = await this.prisma.driveFile.findFirst({
+      where: { id, status: "READY", reviewStatus: "PUBLISHED", messages: { some: { message: { channelId, status: "PUBLISHED" } } } },
+    });
+    if (!file) throw new NotFoundException("频道附件不存在或不可用");
+    return { file, path: this.path(file.id) };
   }
 
   async publicContent(id: string, ticket?: string) {

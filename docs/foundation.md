@@ -16,4 +16,4 @@
 
 ## 联调配置
 
-后端规则降级可以在无模型配置时演示。打开真实 AI 审核或生成能力，需要为服务进程设置 `AI_BASE_URL`、`AI_API_KEY` 及模型配置。审核管理前端使用 `TARO_APP_USE_MOCK=false` 切换真实接口。上传接口使用 `multipart/form-data`。语音频道先取短效票据，再通过 WebSocket 交换 WebRTC 信令。
+后端规则降级可以在无模型配置时演示。打开真实 AI 审核或生成能力，需要为服务进程设置 `AI_BASE_URL`、`AI_API_KEY` 及模型配置。审核管理前端使用 `TARO_APP_USE_MOCK=false` 切换真实接口，并读取登录响应的 `user.moderationRole` 和 `user.communityIds` 判断菜单和操作权限。上传接口使用 `multipart/form-data`。语音频道先取短效票据，再通过 WebSocket 交换 WebRTC 信令。
