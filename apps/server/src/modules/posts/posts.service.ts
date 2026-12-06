@@ -1,210 +1,239 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from "@nestjs/common";
-import { PrismaService } from "../../prisma/prisma.service";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PermissionService } from "../../common/permissions/permission.service";
+import { dateRange, pagination } from "../../common/query";
+import type { Prisma } from "../../generated/prisma/client";
+import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
+import { attachmentData, FileService } from "../file/file.service";
+import { ModerationService } from "../moderation/moderation.service";
 import { CreatePostDto } from "./dto/create-post.dto";
 import { ListPostsDto } from "./dto/list-posts.dto";
 import { UpdatePostDto } from "./dto/update-post.dto";
+import { parseSpecial } from "./special-config";
 
-const postSelect = {
-  id: true,
-  title: true,
-  body: true,
-  postType: true,
-  status: true,
-  createdAt: true,
-  updatedAt: true,
-  author: {
-    select: {
-      id: true,
-      username: true,
-      displayName: true,
-      avatarUrl: true,
-    },
-  },
-  community: {
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-    },
-  },
-  section: {
-    select: {
-      id: true,
-      name: true,
-    },
-  },
-} as const;
+const visibleComments: Prisma.CommentWhereInput = {
+  status: "PUBLISHED",
+  OR: [{ parentId: null }, { parent: { status: "PUBLISHED" } }],
+};
 
-function serializePost<
-  T extends { body: string | null; createdAt: Date; updatedAt: Date },
->(post: T) {
+export const postSelect = {
+  id: true, title: true, body: true, postType: true, status: true, createdAt: true, updatedAt: true,
+  commentsEnabled: true, ratingEnabled: true,
+  author: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
+  community: { select: { id: true, name: true, slug: true } },
+  section: { select: { id: true, name: true } },
+  attachments: { orderBy: { displayOrder: "asc" }, select: { file: true } },
+  tags: { select: { tag: true }, orderBy: { tagId: "asc" } },
+  special: { select: { config: true, startsAt: true, endsAt: true, closedAt: true, cancelled: true, result: true } },
+  _count: { select: { comments: { where: visibleComments } } },
+} as const satisfies Prisma.PostSelect;
+
+type PostResult = Prisma.PostGetPayload<{ select: typeof postSelect }>;
+
+function serializePost(post: PostResult, rating?: { average: number | null; count: number }) {
+  const { _count, tags, attachments, ...data } = post;
   return {
-    ...post,
-    body: post.body ?? "",
-    createdAt: post.createdAt.toISOString(),
-    updatedAt: post.updatedAt.toISOString(),
+    ...data, body: post.body ?? "", tags: tags.map(({ tag }) => tag),
+    attachments: attachments.map(({ file }) => attachmentData(file)),
+    commentCount: _count.comments, rating: rating ?? { average: null, count: 0 },
   };
 }
 
 @Injectable()
 export class PostsService {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly permissions: PermissionService,
+    private readonly prisma: PrismaService, private readonly permissions: PermissionService,
+    private readonly files: FileService, private readonly moderation: ModerationService,
   ) {}
 
   async list(query: ListPostsDto) {
-    const page = query.page ?? 1;
-    const pageSize = Math.min(query.pageSize ?? 20, 100);
-    const where = {
-      status: "PUBLISHED" as const,
-      ...(query.communityId ? { communityId: query.communityId } : {}),
-      ...(query.sectionId ? { sectionId: query.sectionId } : {}),
+    const keyword = query.keyword?.trim();
+    const where: Prisma.PostWhereInput = {
+      status: "PUBLISHED", communityId: query.communityId, sectionId: query.sectionId,
+      createdAt: dateRange(query.from, query.to),
+      OR: keyword ? [{ title: { contains: keyword } }, { body: { contains: keyword } }] : undefined,
+      AND: [...new Set(query.tags)].map((tagId) => ({ tags: { some: { tagId } } })),
     };
-    const [items, total] = await this.prisma.$transaction([
-      this.prisma.post.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        select: postSelect,
-      }),
-      this.prisma.post.count({ where }),
-    ]);
-
-    return {
-      items: items.map(serializePost),
-      total,
-      page,
-      pageSize,
-    };
+    return this.findMany(query, where);
   }
 
-  async get(id: number) {
+  async listMine(user: AuthUser, query: ListPostsDto) {
+    return this.findMany(query, {
+      authorId: user.sub, status: { not: "DELETED" },
+      communityId: query.communityId, sectionId: query.sectionId,
+      createdAt: dateRange(query.from, query.to),
+    });
+  }
+
+  private async findMany(query: ListPostsDto, where: Prisma.PostWhereInput) {
+    const { page, pageSize, skip } = pagination(query);
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.post.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: pageSize, select: postSelect }),
+      this.prisma.post.count({ where }),
+    ]);
+    const ratings = await this.prisma.postRating.groupBy({
+      by: ["postId"], where: { postId: { in: items.map(({ id }) => id) } }, _avg: { score: true }, _count: { _all: true },
+    });
+    const byPost = new Map(ratings.map((item) => [item.postId, { average: item._avg.score, count: item._count._all }]));
+    return { items: items.map((post) => serializePost(post, byPost.get(post.id))), total, page, pageSize };
+  }
+
+  async get(id: number, user?: AuthUser) {
     const post = await this.prisma.post.findFirst({
-      where: { id, status: "PUBLISHED" },
+      where: user ? { id, authorId: user.sub, status: { not: "DELETED" } } : { id, status: "PUBLISHED" },
       select: postSelect,
     });
-    if (!post) {
-      throw new NotFoundException("帖子不存在或已删除");
-    }
-    return serializePost(post);
+    if (!post) throw new NotFoundException("帖子不存在或不可见");
+    const rating = await this.prisma.postRating.aggregate({ where: { postId: id }, _avg: { score: true }, _count: { _all: true } });
+    return serializePost(post, { average: rating._avg.score, count: rating._count._all });
   }
 
   async create(authorId: number, user: AuthUser, dto: CreatePostDto) {
-    const body = dto.body.trim();
-    if (!body) {
-      throw new BadRequestException("帖子正文不能为空");
-    }
-
-    const community = await this.prisma.community.findFirst({
-      where: { id: dto.communityId, status: "NORMAL" },
-      select: {
-        id: true,
-        ownerId: true,
-        memberPostingOnly: true,
-        status: true,
-      },
-    });
-    if (!community) {
-      throw new NotFoundException("社区不存在或已停用");
-    }
-    await this.permissions.assertCanPost(user, community);
-
-    const section = await this.prisma.section.findFirst({
-      where: {
-        id: dto.sectionId,
-        communityId: dto.communityId,
-        status: "NORMAL",
-      },
-      select: { id: true },
-    });
-    if (!section) {
-      throw new BadRequestException("分区不属于当前社区或不可用");
-    }
-
-    const post = await this.prisma.post.create({
-      data: {
-        authorId,
-        communityId: dto.communityId,
-        sectionId: dto.sectionId,
-        title: dto.title?.trim() || null,
-        body,
-      },
-      select: postSelect,
-    });
-    return serializePost(post);
+    const title = dto.title?.trim() || null;
+    const body = dto.body?.trim() ?? "";
+    const fileIds = [...new Set(dto.fileIds)];
+    const tagIds = [...new Set(dto.tagIds)];
+    this.assertPayload(body, fileIds, tagIds);
+    const postType = dto.postType ?? "NORMAL";
+    const special = parseSpecial(postType, dto.special);
+    const section = await this.postingSection(user, dto.communityId, dto.sectionId);
+    if (postType === "QNA" && !body) throw new BadRequestException("问答帖子必须填写问题");
+    if (postType === "QNA" && dto.commentsEnabled === false) throw new BadRequestException("问答帖子必须开启评论以收集回答");
+    this.checkRules(section.postingRules, postType, { title, body, attachments: fileIds.length, tags: tagIds.length });
+    await this.validateTags(this.prisma, tagIds);
+    const files = await this.files.attachable(this.prisma, fileIds, dto.communityId, authorId);
+    const ref = { authorId, communityId: dto.communityId, sectionId: dto.sectionId, targetType: "POST" as const };
+    const decision = await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name) });
+    return this.prisma.$transaction(async (tx) => {
+      const currentSection = await tx.section.findFirst({
+        where: { id: dto.sectionId, communityId: dto.communityId, status: "NORMAL", community: { status: "NORMAL" } },
+      });
+      if (!currentSection) throw new ConflictException("社区或分区状态已变化");
+      this.checkRules(currentSection.postingRules, postType, { title, body, attachments: fileIds.length, tags: tagIds.length });
+      await this.validateTags(tx, tagIds);
+      await this.files.attachable(tx, fileIds, dto.communityId, authorId);
+      const post = await tx.post.create({
+        data: {
+          authorId, title, body, postType, communityId: dto.communityId, sectionId: dto.sectionId,
+          status: this.moderation.contentStatus(decision),
+          commentsEnabled: dto.commentsEnabled ?? undefined, ratingEnabled: dto.ratingEnabled ?? undefined,
+          tags: { create: tagIds.map((tagId) => ({ tagId })) },
+          attachments: { create: fileIds.map((fileId, displayOrder) => ({ fileId, displayOrder })) },
+          ...(special ? { special: { create: special } } : {}),
+        },
+        select: postSelect,
+      });
+      await this.moderation.record(tx, { ...ref, targetId: post.id }, decision);
+      return serializePost(post);
+    }, { isolationLevel: "Serializable" });
   }
 
   async update(user: AuthUser, id: number, dto: UpdatePostDto) {
-    if (dto.title === undefined && dto.body === undefined) {
-      throw new BadRequestException("没有需要更新的内容");
-    }
-
+    if (Object.values(dto).every((value) => value === undefined)) throw new BadRequestException("没有需要更新的内容");
     const post = await this.prisma.post.findUnique({
       where: { id },
-      select: {
-        authorId: true,
-        communityId: true,
-        status: true,
+      include: {
+        attachments: { orderBy: { displayOrder: "asc" }, select: { fileId: true } },
+        tags: { select: { tagId: true } }, special: { include: { _count: { select: { entries: true } } } },
       },
     });
-    if (!post || post.status === "DELETED") {
-      throw new NotFoundException("帖子不存在或已删除");
-    }
-    const canManage = await this.permissions.canManageCommunity(
-      user,
-      post.communityId,
-    );
-    if (post.authorId !== user.sub && !canManage) {
+    if (!post || post.status === "DELETED") throw new NotFoundException("帖子不存在或已删除");
+    if (post.authorId !== user.sub && !(await this.permissions.canManageCommunity(user, post.communityId))) {
       throw new ForbiddenException("只能修改自己发布的帖子");
     }
-
-    const body = dto.body?.trim();
-    if (dto.body !== undefined && !body) {
-      throw new BadRequestException("帖子正文不能为空");
+    if (post.status === "HIDDEN" && post.authorId === user.sub && !(await this.permissions.canManageCommunity(user, post.communityId))) {
+      throw new ForbiddenException("已隐藏的帖子需要由管理员处理");
     }
-
-    const updated = await this.prisma.post.update({
-      where: { id },
-      data: {
-        ...(dto.title !== undefined ? { title: dto.title.trim() || null } : {}),
-        ...(body !== undefined ? { body } : {}),
-      },
-      select: postSelect,
-    });
-    return serializePost(updated);
+    const title = dto.title === undefined ? post.title : dto.title?.trim() || null;
+    const body = dto.body === undefined ? post.body ?? "" : dto.body.trim();
+    const previousFiles = (post.attachments ?? []).map(({ fileId }) => fileId);
+    const previousTags = (post.tags ?? []).map(({ tagId }) => tagId);
+    const fileIds = dto.fileIds === undefined ? previousFiles : [...new Set(dto.fileIds)];
+    const tagIds = dto.tagIds === undefined ? previousTags : [...new Set(dto.tagIds)];
+    if (post.postType === "QNA" && (!body || dto.commentsEnabled === false)) throw new BadRequestException("问答帖子必须填写问题并开启评论");
+    this.assertPayload(body, fileIds, tagIds);
+    if (dto.special !== undefined && post.special && (post.special._count.entries || post.special.closedAt)) {
+      throw new ConflictException("已有参与记录或已结束的活动不能修改规则");
+    }
+    const special = dto.special === undefined ? null : parseSpecial(post.postType, dto.special);
+    const ref = { targetType: "POST" as const, targetId: id, authorId: post.authorId, communityId: post.communityId, sectionId: post.sectionId };
+    const files = await this.files.attachable(this.prisma, fileIds, post.communityId, user.sub, previousFiles);
+    await this.validateTags(this.prisma, tagIds, previousTags);
+    const contentChanged = dto.title !== undefined || dto.body !== undefined || dto.fileIds !== undefined || dto.special !== undefined;
+    const decision = contentChanged ? await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name) }) : null;
+    return this.prisma.$transaction(async (tx) => {
+      await this.files.attachable(tx, fileIds, post.communityId, user.sub, previousFiles);
+      await this.validateTags(tx, tagIds, previousTags);
+      const changed = await tx.post.updateMany({
+        where: { id, updatedAt: post.updatedAt, status: post.status },
+        data: { title, body, commentsEnabled: dto.commentsEnabled ?? undefined, ratingEnabled: dto.ratingEnabled ?? undefined,
+          status: decision && post.status !== "HIDDEN" ? this.moderation.contentStatus(decision) : undefined },
+      });
+      if (!changed.count) throw new ConflictException("帖子已修改，请刷新后再试");
+      if (dto.tagIds !== undefined) {
+        await tx.postTag.deleteMany({ where: { postId: id } });
+        await tx.postTag.createMany({ data: tagIds.map((tagId) => ({ postId: id, tagId })) });
+      }
+      if (dto.fileIds !== undefined) {
+        await tx.postAttachment.deleteMany({ where: { postId: id } });
+        await tx.postAttachment.createMany({ data: fileIds.map((fileId, displayOrder) => ({ postId: id, fileId, displayOrder })) });
+      }
+      if (special) {
+        const state = await tx.specialPost.findUnique({ where: { postId: id }, include: { _count: { select: { entries: true } } } });
+        if (state?._count.entries || state?.closedAt) throw new ConflictException("已有参与记录或已结束的活动不能修改规则");
+        await tx.specialPost.update({ where: { postId: id }, data: special });
+      }
+      if (decision) await this.moderation.record(tx, ref, post.status === "HIDDEN" ? { ...decision, verdict: "HIDE" } : decision);
+      const updated = await tx.post.findUniqueOrThrow({ where: { id }, select: postSelect });
+      return serializePost(updated);
+    }, { isolationLevel: "Serializable" });
   }
 
   async remove(user: AuthUser, id: number) {
-    const post = await this.prisma.post.findUnique({
-      where: { id },
-      select: {
-        authorId: true,
-        communityId: true,
-        status: true,
-      },
-    });
-    if (!post || post.status === "DELETED") {
-      throw new NotFoundException("帖子不存在或已删除");
+    const post = await this.prisma.post.findUnique({ where: { id }, select: { authorId: true, communityId: true, sectionId: true, status: true } });
+    if (!post || post.status === "DELETED") throw new NotFoundException("帖子不存在或已删除");
+    if (post.authorId !== user.sub) {
+      if (!(await this.permissions.canManageCommunity(user, post.communityId))) throw new ForbiddenException("只能删除自己发布的帖子");
+      await this.moderation.review(user, id, { targetType: "POST", verdict: "DELETE", reason: "管理员通过帖子接口删除" });
+      return;
     }
-    const canManage = await this.permissions.canManageCommunity(
-      user,
-      post.communityId,
-    );
-    if (post.authorId !== user.sub && !canManage) {
-      throw new ForbiddenException("只能删除自己发布的帖子");
-    }
-    await this.prisma.post.update({
-      where: { id },
-      data: { status: "DELETED" },
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.post.updateMany({ where: { id, status: { not: "DELETED" } }, data: { status: "DELETED" } });
+      if (!result.count) throw new NotFoundException("帖子不存在或已删除");
+      await this.moderation.ownerDeleted(tx, { ...post, targetId: id, targetType: "POST" }, user);
     });
+  }
+
+  private async postingSection(user: AuthUser, communityId: number, sectionId: number) {
+    const community = await this.prisma.community.findUnique({ where: { id: communityId } });
+    if (!community) throw new NotFoundException("社区不存在");
+    await this.permissions.assertCanPost(user, community);
+    const section = await this.prisma.section.findFirst({ where: { id: sectionId, communityId, status: "NORMAL" } });
+    if (!section) throw new BadRequestException("分区不属于当前社区或不可用");
+    return section;
+  }
+
+  private assertPayload(body: string, fileIds: string[], tagIds: number[]) {
+    if (!body && !fileIds.length) throw new BadRequestException("正文与附件至少填写一项");
+    if (tagIds.length > 5) throw new BadRequestException("单个帖子最多添加 5 个标签");
+  }
+
+  private async validateTags(tx: Prisma.TransactionClient, tagIds: number[], existing: number[] = []) {
+    const added = tagIds.filter((tagId) => !existing.includes(tagId));
+    if (added.length && await tx.tag.count({ where: { id: { in: added }, active: true } }) !== added.length) {
+      throw new BadRequestException("标签不存在或已停用");
+    }
+  }
+
+  private checkRules(rules: Prisma.JsonValue, type: string, fields: { title: string | null; body: string; attachments: number; tags: number }) {
+    if (!rules || typeof rules !== "object" || Array.isArray(rules)) return;
+    if (typeof rules.effectiveAt === "string" && Date.parse(rules.effectiveAt) > Date.now()) return;
+    if (Array.isArray(rules.allowedTypes) && !rules.allowedTypes.includes(type)) throw new BadRequestException("该分区不允许发布此类帖子");
+    const labels = { title: "标题", body: "正文", attachments: "附件", tags: "标签" } as const;
+    for (const field of Array.isArray(rules.requiredFields) ? rules.requiredFields : []) {
+      if (typeof field === "string" && Object.hasOwn(fields, field) && !fields[field as keyof typeof fields]) {
+        throw new BadRequestException(`该分区要求填写${labels[field as keyof typeof labels]}`);
+      }
+    }
   }
 }

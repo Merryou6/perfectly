@@ -1,0 +1,66 @@
+import { BadRequestException } from "@nestjs/common";
+
+function object(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new BadRequestException("活动配置必须是对象");
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown, label: string, limit = 100) {
+  if (typeof value !== "string" || !value.trim() || value.length > limit) throw new BadRequestException(`${label} 必须填写且不超过 ${limit} 字`);
+  return value.trim();
+}
+
+function integer(value: unknown, label: string, min: number, max: number) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+    throw new BadRequestException(`${label} 必须是 ${min}–${max} 之间的整数`);
+  }
+  return value;
+}
+
+function time(value: unknown, required = false) {
+  if (value === undefined && !required) return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))) {
+    throw new BadRequestException("活动时间必须使用带时区的 ISO 时间");
+  }
+  return new Date(value);
+}
+
+function options(value: unknown, minimum: number) {
+  if (!Array.isArray(value) || value.length < minimum || value.length > 20) throw new BadRequestException(`需要 ${minimum}–20 个选项`);
+  const values = value.map((option) => text(option, "选项"));
+  if (new Set(values).size !== values.length) throw new BadRequestException("活动选项不能重复");
+  return values.map((label, index) => ({ id: index + 1, label }));
+}
+
+export function parseSpecial(type: string, input: unknown) {
+  if (type === "NORMAL") {
+    if (input !== undefined) throw new BadRequestException("普通帖子不接受活动配置");
+    return null;
+  }
+  const props = type === "QNA" && input === undefined ? {} : object(input);
+  const startsAt = time(props.startsAt, type === "PREDICTION");
+  const endsAt = time(props.endsAt, type === "LOTTERY" || type === "PREDICTION");
+  if (endsAt && (endsAt <= new Date() || (startsAt && endsAt <= startsAt))) throw new BadRequestException("结束时间必须晚于当前时间及开始时间");
+  switch (type) {
+    case "POLL": {
+      const entries = options(props.options, 2);
+      const maxChoices = integer(props.maxChoices ?? 1, "最多选择数量", 1, entries.length);
+      return { startsAt, endsAt, config: { type, topic: text(props.topic, "投票主题"), options: entries, maxChoices, resultsAfterClose: props.resultsAfterClose === true } };
+    }
+    case "RATING": {
+      const min = integer(props.min ?? 1, "最低分", 0, 99);
+      const max = integer(props.max ?? 5, "最高分", min + 1, 100);
+      return { startsAt, endsAt, config: { type, topic: text(props.topic, "打分主题"), options: options(props.options, 1), min, max,
+        description: props.description ? text(props.description, "打分说明", 500) : "" } };
+    }
+    case "LOTTERY":
+      return { startsAt, endsAt, config: { type, prize: text(props.prize, "奖品", 255), winnerCount: integer(props.winnerCount, "中奖人数", 1, 100),
+        memberOnly: props.memberOnly === true } };
+    case "PREDICTION":
+      return { startsAt, endsAt, config: { type, topic: text(props.topic, "竞猜问题"), options: options(props.options, 2) } };
+    case "QNA":
+      return { startsAt, endsAt, config: { type } };
+    default:
+      throw new BadRequestException("不支持的帖子类型");
+  }
+}

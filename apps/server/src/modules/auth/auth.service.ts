@@ -8,6 +8,7 @@ import { JwtService } from "@nestjs/jwt";
 import type { UserRole, UserStatus } from "@perfectly/contracts";
 import bcrypt from "bcrypt";
 import { randomUUID } from "node:crypto";
+import { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { ChangePasswordDto } from "../user/dto/change-password.dto";
 import type { AuthUser } from "./current-user.decorator";
@@ -42,34 +43,47 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
-    const user = await this.prisma.user.create({
-      data: {
-        username,
-        passwordHash,
-        displayName: dto.displayName?.trim() || username,
-      },
-      select: publicUserSelect,
-    });
-    return this.issueSession(user);
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: { username, passwordHash, displayName: dto.displayName?.trim() || username },
+          select: publicUserSelect,
+        });
+        return this.issueSession(user, tx);
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictException("用户名已被占用");
+      }
+      throw error;
+    }
   }
 
   async login(dto: LoginDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { username: dto.username.trim() },
+    const username = dto.username.trim();
+    const result = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM user WHERE username = ${username} FOR UPDATE`;
+      if (!rows.length) return { error: "用户名或密码错误" };
+      const user = await tx.user.findUniqueOrThrow({ where: { id: rows[0].id } });
+      const now = new Date();
+      if (user.loginLockedUntil && user.loginLockedUntil > now) return { error: "账号已临时锁定，请 15 分钟后重试" };
+      const valid = Buffer.byteLength(dto.password) <= 72 && await bcrypt.compare(dto.password, user.passwordHash);
+      if (!valid || user.status !== "ACTIVE") {
+        if (user.status === "ACTIVE") {
+          const failedLogins = (user.loginLockedUntil ? 0 : user.failedLogins) + 1;
+          await tx.user.update({
+            where: { id: user.id }, data: { failedLogins, loginLockedUntil: failedLogins >= 5 ? new Date(+now + 15 * 60_000) : null },
+          });
+        }
+        return { error: "用户名或密码错误" };
+      }
+      const safeUser = await tx.user.update({
+        where: { id: user.id }, data: { failedLogins: 0, loginLockedUntil: null }, select: publicUserSelect,
+      });
+      return { session: await this.issueSession(safeUser, tx) };
     });
-    if (!user) {
-      throw new UnauthorizedException("用户名或密码错误");
-    }
-    const valid = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!valid) {
-      throw new UnauthorizedException("用户名或密码错误");
-    }
-    if (user.status !== "ACTIVE") {
-      throw new UnauthorizedException("账号当前不可用");
-    }
-
-    const { passwordHash: _, ...safeUser } = user;
-    return this.issueSession(safeUser);
+    if (!result.session) throw new UnauthorizedException(result.error);
+    return result.session;
   }
 
   async getProfile(userId: number) {
@@ -114,19 +128,19 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
-    const updatedUser = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.user.update({
-        where: { id: user.sub },
-        data: { passwordHash },
-        select: publicUserSelect,
+    return this.prisma.$transaction(async (tx) => {
+      const changed = await tx.user.updateMany({
+        where: { id: user.sub, status: "ACTIVE", passwordHash: currentUser.passwordHash },
+        data: { passwordHash, failedLogins: 0, loginLockedUntil: null },
       });
+      if (!changed.count) throw new ConflictException("账号已变化，请重新登录");
+      const updated = await tx.user.findUniqueOrThrow({ where: { id: user.sub }, select: publicUserSelect });
       await tx.authSession.updateMany({
         where: { userId: updated.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-      return updated;
+      return this.issueSession(updated, tx);
     });
-    return this.issueSession(updatedUser);
   }
 
   private async issueSession(user: {
@@ -137,10 +151,10 @@ export class AuthService {
     role: UserRole;
     status: UserStatus;
     createdAt: Date;
-  }) {
+  }, tx: Prisma.TransactionClient) {
     const sessionId = randomUUID();
     const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000);
-    await this.prisma.authSession.create({
+    await tx.authSession.create({
       data: {
         id: sessionId,
         userId: user.id,
@@ -161,6 +175,7 @@ export class AuthService {
   }
 
   private assertPasswordPolicy(password: string) {
+    if (Buffer.byteLength(password) > 72) throw new BadRequestException("密码 UTF-8 编码不能超过 72 字节");
     const categories = [
       /[a-z]/.test(password),
       /[A-Z]/.test(password),

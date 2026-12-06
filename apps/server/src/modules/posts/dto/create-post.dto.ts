@@ -1,14 +1,10 @@
 import { Type } from "class-transformer";
-import {
-  IsInt,
-  IsOptional,
-  IsString,
-  MaxLength,
-  Min,
-  MinLength,
-} from "class-validator";
+import { IsIn, IsInt, IsOptional, Min } from "class-validator";
+import { UpdatePostDto } from "./update-post.dto";
 
-export class CreatePostDto {
+export const postTypes = ["NORMAL", "POLL", "RATING", "LOTTERY", "QNA", "PREDICTION"] as const;
+
+export class CreatePostDto extends UpdatePostDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -20,12 +16,6 @@ export class CreatePostDto {
   sectionId: number;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  title?: string;
-
-  @IsString()
-  @MinLength(1, { message: "帖子正文不能为空" })
-  @MaxLength(20000, { message: "帖子正文不能超过 20000 个字符" })
-  body: string;
+  @IsIn(postTypes)
+  postType?: typeof postTypes[number];
 }

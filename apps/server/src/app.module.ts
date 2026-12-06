@@ -1,11 +1,14 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_FILTER, APP_INTERCEPTOR } from "@nestjs/core";
+import { SocialModule } from "./modules/social/social.module";
+import { AdminModule } from "./modules/admin/admin.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CommunityModule } from "./modules/community/community.module";
 import { CommunityPageModule } from "./modules/community-page/community-page.module";
 import { FileModule } from "./modules/file/file.module";
 import { ModerationModule } from "./modules/moderation/moderation.module";
+import { InteractionModule } from "./modules/interaction/interaction.module";
 import { HealthController } from "./modules/health/health.controller";
 import { PostsModule } from "./modules/posts/posts.module";
 import { UserModule } from "./modules/user/user.module";
@@ -28,7 +31,10 @@ import { ResponseInterceptor } from "./common/response.interceptor";
     FileModule,
     ModerationModule,
     PostsModule,
+    InteractionModule,
     UserModule,
+    SocialModule,
+    AdminModule,
   ],
   controllers: [HealthController],
   providers: [

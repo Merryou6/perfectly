@@ -26,6 +26,18 @@ export class PostsController {
     return this.postsService.list(query);
   }
 
+  @Get("mine")
+  @UseGuards(JwtAuthGuard)
+  mine(@CurrentUser() user: AuthUser, @Query() query: ListPostsDto) {
+    return this.postsService.listMine(user, query);
+  }
+
+  @Get("mine/:id")
+  @UseGuards(JwtAuthGuard)
+  getMine(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number) {
+    return this.postsService.get(id, user);
+  }
+
   @Get(":id")
   get(@Param("id", ParseIntPipe) id: number) {
     return this.postsService.get(id);
