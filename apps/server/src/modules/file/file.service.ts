@@ -1,0 +1,247 @@
+import {
+  BadRequestException, ConflictException, ForbiddenException, Injectable,
+  NotFoundException, ServiceUnavailableException,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { JwtService } from "@nestjs/jwt";
+import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { extname, resolve } from "node:path";
+import { promisify } from "node:util";
+import { PermissionService } from "../../common/permissions/permission.service";
+import { pagination } from "../../common/query";
+import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
+import type { DriveFile, Prisma } from "../../generated/prisma/client";
+import { PrismaService } from "../../prisma/prisma.service";
+import type { AuthUser } from "../auth/current-user.decorator";
+
+const run = promisify(execFile);
+const FILE_ROUTE = "/api/v1/files";
+export const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
+const publicComment: Prisma.CommentWhereInput = {
+  status: "PUBLISHED",
+  OR: [{ parentId: null }, { parent: { status: "PUBLISHED" } }],
+  post: { status: "PUBLISHED" },
+};
+
+interface Upload {
+  originalname: string;
+  mimetype: string;
+  buffer: Buffer;
+  size: number;
+}
+
+const formats = [
+  { extensions: [".png"], mimes: ["image/png"], kind: "IMAGE", matches: (b: Buffer) => b.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) },
+  { extensions: [".jpg", ".jpeg"], mimes: ["image/jpeg"], kind: "IMAGE", matches: (b: Buffer) => b.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex")) },
+  { extensions: [".gif"], mimes: ["image/gif"], kind: "IMAGE", matches: (b: Buffer) => /^GIF8[79]a/.test(b.toString("ascii", 0, 6)) },
+  { extensions: [".webp"], mimes: ["image/webp"], kind: "IMAGE", matches: (b: Buffer) => b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP" },
+  { extensions: [".mp4", ".mov", ".m4v"], mimes: ["video/mp4", "video/quicktime", "video/x-m4v"], kind: "VIDEO", matches: (b: Buffer) => b.toString("ascii", 4, 8) === "ftyp" },
+  { extensions: [".webm"], mimes: ["video/webm", "audio/webm"], kind: "VIDEO", matches: (b: Buffer) => b.subarray(0, 4).equals(Buffer.from("1a45dfa3", "hex")) },
+  { extensions: [".mp3"], mimes: ["audio/mpeg"], kind: "AUDIO", matches: (b: Buffer) => b.toString("ascii", 0, 3) === "ID3" || (b[0] === 255 && (b[1] & 224) === 224) },
+  { extensions: [".ogg", ".opus"], mimes: ["audio/ogg", "application/ogg"], kind: "AUDIO", matches: (b: Buffer) => b.toString("ascii", 0, 4) === "OggS" },
+  { extensions: [".wav"], mimes: ["audio/wav", "audio/x-wav"], kind: "AUDIO", matches: (b: Buffer) => b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WAVE" },
+  { extensions: [".pdf"], mimes: ["application/pdf"], kind: "FILE", matches: (b: Buffer) => b.toString("ascii", 0, 5) === "%PDF-" },
+  { extensions: [".zip"], mimes: ["application/zip", "application/x-zip-compressed"], kind: "FILE", matches: (b: Buffer) => b.subarray(0, 4).equals(Buffer.from("504b0304", "hex")) || b.subarray(0, 4).equals(Buffer.from("504b0506", "hex")) },
+] as const;
+
+export function attachmentData(file: DriveFile, url = `${FILE_ROUTE}/${file.id}/content`) {
+  return {
+    id: file.id, kind: file.kind, url, name: file.name, mimeType: file.mimeType,
+    size: file.size, duration: file.duration ?? undefined,
+  };
+}
+
+@Injectable()
+export class FileService {
+  private readonly directory: string;
+  private processing = 0;
+
+  constructor(
+    private readonly prisma: PrismaService, private readonly permissions: PermissionService,
+    private readonly config: ConfigService, private readonly jwt: JwtService,
+  ) {
+    this.directory = resolve(config.get("UPLOAD_DIR", "../../.local/uploads"));
+  }
+
+  async upload(user: AuthUser, communityId: number, shared: boolean, upload: Upload | undefined) {
+    if (!upload?.buffer.length || upload.size > MAX_UPLOAD_BYTES) {
+      throw new BadRequestException("请上传非空文件，单文件最大 64 MiB");
+    }
+    const community = await this.prisma.community.findUnique({ where: { id: communityId } });
+    if (!community) throw new NotFoundException("社区不存在");
+    if (shared) {
+      await this.permissions.assertCanAccessSharedFiles(user, communityId);
+      if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可上传文件");
+    } else {
+      // An authenticated non-member can upload for a public-posting community or for a comment.
+      if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可上传文件");
+    }
+    const name = upload.originalname.split(/[\\/]/).pop()?.replace(/[\x00-\x1f\x7f]/g, "") ?? "";
+    if (!name || name.length > 255) throw new BadRequestException("文件名长度不合法");
+    const extension = extname(name).toLowerCase();
+    const format = formats.find((entry) =>
+      (entry.extensions as readonly string[]).includes(extension)
+      && (entry.mimes as readonly string[]).includes(upload.mimetype) && entry.matches(upload.buffer),
+    );
+    if (!format) throw new BadRequestException("文件类型不受支持，或扩展名、MIME 与文件内容不一致");
+    const media = format.kind === "VIDEO" || format.kind === "AUDIO";
+    if (media && this.processing >= 2) throw new ServiceUnavailableException("媒体处理繁忙，请稍后重试");
+    if (media) this.processing++;
+    const id = randomUUID();
+    const path = this.path(id);
+    const input = `${path}.input`;
+    const output = `${path}.mp4`;
+    try {
+      await mkdir(this.directory, { recursive: true, mode: 0o700 });
+      await this.prisma.driveFile.create({
+        data: { id, communityId, uploaderId: user.sub, name, mimeType: upload.mimetype,
+          kind: format.kind, size: upload.size, status: "PROCESSING", shared },
+      });
+      try {
+        await writeFile(input, upload.buffer, { mode: 0o600, flag: "wx" });
+        let duration: number | undefined;
+        let mimeType = upload.mimetype;
+        let kind: DriveFile["kind"] = format.kind;
+        if (media) {
+          const probe = await run(this.config.get("FFPROBE_PATH", "ffprobe"), [
+            "-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", "-protocol_whitelist", "file", input,
+          ], { timeout: 12_000, maxBuffer: 256_000 });
+          const data = JSON.parse(probe.stdout) as { streams?: { codec_type: string }[]; format?: { duration?: string } };
+          const seconds = Number(data.format?.duration);
+          if (Number.isFinite(seconds) && seconds > 0) duration = seconds;
+          if (format.kind === "VIDEO" && data.streams?.some(({ codec_type }) => codec_type === "video")) {
+            await run(this.config.get("FFMPEG_PATH", "ffmpeg"), [
+              "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", input, "-map", "0:v:0", "-map", "0:a:0?",
+              "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+              "-pix_fmt", "yuv420p", "-c:a", "aac", "-fs", String(MAX_UPLOAD_BYTES + 1), "-movflags", "+faststart", output,
+            ], { timeout: 120_000, maxBuffer: 256_000 });
+            mimeType = "video/mp4";
+            await rename(output, path);
+          } else {
+            if (!data.streams?.some(({ codec_type }) => codec_type === "audio")) throw new Error("Missing audio stream");
+            if (format.kind === "VIDEO" && extension !== ".webm") throw new Error("Missing video stream");
+            kind = "AUDIO";
+            if (extension === ".webm") mimeType = "audio/webm";
+            await rename(input, path);
+          }
+        } else {
+          await rename(input, path);
+        }
+        const { size } = await stat(path);
+        if (size <= 0 || size >= MAX_UPLOAD_BYTES + 1) throw new Error("Output exceeds upload size limit");
+        const file = await this.prisma.driveFile.update({
+          where: { id }, data: { status: "READY", size, kind, mimeType, duration },
+        });
+        return this.describe(file);
+      } catch {
+        await rm(path, { force: true });
+        const file = await this.prisma.driveFile.update({
+          where: { id }, data: { status: "FAILED", error: "文件处理失败，请检查格式或重新上传" },
+        });
+        return this.describe(file);
+      }
+    } finally {
+      if (media) this.processing--;
+      await Promise.all([rm(input, { force: true }), rm(output, { force: true })]);
+    }
+  }
+
+  async attachable(tx: Prisma.TransactionClient, ids: string[], communityId: number, uploaderId: number, existing: string[] = []) {
+    if (!ids.length) return [];
+    const files = await tx.driveFile.findMany({ where: { id: { in: ids }, communityId, status: "READY" } });
+    const map = new Map(files.map((file) => [file.id, file]));
+    if (map.size !== ids.length) throw new BadRequestException("附件不存在、尚未就绪或不属于当前社区");
+    if (files.some((file) => !file.shared && file.uploaderId !== uploaderId && !existing.includes(file.id))) {
+      throw new ForbiddenException("不能引用其他用户的未公开附件");
+    }
+    return ids.map((id) => map.get(id)!);
+  }
+
+  async list(user: AuthUser, communityId: number, query: PaginationQueryDto) {
+    await this.permissions.assertCanAccessSharedFiles(user, communityId);
+    const { page, pageSize, skip } = pagination(query);
+    const where = { communityId, shared: true, status: "READY" as const };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.driveFile.findMany({ where, skip, take: pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }),
+      this.prisma.driveFile.count({ where }),
+    ]);
+    return { items: items.map((item) => this.describe(item)), total, page, pageSize };
+  }
+
+  async inspect(user: AuthUser, id: string) {
+    return this.describe(await this.authorizedFile(user, id));
+  }
+
+  async remove(user: AuthUser, id: string) {
+    const file = await this.authorizedFile(user, id);
+    if (file.uploaderId !== user.sub) await this.permissions.assertCanManageCommunity(user, file.communityId);
+    if (file.status === "PROCESSING") throw new ConflictException("文件正在处理中");
+    await this.prisma.$transaction(async (tx) => {
+      const references = await tx.driveFile.findUniqueOrThrow({ where: { id }, include: { _count: { select: { posts: true, comments: true } } } });
+      if (references._count.posts || references._count.comments) throw new ConflictException("请先从帖子或评论中移除文件引用");
+      await tx.driveFile.update({ where: { id }, data: { status: "DELETED" } });
+      await tx.auditLog.create({ data: { actorId: user.sub, communityId: file.communityId, action: "DELETE_FILE", details: { id } } });
+    }, { isolationLevel: "Serializable" });
+    await rm(this.path(id), { force: true });
+    return null;
+  }
+
+  async downloadable(user: AuthUser, id: string) {
+    const file = await this.authorizedFile(user, id);
+    if (file.status !== "READY") throw new NotFoundException("文件不可用");
+    return { file, path: this.path(file.id) };
+  }
+
+  private async authorizedFile(user: AuthUser, id: string) {
+    const file = await this.prisma.driveFile.findUnique({ where: { id } });
+    if (!file || file.status === "DELETED") throw new NotFoundException("文件不存在");
+    if (file.uploaderId === user.sub || await this.permissions.canManageCommunity(user, file.communityId)) return file;
+    if (!file.shared) throw new NotFoundException("文件不存在");
+    await this.permissions.assertCanAccessSharedFiles(user, file.communityId);
+    return file;
+  }
+
+  async publicContent(id: string, ticket?: string) {
+    let file = await this.prisma.driveFile.findFirst({
+      where: { id, status: "READY", OR: [
+        { posts: { some: { post: { status: "PUBLISHED" } } } },
+        { comments: { some: { comment: publicComment } } },
+      ] },
+    });
+    if (!file && ticket) {
+      const claims = await this.jwt.verifyAsync<{ fileId: string; sessionId: string }>(ticket, { audience: "file-preview" })
+        .catch(() => null);
+      if (claims?.fileId === id) {
+        const session = await this.prisma.authSession.findFirst({
+          where: { id: claims.sessionId, revokedAt: null, expiresAt: { gt: new Date() }, user: { status: "ACTIVE" } },
+          include: { user: { select: { role: true, username: true } } },
+        });
+        const candidate = await this.prisma.driveFile.findFirst({ where: { id, status: "READY" } });
+        if (session && candidate && await this.permissions.canManageCommunity({
+          sub: session.userId, sessionId: session.id, ...session.user,
+        }, candidate.communityId)) file = candidate;
+      }
+    }
+    if (!file) throw new NotFoundException("文件不存在或不可公开访问");
+    return { file, path: this.path(file.id) };
+  }
+
+  preview(file: DriveFile, user: AuthUser) {
+    const ticket = this.jwt.sign({ fileId: file.id, sessionId: user.sessionId }, { audience: "file-preview", expiresIn: "5m" });
+    return attachmentData(file, `${FILE_ROUTE}/${file.id}/content?ticket=${ticket}`);
+  }
+
+  private describe(file: DriveFile) {
+    return {
+      ...attachmentData(file), communityId: file.communityId, uploaderId: file.uploaderId,
+      status: file.status, shared: file.shared, error: file.error, createdAt: file.createdAt,
+      downloadUrl: `${FILE_ROUTE}/${file.id}/download`,
+    };
+  }
+
+  private path(id: string) {
+    return resolve(this.directory, id);
+  }
+}

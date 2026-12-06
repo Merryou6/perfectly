@@ -11,6 +11,7 @@ import type {
 } from "@perfectly/contracts";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
+import { lockCommunity } from "./community-management.service";
 import { JoinCommunityDto } from "./dto/join-community.dto";
 import { ListCommunitiesDto } from "./dto/list-communities.dto";
 
@@ -68,7 +69,10 @@ export class CommunityService {
   async list(query: ListCommunitiesDto) {
     const page = query.page ?? 1;
     const pageSize = Math.min(query.pageSize ?? 20, 100);
-    const where = { status: "NORMAL" as const };
+    const keyword = query.keyword?.trim();
+    const where = {
+      ...(keyword ? { OR: [{ name: { contains: keyword } }, { description: { contains: keyword } }] } : {}),
+    };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.community.findMany({
         where,
@@ -90,7 +94,7 @@ export class CommunityService {
 
   async get(id: number): Promise<CommunityDetail> {
     const community = await this.prisma.community.findFirst({
-      where: { id, status: "NORMAL" },
+      where: { id },
       select: {
         ...communitySelect,
         sections: {
@@ -119,7 +123,7 @@ export class CommunityService {
     communityId: number,
     userId: number,
   ): Promise<CommunityViewerState> {
-    await this.assertCommunityExists(communityId);
+    if (!(await this.prisma.community.count({ where: { id: communityId } }))) throw new NotFoundException("社区不存在");
     const [membership, joinRequest] = await this.prisma.$transaction([
       this.prisma.communityMember.findUnique({
         where: { communityId_userId: { communityId, userId } },
@@ -149,84 +153,52 @@ export class CommunityService {
     user: AuthUser,
     dto: JoinCommunityDto,
   ): Promise<JoinCommunityResult> {
-    const community = await this.assertCommunityExists(communityId);
-    const existingMembership = await this.prisma.communityMember.findUnique({
-      where: { communityId_userId: { communityId, userId: user.sub } },
-      select: { id: true, role: true, status: true },
+    return this.prisma.$transaction(async (tx) => {
+      await lockCommunity(tx, communityId);
+      const community = await tx.community.findUniqueOrThrow({ where: { id: communityId } });
+      if (community.status !== "NORMAL") throw new BadRequestException("社区当前不接受加入申请");
+      const userId = user.sub;
+      const where = { communityId_userId: { communityId, userId } };
+      const select = { id: true, role: true, status: true } as const;
+      const existing = await tx.communityMember.findUnique({ where, select });
+      if (existing?.status === "APPROVED") return { membership: existing, joinRequest: null };
+
+      const approved = user.role === "ADMIN" || community.ownerId === userId || !community.joinApprovalRequired;
+      const status = approved ? "APPROVED" : "PENDING";
+      const role = community.ownerId === userId ? "ADMIN" : "MEMBER";
+      const joinedAt = approved ? new Date() : null;
+      const membership = await tx.communityMember.upsert({
+        where, create: { communityId, userId, role, status, joinedAt },
+        update: { role, status, joinedAt }, select,
+      });
+      const pending = { communityId, userId, status: "PENDING" as const };
+      if (approved) {
+        await tx.communityJoinRequest.updateMany({ where: pending, data: { status: "CANCELLED" } });
+        return { membership, joinRequest: null };
+      }
+      const request = await tx.communityJoinRequest.findFirst({ where: pending, orderBy: { id: "desc" } })
+        ?? await tx.communityJoinRequest.create({ data: { ...pending, reason: dto.reason?.trim() || null } });
+      return {
+        membership,
+        joinRequest: { id: request.id, status: request.status, createdAt: request.createdAt.toISOString() },
+      };
     });
-
-    if (existingMembership?.status === "APPROVED") {
-      return { membership: existingMembership, joinRequest: null };
-    }
-
-    const shouldApprove =
-      user.role === "ADMIN" ||
-      community.ownerId === user.sub ||
-      !community.joinApprovalRequired;
-
-    if (shouldApprove) {
-      const [membership] = await this.prisma.$transaction([
-        this.prisma.communityMember.upsert({
-          where: { communityId_userId: { communityId, userId: user.sub } },
-          update: {
-            role: community.ownerId === user.sub ? "ADMIN" : "MEMBER",
-            status: "APPROVED",
-            joinedAt: new Date(),
-          },
-          create: {
-            communityId,
-            userId: user.sub,
-            role: community.ownerId === user.sub ? "ADMIN" : "MEMBER",
-            status: "APPROVED",
-            joinedAt: new Date(),
-          },
-          select: { id: true, role: true, status: true },
-        }),
-        this.prisma.communityJoinRequest.updateMany({
-          where: { communityId, userId: user.sub, status: "PENDING" },
-          data: { status: "CANCELLED" },
-        }),
-      ]);
-      return { membership, joinRequest: null };
-    }
-
-    const pendingRequest = await this.prisma.communityJoinRequest.findFirst({
-      where: { communityId, userId: user.sub, status: "PENDING" },
-      orderBy: { createdAt: "desc" },
-      select: { id: true, status: true, createdAt: true },
-    });
-    const joinRequest =
-      pendingRequest ??
-      (await this.prisma.communityJoinRequest.create({
-        data: {
-          communityId,
-          userId: user.sub,
-          reason: dto.reason?.trim() || null,
-        },
-        select: { id: true, status: true, createdAt: true },
-      }));
-
-    return {
-      membership: existingMembership,
-      joinRequest: {
-        id: joinRequest.id,
-        status: joinRequest.status,
-        createdAt: joinRequest.createdAt.toISOString(),
-      },
-    };
   }
 
-  private async assertCommunityExists(id: number) {
-    if (!Number.isInteger(id) || id < 1) {
-      throw new BadRequestException("社区 ID 不合法");
-    }
-    const community = await this.prisma.community.findFirst({
-      where: { id, status: "NORMAL" },
-      select: { id: true, ownerId: true, joinApprovalRequired: true },
+  async leave(communityId: number, user: AuthUser) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockCommunity(tx, communityId);
+      const community = await tx.community.findUniqueOrThrow({ where: { id: communityId } });
+      if (community.ownerId === user.sub) throw new BadRequestException("社区所有者不能退出");
+      await tx.communityMember.updateMany({
+        where: { communityId, userId: user.sub, status: { in: ["APPROVED", "PENDING"] } },
+        data: { status: "LEFT", role: "MEMBER" },
+      });
+      await tx.communityJoinRequest.updateMany({
+        where: { communityId, userId: user.sub, status: "PENDING" },
+        data: { status: "CANCELLED" },
+      });
+      return null;
     });
-    if (!community) {
-      throw new NotFoundException("社区不存在或已停用");
-    }
-    return community;
   }
 }

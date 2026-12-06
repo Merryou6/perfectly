@@ -74,6 +74,17 @@ model User {
   reviewedJoinRequests CommunityJoinRequest[] @relation("JoinReviewer")
   pageVersions         CommunityPageVersion[]
   sessions             AuthSession[]
+  failedLogins         Int                    @default(0) @map("failed_logins")
+  loginLockedUntil     DateTime?              @map("login_locked_until")
+  comments             Comment[]
+  ratings              PostRating[]
+  files                DriveFile[]
+  notifications        Notification[]
+  participations       SpecialParticipation[]
+  messages             ChannelMessage[]
+  sentFriendRequests   Friendship[] @relation("FriendRequester")
+  receivedFriendRequests Friendship[] @relation("FriendRecipient")
+  fieldValues          CustomFieldValue[]
 
   @@index([status])
   @@map("user")
@@ -108,6 +119,14 @@ model Community {
   joinRequests         CommunityJoinRequest[]
   posts                Post[]
   pages                CommunityPage[]
+  files                DriveFile[]
+  moderationPolicy     ModerationPolicy?
+  theme                Json?
+  channels             Channel[]
+  fields               CustomField[]
+  leaderboards         Leaderboard[]
+  hooks                EventHook[]
+  announcements        CommunityAnnouncement[]
 
   @@index([status, createdAt])
   @@map("community")
@@ -119,6 +138,8 @@ model CommunityMember {
   userId      Int                   @map("user_id")
   role        CommunityMemberRole   @default(MEMBER)
   status      CommunityMemberStatus @default(PENDING)
+  postingRestricted Boolean @default(false) @map("posting_restricted")
+  muted             Boolean @default(false)
   joinedAt    DateTime?             @map("joined_at")
   createdAt   DateTime              @default(now()) @map("created_at")
   updatedAt   DateTime              @updatedAt @map("updated_at")
@@ -136,6 +157,7 @@ model CommunityJoinRequest {
   userId      Int               @map("user_id")
   status      JoinRequestStatus @default(PENDING)
   reason      String?           @db.VarChar(255)
+  reviewReason String? @map("review_reason") @db.VarChar(255)
   reviewerId  Int?              @map("reviewer_id")
   reviewedAt  DateTime?         @map("reviewed_at")
   createdAt   DateTime          @default(now()) @map("created_at")
@@ -172,6 +194,13 @@ model Post {
   authorId    Int        @map("author_id")
   title       String?    @db.VarChar(100)
   body        String?    @db.Text
+  commentsEnabled Boolean @default(true) @map("comments_enabled")
+  ratingEnabled Boolean @default(true) @map("rating_enabled")
+  comments    Comment[]
+  ratings     PostRating[]
+  tags        PostTag[]
+  attachments PostAttachment[]
+  special     SpecialPost?
   postType    String     @default("NORMAL") @map("post_type") @db.VarChar(16)
   status      PostStatus @default(PUBLISHED)
   createdAt   DateTime   @default(now()) @map("created_at")
@@ -208,6 +237,9 @@ model CommunityPageVersion {
   pageId        Int               @map("page_id")
   versionNo     Int               @map("version_no")
   schemaJson    Json              @map("schema_json")
+  modelProvider String? @map("model_provider") @db.VarChar(64)
+  modelName     String? @map("model_name") @db.VarChar(128)
+  unsupported   Json?
   promptText    String?           @map("prompt_text") @db.VarChar(500)
   changeSummary String?           @map("change_summary") @db.VarChar(255)
   status        PageVersionStatus @default(DRAFT)
@@ -222,4 +254,437 @@ model CommunityPageVersion {
   @@unique([pageId, versionNo])
   @@index([pageId, status, createdAt])
   @@map("community_page_version")
+}
+
+model Tag {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique @db.VarChar(40)
+  active    Boolean   @default(true)
+  posts     PostTag[]
+
+  @@map("tag")
+}
+
+model PostTag {
+  postId Int @map("post_id")
+  tagId Int @map("tag_id")
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag Tag @relation(fields: [tagId], references: [id])
+
+  @@id([postId, tagId])
+  @@index([tagId, postId])
+  @@map("post_tag")
+}
+
+model Comment {
+  id          Int          @id @default(autoincrement())
+  postId      Int          @map("post_id")
+  authorId    Int          @map("author_id")
+  parentId    Int?         @map("parent_id")
+  body        String       @db.Text
+  status      PostStatus   @default(PUBLISHED)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  post        Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author      User         @relation(fields: [authorId], references: [id])
+  parent      Comment?     @relation("Replies", fields: [parentId], references: [id])
+  replies     Comment[]    @relation("Replies")
+  attachments CommentAttachment[]
+
+  @@index([postId, status, createdAt])
+  @@index([parentId])
+  @@index([authorId])
+  @@map("comment")
+}
+
+model PostRating {
+  postId    Int      @map("post_id")
+  userId    Int      @map("user_id")
+  score     Int
+  updatedAt DateTime @updatedAt @map("updated_at")
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@id([postId, userId])
+  @@index([userId])
+  @@map("post_rating")
+}
+
+enum FileKind {
+  IMAGE
+  VIDEO
+  AUDIO
+  FILE
+}
+
+enum FileStatus {
+  PROCESSING
+  READY
+  FAILED
+  DELETED
+}
+
+model DriveFile {
+  id          String     @id @db.VarChar(36)
+  communityId Int        @map("community_id")
+  uploaderId  Int        @map("uploader_id")
+  name        String     @db.VarChar(255)
+  mimeType    String     @map("mime_type") @db.VarChar(100)
+  kind        FileKind
+  size        Int
+  status      FileStatus
+  shared      Boolean    @default(false)
+  duration    Float?
+  doodle      Boolean    @default(false)
+  reusable    Boolean    @default(false)
+  copiedFromId String?   @map("copied_from_id") @db.VarChar(36)
+  error       String?    @db.VarChar(255)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  community   Community  @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  uploader    User       @relation(fields: [uploaderId], references: [id])
+  posts       PostAttachment[]
+  comments    CommentAttachment[]
+
+  @@index([communityId, shared, status, createdAt])
+  @@index([uploaderId])
+  @@map("drive_file")
+}
+
+model PostAttachment {
+  postId       Int       @map("post_id")
+  fileId       String    @map("file_id") @db.VarChar(36)
+  displayOrder Int       @map("display_order")
+  post         Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  file         DriveFile @relation(fields: [fileId], references: [id])
+
+  @@id([postId, fileId])
+  @@index([fileId])
+  @@map("post_attachment")
+}
+
+model CommentAttachment {
+  commentId    Int       @map("comment_id")
+  fileId       String    @map("file_id") @db.VarChar(36)
+  displayOrder Int       @map("display_order")
+  comment      Comment   @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  file         DriveFile @relation(fields: [fileId], references: [id])
+
+  @@id([commentId, fileId])
+  @@index([fileId])
+  @@map("comment_attachment")
+}
+
+enum ModerationTargetType {
+  POST
+  COMMENT
+  COMMENT_ATTACHMENT
+  CHANNEL_MESSAGE
+  FILE
+  USER
+}
+
+enum ModerationVerdict {
+  PENDING
+  PASS
+  HIDE
+  DELETE
+}
+
+enum ModerationSource {
+  MANUAL
+  RULE
+  AI
+}
+
+enum ModerationRisk {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum AiReviewStatus {
+  SUCCESS
+  TIMEOUT
+  ERROR
+  INVALID_OUTPUT
+  FALLBACK
+}
+
+model ModerationTarget {
+  id          Int                  @id @default(autoincrement())
+  targetType  ModerationTargetType @map("target_type")
+  targetId    Int                  @map("target_id")
+  communityId Int                  @map("community_id")
+  sectionId   Int?                 @map("section_id")
+  authorId    Int                  @map("author_id")
+  status      ModerationVerdict
+  source      ModerationSource
+  latestAiId  Int?                 @map("latest_ai_id")
+  latestAi    AiReviewResult?      @relation("LatestAi", fields: [latestAiId], references: [id])
+  hitRules    Json                 @map("hit_rules")
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+  records     ModerationRecord[]
+  aiReviews   AiReviewResult[]     @relation("TargetAi")
+
+  @@unique([targetType, targetId])
+  @@index([communityId, status, createdAt])
+  @@index([authorId])
+  @@map("moderation_target")
+}
+
+model ModerationRecord {
+  id               Int                @id @default(autoincrement())
+  moderationId     Int                @map("moderation_id")
+  source           ModerationSource
+  result           ModerationVerdict
+  reason           String             @db.VarChar(255)
+  reviewerId       Int?               @map("reviewer_id")
+  reviewedAt       DateTime?          @map("reviewed_at")
+  aiReviewResultId Int?               @map("ai_review_result_id")
+  aiReview         AiReviewResult?    @relation(fields: [aiReviewResultId], references: [id])
+  createdAt        DateTime           @default(now()) @map("created_at")
+  target           ModerationTarget   @relation(fields: [moderationId], references: [id])
+
+  @@index([moderationId, id])
+  @@index([aiReviewResultId])
+  @@map("moderation_record")
+}
+
+model AiReviewResult {
+  id             Int                  @id @default(autoincrement())
+  moderationId   Int                  @map("moderation_id")
+  targetType     ModerationTargetType @map("target_type")
+  targetId       Int                  @map("target_id")
+  riskLevel      ModerationRisk       @map("risk_level")
+  labels         Json
+  recommendation String               @db.VarChar(40)
+  rationale      String               @db.VarChar(1000)
+  provider       String               @db.VarChar(64)
+  modelName      String               @map("model_name") @db.VarChar(128)
+  latencyMs      Int                  @map("latency_ms")
+  status         AiReviewStatus
+  failureReason  String?              @map("failure_reason") @db.VarChar(255)
+  createdAt      DateTime             @default(now()) @map("created_at")
+  target         ModerationTarget     @relation("TargetAi", fields: [moderationId], references: [id])
+  latestFor      ModerationTarget[]   @relation("LatestAi")
+  records        ModerationRecord[]
+
+  @@index([moderationId, id])
+  @@map("ai_review_result")
+}
+
+model ModerationPolicy {
+  communityId Int       @id @map("community_id")
+  aiEnabled   Boolean   @default(true) @map("ai_enabled")
+  mediumRisk  String    @default("PENDING") @map("medium_risk") @db.VarChar(16)
+  onFailure   String    @default("PASS") @map("on_failure") @db.VarChar(16)
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@map("moderation_policy")
+}
+
+model SensitiveWord {
+  id          Int     @id @default(autoincrement())
+  communityId Int     @map("community_id")
+  word        String  @db.VarChar(100)
+  action      String  @default("PENDING") @db.VarChar(16)
+  active      Boolean @default(true)
+
+  @@unique([communityId, word])
+  @@map("sensitive_word")
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  actorId     Int      @map("actor_id")
+  communityId Int?     @map("community_id")
+  action      String   @db.VarChar(50)
+  targetId    Int?     @map("target_id")
+  details     Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([communityId, createdAt])
+  @@map("audit_log")
+}
+
+model Notification {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  kind      String    @db.VarChar(40)
+  message   String    @db.VarChar(255)
+  data      Json?
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, id])
+  @@map("notification")
+}
+
+model SpecialPost {
+  postId      Int       @id @map("post_id")
+  config      Json
+  startsAt    DateTime? @map("starts_at")
+  endsAt      DateTime? @map("ends_at")
+  closedAt    DateTime? @map("closed_at")
+  cancelled   Boolean   @default(false)
+  result      Json?
+  post        Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  entries     SpecialParticipation[]
+
+  @@map("special_post")
+}
+
+model SpecialParticipation {
+  postId    Int         @map("post_id")
+  userId    Int         @map("user_id")
+  value     Json
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+  special   SpecialPost @relation(fields: [postId], references: [postId], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id])
+
+  @@id([postId, userId])
+  @@index([userId])
+  @@map("special_participation")
+}
+
+model Friendship {
+  id          Int      @id @default(autoincrement())
+  requesterId Int     @map("requester_id")
+  recipientId Int     @map("recipient_id")
+  lowerUserId Int     @map("lower_user_id")
+  upperUserId Int     @map("upper_user_id")
+  status       String  @default("PENDING") @db.VarChar(16)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  requester    User @relation("FriendRequester", fields: [requesterId], references: [id])
+  recipient    User @relation("FriendRecipient", fields: [recipientId], references: [id])
+
+  @@unique([lowerUserId, upperUserId])
+  @@index([requesterId])
+  @@index([recipientId])
+  @@map("friendship")
+}
+
+model Channel {
+  id          Int       @id @default(autoincrement())
+  communityId Int       @map("community_id")
+  name        String    @db.VarChar(40)
+  description String    @default("") @db.VarChar(255)
+  kind        String    @default("TEXT") @db.VarChar(16)
+  memberOnly  Boolean   @default(true) @map("member_only")
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  messages    ChannelMessage[]
+
+  @@unique([communityId, name])
+  @@map("channel")
+}
+
+model ChannelMessage {
+  id        Int        @id @default(autoincrement())
+  channelId Int        @map("channel_id")
+  authorId  Int        @map("author_id")
+  body      String     @db.Text
+  status    PostStatus @default(PUBLISHED)
+  createdAt DateTime   @default(now()) @map("created_at")
+  channel   Channel    @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  author    User       @relation(fields: [authorId], references: [id])
+
+  @@index([channelId, status, id])
+  @@index([authorId])
+  @@map("channel_message")
+}
+
+model CustomField {
+  id            Int       @id @default(autoincrement())
+  communityId   Int       @map("community_id")
+  key           String    @db.VarChar(40)
+  name          String    @db.VarChar(40)
+  kind          String    @db.VarChar(16)
+  public        Boolean   @default(false)
+  memberEditable Boolean  @default(false) @map("member_editable")
+  active        Boolean   @default(true)
+  community     Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  values        CustomFieldValue[]
+  leaderboards  Leaderboard[]
+
+  @@unique([communityId, key])
+  @@map("custom_field")
+}
+
+model CustomFieldValue {
+  fieldId     Int         @map("field_id")
+  userId      Int         @map("user_id")
+  value       Json
+  numericValue Float?     @map("numeric_value")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  field       CustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id])
+
+  @@id([fieldId, userId])
+  @@index([fieldId, numericValue, userId])
+  @@index([userId])
+  @@map("custom_field_value")
+}
+
+model Leaderboard {
+  id          Int         @id @default(autoincrement())
+  communityId Int         @map("community_id")
+  fieldId     Int         @map("field_id")
+  name        String      @db.VarChar(40)
+  description String      @default("") @db.VarChar(255)
+  direction   String      @default("DESC") @db.VarChar(4)
+  limit       Int         @default(10)
+  active      Boolean     @default(true)
+  public      Boolean     @default(true)
+  community   Community   @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  field       CustomField @relation(fields: [fieldId], references: [id])
+
+  @@index([communityId, active])
+  @@index([fieldId])
+  @@map("leaderboard")
+}
+
+model EventHook {
+  id          Int       @id @default(autoincrement())
+  communityId Int       @map("community_id")
+  name        String    @db.VarChar(40)
+  event       String    @db.VarChar(40)
+  program     Json
+  enabled     Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  runs        EventHookRun[]
+
+  @@index([communityId, event, enabled])
+  @@map("event_hook")
+}
+
+model EventHookRun {
+  id         Int      @id @default(autoincrement())
+  hookId     Int      @map("hook_id")
+  hookName   String   @map("hook_name") @db.VarChar(40)
+  test       Boolean  @default(false)
+  success    Boolean
+  info       Json
+  createdAt  DateTime @default(now()) @map("created_at")
+  hook       EventHook @relation(fields: [hookId], references: [id], onDelete: Cascade)
+
+  @@index([hookId, id])
+  @@map("event_hook_run")
+}
+
+model CommunityAnnouncement {
+  id          Int       @id @default(autoincrement())
+  communityId Int       @map("community_id")
+  text        String     @db.VarChar(255)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@index([communityId, id])
+  @@map("community_announcement")
 }

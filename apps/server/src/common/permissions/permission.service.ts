@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from "@nestjs/common";
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { CommunityStatus } from "@perfectly/contracts";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../../modules/auth/current-user.decorator";
@@ -13,6 +13,53 @@ interface PostingCommunity {
 @Injectable()
 export class PermissionService {
   constructor(private readonly prisma: PrismaService) {}
+
+  assertPlatformAdmin(user: AuthUser) {
+    if (user.role !== "ADMIN") throw new ForbiddenException("只有平台管理员可以执行此操作");
+  }
+
+  async managementScope(user: AuthUser, communityId?: number) {
+    if (communityId !== undefined) {
+      await this.assertCanManageCommunity(user, communityId);
+      return communityId;
+    }
+    if (user.role === "ADMIN") return undefined;
+    const communities = await this.prisma.community.findMany({
+      where: {
+        OR: [
+          { ownerId: user.sub },
+          { members: { some: { userId: user.sub, role: "ADMIN", status: "APPROVED" } } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!communities.length) throw new ForbiddenException("没有可管理的社区");
+    return { in: communities.map(({ id }) => id) };
+  }
+
+  async assertCanAccessSharedFiles(user: AuthUser, communityId: number) {
+    const community = await this.prisma.community.findUnique({ where: { id: communityId } });
+    if (!community) throw new NotFoundException("社区不存在");
+    if (user.role === "ADMIN" || community.ownerId === user.sub) return;
+    const membership = await this.prisma.communityMember.findUnique({
+      where: { communityId_userId: { communityId, userId: user.sub } },
+      select: { status: true },
+    });
+    if (membership?.status !== "APPROVED") throw new ForbiddenException("只有社区成员可以访问共享文件");
+  }
+
+  async assertCanPost(user: AuthUser, community: PostingCommunity) {
+    if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可发布内容");
+    if (user.role === "ADMIN" || community.ownerId === user.sub) return;
+    const membership = await this.prisma.communityMember.findUnique({
+      where: { communityId_userId: { communityId: community.id, userId: user.sub } },
+      select: { status: true, postingRestricted: true },
+    });
+    if (membership?.postingRestricted) throw new ForbiddenException("你在该社区的发帖权限已受限");
+    if (community.memberPostingOnly && membership?.status !== "APPROVED") {
+      throw new ForbiddenException("加入社区后才能发布帖子");
+    }
+  }
 
   async canManageCommunity(user: AuthUser, communityId: number) {
     if (user.role === "ADMIN") return true;
@@ -38,24 +85,4 @@ export class PermissionService {
     }
   }
 
-  async assertCanPost(user: AuthUser, community: PostingCommunity) {
-    if (community.status !== "NORMAL") {
-      throw new ForbiddenException("社区当前不可发布内容");
-    }
-    if (user.role === "ADMIN" || community.ownerId === user.sub) return;
-    if (!community.memberPostingOnly) return;
-
-    const membership = await this.prisma.communityMember.findUnique({
-      where: {
-        communityId_userId: {
-          communityId: community.id,
-          userId: user.sub,
-        },
-      },
-      select: { status: true },
-    });
-    if (membership?.status !== "APPROVED") {
-      throw new ForbiddenException("加入社区后才能发布帖子");
-    }
-  }
 }

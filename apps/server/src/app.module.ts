@@ -4,6 +4,8 @@ import { APP_FILTER, APP_INTERCEPTOR } from "@nestjs/core";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CommunityModule } from "./modules/community/community.module";
 import { CommunityPageModule } from "./modules/community-page/community-page.module";
+import { FileModule } from "./modules/file/file.module";
+import { ModerationModule } from "./modules/moderation/moderation.module";
 import { HealthController } from "./modules/health/health.controller";
 import { PostsModule } from "./modules/posts/posts.module";
 import { UserModule } from "./modules/user/user.module";
@@ -23,6 +25,8 @@ import { ResponseInterceptor } from "./common/response.interceptor";
     AuthModule,
     CommunityModule,
     CommunityPageModule,
+    FileModule,
+    ModerationModule,
     PostsModule,
     UserModule,
   ],
