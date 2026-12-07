@@ -11,6 +11,9 @@ import type {
   CommunityCardAction,
   CommunityPageSchema,
 } from "@/types";
+import { Component, type ReactNode, useState } from "react";
+import { useMediaResource } from "@/components/media/useMediaResource";
+import { cardAccents, isRenderableCard } from "@/utils/community-cards";
 import "./CommunityCardRenderer.css";
 
 interface CommunityCardRendererProps {
@@ -19,6 +22,29 @@ interface CommunityCardRendererProps {
   postCount: number;
   onAction: (action: CommunityCardAction) => void;
   preview?: boolean;
+  actionAvailable?: (action: CommunityCardAction) => boolean;
+}
+
+export function CommunityBackground({ fileId }: { fileId: number }) {
+  const resource = useMediaResource(fileId, "original", true);
+  const [brokenUrl, setBrokenUrl] = useState<string>();
+  if (!resource?.url || resource.url === brokenUrl) return null;
+  return <img className="community-theme__background" alt="" aria-hidden="true" src={resource.url}
+    onError={() => setBrokenUrl(resource.url)} />;
+}
+
+const unavailableCard = <div className="page-card" role="status">此卡片暂不可用</div>;
+
+class CardBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? unavailableCard : this.props.children;
+  }
 }
 
 export function CommunityCardRenderer({
@@ -27,16 +53,23 @@ export function CommunityCardRenderer({
   postCount,
   onAction,
   preview = false,
+  actionAvailable,
 }: CommunityCardRendererProps) {
+  if (schema?.version !== 1 || !Array.isArray(schema.cards)) return unavailableCard;
+  const accent = cardAccents.includes(schema.theme?.accent) ? schema.theme.accent : "forest";
+  const background = schema.theme?.backgroundFileId;
+  const seen = new Set<string>();
   return (
     <View
-      className={`card-page card-page--${schema.theme.accent} ${
-        preview ? "card-page--preview" : ""
-      }`}
+      className={`card-page card-page--${accent}${preview ? " card-page--preview" : ""}${schema.theme?.cardStyle === "tinted" ? " card-page--tinted" : ""}`}
     >
-      {schema.cards.map((card) => (
+      {preview && background ? <CommunityBackground key={background} fileId={background} /> : null}
+      {schema.cards.slice(0, 8).map((card, index) => {
+        if (card?.enabled === false) return null;
+        const valid = isRenderableCard(card) && !seen.has(card.id);
+        if (valid) seen.add(card.id);
+        return <CardBoundary key={`${card?.id ?? "invalid"}:${index}`}>{valid ? (
         <View
-          key={card.id}
           className={`page-card page-card--${card.type} ${
             card.type === "hero" ? "page-card--wide" : ""
           }`}
@@ -63,14 +96,16 @@ export function CommunityCardRenderer({
             <button
               type="button"
               className="page-card__action"
-              onClick={() => onAction(card.action as CommunityCardAction)}
+              disabled={actionAvailable ? !actionAvailable(card.action) : undefined}
+              onClick={() => { if (card.action) onAction(card.action); }}
             >
               查看
               <ArrowUpRight size={15} />
             </button>
           ) : null}
         </View>
-      ))}
+        ) : unavailableCard}</CardBoundary>;
+      })}
     </View>
   );
 }

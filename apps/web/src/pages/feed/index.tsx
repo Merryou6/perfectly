@@ -3,13 +3,14 @@ import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
 import { Hash, LoaderCircle, PenLine, RotateCcw, Settings2, Users } from "lucide-react";
 import type { CommunityCardAction, CommunitySummary, Post } from "@perfectly/contracts";
 import { AppHeader } from "@/components/AppHeader";
-import { CommunityCardRenderer } from "@/components/CommunityCardRenderer";
+import { CommunityBackground, CommunityCardRenderer } from "@/components/CommunityCardRenderer";
 import { PostCard } from "@/components/PostCard";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { canManageCommunity, canPostInCommunity, HOME_PATH, openLogin } from "@/services/navigation";
 import { communityManagementPath, managementAvailable } from "@/services/management";
 import { useAuthStore } from "@/store/auth";
+import { cardAccents } from "@/utils/community-cards";
 import { CommunityDirectory, DirectoryFooter, useCommunityDirectory } from "./CommunityDirectory";
 import { CommunityMembership } from "./CommunityMembership";
 import { useCommunityFeed } from "./useCommunityFeed";
@@ -40,6 +41,8 @@ export default function FeedPage() {
   const currentSection = community?.sections.find(({ id }) => id === sectionId);
   const canPost = canPostInCommunity(user, community, membership.viewer);
   const canManageCards = canManageCommunity(user, community, membership.viewer);
+  const theme = feed.cardPage?.schema?.theme;
+  const accent = theme && cardAccents.includes(theme.accent) ? theme.accent : "forest";
 
   const loadDirectory = async (page: number) => {
     const result = await directory.load(page);
@@ -150,7 +153,8 @@ export default function FeedPage() {
                     </button>
                   </div>
                 ) : null}
-                <div className="community-hero">
+                <div className={`community-hero card-page--${accent}`}>
+                  {theme?.backgroundFileId ? <CommunityBackground key={theme.backgroundFileId} fileId={theme.backgroundFileId} /> : null}
                   <div className="community-hero__copy">
                     <h1 className="community-hero__title">{community.name}</h1>
                     {community.description ? <p className="community-hero__description">{community.description}</p> : null}
@@ -194,10 +198,20 @@ export default function FeedPage() {
 
                 {feed.cardPage ? (
                   <CommunityCardRenderer
+                    key={`${community.id}:${feed.cardPage.versionNo}`}
                     schema={feed.cardPage.schema}
                     memberCount={community.memberCount}
                     postCount={community.postCount}
                     onAction={handleCardAction}
+                    actionAvailable={(action) => {
+                      if (action === "publish-post") return !feed.sectionUnavailable &&
+                        Boolean(community.sections.length) && (!user || canPost);
+                      if (action === "join-community") return !user || (Boolean(membership.viewer) &&
+                        membership.viewer?.membership?.status !== "APPROVED" &&
+                        membership.viewer?.membership?.status !== "PENDING" &&
+                        membership.viewer?.joinRequest?.status !== "PENDING");
+                      return true;
+                    }}
                   />
                 ) : null}
 

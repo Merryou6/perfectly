@@ -7,11 +7,12 @@ interface Props {
   uploads: ReturnType<typeof useUploads>;
   single?: boolean;
   disabled?: boolean;
+  label?: string;
 }
 
-export function AttachmentEditor({ uploads, single = false, disabled = false }: Props) {
+export function AttachmentEditor({ uploads, single = false, disabled = false, label }: Props) {
   if (!uploadsAvailable) return null;
-  const label = single ? "选择头像图片" : "选择附件";
+  const pickerLabel = label ?? (single ? "选择头像图片" : "选择附件");
   const onChoose = (input: HTMLInputElement) => {
     const files = Array.from(input.files ?? []);
     input.value = "";
@@ -20,8 +21,8 @@ export function AttachmentEditor({ uploads, single = false, disabled = false }: 
   return (
     <div className="attachment-editor">
       <label className="attachment-picker">
-        <span>{label}</span>
-        <input type="file" aria-label={label} accept={uploads.policy?.formats.flatMap(({ mimeTypes }) => mimeTypes).join(",")}
+        <span>{pickerLabel}</span>
+        <input type="file" aria-label={pickerLabel} accept={uploads.policy?.formats.flatMap(({ mimeTypes }) => mimeTypes).join(",")}
           multiple={!single} disabled={disabled || !uploads.policy} onChange={(event) => onChoose(event.currentTarget)} />
       </label>
       {uploads.policy ? (
@@ -38,7 +39,7 @@ export function AttachmentEditor({ uploads, single = false, disabled = false }: 
       ) : <p role="status" className="media-status">正在读取上传配置</p>}
       {uploads.validationError ? <p className="form-error" role="alert">{uploads.validationError}</p> : null}
       {uploads.items.length ? (
-        <ol className="attachment-items" aria-label={single ? "头像上传" : "附件顺序"}>
+        <ol className="attachment-items" aria-label={single ? label ?? "头像上传" : "附件顺序"}>
           {uploads.items.map((item, index) => (
             <li key={item.key} className="attachment-item">
               <div className="attachment-item__heading">

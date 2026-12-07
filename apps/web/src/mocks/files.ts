@@ -3,7 +3,7 @@ import type {
 } from "@perfectly/contracts";
 import type { MockState } from "./fixtures";
 import { isPublicComment } from "./comment-visibility";
-import { communityById, inputText, isPublicPost, MockError, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
+import { canManage, communityById, inputText, isPublicPost, MockError, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 import { isReadyAttachment } from "../utils/attachments";
 import { wait } from "./wait";
 import { videoPoster } from "./video-poster";
@@ -29,6 +29,7 @@ export interface MediaScenario {
 const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 const signature = new TextDecoder("ascii");
 const policies: Record<UploadPurpose, UploadPolicy> = {
+  COMMUNITY_BACKGROUND: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 5 * 1024 ** 2 }] },
   AVATAR: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 5 * 1024 ** 2 }] },
   COMMENT: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 }] },
   POST: { formats: [
@@ -38,7 +39,7 @@ const policies: Record<UploadPurpose, UploadPolicy> = {
 };
 
 function uploadPurpose(value: unknown): UploadPurpose {
-  if (value === "POST" || value === "AVATAR" || value === "COMMENT") return value;
+  if (value === "POST" || value === "AVATAR" || value === "COMMENT" || value === "COMMUNITY_BACKGROUND") return value;
   throw new MockError(400, "上传用途无效");
 }
 
@@ -66,6 +67,16 @@ function readableFile(context: MockContext) {
   const { state, params } = context;
   const id = positiveInt(params[1]);
   const file = resolveFile(state, id);
+  if (file.purpose === "COMMUNITY_BACKGROUND") {
+    const community = communityById(state, positiveInt(file.communityId));
+    const published = Object.entries(state.pages).some(([key, page]) =>
+      key.startsWith(`${community.id}:`) && page.versions[0]?.schema.theme.backgroundFileId === id);
+    if (!published && (!context.request.headers.Authorization ||
+        !canManage(state, community.id, sessionAccount(context).account.user))) {
+      throw new MockError(403, "没有背景文件访问权限");
+    }
+    return file;
+  }
   const published = state.accounts.some(({ user }) => user.avatarFileId === id && user.status === "ACTIVE") ||
     state.posts.some((post) => post.status === "PUBLISHED" &&
       state.communities.some((community) => community.id === post.community.id && community.status === "NORMAL") &&
@@ -97,6 +108,16 @@ export function avatarFileId(state: MockState, value: unknown, userId: number) {
   const file = resolveFile(state, id);
   if (file.ownerId !== userId || file.purpose !== "AVATAR") throw new MockError(403, "不能使用此头像文件");
   if (file.summary.availability !== "AVAILABLE") throw new MockError(409, "头像文件不可用");
+  return id;
+}
+
+export function communityBackgroundId(state: MockState, value: unknown, communityId: number) {
+  const id = positiveInt(value);
+  const file = resolveFile(state, id);
+  if (file.purpose !== "COMMUNITY_BACKGROUND" || file.communityId !== communityId) {
+    throw new MockError(403, "不能引用此社区背景");
+  }
+  if (file.summary.availability !== "AVAILABLE") throw new MockError(422, "背景文件不可用");
   return id;
 }
 
@@ -156,7 +177,15 @@ export const fileRoutes: MockRoute[] = [
     sessionAccount(context);
     if (!(request.data instanceof FormData)) throw new MockError(400, "上传需要文件表单");
     const purpose = uploadPurpose(request.data.get("purpose"));
-    const community = purpose === "COMMENT" ? communityById(state, positiveInt(request.data.get("communityId"))) : undefined;
+    const community = purpose === "COMMENT" || purpose === "COMMUNITY_BACKGROUND"
+      ? communityById(state, positiveInt(request.data.get("communityId"))) : undefined;
+    const checkBackgroundPermission = () => {
+      if (purpose === "COMMUNITY_BACKGROUND" && community &&
+          !canManage(state, community.id, sessionAccount(context).account.user)) {
+        throw new MockError(403, "没有修改该社区背景的权限");
+      }
+    };
+    checkBackgroundPermission();
     const file = request.data.get("file");
     if (!(file instanceof File) || !file.size) throw new MockError(400, "请选择非空文件");
     const format = policies[purpose].formats.find(({ mimeTypes }) => mimeTypes.includes(file.type));
@@ -183,6 +212,7 @@ export const fileRoutes: MockRoute[] = [
     }
     try {
       request.signal?.throwIfAborted();
+      checkBackgroundPermission();
       (state.files ??= {})[id] = {
         ...mediaScenario, summary, purpose, ownerId: account.user.id, uploadedAt: Date.now(),
         ...(community ? { communityId: community.id } : {}),

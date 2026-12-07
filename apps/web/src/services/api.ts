@@ -1,5 +1,5 @@
 import type {
-  AuthSession, ChangePasswordInput, CommunityDetail, CommunityPageDraftState,
+  AuthSession, ChangePasswordInput, CommunityDetail, CommunityPageDraftState, CommunityPageVersionDetail,
   Comment, CommentWriteResult, CommunitySummary, CommunityViewerState, CreateCommentInput, CreatePostInput, JoinCommunityInput,
   JoinCommunityResult, LeaveCommunityResult, ListCommentsQuery, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
   Post, PostInteractionState, PostRatingState, PostTagOptions, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
@@ -114,4 +114,7 @@ export const cardsApi = {
     request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/publish`, method: "POST", data, auth: true }),
   rollback: (id: number, key: string, data: RollbackPageInput) =>
     request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/rollback`, method: "POST", data, auth: true }),
+  version: (id: number, key: string, versionId: number) => __MOCK_MODE__
+    ? request<CommunityPageVersionDetail>({ path: `${pagePath(id, key)}/versions/${versionId}`, auth: true })
+    : Promise.reject(new Error("版本快照尚未接入")),
 };

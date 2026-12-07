@@ -73,3 +73,7 @@ FE-09 的 `/management/moderation`、社区审核策略、平台及社区词条�
 模拟会话和业务数据存于当前标签页的 `sessionStorage`。刷新可读回写入结果，在浏览器控制台执行 `await window.perfectlyMock.reset()` 可恢复初始数据并退出模拟账号。单次请求场景可通过 `await window.perfectlyMock.enqueue({ method: "GET", path: "/posts", delayMs: 500, failure: { status: 503, message: "列表暂不可用" } })` 注入。路径带查询串时按完整路径匹配。场景也支持 `failure: "network"` 或 `"timeout"`，只填 `delayMs` 可检查加载、响应乱序以及请求返回前的权限变化。
 
 模拟 H5 支持通过 `localhost`、`127.0.0.1` 或开发服务器输出的局域网 HTTP 地址访问。模拟账号保存 SHA-256 摘要，旧标签页中的明文模拟密码在首次读取时迁移为同一摘要格式。注册表单仅提交用户名和密码，昵称默认取用户名。个人中心支持 HTTP(S) 和站内头像地址，也可选择并上传头像图片后保存资料。图片加载失败时显示昵称首字。
+
+## FE-10 主题与卡片
+
+既有草稿、发布、回滚和公开读取保留原服务。扩展主题、卡片停用、版本快照比较和 COMMUNITY_BACKGROUND 上传均待后端接入。模拟 H5 通过“管理卡片”验证，未启用卡片的社区继续展示默认主页。

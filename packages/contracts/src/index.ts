@@ -218,7 +218,7 @@ export interface CommentWriteResult {
   commentCount: number;
 }
 
-export type UploadPurpose = "POST" | "AVATAR" | "COMMENT";
+export type UploadPurpose = "POST" | "AVATAR" | "COMMENT" | "COMMUNITY_BACKGROUND";
 export type FileKind = "IMAGE" | "VIDEO" | "AUDIO" | "FILE";
 export type FileAvailability = "AVAILABLE" | "QUARANTINED" | "DELETED";
 export type VideoProcessingStatus = "PENDING" | "PROCESSING" | "READY" | "FAILED";
@@ -310,13 +310,18 @@ export interface CommunityCard {
   title: string;
   body: string;
   action: CommunityCardAction | null;
+  enabled?: boolean;
+}
+
+export interface CommunityPageTheme {
+  accent: CommunityPageAccent;
+  backgroundFileId?: number;
+  cardStyle?: "outlined" | "tinted";
 }
 
 export interface CommunityPageSchema {
   version: 1;
-  theme: {
-    accent: CommunityPageAccent;
-  };
+  theme: CommunityPageTheme;
   cards: CommunityCard[];
 }
 
@@ -357,4 +362,10 @@ export interface CommunityPageDraftState {
   draftSchema: CommunityPageSchema;
   published: PublishedCommunityPage | null;
   versions: PageVersionSummary[];
+}
+
+export interface CommunityPageVersionDetail {
+  version: PageVersionSummary;
+  schema: CommunityPageSchema;
+  previous: { versionNo: number; schema: CommunityPageSchema } | null;
 }

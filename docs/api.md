@@ -309,3 +309,11 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - `403`：不满足社区权限
 - `404`：资源不存在或已停用
 - `409`：用户名冲突
+
+## FE-10 主题与卡片发布扩展（仅模拟）
+
+沿用现有社区卡片路径与版本 1 Schema。主题随页面版本发布。theme 可选 backgroundFileId（正整数）和 cardStyle（outlined 或 tinted，缺省为 outlined），强调色仍为 forest/ocean/amber。卡片可选 enabled，缺省为 true。继续校验 1–8 张卡片、唯一 ID、标题、受控类型及动作。无背景字段时使用默认底色，未发布时保留普通社区主页。
+
+- GET /communities/:id/pages/:pageKey/versions/:versionId 返回 CommunityPageVersionDetail（当前快照、操作者、时间、变更说明、上一版本快照或 null）。仅有该社区管理权限的账号可读。其他社区的版本编号返回 404。
+- POST /files 的用途 COMMUNITY_BACKGROUND 需带 communityId 且有对应管理权限。接受 PNG、JPEG、WebP，限制 5 MiB，校验字节格式和文件可用状态。草稿文件限同社区管理员，当前发布版本引用的文件可公开读取，隔离或访问失败时回退。保存与发布拒绝引用外社区或非背景文件。真实内容安全审查待文件服务联调。
+- 草稿和发布继续按 communityId + pageKey 隔离。主题字段、停用标记、版本详情与背景文件用途仅在模拟模式使用，旧版客户端和后端继续兼容。发布与回滚生成新快照，历史版本按版本号倒序返回，使用 ISO 8601 时间。AI 需求与模型审计由 FE-20 接入。

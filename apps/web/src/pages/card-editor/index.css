@@ -262,6 +262,48 @@
   background: #ffffff;
 }
 
+.card-preview-scroll {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.editor-fields {
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.editor-fields .attachment-editor {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.editor-fields .attachment-picker input {
+  max-width: 100%;
+}
+
+.editor-preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.editor-preview-controls button[aria-pressed="true"] {
+  border-color: var(--green-600, #1f6b57);
+  color: #1f6b57;
+}
+
+.editor-version-diff {
+  border-top: 1px solid #edf0ee;
+  padding-top: 12px;
+}
+
+.editor-version-diff pre {
+  max-width: 100%;
+  overflow: auto;
+  font-size: 12px;
+}
+
 .editor-history {
   margin-top: 18px;
   padding: 18px;

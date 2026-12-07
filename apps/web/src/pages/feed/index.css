@@ -114,12 +114,18 @@
 }
 
 .community-hero {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 28px;
   padding: 4px 0 28px;
   border-bottom: 1px solid #dce3df;
+}
+
+.community-hero .community-stat {
+  color: var(--card-accent, #1f6b57);
 }
 
 .community-hero__copy {
