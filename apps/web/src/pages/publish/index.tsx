@@ -163,8 +163,12 @@ export default function PublishPage() {
 
   const publish = async () => {
     if (!signedIn || submittingRef.current || loading || uploads.uploading || loadError) return;
-    if (!body.trim() && !(uploadsAvailable && uploads.usable)) {
-      setError(uploadsAvailable ? "请填写正文或添加至少一个可用附件" : "写点正文再发布吧");
+    if (!body.trim() && activeSection?.postingRules?.requiresBody) {
+      setError("此分区要求填写正文");
+      return;
+    }
+    if (!body.trim() && !(uploadsAvailable && uploads.hasReadyAttachment)) {
+      setError(uploadsAvailable ? "请填写正文或添加至少一个已就绪的附件，视频需等待处理完成" : "写点正文再发布吧");
       return;
     }
     if (!communityId || !sectionId) {

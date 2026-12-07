@@ -187,3 +187,19 @@ test("avatar upload and isolated media failures", async ({ page }) => {
   await expect(attachments.getByText(/附件已隔离|附件已删除/)).toHaveCount(0);
   await expect(attachments.locator("video")).toHaveCount(0);
 });
+
+test("a video-only post waits for the video to be ready", async ({ page }) => {
+  await signIn(page);
+  await page.locator(".compose-prompt").click();
+  const picker = page.getByLabel("选择附件", { exact: true });
+  await expect(picker).toBeEnabled();
+  await inject(page, { method: "POST", path: "/files", media: { processingMs: 5000 } });
+  await picker.setInputFiles(webm("纯视频样本.webm"));
+  await expect(page.getByText(/视频待处理|视频处理中/)).toBeVisible();
+  const publish = page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true });
+  await publish.click();
+  await expect(page.getByRole("alert")).toContainText("视频需等待处理完成");
+  await expect(page.locator(".publish-page video")).toBeVisible({ timeout: 12_000 });
+  await publish.click();
+  await expect(page.getByRole("region", { name: "帖子附件" }).locator("video")).toBeVisible();
+});

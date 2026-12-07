@@ -1,6 +1,7 @@
 import type { CreatePostInput, Post, PostTag, PostTagOptions, SectionSummary, UpdatePostInput } from "@perfectly/contracts";
 import { fixturePostTags, type MockState } from "./fixtures";
 import { describeAttachments, readAttachmentInput } from "./files";
+import { isReadyAttachment } from "../utils/attachments";
 import {
   activeSectionOf, body, canManage, communityById, inputText, membershipOf, MockError, paginate,
   positiveInt, sessionAccount, type MockContext, type MockRoute,
@@ -40,10 +41,10 @@ function describePost(state: MockState, post: Post) {
 }
 
 function validateContent(section: SectionSummary, text: string, attachments: Post["attachments"]) {
-  if (!text && !attachments?.some(({ file }) => file.availability === "AVAILABLE" && file.video?.status !== "FAILED")) {
-    throw new MockError(400, "请填写正文或添加至少一个可用附件");
-  }
   if (!text && section.postingRules?.requiresBody) throw new MockError(422, "此分区要求填写正文");
+  if (!text && !attachments?.some(({ file }) => isReadyAttachment(file))) {
+    throw new MockError(400, "请填写正文或添加至少一个已就绪的附件");
+  }
 }
 
 function postTagOptions(state: MockState, id: number): PostTagOptions {

@@ -111,7 +111,7 @@ for (const width of [375, 768, 1440]) {
       await expect(composer.getByRole("region", { name: "发帖规则" })).toContainText("仅社区成员可发帖");
       await expect(composer.getByRole("button", { name: /旧城/ })).toHaveCount(0);
       await publish.click();
-      await expect(composer.getByRole("alert")).toHaveText("请填写正文或添加至少一个可用附件");
+      await expect(composer.getByRole("alert")).toContainText("请填写正文或添加至少一个已就绪的附件");
       await title.fill(publishedTitle);
       await body.fill("<b>纯文本</b>\n第二行");
       const tag = (name: string) => composer.getByRole("button", { name, exact: true });

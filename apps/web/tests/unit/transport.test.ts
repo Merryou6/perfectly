@@ -60,6 +60,22 @@ test("uploaded bytes are private until referenced, cancellation prevents writes,
   await assert.rejects(mock.request({ path: content }), { statusCode: 404 });
 });
 
+test("a processing video does not satisfy the post content rule", async () => {
+  const mock = client();
+  await mock.login("demo");
+  mock.enqueue({ method: "POST", path: "/files", media: { processingMs: 60_000 } });
+  const bytes = readFileSync(path.resolve(__dirname, "../fixtures/sample-video.webm"));
+  const data = new FormData();
+  data.set("purpose", "POST");
+  data.set("file", new File([new Uint8Array(bytes)], "sample.webm", { type: "video/webm" }));
+  const { file } = await mock.request<UploadResult>({ path: "/files", method: "POST", data, auth: true });
+  const post = { communityId: 1, sectionId: 1, attachments: [{ fileId: file.id }] };
+  await assert.rejects(mock.request({ path: "/posts", method: "POST", data: { ...post, body: "" }, auth: true }), { statusCode: 400 });
+  const published = await mock.request<Post>({ path: "/posts", method: "POST", data: { ...post, body: "样本正文" }, auth: true });
+  await assert.rejects(mock.request({ path: `/posts/${published.id}`, method: "PATCH", data: { body: "" }, auth: true }), { statusCode: 400 });
+  assert.equal((await mock.request<Post>({ path: `/posts/${published.id}` })).body, "样本正文");
+});
+
 test("public pagination and member writes are read back until reset", async () => {
   const mock = client();
   const { request } = mock;

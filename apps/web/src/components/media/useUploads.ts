@@ -3,6 +3,7 @@ import { useDidHide, useDidShow } from "@tarojs/taro";
 import type { FileSummary, PostAttachment, PostAttachmentInput, UploadPolicy, UploadPurpose } from "@perfectly/contracts";
 import { mediaApi, uploadsAvailable } from "@/services/media";
 import { useAuthStore } from "@/store/auth";
+import { isReadyAttachment } from "@/utils/attachments";
 
 interface UploadEntry {
   key: number;
@@ -137,7 +138,7 @@ export function useUploads(purpose: UploadPurpose, single = false) {
     })));
   };
 
-  const usable = items.some(({ file }) => file?.availability === "AVAILABLE" && file.video?.status !== "FAILED");
+  const hasReadyAttachment = items.some(({ file }) => file && isReadyAttachment(file));
   const references: PostAttachmentInput[] = items.flatMap(({ file, altText, retained }) =>
     file && (retained || file.availability === "AVAILABLE")
       ? [{ fileId: file.id, ...(altText.trim() ? { altText: altText.trim() } : {}) }]
@@ -145,7 +146,7 @@ export function useUploads(purpose: UploadPurpose, single = false) {
   );
 
   return {
-    items, policy, policyError, validationError, visible, references, usable,
+    items, policy, policyError, validationError, visible, references, hasReadyAttachment,
     uploading: items.some(({ phase }) => phase === "UPLOADING"),
     loadPolicy, add, remove, move, cancel, initialize,
     retry: (entry: UploadEntry) => { if (entry.input) void upload(entry.key, entry.input); },
