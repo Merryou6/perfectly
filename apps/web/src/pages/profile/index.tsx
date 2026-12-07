@@ -8,8 +8,8 @@ import { PasswordField } from "@/components/PasswordField";
 import { SessionState } from "@/components/SessionState";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
 import { useUploads } from "@/components/media/useUploads";
-import { authApi } from "@/services/api";
-import { backOrHome, PROFILE_PATH, useSignedInRoute } from "@/services/navigation";
+import { authApi, postExtensionsAvailable } from "@/services/api";
+import { backOrHome, MY_POSTS_PATH, PROFILE_PATH, useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
 import {
   AVATAR_URL_LIMIT, characterCount, DISPLAY_NAME_LIMIT, isAvatarUrl, isStrongPassword, PASSWORD_HINT, PASSWORD_LIMIT,
@@ -151,10 +151,18 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
           <strong className="profile-display-name">{user.displayName}</strong>
           <span className="muted">@{user.username}</span>
         </div>
-        <button type="button" className="secondary-button profile-logout" onClick={logout} disabled={Boolean(pending)}>
-          <LogOut size={16} aria-hidden="true" />
-          {pending === "logout" ? "正在退出" : "退出登录"}
-        </button>
+        <div className="profile-identity__actions">
+          {postExtensionsAvailable ? (
+            <button type="button" className="secondary-button" disabled={Boolean(pending)}
+              onClick={() => void Taro.navigateTo({ url: MY_POSTS_PATH })}>
+              我的帖子
+            </button>
+          ) : null}
+          <button type="button" className="secondary-button" onClick={logout} disabled={Boolean(pending)}>
+            <LogOut size={16} aria-hidden="true" />
+            {pending === "logout" ? "正在退出" : "退出登录"}
+          </button>
+        </div>
       </section>
 
       <section className="profile-panel" aria-labelledby="profile-heading">

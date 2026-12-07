@@ -1,5 +1,5 @@
-import type { CreatePostInput, Post, UpdatePostInput } from "@perfectly/contracts";
-import { fixtureTime, type MockState } from "./fixtures";
+import type { CreatePostInput, Post, PostTag, PostTagOptions, SectionSummary, UpdatePostInput } from "@perfectly/contracts";
+import { fixturePostTags, type MockState } from "./fixtures";
 import { describeAttachments, readAttachmentInput } from "./files";
 import {
   activeSectionOf, body, canManage, communityById, inputText, membershipOf, MockError, paginate,
@@ -13,27 +13,87 @@ function findPost(state: MockState, id: number): Post {
   return post;
 }
 
-function editablePost(context: MockContext) {
-  const { state, params } = context;
-  const { user } = sessionAccount(context).account;
-  const post = findPost(state, Number(params[1]));
-  if (post.author.id !== user.id && !canManage(state, post.community.id, user)) {
-    throw new MockError(403, "只能管理自己发布的帖子");
-  }
+function ownPost(state: MockState, id: number, authorId: number) {
+  const post = state.posts.find((item) => item.id === id && item.author.id === authorId && item.status !== "DELETED");
+  if (!post) throw new MockError(404, "帖子不存在或已删除");
+  communityById(state, post.community.id);
   return post;
 }
 
-function describePost(state: MockState, post: Post) {
-  return post.attachments ? { ...post, attachments: describeAttachments(state, post.attachments) } : post;
+function editablePost(context: MockContext) {
+  const { state, params } = context;
+  const { user } = sessionAccount(context).account;
+  const post = state.posts.find((item) => item.id === Number(params[1]) && item.status !== "DELETED");
+  if (!post) throw new MockError(404, "帖子不存在或已删除");
+  if (post.author.id !== user.id) throw new MockError(403, "只能管理自己发布的帖子");
+  communityById(state, post.community.id);
+  const section = activeSectionOf(state, post.community.id, post.section.id);
+  if (!section || post.status !== "PUBLISHED" || post.locked) throw new MockError(409, "帖子当前不能编辑或删除");
+  return { post, section, user };
 }
 
-function validateContent(text: string, attachments: Post["attachments"]) {
+function describePost(state: MockState, post: Post) {
+  const section = state.archivedSections?.some(({ id, communityId }) =>
+    id === post.section.id && communityId === post.community.id,
+  ) ? { ...post.section, status: "ARCHIVED" as const } : post.section;
+  return { ...post, section, ...(post.attachments ? { attachments: describeAttachments(state, post.attachments) } : {}) };
+}
+
+function validateContent(section: SectionSummary, text: string, attachments: Post["attachments"]) {
   if (!text && !attachments?.some(({ file }) => file.availability === "AVAILABLE" && file.video?.status !== "FAILED")) {
     throw new MockError(400, "请填写正文或添加至少一个可用附件");
   }
+  if (!text && section.postingRules?.requiresBody) throw new MockError(422, "此分区要求填写正文");
+}
+
+function postTagOptions(state: MockState, id: number): PostTagOptions {
+  communityById(state, id);
+  return { items: (fixturePostTags[id] ?? []).filter(({ status }) => status === "ACTIVE"), maxTagsPerPost: 5 };
+}
+
+function selectTags(state: MockState, id: number, values: unknown, previous: PostTag[] = []) {
+  if (!Array.isArray(values) || values.some((value) => typeof value !== "number")) {
+    throw new MockError(400, "标签格式无效");
+  }
+  const selected = Array.from(new Set(values.map(positiveInt)));
+  const { items, maxTagsPerPost } = postTagOptions(state, id);
+  if (selected.length > maxTagsPerPost) throw new MockError(400, `最多选择 ${maxTagsPerPost} 个标签`);
+  return selected.map((tagId) => {
+    const tag = items.find(({ id }) => id === tagId) ?? previous.find(({ id }) => id === tagId);
+    if (!tag) throw new MockError(400, "标签已停用或不属于当前社区");
+    return tag;
+  });
+}
+
+function readFields<T extends object>(context: MockContext, allowed: Array<keyof T>) {
+  const data = body<T>(context.request);
+  if (typeof data !== "object" || Array.isArray(data) || Object.keys(data).some((key) => !allowed.includes(key as keyof T))) {
+    throw new MockError(400, "包含不可写入的帖子字段");
+  }
+  return data;
+}
+
+const dayMs = 24 * 60 * 60 * 1000;
+
+function dateStart(value: string | null) {
+  if (value === null) return null;
+  const utcStart = Date.parse(`${value}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(utcStart) ||
+      new Date(utcStart).toISOString().slice(0, 10) !== value) {
+    throw new MockError(400, "日期格式无效");
+  }
+  return utcStart - 8 * 60 * 60 * 1000;
+}
+
+function postPage(state: MockState, posts: Post[], query: URLSearchParams) {
+  const result = paginate(posts.sort((first, second) =>
+    Date.parse(second.createdAt) - Date.parse(first.createdAt) || second.id - first.id,
+  ), query);
+  return { ...result, items: result.items.map((post) => describePost(state, post)) };
 }
 
 export const postRoutes: MockRoute[] = [
+  ["GET", /^\/communities\/(\d+)\/tags$/, ({ state, params }) => postTagOptions(state, positiveInt(params[1]))],
   ["GET", /^\/posts$/, ({ state, query }) => {
     const communityId = query.has("communityId") ? positiveInt(query.get("communityId")) : null;
     const sectionId = query.has("sectionId") ? positiveInt(query.get("sectionId")) : null;
@@ -41,25 +101,48 @@ export const postRoutes: MockRoute[] = [
     if (sectionId !== null && !state.communities.some(({ id }) =>
       (communityId === null || id === communityId) && activeSectionOf(state, id, sectionId),
     )) throw new MockError(404, "分区不存在或已停用");
-    return paginate(state.posts.filter((post) =>
+    const keyword = inputText(query.get("keyword") ?? "", 100, "关键词").toLowerCase();
+    const tagIds = Array.from(new Set(query.getAll("tagIds").map(positiveInt)));
+    if (tagIds.length && (communityId === null ||
+        !tagIds.every((id) => fixturePostTags[communityId]?.some((tag) => tag.id === id && tag.status === "ACTIVE")))) {
+      throw new MockError(400, "请选择当前社区的可用标签");
+    }
+    const start = dateStart(query.get("dateFrom"));
+    const end = dateStart(query.get("dateTo"));
+    if (start !== null && end !== null && start > end) throw new MockError(400, "截止日期不能早于起始日期");
+    return postPage(state, state.posts.filter((post) =>
       post.status === "PUBLISHED" &&
       activeSectionOf(state, post.community.id, post.section.id) &&
       (communityId === null || post.community.id === communityId) &&
-      (sectionId === null || post.section.id === sectionId),
-    ).sort((first, second) => second.id - first.id).map((post) => describePost(state, post)), query);
+      (sectionId === null || post.section.id === sectionId) &&
+      (!keyword || post.title?.toLowerCase().includes(keyword) || post.body.toLowerCase().includes(keyword)) &&
+      (start === null || Date.parse(post.createdAt) >= start) &&
+      (end === null || Date.parse(post.createdAt) < end + dayMs) &&
+      tagIds.every((id) => post.tags?.some((tag) => tag.id === id)),
+    ), query);
+  }],
+  ["GET", /^\/posts\/mine$/, (context) => {
+    const { state, query } = context;
+    const { user } = sessionAccount(context).account;
+    const communityIds = new Set(state.communities.filter(({ status }) => status === "NORMAL").map(({ id }) => id));
+    return postPage(state, state.posts.filter((post) =>
+      post.author.id === user.id && post.status !== "DELETED" && communityIds.has(post.community.id),
+    ), query);
+  }],
+  ["GET", /^\/posts\/mine\/(\d+)$/, (context) => {
+    const { state, params } = context;
+    const { user } = sessionAccount(context).account;
+    return describePost(state, ownPost(state, positiveInt(params[1]), user.id));
   }],
   ["GET", /^\/posts\/(\d+)$/, ({ state, params }) => {
     const post = describePost(state, findPost(state, Number(params[1])));
-    if (activeSectionOf(state, post.community.id, post.section.id)) return post;
-    if (state.archivedSections?.some(({ id, communityId }) =>
-      id === post.section.id && communityId === post.community.id,
-    )) return { ...post, section: { ...post.section, status: "ARCHIVED" } };
+    if (post.section.status === "ARCHIVED" || activeSectionOf(state, post.community.id, post.section.id)) return post;
     throw new MockError(404, "帖子所在分区不可访问");
   }],
   ["POST", /^\/posts$/, (context) => {
-    const { state, request } = context;
+    const { state } = context;
     const { user } = sessionAccount(context).account;
-    const data = body<CreatePostInput>(request);
+    const data = readFields<CreatePostInput>(context, ["communityId", "sectionId", "title", "body", "attachments", "tagIds"]);
     const community = communityById(state, positiveInt(data.communityId));
     if (community.memberPostingOnly && !canManage(state, community.id, user) &&
         membershipOf(state, community.id, user.id)?.status !== "APPROVED") {
@@ -68,13 +151,16 @@ export const postRoutes: MockRoute[] = [
     const sectionId = positiveInt(data.sectionId);
     const section = activeSectionOf(state, community.id, sectionId);
     if (!section) throw new MockError(400, "分区不属于当前社区或不可用");
-    const text = inputText(data.body, 20000, "帖子正文");
+    const text = inputText(data.body, 20000, "帖子正文").replace(/\r\n?/g, "\n");
     const attachments = data.attachments === undefined ? undefined : readAttachmentInput(state, data.attachments, user.id);
-    validateContent(text, attachments);
+    validateContent(section, text, attachments);
     const title = data.title == null ? null : inputText(data.title, 100, "标题") || null;
+    const tags = data.tagIds === undefined ? undefined : selectTags(state, community.id, data.tagIds);
+    const now = new Date().toISOString();
     const post: Post = {
-      id: state.nextId++, title, body: text, postType: "NORMAL", status: "PUBLISHED",
-      createdAt: fixtureTime, updatedAt: fixtureTime,
+      id: state.nextId++, title, body: text, postType: "NORMAL",
+      status: section.postingRules?.reviewRequired ? "PENDING" : "PUBLISHED",
+      createdAt: now, updatedAt: now,
       author: {
         id: user.id, username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl,
         ...(user.avatarFileId !== undefined ? { avatarFileId: user.avatarFileId } : {}),
@@ -82,27 +168,34 @@ export const postRoutes: MockRoute[] = [
       community: { id: community.id, name: community.name, slug: community.slug },
       section: { id: section.id, name: section.name },
       ...(attachments !== undefined ? { attachments } : {}),
+      ...(tags !== undefined ? { tags } : {}),
     };
     state.posts.push(post);
     return post;
   }],
   ["PATCH", /^\/posts\/(\d+)$/, (context) => {
-    const post = editablePost(context);
-    const { title, body: text, attachments } = body<UpdatePostInput>(context.request);
-    if (title === undefined && text === undefined && attachments === undefined) throw new MockError(400, "没有需要更新的内容");
+    const { post, section, user } = editablePost(context);
+    const { title, body: text, attachments, tagIds } =
+      readFields<UpdatePostInput>(context, ["title", "body", "attachments", "tagIds"]);
+    if (title === undefined && text === undefined && attachments === undefined && tagIds === undefined) {
+      throw new MockError(400, "没有需要更新的内容");
+    }
     const nextTitle = title === undefined ? post.title : inputText(title, 100, "标题") || null;
-    const nextBody = text === undefined ? post.body : inputText(text, 20000, "帖子正文");
+    const nextBody = text === undefined ? post.body : inputText(text, 20000, "帖子正文").replace(/\r\n?/g, "\n");
     const nextAttachments = attachments === undefined ? describeAttachments(context.state, post.attachments)
-      : readAttachmentInput(context.state, attachments, sessionAccount(context).account.user.id, post.attachments);
-    validateContent(nextBody, nextAttachments);
+      : readAttachmentInput(context.state, attachments, user.id, post.attachments);
+    const tags = tagIds === undefined ? post.tags : selectTags(context.state, post.community.id, tagIds, post.tags);
+    validateContent(section, nextBody, nextAttachments);
     Object.assign(post, {
-      title: nextTitle, body: nextBody, updatedAt: fixtureTime,
+      title: nextTitle, body: nextBody, updatedAt: new Date().toISOString(),
+      status: section.postingRules?.reviewRequired ? "PENDING" : "PUBLISHED",
+      ...(tags !== undefined ? { tags } : {}),
       ...(nextAttachments !== undefined ? { attachments: nextAttachments } : {}),
     });
     return describePost(context.state, post);
   }],
   ["DELETE", /^\/posts\/(\d+)$/, (context) => {
-    editablePost(context).status = "DELETED";
+    editablePost(context).post.status = "DELETED";
     return null;
   }],
 ];

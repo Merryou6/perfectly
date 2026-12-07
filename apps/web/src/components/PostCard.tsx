@@ -3,6 +3,7 @@ import { MapPin, MessageSquare, Star } from "lucide-react";
 import type { Post } from "@/types";
 import { fullDate, relativeTime } from "@/utils/date";
 import { Avatar } from "./Avatar";
+import { PostTags } from "./PostTags";
 import "./PostCard.css";
 
 interface PostCardProps {
@@ -26,6 +27,7 @@ export function PostCard({ post, onOpen, active = true }: PostCardProps) {
 
       {post.title ? <Text className="post-card__title">{post.title}</Text> : null}
       {post.body ? <Text className="post-card__content">{post.body}</Text> : null}
+      {post.tags?.length ? <span className="post-card__tags"><PostTags tags={post.tags} /></span> : null}
 
       <View className="post-card__footer">
         <View className="post-card__action">

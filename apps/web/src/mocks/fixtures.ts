@@ -1,9 +1,24 @@
 import type {
-  CommunityDetail, CommunityPageSchema, CommunityViewerState, PageVersionSummary, Post, SectionSummary, User,
+  CommunityDetail, CommunityPageSchema, CommunityViewerState, PageVersionSummary, Post, PostTag, SectionSummary, User,
 } from "@perfectly/contracts";
 import type { MockFile } from "./files";
 
 export const fixtureTime = "2026-11-24T08:00:00.000Z";
+export const fixturePostTags: Record<number, PostTag[]> = {
+  1: [
+    { id: 1, name: "街巷", status: "ACTIVE" },
+    { id: 2, name: "步行", status: "ACTIVE" },
+    { id: 3, name: "建筑", status: "ACTIVE" },
+    { id: 4, name: "交通", status: "ACTIVE" },
+    { id: 5, name: "摄影", status: "ACTIVE" },
+    { id: 6, name: "一日游", status: "ACTIVE" },
+    { id: 7, name: "旧城", status: "DISABLED" },
+  ],
+  2: [
+    { id: 8, name: "黑白胶片", status: "ACTIVE" },
+    { id: 9, name: "冲洗", status: "ACTIVE" },
+  ],
+};
 const fixturePasswordHash = "51459c23ca91ebce271449dd8b5c26751c99039c2ae4c628067898ca0e104039";
 
 export interface MockAccount {
@@ -70,7 +85,10 @@ export function createFixtures(): MockState {
         { id: 1, communityId: 1, name: "随手分享", sortOrder: 0, description: "记录街巷里的日常见闻。" },
         {
           id: 2, communityId: 1, name: "路线推荐", sortOrder: 1, description: "分享走过的步行路线。",
-          postingRules: { guidelines: ["写明起点、终点和大致步行时间。"] },
+          postingRules: {
+            guidelines: ["写明起点、终点和大致步行时间。"],
+            requiresBody: true, reviewRequired: true,
+          },
         },
       ],
     },
@@ -109,7 +127,11 @@ export function createFixtures(): MockState {
       community: { id: communityId, name, slug },
       section: { id: sections[0].id, name: sections[0].name },
       author: { id: authorId, username, displayName, avatarUrl },
-      postType: "NORMAL", status: "PUBLISHED", createdAt: fixtureTime, updatedAt: fixtureTime,
+      postType: "NORMAL", status: "PUBLISHED",
+      createdAt: id === 1 ? "2026-11-23T15:59:59.999Z" : id === 2 ? "2026-11-23T16:00:00.000Z" : fixtureTime,
+      updatedAt: fixtureTime,
+      tags: communityId === 2 ? fixturePostTags[2] : fixturePostTags[1].slice(0, id % 2 ? 2 : 1),
+      ...(id === 24 ? { locked: true } : {}),
     };
   });
   const extraCommunities = [
@@ -137,6 +159,7 @@ export function createFixtures(): MockState {
       community: { id: 7, name: "旧站档案", slug: "old-station" }, section: { id: 17, name: "旧站记录" },
     },
   );
+  posts[0].tags = [...(posts[0].tags ?? []), fixturePostTags[1][6]];
   const draft = starterSchema(communities[0]);
   return {
     accounts, communities, viewers, posts, archivedSections: [archivedSection], sessions: {}, nextId: 1000,

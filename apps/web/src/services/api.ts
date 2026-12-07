@@ -2,7 +2,7 @@ import type {
   AuthSession, ChangePasswordInput, CommunityDetail, CommunityPageDraftState,
   CommunitySummary, CommunityViewerState, CreatePostInput, JoinCommunityInput,
   JoinCommunityResult, LeaveCommunityResult, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
-  Post, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
+  Post, PostTagOptions, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
   SavePageDraftInput, UpdatePostInput, UpdateProfileInput, User,
 } from "@perfectly/contracts";
 import { request } from "./request";
@@ -10,7 +10,9 @@ import { request } from "./request";
 function queryString(query: PaginationQuery | ListPostsQuery) {
   const params = new URLSearchParams();
   Object.entries(query).forEach(([key, value]) => {
-    if (value !== undefined) params.set(key, String(value));
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, String(item));
+    } else if (value !== undefined) params.set(key, String(value));
   });
   const encoded = params.toString();
   return encoded ? `?${encoded}` : "";
@@ -41,8 +43,16 @@ export const communitiesApi = {
     request<LeaveCommunityResult>({ path: `/communities/${id}/leave`, method: "POST", auth: true }),
 };
 
+export async function listAllCommunities() {
+  const first = await communitiesApi.list({ page: 1, pageSize: 100 });
+  const remaining = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / first.pageSize) - 1) },
+    (_, index) => communitiesApi.list({ page: index + 2, pageSize: first.pageSize }),
+  ));
+  return [first, ...remaining].flatMap(({ items }) => items);
+}
+
 export const postsApi = {
-  list: (query: ListPostsQuery = {}) =>
+  list: (query: Pick<ListPostsQuery, "page" | "pageSize" | "communityId" | "sectionId"> = {}) =>
     request<PageResult<Post>>({ path: `/posts${queryString(query)}` }),
   get: (id: number) => request<Post>({ path: `/posts/${id}` }),
   create: (data: CreatePostInput) =>
@@ -51,6 +61,24 @@ export const postsApi = {
     request<Post>({ path: `/posts/${id}`, method: "PATCH", data, auth: true }),
   remove: (id: number) =>
     request<null>({ path: `/posts/${id}`, method: "DELETE", auth: true }),
+};
+
+export const postExtensionsAvailable = __MOCK_MODE__;
+
+function postExtension<T>(options: Parameters<typeof request<T>>[0]) {
+  if (!postExtensionsAvailable) return Promise.reject(new Error("此帖子功能尚未接入"));
+  return request<T>(options);
+}
+
+export const postExtensionsApi = {
+  tags: (communityId: number) =>
+    postExtension<PostTagOptions>({ path: `/communities/${communityId}/tags` }),
+  search: (query: ListPostsQuery) =>
+    postExtension<PageResult<Post>>({ path: `/posts${queryString(query)}` }),
+  mine: (query: PaginationQuery) =>
+    postExtension<PageResult<Post>>({ path: `/posts/mine${queryString(query)}`, auth: true }),
+  ownDetail: (id: number) =>
+    postExtension<Post>({ path: `/posts/mine/${id}`, auth: true }),
 };
 
 function pagePath(id: number, key: string) {

@@ -1,7 +1,8 @@
 import Taro from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
-import { LogIn, LogOut, MessageSquare, PenLine } from "lucide-react";
-import { HOME_PATH, openLogin, PROFILE_PATH } from "@/services/navigation";
+import { LogIn, LogOut, MessageSquare, PenLine, Search } from "lucide-react";
+import { HOME_PATH, openLogin, PROFILE_PATH, SEARCH_PATH } from "@/services/navigation";
+import { postExtensionsAvailable } from "@/services/api";
 import { useAuthStore } from "@/store/auth";
 import { Avatar } from "./Avatar";
 import "./AppHeader.css";
@@ -36,6 +37,12 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
         </View>
 
         <View className="app-header__actions">
+          {postExtensionsAvailable ? (
+            <button type="button" className="icon-button" aria-label="检索帖子" title="检索帖子"
+              onClick={() => void Taro.navigateTo({ url: SEARCH_PATH })}>
+              <Search size={17} aria-hidden="true" />
+            </button>
+          ) : null}
           <button
             type="button"
             className="primary-button app-header__publish"

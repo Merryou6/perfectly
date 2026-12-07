@@ -1,0 +1,38 @@
+.post-results {
+  margin-top: 20px;
+}
+
+.post-results__count {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.post-results__list {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.post-results__list > li {
+  min-width: 0;
+}
+
+.post-list-page {
+  width: min(760px, calc(100% - 32px));
+  margin: 0 auto;
+  padding-bottom: 48px;
+}
+
+.post-list-page__header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+}
+
+.post-list-page__header h1 {
+  margin: 0;
+  font-size: 23px;
+}

@@ -68,8 +68,10 @@
   font-size: 20px;
 }
 
-.profile-logout {
-  flex: 0 0 auto;
+.profile-identity__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .profile-form {
@@ -100,7 +102,15 @@
     padding: 17px;
   }
 
-  .profile-logout {
+  .profile-identity {
+    flex-wrap: wrap;
+  }
+
+  .profile-identity__actions {
+    flex-basis: 100%;
+  }
+
+  .profile-identity__actions button {
     padding: 0 10px;
   }
 }

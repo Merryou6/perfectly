@@ -6,8 +6,12 @@ import { useAuthStore } from "../store/auth";
 export const HOME_PATH = "/pages/feed/index";
 const LOGIN_PATH = "/pages/login/index";
 export const PROFILE_PATH = "/pages/profile/index";
+export const MY_POSTS_PATH = "/pages/my-posts/index";
+export const SEARCH_PATH = "/pages/search/index";
 const returnParams: Record<string, readonly string[]> = {
   [PROFILE_PATH]: [],
+  [MY_POSTS_PATH]: [],
+  "/pages/post-detail/index": ["id", "mine"],
   "/pages/publish/index": ["id", "communityId", "sectionId", "returnToDetail"],
   "/pages/card-editor/index": ["communityId", "pageKey"],
 };

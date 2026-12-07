@@ -148,6 +148,75 @@ test("public listing excludes unavailable content while historical archived post
   assert.equal(listing.items.some(({ id }) => id >= 50), false);
 });
 
+test("post search combines filters before paging and uses Beijing calendar days", async () => {
+  const { request } = client();
+  const search = (query: string) => request<PageResult<Post>>({ path: `/posts?${query}` });
+  const scoped = "communityId=1&sectionId=1";
+  const range = "dateFrom=2026-11-24&dateTo=2026-11-24";
+  const second = await search(`${scoped}&${range}&tagIds=1&tagIds=2&tagIds=2&keyword=旧街&pageSize=5&page=2`);
+  assert.equal(second.total, 12);
+  assert.deepEqual(second.items.map(({ id }) => id), [15, 13, 11, 9, 7]);
+  assert.deepEqual((await search(`${scoped}&dateTo=2026-11-23`)).items.map(({ id }) => id), [1]);
+  assert.equal((await search(`${scoped}&dateFrom=2026-11-24&keyword=城市漫游记录%202`)).items.at(-1)?.id, 2);
+  assert.equal((await search("keyword=待审核记录")).total, 0);
+  assert.equal((await search("keyword=归档前的旧城记录")).total, 0);
+  await assert.rejects(search("dateTo=2026-02-30"), { statusCode: 400 });
+  await assert.rejects(search("dateFrom=2026-11-24&dateTo=2026-11-23"), { statusCode: 400 });
+  await assert.rejects(search("communityId=2&tagIds=1"), { statusCode: 400 });
+  await assert.rejects(search("communityId=1&tagIds=7"), { statusCode: 400 });
+});
+
+test("tags, author visibility and content restrictions survive post reads and writes", async () => {
+  const mock = client();
+  const { request } = mock;
+  const own = (id: number) => request<Post>({ path: `/posts/mine/${id}`, auth: true });
+  const create = (data: object) => request<Post>({
+    path: "/posts", method: "POST", auth: true, data: { communityId: 1, sectionId: 1, body: "正文", ...data },
+  });
+  const edit = (id: number, data: object) =>
+    request<Post>({ path: `/posts/${id}`, auth: true, method: "PATCH", data });
+  const remove = (id: number) => request({ path: `/posts/${id}`, auth: true, method: "DELETE" });
+  const policy = await request<{ items: Array<{ id: number }>; maxTagsPerPost: number }>({ path: "/communities/1/tags" });
+  assert.equal(policy.maxTagsPerPost, 5);
+  assert.equal(policy.items.some(({ id }) => id === 7), false);
+  await assert.rejects(own(52), { statusCode: 401 });
+  await mock.login("demo");
+  await assert.rejects(create({ tagIds: [1, 2, 3, 4, 5, 6] }), { statusCode: 400 });
+  await assert.rejects(create({ tagIds: [7] }), { statusCode: 400 });
+  await assert.rejects(create({ tagIds: [8] }), { statusCode: 400 });
+  const post = await create({ title: "文字", body: "  <b>文字</b>\r\n换行  ", tagIds: [2, 1, 2] });
+  assert.deepEqual(post.tags?.map(({ id }) => id), [2, 1]);
+  assert.equal(post.body, "<b>文字</b>\n换行");
+  assert.equal((await edit(post.id, { title: "" })).title, null);
+  assert.deepEqual((await own(post.id)).tags?.map(({ id }) => id), [2, 1]);
+  assert.deepEqual((await edit(1, { tagIds: [1, 7] })).tags?.map(({ id }) => id), [1, 7]);
+  await edit(1, { tagIds: [] });
+  await assert.rejects(edit(1, { tagIds: [7] }), { statusCode: 400 });
+  await assert.rejects(edit(24, { body: "锁定" }), { statusCode: 409 });
+  await assert.rejects(remove(50), { statusCode: 409 });
+  const pending = await create({ sectionId: 2, title: "路线待审核" });
+  assert.equal(pending.status, "PENDING");
+  assert.equal((await own(pending.id)).status, "PENDING");
+  const mine = await request<PageResult<Post>>({ path: "/posts/mine?pageSize=100", auth: true });
+  assert.deepEqual(mine.items.slice(0, 2).map(({ id }) => id), [pending.id, post.id]);
+  assert.equal(mine.items.find(({ id }) => id === 52)?.status, "PENDING");
+  await assert.rejects(request({ path: `/posts/${pending.id}` }), { statusCode: 404 });
+  await assert.rejects(remove(pending.id), { statusCode: 409 });
+  const createdDate = new Date(Date.parse(post.createdAt) + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const currentDay = await request<PageResult<Post>>({ path: `/posts?dateFrom=${createdDate}&dateTo=${createdDate}` });
+  assert.deepEqual(currentDay.items.map(({ id }) => id), [post.id]);
+  await assert.rejects(edit(post.id, { authorId: 3 }), { statusCode: 400 });
+  await mock.login("newbie");
+  await assert.rejects(edit(post.id, { body: "他人内容" }), { statusCode: 403 });
+  await assert.rejects(remove(post.id), { statusCode: 403 });
+  await assert.rejects(own(pending.id), { statusCode: 404 });
+  assert.equal((await request<PageResult<Post>>({ path: "/posts/mine", auth: true })).total, 0);
+  await mock.login("demo");
+  await remove(post.id);
+  await assert.rejects(own(post.id), { statusCode: 404 });
+  await assert.rejects(request({ path: `/posts/${post.id}` }), { statusCode: 404 });
+});
+
 test("credentials and late 401 cannot clear a newer session", async () => {
   const mock = client();
   const { request } = mock;

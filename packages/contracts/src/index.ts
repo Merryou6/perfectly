@@ -79,7 +79,7 @@ export interface SectionSummary {
   name: string;
   sortOrder: number;
   description?: string | null;
-  postingRules?: { guidelines: string[] } | null;
+  postingRules?: { guidelines: string[]; requiresBody?: boolean; reviewRequired?: boolean } | null;
 }
 
 export interface CommunitySummary {
@@ -177,6 +177,17 @@ export interface PostAttachment extends PostAttachmentInput {
   file: FileSummary;
 }
 
+export interface PostTag {
+  id: number;
+  name: string;
+  status: "ACTIVE" | "DISABLED";
+}
+
+export interface PostTagOptions {
+  items: PostTag[];
+  maxTagsPerPost: number;
+}
+
 export interface Post {
   id: number;
   title: string | null;
@@ -190,6 +201,8 @@ export interface Post {
   section: PostSectionRef;
   interactionSummary?: PostInteractionSummary | null;
   attachments?: PostAttachment[];
+  tags?: PostTag[];
+  locked?: boolean;
 }
 
 export interface CreatePostInput {
@@ -198,17 +211,23 @@ export interface CreatePostInput {
   title?: string;
   body: string;
   attachments?: PostAttachmentInput[];
+  tagIds?: number[];
 }
 
 export interface UpdatePostInput {
   title?: string;
   body?: string;
   attachments?: PostAttachmentInput[];
+  tagIds?: number[];
 }
 
 export interface ListPostsQuery extends PaginationQuery {
   communityId?: number;
   sectionId?: number;
+  keyword?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  tagIds?: number[];
 }
 
 export interface CommunityCard {

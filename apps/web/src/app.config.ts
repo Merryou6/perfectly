@@ -3,6 +3,8 @@ export default defineAppConfig({
     "pages/feed/index",
     "pages/login/index",
     "pages/profile/index",
+    "pages/my-posts/index",
+    "pages/search/index",
     "pages/publish/index",
     "pages/post-detail/index",
     "pages/card-editor/index",

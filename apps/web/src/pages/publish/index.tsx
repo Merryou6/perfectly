@@ -8,14 +8,18 @@ import {
   Send,
   ShieldAlert,
 } from "lucide-react";
-import { communitiesApi, postsApi } from "@/services/api";
+import { communitiesApi, listAllCommunities, postsApi, postExtensionsApi, postExtensionsAvailable } from "@/services/api";
 import { backOrHome, canPostInCommunity, useSignedInRoute } from "@/services/navigation";
 import { PageFrame } from "@/components/PageFrame";
+import { PageState } from "@/components/PageState";
+import { TagChoices } from "@/components/PostTags";
 import { SessionState } from "@/components/SessionState";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
 import { useUploads } from "@/components/media/useUploads";
 import { uploadsAvailable } from "@/services/media";
 import { useAuthStore } from "@/store/auth";
+import { postRestriction } from "@/utils/posts";
+import type { PostTag, PostTagOptions } from "@perfectly/contracts";
 import type {
   CommunityDetail,
   CommunitySummary,
@@ -25,7 +29,7 @@ import "./index.css";
 export default function PublishPage() {
   const router = useRouter();
   const editingId = Number(router.params.id || 0);
-  const isEditing = Number.isFinite(editingId) && editingId > 0;
+  const isEditing = router.params.id !== undefined;
   const { token, user } = useAuthStore();
   const signedIn = useSignedInRoute("/pages/publish/index", router.params);
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
@@ -39,56 +43,82 @@ export default function PublishPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [tagOptions, setTagOptions] = useState<PostTagOptions | null>(null);
+  const [originalTags, setOriginalTags] = useState<PostTag[]>([]);
+  const [tagIds, setTagIds] = useState<number[]>([]);
   const uploads = useUploads("POST");
   const submittingRef = useRef(false);
+  const loadVersion = useRef(0);
 
   useEffect(() => {
     if (signedIn) void initialize();
-  }, [signedIn, token]);
+    return () => { loadVersion.current += 1; };
+  }, [signedIn, token, editingId, router.params.communityId, router.params.sectionId]);
 
   const initialize = async () => {
+    const version = ++loadVersion.current;
     setLoading(true);
     setCanPost(false);
     setPermissionError("");
     setError("");
+    setLoadError("");
     try {
-      const result = await communitiesApi.list({ page: 1, pageSize: 20 });
-      setCommunities(result.items);
-
       if (isEditing) {
-        const post = await postsApi.get(editingId);
-        setTitle(post.title || "");
-        setBody(post.body);
-        if (uploadsAvailable) uploads.initialize(post.attachments);
-        setCommunityId(post.community.id);
-        setSectionId(post.section.id);
-        await loadCommunity(post.community.id, post.section.id, true);
-      } else {
-        if (router.params.communityId !== undefined && (!Number.isSafeInteger(communityId) || communityId < 1)) {
-          setError("社区不存在或已停用。");
+        if (!Number.isSafeInteger(editingId) || editingId < 1) {
+          setLoadError("帖子不存在。");
           return;
         }
-        const targetId = communityId || result.items[0]?.id;
+        const post = postExtensionsAvailable ? await postExtensionsApi.ownDetail(editingId) : await postsApi.get(editingId);
+        if (version !== loadVersion.current) return;
+        const restriction = postRestriction(post);
+        if (post.author.id !== user?.id || restriction) {
+          setLoadError(restriction || "只能编辑自己发布的帖子。");
+          return;
+        }
+        await loadCommunity(post.community.id, post.section.id, version, true);
+        if (version !== loadVersion.current) return;
+        setTitle(post.title || "");
+        setBody(post.body);
+        setOriginalTags(post.tags ?? []);
+        setTagIds(post.tags?.map(({ id }) => id) ?? []);
+        if (uploadsAvailable) uploads.initialize(post.attachments);
+      } else {
+        const requestedCommunity = Number(router.params.communityId ?? 0);
+        if (router.params.communityId !== undefined && (!Number.isSafeInteger(requestedCommunity) || requestedCommunity < 1)) {
+          setLoadError("社区不存在或已停用。");
+          return;
+        }
+        const items = await listAllCommunities();
+        if (version !== loadVersion.current) return;
+        setCommunities(items);
+        const targetId = requestedCommunity || items[0]?.id;
         if (targetId) {
-          await loadCommunity(targetId, sectionId, false);
+          await loadCommunity(targetId, Number(router.params.sectionId || 0), version);
+        } else {
+          setLoadError("目前没有可发帖的社区。");
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "发帖页面加载失败");
+      if (version === loadVersion.current) setLoadError(err instanceof Error ? err.message : "发帖页面加载失败");
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   };
 
   const loadCommunity = async (
     nextCommunityId: number,
     preferredSectionId: number,
-    editing: boolean,
+    version: number,
+    editing = false,
   ) => {
-    const detail = await communitiesApi.get(nextCommunityId);
-    const rule = detail.sections.find((section) => section.id === preferredSectionId);
+    const [detail, tags] = await Promise.all([
+      communitiesApi.get(nextCommunityId),
+      postExtensionsAvailable ? postExtensionsApi.tags(nextCommunityId) : null,
+    ]);
+    const selectedSection = detail.sections.find((section) => section.id === preferredSectionId);
     const nextSectionId = preferredSectionId && editing ? preferredSectionId
-      : preferredSectionId ? rule?.id ?? 0
+      : preferredSectionId ? selectedSection?.id ?? 0
       : detail.sections[0]?.id ?? 0;
     let allowed = editing || canPostInCommunity(user, detail, null);
     let permissionMessage = "";
@@ -101,34 +131,38 @@ export default function PublishPage() {
       }
     }
 
+    if (version !== loadVersion.current) return;
     setCommunity(detail);
     setCommunities((current) => current.some(({ id }) => id === detail.id) ? current : [...current, detail]);
     setCommunityId(detail.id);
     setSectionId(nextSectionId);
     setCanPost(allowed);
     setPermissionError(permissionMessage);
+    setTagOptions(tags);
     if (!nextSectionId) {
       setError(preferredSectionId ? "分区不存在或已停用，请选择可用分区。" : "这个社区还没有可用分区。");
     }
   };
 
   const changeCommunity = async (index: number) => {
-    if (isEditing) return;
+    if (isEditing || submittingRef.current) return;
     const next = communities[index];
-    if (!next) return;
+    if (!next || next.id === communityId) return;
+    const version = ++loadVersion.current;
     setLoading(true);
     setError("");
     try {
-      await loadCommunity(next.id, 0, false);
+      await loadCommunity(next.id, 0, version);
+      if (version === loadVersion.current) setTagIds([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "社区切换失败");
+      if (version === loadVersion.current) setError(err instanceof Error ? err.message : "社区切换失败");
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   };
 
   const publish = async () => {
-    if (!signedIn || submittingRef.current || loading || uploads.uploading) return;
+    if (!signedIn || submittingRef.current || loading || uploads.uploading || loadError) return;
     if (!body.trim() && !(uploadsAvailable && uploads.usable)) {
       setError(uploadsAvailable ? "请填写正文或添加至少一个可用附件" : "写点正文再发布吧");
       return;
@@ -147,15 +181,19 @@ export default function PublishPage() {
     setError("");
     try {
       const content = {
-        title: title.trim() || undefined, body: body.trim(),
+        title: isEditing ? title.trim() : title.trim() || undefined,
+        body: body.replace(/\r\n?/g, "\n").trim(),
         ...(uploadsAvailable ? { attachments: uploads.references } : {}),
+        ...(postExtensionsAvailable ? { tagIds } : {}),
       };
       const post = isEditing
         ? await postsApi.update(editingId, content)
         : await postsApi.create({ ...content, communityId, sectionId });
-      Taro.showToast({ title: isEditing ? "帖子已更新" : "帖子已发布", icon: "none" });
-      const openDetail = () => Taro.redirectTo({ url: `/pages/post-detail/index?id=${post.id}` });
-      if (isEditing && router.params.returnToDetail === "1") {
+      if (token !== useAuthStore.getState().token) return;
+      const pending = post.status === "PENDING";
+      void Taro.showToast({ title: pending ? "帖子已提交审核" : isEditing ? "帖子已更新" : "帖子已发布", icon: "none" });
+      const openDetail = () => Taro.redirectTo({ url: `/pages/post-detail/index?id=${post.id}${pending ? "&mine=1" : ""}` });
+      if (isEditing && router.params.returnToDetail === "1" && !pending) {
         Taro.navigateBack({ fail: openDetail });
       } else {
         openDetail();
@@ -177,6 +215,12 @@ export default function PublishPage() {
     community?.sections.findIndex((item) => item.id === sectionId) ?? 0,
   );
   const activeSection = community?.sections.find(({ id }) => id === sectionId);
+  const disabled = submitting || loading || Boolean(loadError) || !canPost || !sectionId || uploads.uploading;
+  const tagChoices = tagOptions ? [
+    ...tagOptions.items, ...originalTags.filter(({ id }) =>
+      tagIds.includes(id) && !tagOptions.items.some((tag) => tag.id === id),
+    ).map((tag) => ({ ...tag, status: "DISABLED" as const })),
+  ] : [];
 
   if (!signedIn) return <SessionState allowSwitch />;
 
@@ -193,7 +237,7 @@ export default function PublishPage() {
           type="button"
           className="primary-button"
           onClick={publish}
-          disabled={submitting || loading || !canPost || !sectionId || uploads.uploading}
+          disabled={disabled}
         >
           {submitting ? <LoaderCircle className="spin" size={16} /> : <Send size={16} />}
           {submitting ? "保存中" : isEditing ? "保存" : "发布"}
@@ -203,9 +247,6 @@ export default function PublishPage() {
       <View className="publish-layout">
         <View className="publish-editor">
           <View className="publish-editor__meta">
-            <Text className="publish-editor__eyebrow">
-              {isEditing ? "EDIT POST" : "NEW POST"}
-            </Text>
             <Text className="publish-editor__author">{user?.displayName || "你"}</Text>
           </View>
 
@@ -214,6 +255,8 @@ export default function PublishPage() {
               <LoaderCircle className="spin" size={22} />
               <Text>正在准备发帖信息</Text>
             </View>
+          ) : loadError ? (
+            <PageState kind="error" title="无法打开编辑器" message={loadError} retry={() => void initialize()} />
           ) : (
             <>
               <View className="publish-selects">
@@ -223,7 +266,7 @@ export default function PublishPage() {
                     mode="selector"
                     range={communities.map((item) => item.name)}
                     value={communityIndex}
-                    disabled={isEditing}
+                    disabled={isEditing || submitting}
                     onChange={(event) => void changeCommunity(Number(event.detail.value))}
                   >
                     <View className="select-control">
@@ -239,7 +282,7 @@ export default function PublishPage() {
                     mode="selector"
                     range={community?.sections.map((item) => item.name) ?? []}
                     value={sectionIndex}
-                    disabled={isEditing || !community?.sections.length}
+                    disabled={isEditing || submitting || !community?.sections.length}
                     onChange={(event) => {
                       setSectionId(
                         community?.sections[Number(event.detail.value)]?.id ?? 0,
@@ -261,10 +304,16 @@ export default function PublishPage() {
                   <Text>{permissionError}</Text>
                 </View>
               ) : null}
-              {activeSection?.postingRules?.guidelines.length ? (
-                <View className="publish-permission">
-                  <Text>{activeSection.postingRules.guidelines.join(" ")}</Text>
-                </View>
+              {community ? (
+                <section className="publish-rules" aria-label="发帖规则">
+                  <strong>发帖规则</strong>
+                  <ul>
+                    <li>{community.memberPostingOnly ? "仅社区成员可发帖。" : "登录后可发帖。"}</li>
+                    {activeSection?.postingRules?.guidelines.map((rule) => <li key={rule}>{rule}</li>)}
+                    {activeSection?.postingRules?.requiresBody ? <li>此分区要求填写正文。</li> : null}
+                    {activeSection?.postingRules?.reviewRequired ? <li>提交后须审核通过才会公开。</li> : null}
+                  </ul>
+                </section>
               ) : null}
 
               <View className="publish-field">
@@ -272,6 +321,7 @@ export default function PublishPage() {
                 <Input
                   className="text-input publish-title"
                   value={title}
+                  disabled={submitting}
                   maxlength={100}
                   placeholder="给帖子一个清楚的标题"
                   onInput={(event) => setTitle(event.detail.value)}
@@ -286,26 +336,31 @@ export default function PublishPage() {
                 <Textarea
                   className="text-area publish-textarea"
                   value={body}
+                  disabled={submitting}
                   maxlength={20000}
                   placeholder="写下你想分享的内容、问题或见闻。"
                   onInput={(event) => setBody(event.detail.value)}
                 />
               </View>
 
+              {tagOptions ? (
+                <fieldset className="publish-tags" disabled={submitting || !canPost}>
+                  <legend className="field-label">标签（{tagIds.length} / {tagOptions.maxTagsPerPost}）</legend>
+                  <TagChoices options={tagChoices} selected={tagIds} limit={tagOptions.maxTagsPerPost} onChange={setTagIds} />
+                </fieldset>
+              ) : null}
               <AttachmentEditor uploads={uploads} disabled={submitting || !canPost} />
               {error ? <View className="form-error" role="alert">{error}</View> : null}
 
               <View className="publish-footer">
                 <Text className="publish-footer__hint">
-                  {isEditing
-                    ? "修改后会立即更新"
-                    : `发布到 ${community?.name || "社区"} · ${activeSection?.name || "分区"}`}
+                  {activeSection?.postingRules?.reviewRequired ? "提交后等待审核" : activeSection?.name}
                 </Text>
                 <button
                   type="button"
                   className="primary-button"
                   onClick={publish}
-                  disabled={submitting || loading || !canPost || !sectionId || uploads.uploading}
+                  disabled={disabled}
                 >
                   {submitting ? "保存中" : isEditing ? "保存修改" : "发布帖子"}
                 </button>
