@@ -99,9 +99,13 @@ Authorization: Bearer <token>
 
 公开社区详情，同时返回按 `sortOrder` 排序的分区列表。
 
+FE-03 扩展（仅模拟，后端待实现）。启用分区可附带 `description` 和 `postingRules.guidelines`。两项均为可选，`guidelines` 只描述当前分区的发帖说明。社区的 `memberPostingOnly` 继续单独决定成员发帖权限，分区排序相同的记录按 ID 排序。社区停用或不存在时返回 `404`。社区详情只列出启用分区，指定分区不在列表内时，前端提供返回该社区的入口。
+
 ### `GET /communities/:id/me`
 
 需要登录。返回当前用户在该社区的成员关系和待处理加入申请。
+
+FE-03 扩展（仅模拟，后端待实现）。`membership.status` 为 `LEFT` 时可带 `exitReason`（`VOLUNTARY` 或 `REMOVED`），分别表示主动退出和被移除。`leave` 可选，包含 `allowed` 及可选的拒绝原因 `reason`。客户端在接口明确返回允许时提供退出操作。旧响应仍可用于成员状态和加入流程。
 
 ### `POST /communities/:id/join`
 
@@ -119,15 +123,23 @@ Authorization: Bearer <token>
 
 审核通过接口不在本次最小切片中，留给社区管理模块实现。
 
+### `POST /communities/:id/leave`（仅模拟，后端待实现）
+
+需要登录，无请求字段。普通已批准成员可主动退出，返回 `LeaveCommunityResult`，其中 `membership.status` 为 `LEFT`，`exitReason` 为 `VOLUNTARY`。重复退出该关系时返回当前状态。非成员或待审申请无法执行退出，返回 `409`。社区所有者、已批准的社区管理员须先移交职责，接口返回 `403`。平台角色独立于社区成员关系。退出后仍可浏览公开内容，是否还能发帖取决于社区的 `memberPostingOnly` 和账号权限。角色限制为前端模拟提案，待后端联调确认。
+
 ## 帖子
 
 ### `GET /posts?page=1&pageSize=20&communityId=1&sectionId=2`
 
 公开帖子列表。`communityId`、`sectionId` 可选。
 
+FE-03 扩展（仅模拟，后端待实现）。公开列表只返回正常社区、启用分区的已发布帖子。按已停用或不存在的社区、分区筛选时返回 `404`。可选 `interactionSummary` 预留 `commentCount` 与 `rating: { count, average }`，缺少摘要或单项字段时省略对应信息，实际统计由 FE-06 接入。
+
 ### `GET /posts/:id`
 
 公开帖子详情。
+
+FE-03 模拟口径允许直达正常社区内归档分区的历史公开帖子。详情可用 `section.status: "ARCHIVED"` 标明分区已归档，其普通分区入口与新发布入口保持关闭。帖子隐藏、处于审核中、已删除，或所属社区停用时返回 `404`。归档状态、社区状态检查及列表过滤待后端对齐。前端依据详情接口返回结果展示正文。
 
 ### `POST /posts`
 

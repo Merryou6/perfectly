@@ -1,19 +1,31 @@
-import type { CommunityViewerState, JoinCommunityInput } from "@perfectly/contracts";
+import type { CommunityDetail, CommunityViewerState, JoinCommunityInput, User } from "@perfectly/contracts";
 import { fixtureTime, viewerKey, type MockState } from "./fixtures";
 import {
-  body, communityById, inputText, paginate, sessionAccount, type MockRoute,
+  body, communityById, inputText, MockError, paginate, sessionAccount, type MockRoute,
 } from "./router";
 
 function summary(state: MockState, communityId: number) {
   const { sections, ...community } = communityById(state, communityId);
+  const sectionIds = new Set(sections.map(({ id }) => id));
   return {
     ...community,
     memberCount: Object.entries(state.viewers).filter(([key, value]) =>
       key.startsWith(`${communityId}:`) && value.membership?.status === "APPROVED",
     ).length,
-    postCount: state.posts.filter(({ community, status }) =>
-      community.id === communityId && status === "PUBLISHED",
+    postCount: state.posts.filter(({ community, section, status }) =>
+      community.id === communityId && status === "PUBLISHED" && sectionIds.has(section.id),
     ).length,
+  };
+}
+
+function viewerState(state: MockState, community: CommunityDetail, user: User): CommunityViewerState {
+  const current = state.viewers[viewerKey(community.id, user.id)] ?? { membership: null, joinRequest: null };
+  if (current.membership?.status !== "APPROVED") return current;
+  return {
+    ...current,
+    leave: community.ownerId === user.id || current.membership.role === "ADMIN"
+      ? { allowed: false, reason: "请先移交社区管理职责再退出。" }
+      : { allowed: true },
   };
 }
 
@@ -23,13 +35,15 @@ export const communityRoutes: MockRoute[] = [
       .map(({ id }) => summary(state, id)), query)],
   ["GET", /^\/communities\/(\d+)$/, ({ state, params }) => {
     const id = Number(params[1]);
-    return { ...summary(state, id), sections: communityById(state, id).sections };
+    const sections = [...communityById(state, id).sections].sort(
+      (first, second) => first.sortOrder - second.sortOrder || first.id - second.id,
+    );
+    return { ...summary(state, id), sections };
   }],
   ["GET", /^\/communities\/(\d+)\/me$/, (context): CommunityViewerState => {
     const { state, params } = context;
     const { user } = sessionAccount(context).account;
-    const { id } = communityById(state, Number(params[1]));
-    return state.viewers[viewerKey(id, user.id)] ?? { membership: null, joinRequest: null };
+    return viewerState(state, communityById(state, Number(params[1])), user);
   }],
   ["POST", /^\/communities\/(\d+)\/join$/, (context): CommunityViewerState => {
     const { state, params, request } = context;
@@ -39,7 +53,7 @@ export const communityRoutes: MockRoute[] = [
     if (reason != null) inputText(reason, 255, "申请理由");
     const key = viewerKey(community.id, user.id);
     const current = state.viewers[key] ?? { membership: null, joinRequest: null };
-    if (current.membership?.status === "APPROVED") return current;
+    if (current.membership?.status === "APPROVED") return viewerState(state, community, user);
     const isOwner = community.ownerId === user.id;
     if (isOwner || user.role === "ADMIN" || !community.joinApprovalRequired) {
       state.viewers[key] = {
@@ -52,6 +66,22 @@ export const communityRoutes: MockRoute[] = [
         joinRequest: { id: state.nextId++, status: "PENDING", createdAt: fixtureTime },
       };
     }
-    return state.viewers[key];
+    return viewerState(state, community, user);
+  }],
+  ["POST", /^\/communities\/(\d+)\/leave$/, (context): CommunityViewerState => {
+    const { state, params, request } = context;
+    const { user } = sessionAccount(context).account;
+    const community = communityById(state, Number(params[1]));
+    if (Object.keys(body<object>(request)).length) throw new MockError(400, "退出社区无需提交资料");
+    const current = viewerState(state, community, user);
+    if (current.membership?.status === "LEFT" && current.membership.exitReason === "VOLUNTARY") return current;
+    if (current.membership?.status !== "APPROVED") throw new MockError(409, "当前没有可退出的成员关系");
+    if (!current.leave?.allowed) throw new MockError(403, current.leave?.reason ?? "当前无法退出社区");
+    const exited: CommunityViewerState = {
+      membership: { ...current.membership, status: "LEFT", exitReason: "VOLUNTARY" },
+      joinRequest: null,
+    };
+    state.viewers[viewerKey(community.id, user.id)] = exited;
+    return exited;
   }],
 ];

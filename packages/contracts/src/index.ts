@@ -3,6 +3,7 @@ export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";
 export type CommunityStatus = "NORMAL" | "FROZEN" | "ARCHIVED";
 export type CommunityMemberRole = "ADMIN" | "MEMBER";
 export type CommunityMemberStatus = "PENDING" | "APPROVED" | "REJECTED" | "LEFT";
+export type SectionStatus = "NORMAL" | "ARCHIVED";
 export type JoinRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type PostStatus = "PENDING" | "PUBLISHED" | "HIDDEN" | "DELETED";
 export type PageVersionStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
@@ -75,6 +76,8 @@ export interface SectionSummary {
   communityId: number;
   name: string;
   sortOrder: number;
+  description?: string | null;
+  postingRules?: { guidelines: string[] } | null;
 }
 
 export interface CommunitySummary {
@@ -99,6 +102,7 @@ export interface ViewerMembership {
   id: number;
   role: CommunityMemberRole;
   status: CommunityMemberStatus;
+  exitReason?: "VOLUNTARY" | "REMOVED";
 }
 
 export interface ViewerJoinRequest {
@@ -110,9 +114,11 @@ export interface ViewerJoinRequest {
 export interface CommunityViewerState {
   membership: ViewerMembership | null;
   joinRequest: ViewerJoinRequest | null;
+  leave?: { allowed: boolean; reason?: string };
 }
 
 export interface JoinCommunityResult extends CommunityViewerState {}
+export interface LeaveCommunityResult extends CommunityViewerState {}
 
 export interface JoinCommunityInput {
   reason?: string;
@@ -129,6 +135,12 @@ export interface PostCommunityRef {
 export interface PostSectionRef {
   id: number;
   name: string;
+  status?: SectionStatus;
+}
+
+export interface PostInteractionSummary {
+  commentCount?: number;
+  rating?: { count: number; average: number | null };
 }
 
 export interface Post {
@@ -142,6 +154,7 @@ export interface Post {
   author: PostAuthor;
   community: PostCommunityRef;
   section: PostSectionRef;
+  interactionSummary?: PostInteractionSummary | null;
 }
 
 export interface CreatePostInput {

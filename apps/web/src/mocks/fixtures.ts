@@ -1,5 +1,5 @@
 import type {
-  CommunityDetail, CommunityPageSchema, CommunityViewerState, PageVersionSummary, Post, User,
+  CommunityDetail, CommunityPageSchema, CommunityViewerState, PageVersionSummary, Post, SectionSummary, User,
 } from "@perfectly/contracts";
 
 export const fixtureTime = "2026-11-24T08:00:00.000Z";
@@ -21,6 +21,7 @@ export interface MockState {
   accounts: MockAccount[];
   sessions: Record<string, { userId: number; expiresAt: number }>;
   communities: CommunityDetail[];
+  archivedSections?: SectionSummary[];
   viewers: Record<string, CommunityViewerState>;
   posts: Post[];
   pages: Record<string, MockPage>;
@@ -52,6 +53,7 @@ export function createFixtures(): MockState {
     { id: 6, username: "rejected", displayName: "申请被拒用户", role: "USER", status: "ACTIVE" },
     { id: 7, username: "left", displayName: "已退出用户", role: "USER", status: "ACTIVE" },
     { id: 8, username: "disabled", displayName: "受限用户", role: "USER", status: "DISABLED" },
+    { id: 9, username: "removed", displayName: "已移除用户", role: "USER", status: "ACTIVE" },
   ];
   const accounts = users.map((user) => ({
     user: { ...user, avatarUrl: null, createdAt: fixtureTime },
@@ -63,15 +65,18 @@ export function createFixtures(): MockState {
       ownerId: 2, joinApprovalRequired: false, memberPostingOnly: true, status: "NORMAL",
       memberCount: 0, postCount: 0, createdAt: fixtureTime,
       sections: [
-        { id: 1, communityId: 1, name: "随手分享", sortOrder: 0 },
-        { id: 2, communityId: 1, name: "路线推荐", sortOrder: 1 },
+        { id: 1, communityId: 1, name: "随手分享", sortOrder: 0, description: "记录街巷里的日常见闻。" },
+        {
+          id: 2, communityId: 1, name: "路线推荐", sortOrder: 1, description: "分享走过的步行路线。",
+          postingRules: { guidelines: ["写明起点、终点和大致步行时间。"] },
+        },
       ],
     },
     {
       id: 2, name: "胶片俱乐部", slug: "film-club", description: "聊聊冲洗与扫描。",
       ownerId: 1, joinApprovalRequired: true, memberPostingOnly: true, status: "NORMAL",
       memberCount: 0, postCount: 0, createdAt: fixtureTime,
-      sections: [{ id: 3, communityId: 2, name: "冲洗交流", sortOrder: 0 }],
+      sections: [{ id: 3, communityId: 2, name: "冲洗交流", sortOrder: 0, description: "交流胶片冲洗与扫描经验。" }],
     },
   ];
   const viewers: MockState["viewers"] = {
@@ -84,7 +89,12 @@ export function createFixtures(): MockState {
       joinRequest: { id: 201, status: "PENDING", createdAt: fixtureTime },
     },
     "2:6": { membership: { id: 106, role: "MEMBER", status: "REJECTED" }, joinRequest: null },
-    "2:7": { membership: { id: 107, role: "MEMBER", status: "LEFT" }, joinRequest: null },
+    "2:7": {
+      membership: { id: 107, role: "MEMBER", status: "LEFT", exitReason: "VOLUNTARY" }, joinRequest: null,
+    },
+    "2:9": {
+      membership: { id: 108, role: "MEMBER", status: "LEFT", exitReason: "REMOVED" }, joinRequest: null,
+    },
   };
   const posts: Post[] = Array.from({ length: 26 }, (_, index) => {
     const id = index + 1;
@@ -100,9 +110,34 @@ export function createFixtures(): MockState {
       postType: "NORMAL", status: "PUBLISHED", createdAt: fixtureTime, updatedAt: fixtureTime,
     };
   });
+  const extraCommunities = [
+    { name: "街角书架", slug: "street-bookshelf", description: "交换书单与阅读笔记。", section: "读书笔记", approval: true },
+    { name: "周末厨房", slug: "weekend-kitchen", description: "分享做过的家常菜。", section: "家常食谱", approval: false },
+    { name: "远足地图", slug: "hiking-map", description: "记录近郊徒步线路。", section: "徒步线路", approval: false },
+    { name: "桌面植物", slug: "desk-plants", description: "记录室内植物的养护。", section: "养护记录", approval: false },
+    { name: "旧站档案", slug: "old-station", description: "已停用的旧站档案。", section: "旧站记录", approval: false },
+  ];
+  extraCommunities.forEach(({ name, slug, description, section, approval }, index) => {
+    const id = index + 3;
+    communities.push({
+      id, name, slug, description, ownerId: 2, joinApprovalRequired: approval, memberPostingOnly: false,
+      status: id === 7 ? "FROZEN" : "NORMAL", memberCount: 0, postCount: 0, createdAt: fixtureTime,
+      sections: [{ id: id + 10, communityId: id, name: section, sortOrder: 0 }],
+    });
+  });
+  const archivedSection = { id: 50, communityId: 1, name: "旧城档案", sortOrder: 2 };
+  posts.push(
+    { ...posts[0], id: 50, title: "归档前的旧城记录", section: { id: 50, name: archivedSection.name } },
+    { ...posts[0], id: 51, title: "已隐藏记录", body: "该内容已隐藏。", status: "HIDDEN" },
+    { ...posts[0], id: 52, title: "待审核记录", body: "该内容正在审核。", status: "PENDING" },
+    {
+      ...posts[0], id: 53, title: "已停用社区的历史记录",
+      community: { id: 7, name: "旧站档案", slug: "old-station" }, section: { id: 17, name: "旧站记录" },
+    },
+  );
   const draft = starterSchema(communities[0]);
   return {
-    accounts, communities, viewers, posts, sessions: {}, nextId: 1000,
+    accounts, communities, viewers, posts, archivedSections: [archivedSection], sessions: {}, nextId: 1000,
     pages: {
       "1:home": {
         id: 301, draft, versions: [{

@@ -1,7 +1,7 @@
 import type { CreatePostInput, Post, UpdatePostInput } from "@perfectly/contracts";
 import { fixtureTime, type MockState } from "./fixtures";
 import {
-  body, canManage, communityById, inputText, membershipOf, MockError, paginate,
+  activeSectionOf, body, canManage, communityById, inputText, membershipOf, MockError, paginate,
   positiveInt, sessionAccount, type MockContext, type MockRoute,
 } from "./router";
 
@@ -32,14 +32,25 @@ export const postRoutes: MockRoute[] = [
   ["GET", /^\/posts$/, ({ state, query }) => {
     const communityId = query.has("communityId") ? positiveInt(query.get("communityId")) : null;
     const sectionId = query.has("sectionId") ? positiveInt(query.get("sectionId")) : null;
+    if (communityId !== null) communityById(state, communityId);
+    if (sectionId !== null && !state.communities.some(({ id }) =>
+      (communityId === null || id === communityId) && activeSectionOf(state, id, sectionId),
+    )) throw new MockError(404, "分区不存在或已停用");
     return paginate(state.posts.filter((post) =>
       post.status === "PUBLISHED" &&
-      state.communities.some(({ id, status }) => id === post.community.id && status === "NORMAL") &&
+      activeSectionOf(state, post.community.id, post.section.id) &&
       (communityId === null || post.community.id === communityId) &&
       (sectionId === null || post.section.id === sectionId),
     ).sort((first, second) => second.id - first.id), query);
   }],
-  ["GET", /^\/posts\/(\d+)$/, ({ state, params }) => findPost(state, Number(params[1]))],
+  ["GET", /^\/posts\/(\d+)$/, ({ state, params }) => {
+    const post = findPost(state, Number(params[1]));
+    if (activeSectionOf(state, post.community.id, post.section.id)) return post;
+    if (state.archivedSections?.some(({ id, communityId }) =>
+      id === post.section.id && communityId === post.community.id,
+    )) return { ...post, section: { ...post.section, status: "ARCHIVED" } };
+    throw new MockError(404, "帖子所在分区不可访问");
+  }],
   ["POST", /^\/posts$/, (context) => {
     const { state, request } = context;
     const { user } = sessionAccount(context).account;
@@ -50,7 +61,7 @@ export const postRoutes: MockRoute[] = [
       throw new MockError(403, "加入社区后才能发布帖子");
     }
     const sectionId = positiveInt(data.sectionId);
-    const section = community.sections.find(({ id }) => id === sectionId);
+    const section = activeSectionOf(state, community.id, sectionId);
     if (!section) throw new MockError(400, "分区不属于当前社区或不可用");
     const text = postBody(data.body);
     const title = data.title == null ? null : inputText(data.title, 100, "标题") || null;

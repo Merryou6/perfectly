@@ -9,7 +9,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { communitiesApi, postsApi } from "@/services/api";
-import { useSignedInRoute } from "@/services/navigation";
+import { backOrHome, canPostInCommunity, useSignedInRoute } from "@/services/navigation";
 import { PageFrame } from "@/components/PageFrame";
 import { SessionState } from "@/components/SessionState";
 import { useAuthStore } from "@/store/auth";
@@ -31,17 +31,20 @@ export default function PublishPage() {
   const [sectionId, setSectionId] = useState(Number(router.params.sectionId || 0));
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [canPost, setCanPost] = useState(true);
+  const [canPost, setCanPost] = useState(false);
+  const [permissionError, setPermissionError] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (signedIn) void initialize();
-  }, [signedIn]);
+  }, [signedIn, token]);
 
   const initialize = async () => {
     setLoading(true);
+    setCanPost(false);
+    setPermissionError("");
     setError("");
     try {
       const result = await communitiesApi.list({ page: 1, pageSize: 20 });
@@ -55,9 +58,11 @@ export default function PublishPage() {
         setSectionId(post.section.id);
         await loadCommunity(post.community.id, post.section.id, true);
       } else {
-        const targetId =
-          result.items.find((item) => item.id === communityId)?.id ??
-          result.items[0]?.id;
+        if (router.params.communityId !== undefined && (!Number.isSafeInteger(communityId) || communityId < 1)) {
+          setError("社区不存在或已停用。");
+          return;
+        }
+        const targetId = communityId || result.items[0]?.id;
         if (targetId) {
           await loadCommunity(targetId, sectionId, false);
         }
@@ -75,23 +80,30 @@ export default function PublishPage() {
     editing: boolean,
   ) => {
     const detail = await communitiesApi.get(nextCommunityId);
-    const membershipState = token
-      ? await communitiesApi.viewer(nextCommunityId).catch(() => null)
-      : null;
-    const nextSectionId =
-      detail.sections.find((section) => section.id === preferredSectionId)?.id ??
-      detail.sections[0]?.id ??
-      0;
+    const rule = detail.sections.find((section) => section.id === preferredSectionId);
+    const nextSectionId = preferredSectionId && editing ? preferredSectionId
+      : preferredSectionId ? rule?.id ?? 0
+      : detail.sections[0]?.id ?? 0;
+    let allowed = editing || canPostInCommunity(user, detail, null);
+    let permissionMessage = "";
+    if (!allowed) {
+      try {
+        allowed = canPostInCommunity(user, detail, await communitiesApi.viewer(nextCommunityId));
+        if (!allowed) permissionMessage = "这个社区只允许成员发帖，请先回到社区首页加入。";
+      } catch (err) {
+        permissionMessage = err instanceof Error ? err.message : "暂时无法确认成员权限";
+      }
+    }
 
     setCommunity(detail);
+    setCommunities((current) => current.some(({ id }) => id === detail.id) ? current : [...current, detail]);
     setCommunityId(detail.id);
     setSectionId(nextSectionId);
-    setCanPost(
-      editing ||
-        user?.role === "ADMIN" ||
-        !detail.memberPostingOnly ||
-        membershipState?.membership?.status === "APPROVED",
-    );
+    setCanPost(allowed);
+    setPermissionError(permissionMessage);
+    if (!nextSectionId) {
+      setError(preferredSectionId ? "分区不存在或已停用，请选择可用分区。" : "这个社区还没有可用分区。");
+    }
   };
 
   const changeCommunity = async (index: number) => {
@@ -145,12 +157,6 @@ export default function PublishPage() {
     }
   };
 
-  const goBack = () => {
-    Taro.navigateBack({
-      fail: () => Taro.reLaunch({ url: "/pages/feed/index" }),
-    });
-  };
-
   const communityIndex = Math.max(
     0,
     communities.findIndex((item) => item.id === communityId),
@@ -159,14 +165,14 @@ export default function PublishPage() {
     0,
     community?.sections.findIndex((item) => item.id === sectionId) ?? 0,
   );
-  const activeSection = community?.sections[sectionIndex];
+  const activeSection = community?.sections.find(({ id }) => id === sectionId);
 
   if (!signedIn) return <SessionState allowSwitch />;
 
   return (
     <PageFrame className="publish-page">
       <View className="publish-topbar">
-        <button type="button" className="icon-button" onClick={goBack} aria-label="返回">
+        <button type="button" className="icon-button" onClick={backOrHome} aria-label="返回">
           <ArrowLeft size={18} />
         </button>
         <Text className="publish-topbar__title">
@@ -176,7 +182,7 @@ export default function PublishPage() {
           type="button"
           className="primary-button"
           onClick={publish}
-          disabled={submitting || loading || !canPost}
+          disabled={submitting || loading || !canPost || !sectionId}
         >
           {submitting ? <LoaderCircle className="spin" size={16} /> : <Send size={16} />}
           {submitting ? "保存中" : isEditing ? "保存" : "发布"}
@@ -223,11 +229,12 @@ export default function PublishPage() {
                     range={community?.sections.map((item) => item.name) ?? []}
                     value={sectionIndex}
                     disabled={isEditing || !community?.sections.length}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setSectionId(
                         community?.sections[Number(event.detail.value)]?.id ?? 0,
-                      )
-                    }
+                      );
+                      setError("");
+                    }}
                   >
                     <View className="select-control">
                       <Text>{activeSection?.name || "选择分区"}</Text>
@@ -237,10 +244,15 @@ export default function PublishPage() {
                 </View>
               </View>
 
-              {!canPost ? (
+              {permissionError ? (
                 <View className="publish-permission">
                   <ShieldAlert size={17} />
-                  <Text>这个社区只允许成员发帖，请先回到社区首页加入。</Text>
+                  <Text>{permissionError}</Text>
+                </View>
+              ) : null}
+              {activeSection?.postingRules?.guidelines.length ? (
+                <View className="publish-permission">
+                  <Text>{activeSection.postingRules.guidelines.join(" ")}</Text>
                 </View>
               ) : null}
 
@@ -269,7 +281,7 @@ export default function PublishPage() {
                 />
               </View>
 
-              {error ? <Text className="form-error">{error}</Text> : null}
+              {error ? <View className="form-error" role="alert">{error}</View> : null}
 
               <View className="publish-footer">
                 <Text className="publish-footer__hint">
@@ -281,7 +293,7 @@ export default function PublishPage() {
                   type="button"
                   className="primary-button"
                   onClick={publish}
-                  disabled={submitting || loading || !canPost}
+                  disabled={submitting || loading || !canPost || !sectionId}
                 >
                   {submitting ? "保存中" : isEditing ? "保存修改" : "发布帖子"}
                 </button>

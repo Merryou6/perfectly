@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type {
-  AuthSession, CommunityPageDraftState, CommunityViewerState, PageResult, Post, PublishedCommunityPage, User,
+  AuthSession, CommunityPageDraftState, CommunitySummary, CommunityViewerState, PageResult, Post, PublishedCommunityPage, User,
 } from "@perfectly/contracts";
 import { createMockTransport, UnhandledMockRequest } from "../../src/mocks/transport";
 import { createRequest } from "../../src/services/transport";
+import { hasNextPage, mergePages } from "../../src/utils/pagination";
 
 function client() {
   const reported: Error[] = [];
@@ -46,6 +47,68 @@ test("public pagination and member writes are read back until reset", async () =
   await assert.rejects(request({ path: `/posts/${post.id}` }), { statusCode: 404 });
   await assert.rejects(request({ path: "/auth/me", auth: true }), { statusCode: 401 });
   assert.equal(mock.token(), "");
+});
+
+test("community pages are independent of post pages and merge by id", async () => {
+  const { request } = client();
+  const first = await request<PageResult<CommunitySummary>>({ path: "/communities?page=1&pageSize=4" });
+  const last = await request<PageResult<CommunitySummary>>({ path: "/communities?page=2&pageSize=4" });
+  assert.equal(first.total, 6);
+  assert.equal(hasNextPage(first), true);
+  assert.equal(hasNextPage(last), false);
+  assert.deepEqual(mergePages(first.items, [first.items[3], ...last.items]).map(({ id }) => id), [1, 2, 3, 4, 5, 6]);
+  const two = await request<PageResult<Post>>({ path: "/posts?communityId=1&page=2&pageSize=20" });
+  const one = await request<PageResult<Post>>({ path: "/posts?communityId=1&page=1&pageSize=20" });
+  assert.equal(mergePages(one.items, [one.items[19], ...two.items]).length, 25);
+  assert.equal(hasNextPage(two), false);
+});
+
+test("membership exit is idempotent and joining approval is independent of posting permission", async () => {
+  const mock = client();
+  const { request } = mock;
+  const member = (id: number) => request<CommunityViewerState>({ path: `/communities/${id}/me`, auth: true });
+  const leave = (id: number) => request<CommunityViewerState>({ path: `/communities/${id}/leave`, method: "POST", auth: true });
+  const join = (id: number) => request<CommunityViewerState>({ path: `/communities/${id}/join`, method: "POST", auth: true });
+  const submit = (communityId: number, sectionId: number) => request<Post>({
+    path: "/posts", method: "POST", auth: true, data: { communityId, sectionId, body: "测试正文" },
+  });
+  await assert.rejects(leave(1), { statusCode: 401 });
+  await mock.login("newbie");
+  await assert.rejects(leave(1), { statusCode: 409 });
+  assert.equal((await join(1)).membership?.status, "APPROVED");
+  await submit(1, 1);
+  const exited = await leave(1);
+  assert.equal(exited.membership?.status, "LEFT");
+  assert.equal(exited.membership?.exitReason, "VOLUNTARY");
+  assert.deepEqual(await leave(1), exited);
+  assert.deepEqual(await member(1), exited);
+  await assert.rejects(submit(1, 1), { statusCode: 403 });
+  assert.equal((await request<Post>({ path: "/posts/25" })).id, 25);
+  assert.equal((await join(3)).joinRequest?.status, "PENDING");
+  assert.equal((await submit(3, 13)).community.id, 3);
+  assert.equal((await join(2)).joinRequest?.status, "PENDING");
+  await assert.rejects(submit(2, 3), { statusCode: 403 });
+
+  await mock.login("removed");
+  assert.equal((await member(2)).membership?.exitReason, "REMOVED");
+  assert.equal((await join(2)).joinRequest?.status, "PENDING");
+  await mock.login("momo");
+  assert.equal((await member(1)).leave?.allowed, false);
+  await assert.rejects(leave(1), { statusCode: 403 });
+  assert.equal((await member(2)).leave?.allowed, true);
+});
+
+test("public listing excludes unavailable content while historical archived posts remain readable directly", async () => {
+  const { request } = client();
+  for (const path of ["/communities/7", "/communities/999", "/posts?communityId=7", "/posts?communityId=1&sectionId=50"]) {
+    await assert.rejects(request({ path }), { statusCode: 404 });
+  }
+  for (const id of [51, 52, 53, 99]) await assert.rejects(request({ path: `/posts/${id}` }), { statusCode: 404 });
+  const historical = await request<Post>({ path: "/posts/50" });
+  assert.equal(historical.section.status, "ARCHIVED");
+  const listing = await request<PageResult<Post>>({ path: "/posts?pageSize=100" });
+  assert.equal(listing.total, 26);
+  assert.equal(listing.items.some(({ id }) => id >= 50), false);
 });
 
 test("credentials and late 401 cannot clear a newer session", async () => {

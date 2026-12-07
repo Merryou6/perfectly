@@ -14,6 +14,7 @@
 | 社区与分区 | `GET /communities/:id` | 路径 ID → `CommunityDetail` | 公开 | 已实现，`CommunityService.get` 查询正常社区与启用分区 | 模拟 · 待联调 |
 | 我的成员状态 | `GET /communities/:id/me` | 路径 ID → `CommunityViewerState` | 已登录 | 已实现，`CommunityService.getViewerState` 查询成员和待审申请 | 模拟 · 待联调 |
 | 加入社区 | `POST /communities/:id/join` | `JoinCommunityInput → JoinCommunityResult` | 已登录 | 已实现，`CommunityService.join` 写成员或待审申请 | 模拟 · 待联调 |
+| 退出社区 | `POST /communities/:id/leave` | `— → LeaveCommunityResult` | 已批准成员，所有者及社区管理员先移交职责 | 仅模拟，后端待实现。旧成员状态无退出能力字段 | 模拟 · 待后端 |
 | 帖子列表 | `GET /posts` | `ListPostsQuery → PageResult<Post>` | 公开 | 已实现，`PostsService.list` 分页查询已发布帖子 | 模拟 · 待联调 |
 | 帖子详情 | `GET /posts/:id` | 路径 ID → `Post` | 公开 | 已实现，`PostsService.get` 查询已发布帖子 | 模拟 · 待联调 |
 | 发帖 | `POST /posts` | `CreatePostInput → Post` | 已登录且符合社区发帖规则 | 已实现，`PostsService.create` 检查社区、分区与权限后写帖 | 模拟 · 待联调 |
@@ -26,6 +27,8 @@
 | 回滚卡片 | `POST /communities/:id/pages/:pageKey/rollback` | `RollbackPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.rollback` 读取历史版本并生成新版本 | 模拟 · 待联调 |
 
 上传、下载地址解析、文字频道和语音信令的契约分别在 FE-04、FE-16、FE-17 和 FE-22 登记。接入这些能力时，传输入口须按数据模式选择适配器，模拟模式只允许已登记操作。当前 H5 模拟模式没有这些入口，未注册的 HTTP 请求会直接报错。
+
+FE-03 的分区介绍、发帖说明、成员退出能力、移除来源、归档分区历史帖与公开列表过滤按 [API 约定](api.md) 模拟。现有社区分页、详情、成员查询、加入和帖子读写可单独联调。后端仍需补充这些可选字段和出入权限处理。互动摘要已预留，FE-06 接入统计。
 
 ## 模拟账号和社区
 
@@ -40,7 +43,10 @@
 | `pending` | 非成员 | 待审 |
 | `rejected` | 非成员 | 已拒绝 |
 | `left` | 非成员 | 已退出 |
+| `removed` | 非成员 | 已被移除 |
 | `disabled` | 账号受限 | 账号受限 |
+
+社区列表每页四个，共六个启用社区。街角书架需要审核加入，登录即可发帖。城市漫游可直接加入且仅成员可发帖，胶片俱乐部同时开启加入审核和成员发帖限制，周末厨房则允许直接加入及登录发帖。社区 `7` 已停用，城市漫游分区 `50` 已归档。直达帖子 `50` 可读该分区的历史公开帖，帖子 `51–53` 分别覆盖隐藏、审核中和停用社区。旧标签页可重置模拟数据以取得 FE-03 夹具。
 
 模拟会话和业务数据存于当前标签页的 `sessionStorage`。刷新可读回写入结果，在浏览器控制台执行 `await window.perfectlyMock.reset()` 可恢复初始数据并退出模拟账号。单次请求场景可通过 `await window.perfectlyMock.enqueue({ method: "GET", path: "/posts", delayMs: 500, failure: { status: 503, message: "列表暂不可用" } })` 注入。路径带查询串时按完整路径匹配。场景也支持 `failure: "network"` 或 `"timeout"`，只填 `delayMs` 可检查加载、响应乱序以及请求返回前的权限变化。
 

@@ -42,6 +42,11 @@ export function membershipOf(state: MockState, communityId: number, userId: numb
   return state.viewers[viewerKey(communityId, userId)]?.membership;
 }
 
+export function activeSectionOf(state: MockState, communityId: number, sectionId: number) {
+  return state.communities.find(({ id, status }) => id === communityId && status === "NORMAL")
+    ?.sections.find(({ id }) => id === sectionId);
+}
+
 export function canManage(state: MockState, communityId: number, user: User) {
   const membership = membershipOf(state, communityId, user.id);
   return user.role === "ADMIN" || communityById(state, communityId).ownerId === user.id ||

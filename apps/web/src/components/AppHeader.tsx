@@ -6,15 +6,11 @@ import { useAuthStore } from "@/store/auth";
 import { Avatar } from "./Avatar";
 import "./AppHeader.css";
 
-export function AppHeader() {
+export function AppHeader({ onPublish }: { onPublish: () => void }) {
   const { user, loading, signingOut, signOut } = useAuthStore();
 
   const openHome = () => {
     Taro.reLaunch({ url: HOME_PATH });
-  };
-
-  const openPublish = () => {
-    Taro.navigateTo({ url: "/pages/publish/index" });
   };
 
   const logout = async () => {
@@ -43,7 +39,7 @@ export function AppHeader() {
           <button
             type="button"
             className="primary-button app-header__publish"
-            onClick={openPublish}
+            onClick={onPublish}
           >
             <PenLine size={16} />
             发布帖子

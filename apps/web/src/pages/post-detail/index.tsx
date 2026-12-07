@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Taro, { useDidShow, useRouter } from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { postsApi } from "@/services/api";
-import { confirmAction } from "@/services/navigation";
+import { backOrHome, confirmAction } from "@/services/navigation";
+import { ApiError } from "@/services/transport";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { useAuthStore } from "@/store/auth";
@@ -19,35 +20,44 @@ export default function PostDetailPage() {
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const requestId = useRef(0);
 
   const loadPost = async () => {
-    if (!Number.isFinite(id)) {
+    const request = ++requestId.current;
+    if (!Number.isSafeInteger(id) || id < 1) {
       setError("帖子不存在");
+      setUnavailable(true);
       setLoading(false);
       return;
     }
     setLoading(true);
     setError("");
+    setUnavailable(false);
     try {
       const result = await postsApi.get(id);
+      if (request !== requestId.current) return;
+      if (result.status !== "PUBLISHED") {
+        setPost(null);
+        setUnavailable(true);
+        setError("帖子当前不可访问");
+        return;
+      }
       setPost(result);
     } catch (err) {
+      if (request !== requestId.current) return;
+      setPost(null);
+      setUnavailable(err instanceof ApiError && err.statusCode === 404);
       setError(err instanceof Error ? err.message : "帖子加载失败");
     } finally {
-      setLoading(false);
+      if (request === requestId.current) setLoading(false);
     }
   };
 
   useDidShow(() => {
     void loadPost();
   });
-
-  const goBack = () => {
-    Taro.navigateBack({
-      fail: () => Taro.reLaunch({ url: "/pages/feed/index" }),
-    });
-  };
 
   const removePost = async () => {
     if (!post) return;
@@ -63,9 +73,7 @@ export default function PostDetailPage() {
     try {
       await postsApi.remove(post.id);
       Taro.showToast({ title: "帖子已删除", icon: "none" });
-      Taro.navigateBack({
-        fail: () => Taro.reLaunch({ url: "/pages/feed/index" }),
-      });
+      backOrHome();
     } catch (err) {
       Taro.showToast({
         title: err instanceof Error ? err.message : "删除失败",
@@ -79,11 +87,11 @@ export default function PostDetailPage() {
   return (
     <PageFrame className="detail-page">
       <View className="detail-topbar">
-        <button type="button" className="icon-button" onClick={goBack} aria-label="返回">
+        <button type="button" className="icon-button" onClick={backOrHome} aria-label="返回">
           <ArrowLeft size={18} />
         </button>
         <Text className="detail-topbar__title">帖子详情</Text>
-        {post && user?.id === post.author.id ? (
+        {post && !loading && !error && user?.id === post.author.id ? (
           <View className="detail-actions">
             <button
               type="button"
@@ -112,7 +120,9 @@ export default function PostDetailPage() {
         {loading ? (
           <PageState kind="loading" message="正在打开这篇帖子" />
         ) : error || !post ? (
-          <PageState kind="error" title="没有找到这篇帖子" message={error || "它可能已经被删除"} retry={loadPost} />
+          <PageState kind="error" title={unavailable ? "帖子不可访问" : "帖子暂时没有加载出来"}
+            message={error} retry={unavailable ? undefined : loadPost}
+            action={{ label: "返回浏览", run: backOrHome }} />
         ) : (
           <View className="detail-article">
             <View className="detail-author">
@@ -127,7 +137,7 @@ export default function PostDetailPage() {
             <View className="detail-context">
               <Text className="detail-context__community">{post.community.name}</Text>
               <Text className="detail-context__divider">/</Text>
-              <Text>{post.section.name}</Text>
+              <Text>{post.section.name}{post.section.status === "ARCHIVED" ? "（已归档）" : ""}</Text>
             </View>
             {post.title ? <Text className="detail-title">{post.title}</Text> : null}
             <Text className="detail-content">{post.body}</Text>

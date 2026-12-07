@@ -1,7 +1,7 @@
 import type {
   AuthSession, ChangePasswordInput, CommunityDetail, CommunityPageDraftState,
   CommunitySummary, CommunityViewerState, CreatePostInput, JoinCommunityInput,
-  JoinCommunityResult, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
+  JoinCommunityResult, LeaveCommunityResult, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
   Post, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
   SavePageDraftInput, UpdatePostInput, UpdateProfileInput, User,
 } from "@perfectly/contracts";
@@ -37,6 +37,8 @@ export const communitiesApi = {
     request<CommunityViewerState>({ path: `/communities/${id}/me`, auth: true }),
   join: (id: number, data: JoinCommunityInput = {}) =>
     request<JoinCommunityResult>({ path: `/communities/${id}/join`, method: "POST", data, auth: true }),
+  leave: (id: number) =>
+    request<LeaveCommunityResult>({ path: `/communities/${id}/leave`, method: "POST", auth: true }),
 };
 
 export const postsApi = {

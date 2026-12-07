@@ -59,7 +59,7 @@ for (const width of widths) {
       await expect(page.locator(".post-list").getByText("城市漫游记录 25")).toBeVisible();
 
       await fault(page, { method: "GET", path: "/posts", delayMs: 500, failure: { status: 503, message: "列表暂时不可用" } });
-      await page.getByRole("button", { name: "加载更多" }).click();
+      await page.getByRole("button", { name: "加载更多", exact: true }).click();
       await expect(page.getByText("正在加载更多帖子", { exact: true })).toBeVisible();
       await expect(page.getByText("列表暂时不可用", { exact: true })).toBeVisible();
       await expect(page.locator(".post-list .post-card")).toHaveCount(20);
@@ -298,6 +298,85 @@ for (const width of widths) {
       await expect(login).toBeVisible();
       await expect(nickname).toHaveCount(0);
     });
+
+    test("community pages, section rules, post position and membership exit", async ({ page, browser }) => {
+      test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
+      const directory = page.getByRole("navigation", { name: "社区列表" });
+      const title = page.locator(".community-hero__title");
+      const community = (name: string) => directory.getByRole("button", { name: new RegExp(`^${name}`) });
+      const posts = page.locator(".post-list .post-card");
+      const firstPage = directory.locator(".community-nav__item");
+      const sections = page.getByRole("navigation", { name: "社区分区" });
+      await assertViewport(page, width);
+      await expect(firstPage).toHaveCount(4);
+      await expect(directory.getByText("记录步行经过的街巷。", { exact: true })).toBeVisible();
+      await fault(page, {
+        method: "GET", path: "/communities?page=2&pageSize=4", delayMs: 450,
+        failure: { status: 503, message: "社区下一页暂时不可用" },
+      });
+      await directory.getByRole("button", { name: "加载更多社区" }).click();
+      await expect(directory.getByRole("status")).toHaveText("加载社区列表");
+      await expect(directory.getByRole("alert")).toContainText("社区下一页暂时不可用");
+      await expect(firstPage).toHaveCount(4);
+      await directory.getByRole("button", { name: "重试社区列表" }).click();
+      await expect(firstPage).toHaveCount(6);
+      await expect(directory.getByText("共 6 个社区")).toBeVisible();
+      await expect(directory.getByRole("button", { name: "加载更多社区" })).toHaveCount(0);
+      await expect(community("旧站档案")).toHaveCount(0);
+
+      await community("桌面植物").click();
+      await expect(title).toHaveText("桌面植物");
+      await expect(page.getByText("这个社区还没有帖子")).toBeVisible();
+      await community("城市漫游").click();
+      await sections.getByRole("button", { name: "路线推荐" }).click();
+      await expect(page.getByRole("heading", { name: "城市漫游 / 路线推荐" })).toBeVisible();
+      await expect(page.getByText("写明起点、终点和大致步行时间。", { exact: true })).toBeVisible();
+      await expect(page.getByText("这个分区还没有帖子")).toBeVisible();
+      await sections.getByRole("button", { name: "全部", exact: true }).click();
+      await expect(posts).toHaveCount(20);
+      await page.getByRole("button", { name: "加载更多", exact: true }).click();
+      await expect(posts).toHaveCount(25);
+      const lastPost = posts.last();
+      const scrollTop = () => page.locator(".feed-shell").evaluate((shell) => shell.closest(".taro_page")!.scrollTop);
+      await lastPost.scrollIntoViewIfNeeded();
+      const before = await scrollTop();
+      expect(before).toBeGreaterThan(200);
+      await lastPost.click();
+      await expect(page.locator(".detail-title")).toHaveText("城市漫游记录 1");
+      await page.getByRole("button", { name: "返回", exact: true }).click();
+      await expect(title).toHaveText("城市漫游");
+      await expect(sections.getByRole("button", { name: "全部", exact: true })).toHaveAttribute("aria-current", "true");
+      await expect(posts).toHaveCount(25);
+      await expect(firstPage).toHaveCount(6);
+      await expect.poll(scrollTop).toBeGreaterThan(before - 80);
+
+      await page.getByRole("button", { name: "加入社区", exact: true }).click();
+      await signIn(page, "newbie");
+      await expect(page.getByRole("button", { name: "加入社区", exact: true })).toBeVisible();
+      await expect(page.locator(".compose-prompt")).toHaveText("加入社区后即可发布帖子");
+      await expect(posts).toHaveCount(25);
+      await page.getByRole("button", { name: "加入社区", exact: true }).click();
+      const leave = page.getByRole("button", { name: "退出社区", exact: true });
+      await expect(leave).toBeVisible();
+      await leave.click();
+      await page.getByText("取消", { exact: true }).click();
+      await expect(leave).toBeEnabled();
+      await fault(page, { method: "POST", path: "/communities/1/leave", delayMs: 400, failure: "network" });
+      await leave.click();
+      await page.getByText("退出", { exact: true }).click();
+      await expect(page.getByRole("button", { name: "正在退出" })).toBeDisabled();
+      await expect(page.getByRole("alert")).toContainText("网络请求失败");
+      await expect(page.getByText("已加入", { exact: true })).toBeVisible();
+      await leave.click();
+      await page.getByText("退出", { exact: true }).click();
+      await expect(page.getByText("已退出", { exact: true })).toBeVisible();
+      await expect(page.locator(".compose-prompt")).toHaveText("加入社区后即可发布帖子");
+      await expect(posts).toHaveCount(25);
+      await page.reload();
+      await expect(page.getByText("已退出", { exact: true })).toBeVisible();
+      await expect(posts).toHaveCount(20);
+      await assertViewport(page, width);
+    });
   });
 }
 
@@ -386,5 +465,83 @@ test("protected routes restore after a retry and only return to registered pages
   await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
   await page.goto("/#/pages/login/index?returnTo=https%3A%2F%2Fexample.invalid");
   await signIn(page, "demo");
+  await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
+});
+
+test("membership badges, independent switches and delayed actions stay in their community", async ({ page }) => {
+  const directory = page.getByRole("navigation", { name: "社区列表" });
+  const title = page.locator(".community-hero__title");
+  const pick = (name: string) => directory.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  const selectAccount = async (name: string) => {
+    await page.getByRole("button", { name: "退出登录", exact: true }).click();
+    await page.getByRole("button", { name: "登录", exact: true }).click();
+    await signIn(page, name);
+    await expect(page.locator(".community-membership-group")).toBeVisible();
+  };
+  await pick("胶片俱乐部");
+  await expect(page.getByText("第一次自己冲洗黑白胶卷", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "申请加入", exact: true }).click();
+  await signIn(page, "pending");
+  await expect(page.getByText("审核中", { exact: true })).toBeVisible();
+  await selectAccount("rejected");
+  await expect(page.getByText("申请未通过", { exact: true })).toBeVisible();
+  await selectAccount("removed");
+  await expect(page.getByText("已被移除", { exact: true })).toBeVisible();
+  await selectAccount("left");
+  await expect(page.getByText("已退出", { exact: true })).toBeVisible();
+  await selectAccount("demo");
+  await expect(page.getByText("请先移交社区管理职责再退出。", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "退出社区", exact: true })).toHaveCount(0);
+  await selectAccount("newbie");
+
+  await pick("街角书架");
+  await expect(page.getByText("加入需审核", { exact: true })).toBeVisible();
+  await expect(page.getByText("登录后可发帖", { exact: true })).toBeVisible();
+  await fault(page, { method: "POST", path: "/communities/3/join", delayMs: 800 });
+  await page.getByRole("button", { name: "申请加入", exact: true }).click();
+  await expect(page.getByRole("button", { name: "正在提交" })).toBeDisabled();
+  await pick("城市漫游");
+  await expect(title).toHaveText("城市漫游");
+  await expect(page.getByRole("button", { name: "加入社区", exact: true })).toBeVisible();
+  await page.waitForFunction(() => {
+    const state = sessionStorage.getItem("perfectly_mock_data_v1");
+    return state && JSON.parse(state).viewers["3:4"]?.joinRequest.status === "PENDING";
+  });
+  await expect(page.getByText("审核中", { exact: true })).toHaveCount(0);
+  await pick("街角书架");
+  await expect(page.getByText("审核中", { exact: true })).toBeVisible();
+  await page.locator(".compose-prompt").click();
+  await expect(page.locator(".publish-selects")).toContainText("读书笔记");
+  await page.locator('textarea[placeholder="写下你想分享的内容、问题或见闻。"]').fill("审核期间仍可在这里发帖。");
+  await page.getByRole("button", { name: "发布帖子", exact: true }).click();
+  await expect(page.locator(".detail-content")).toHaveText("审核期间仍可在这里发帖。");
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(title).toHaveText("街角书架");
+  await expect(page.getByText("审核中", { exact: true })).toBeVisible();
+});
+
+test("unavailable locations offer a return and archived posts are available by direct link", async ({ page }) => {
+  for (const id of [7, 999]) {
+    await page.goto(`/#/pages/feed/index?communityId=${id}`);
+    await expect(page.getByText("社区不存在或已停用", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "返回社区广场" }).click();
+    await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
+  }
+  for (const id of [50, 999]) {
+    await page.goto(`/#/pages/feed/index?communityId=1&sectionId=${id}`);
+    await expect(page.getByText("分区不存在或已停用", { exact: true })).toBeVisible();
+    await expect(page.locator(".compose-prompt")).toHaveCount(0);
+    await page.getByRole("button", { name: "返回社区主页" }).click();
+    await expect(page.locator(".post-list .post-card")).toHaveCount(20);
+  }
+  await page.goto("/#/pages/post-detail/index?id=50");
+  await expect(page.locator(".detail-title")).toHaveText("归档前的旧城记录");
+  await expect(page.getByText("旧城档案（已归档）", { exact: true })).toBeVisible();
+  for (const id of [51, 52, 53, 99]) {
+    await page.goto(`/#/pages/post-detail/index?id=${id}`);
+    await expect(page.getByText("帖子不可访问", { exact: true })).toBeVisible();
+    await expect(page.locator(".detail-content")).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "返回浏览" }).click();
   await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
 });

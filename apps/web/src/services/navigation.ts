@@ -76,6 +76,15 @@ export function canManageCommunity(
     (membership?.role === "ADMIN" && membership.status === "APPROVED");
 }
 
+export function canPostInCommunity(
+  user: User | null, community: CommunitySummary | null, viewer: CommunityViewerState | null,
+) {
+  return Boolean(user && community?.status === "NORMAL" && (
+    !community.memberPostingOnly || canManageCommunity(user, community, viewer) ||
+    viewer?.membership?.status === "APPROVED"
+  ));
+}
+
 export async function confirmAction(options: Parameters<typeof Taro.showModal>[0]) {
   return (await Taro.showModal(options)).confirm;
 }
