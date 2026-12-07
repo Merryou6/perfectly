@@ -1,3 +1,4 @@
+import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import { clearStoredSession } from "../services/session-storage";
 import type { Transport } from "../services/transport";
 import type { MockAccount, MockState } from "./fixtures";
@@ -7,7 +8,7 @@ import { createMockTransport, type MockScenario } from "./transport";
 
 const stateKey = "perfectly_mock_data_v1";
 const mediaScopeKey = "perfectly_mock_media_scope";
-const mediaScope = sessionStorage.getItem(mediaScopeKey) ?? crypto.randomUUID();
+const mediaScope = sessionStorage.getItem(mediaScopeKey) ?? bytesToHex(randomBytes(16));
 type StoredMockState = Omit<MockState, "accounts"> & {
   accounts: Array<MockAccount | { user: MockAccount["user"]; password: string }>;
 };

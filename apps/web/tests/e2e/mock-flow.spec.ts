@@ -409,6 +409,23 @@ test("permission scope, stale response, session invalidation and reset", async (
   await expect(page.getByText("过期响应", { exact: true })).toHaveCount(0);
 });
 
+test("mock browsing and login work without secure-context crypto methods", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(crypto, "randomUUID", { value: undefined });
+    Object.defineProperty(crypto, "subtle", { value: undefined });
+  });
+  await page.reload();
+  await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
+  await expect(page.locator(".post-list .post-card").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await signIn(page, "demo");
+  const profile = page.getByRole("button", { name: "个人中心，林晚" });
+  await expect(profile).toBeVisible();
+  await page.reload();
+  await expect(profile).toBeVisible();
+});
+
 test("protected routes restore after a retry and only return to registered pages", async ({ page }) => {
   const profile = "/#/pages/profile/index";
   const login = page.locator(".auth-submit");
