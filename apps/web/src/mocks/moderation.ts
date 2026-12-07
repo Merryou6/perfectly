@@ -7,6 +7,7 @@ import { bool, fields, requireCommunityAdmin, requirePlatformAdmin, requiredText
 import { describeAttachments, moderationFile } from "./files";
 import type { MockState } from "./fixtures";
 import { addAudit, historyKey, historyOf, policyOf, wordKey, wordsOf } from "./moderation-engine";
+import { specialConfigText } from "./special-posts";
 import { canManage, dateFilter, inputText, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 
 const itemStatuses = ["PUBLISHED", "PENDING", "HIDDEN", "REJECTED", "DELETED"];
@@ -29,10 +30,12 @@ function contentItem(state: MockState, type: ModerationTargetType, id: number): 
   const authorId = comment?.authorId ?? post.author.id;
   const author = state.accounts.find(({ user }) => user.id === authorId)?.user;
   const history = historyOf(state, type, id);
+  const configText = type === "POST" ? specialConfigText(state.specialPosts?.[post.id]) : [];
   return {
     type, id, postId: post.id, communityId: post.community.id, sectionId: post.section.id,
     author: author ? userSummary(author) : post.author,
-    title: type === "POST" ? post.title : null, body: target.body, status: target.status,
+    title: type === "POST" ? post.title : null,
+    body: configText.length ? [target.body, ...configText].filter(Boolean).join("\n") : target.body, status: target.status,
     createdAt: target.createdAt, revision: `${target.updatedAt}:${history?.audit.at(-1)?.id ?? 0}`,
   };
 }

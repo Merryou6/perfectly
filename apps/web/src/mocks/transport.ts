@@ -11,12 +11,13 @@ import { postRoutes } from "./posts";
 import { platformAdminRoutes } from "./platform-admin";
 import { moderationRoutes } from "./moderation";
 import { socialRoutes } from "./social";
+import { specialPostRoutes } from "./special-posts";
 import type { ModerationScenario } from "./moderation-engine";
 import { MockError } from "./router";
 import { wait } from "./wait";
 
 const routes = [...authRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
-  ...postRoutes, ...interactionRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes];
+  ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes];
 
 export interface MockScenario {
   method: TransportRequest["method"];

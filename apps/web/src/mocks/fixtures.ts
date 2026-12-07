@@ -1,6 +1,6 @@
 import type {
   Comment, CommunityDetail, CommunityModerationPolicy, CommunityPageSchema, CommunityViewerState, ManagementRecord, ModerationAuditEntry,
-  PageVersionSummary, Post, PostTag, ScheduledPostingRules, SectionSummary, SensitiveWord, User,
+  PageVersionSummary, Post, PostTag, ScheduledPostingRules, ScoreValue, SectionSummary, SensitiveWord, SpecialPostConfig, User,
 } from "@perfectly/contracts";
 import type { MockFile } from "./files";
 import type { ModerationHistory } from "./moderation-engine";
@@ -56,6 +56,9 @@ export interface MockState {
   files?: Record<number, MockFile>;
   viewers: Record<string, CommunityViewerState>;
   posts: Post[];
+  specialPosts?: Record<number, SpecialPostConfig>;
+  pollVotes?: Record<number, Record<number, number[]>>;
+  targetScores?: Record<number, Record<number, ScoreValue[]>>;
   comments?: MockComment[];
   ratings?: Record<number, Record<number, number>>;
   interactionRules?: Record<number, MockInteractionRules>;

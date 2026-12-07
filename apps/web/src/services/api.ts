@@ -56,8 +56,11 @@ export const postsApi = {
   list: (query: Pick<ListPostsQuery, "page" | "pageSize" | "communityId" | "sectionId"> = {}) =>
     request<PageResult<Post>>({ path: `/posts${queryString(query)}` }),
   get: (id: number) => request<Post>({ path: `/posts/${id}` }),
-  create: (data: CreatePostInput) =>
-    request<Post>({ path: "/posts", method: "POST", data, auth: true }),
+  create: (data: CreatePostInput) => {
+    if (!__MOCK_MODE__ && data.postType && data.postType !== "NORMAL") return Promise.reject(new Error("特殊帖子尚未接入"));
+    const { postType, typeConfig, ...fields } = data;
+    return request<Post>({ path: "/posts", method: "POST", data: __MOCK_MODE__ ? data : fields, auth: true });
+  },
   update: (id: number, data: UpdatePostInput) =>
     request<Post>({ path: `/posts/${id}`, method: "PATCH", data, auth: true }),
   remove: (id: number) =>

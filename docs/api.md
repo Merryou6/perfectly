@@ -336,3 +336,12 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 | GET /notifications/:id/target | NotificationTarget 或 null。访问时重新校验对象和作用域，失效返回 null，通知仍保留。 |
 
 通知来自好友申请及处理、加入审批、公开回复和人工审核。评论通过审核后首次公开时可通知被回复者，每条回复只通知一次。通知对象由服务端返回类型和标识，H5 只使用已登记的站内路由。抽奖结果类型由 FE-14 写入。
+
+## FE-12 投票与多对象打分（仅模拟）
+
+沿用 POST /posts 的鉴权、分区、正文与附件、标签及审核流程。普通帖子兼容省略 postType。POLL 和 SCORE 必须提交与类型对应的 typeConfig，返回的帖子详情含配置及按输入顺序生成的条目 ID。已发布帖可以继续编辑正文等现有字段，类型和参与配置保留创建时的值。
+
+- 投票配置包含 topic、options（2–12 个唯一有效选项）、mode（SINGLE 或 MULTIPLE）、closesAt、allowChange 和 resultsVisibility（ALWAYS、AFTER_PARTICIPATION 或 AFTER_CLOSE）。打分配置包含 topic、targets（1–12 个唯一对象）、minScore、maxScore（0–100 内不同整数端点）、instructions、closesAt 与 allowChange。主题 1–100 字符，条目 1–60 字符，评分说明最多 240 字符。
+- closesAt 可为空，非空使用 ISO 8601 UTC 时间。浏览器按本地时区录入，服务端在提交时判定截止。GET /posts/:id/poll 与 GET /posts/:id/score 分别返回 PollState 或 ScoreState，含服务器时间、是否已截止、参与和附评权限、本人记录，以及对当前会话可见的汇总。投票汇总为有效人数及各选项票数，打分汇总为总参与人数、各对象均值、人数和分布。
+- POST /posts/:id/poll 接收 { optionIds, alsoComment }，同一用户保留一组有效选项。POST /posts/:id/score 接收 { scores: [{ targetId, score }], alsoComment }，可仅提交部分对象，同一用户对同一对象仅一条有效记录。禁止修改的记录遇到不同值返回 409，完全相同的重试读回当前状态且不会再生成评论。
+- 参与要求已登录、帖子公开且未锁定，分区仍可互动。无效条目或分值返回 400，非匹配帖子或不可见内容返回 404，截止返回 409。未选择 alsoComment 时仅写参与结果，选中时用实际生效选项或分值走现有评论权限和审核。拒绝则保留原记录和汇总，返回成功时包含当前状态和可选 CommentWriteResult。列表、普通评分与旧版真实发帖接口保持兼容。

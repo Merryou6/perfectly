@@ -3,6 +3,8 @@ import Taro from "@tarojs/taro";
 import type { Comment, CommentWriteResult, Post, PostInteractionState } from "@perfectly/contracts";
 import { MessageSquare } from "lucide-react";
 import { PageState } from "@/components/PageState";
+import { isSpecialType, specialPosts } from "@/components/special-posts/registry";
+import "@/components/special-posts/special-posts.css";
 import { interactionsApi } from "@/services/api";
 import { confirmAction, openLogin } from "@/services/navigation";
 import { CommentEditor, type CommentTarget } from "./CommentEditor";
@@ -14,6 +16,8 @@ export function PostInteractions({ post, showComments = false }: { post: Post; s
   const [state, setState] = useState<PostInteractionState | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [attachedComment, setAttachedComment] = useState<CommentWriteResult | null>(null);
+  const SpecialPanel = isSpecialType(post.postType) ? specialPosts[post.postType].Panel : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -34,13 +38,14 @@ export function PostInteractions({ post, showComments = false }: { post: Post; s
 
   return (
     <div className="post-interactions">
+      {SpecialPanel ? <SpecialPanel postId={post.id} onComment={setAttachedComment} /> : null}
       {state.rating ? <PostRating postId={post.id} initial={state.rating} /> : null}
-      <PostComments post={post} initial={state} />
+      <PostComments post={post} initial={state} attachedComment={attachedComment} />
     </div>
   );
 }
 
-function PostComments({ post, initial }: { post: Post; initial: PostInteractionState }) {
+function PostComments({ post, initial, attachedComment }: { post: Post; initial: PostInteractionState; attachedComment: CommentWriteResult | null }) {
   const [target, setTarget] = useState<CommentTarget | null>(null);
   const [expanded, setExpanded] = useState(new Set<number>());
   const [count, setCount] = useState(initial.commentCount);
@@ -53,6 +58,12 @@ function PostComments({ post, initial }: { post: Post; initial: PostInteractionS
   const { create, maxBodyLength } = initial.comments;
 
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (attachedComment) {
+      setCount(attachedComment.commentCount);
+      setRevision((current) => current + 1);
+    }
+  }, [attachedComment]);
   useEffect(() => {
     if (target) editor.current?.querySelector("textarea")?.focus();
   }, [target]);

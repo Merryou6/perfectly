@@ -39,17 +39,17 @@ export function interactionSummary(state: MockState, post: Post): PostInteractio
   };
 }
 
-function viewer(context: MockContext) {
+export function viewer(context: MockContext) {
   return context.request.headers.Authorization ? sessionAccount(context).account.user : undefined;
 }
 
-function threadRestriction(state: MockState, post: Post) {
+export function threadRestriction(state: MockState, post: Post) {
   if (post.locked) return "帖子已锁定";
   if (archivedPostSection(state, post)) return "帖子所在分区已归档";
   return "";
 }
 
-function commentPermission(state: MockState, post: Post, user?: User): InteractionPermission {
+export function commentPermission(state: MockState, post: Post, user?: User): InteractionPermission {
   const rules = state.interactionRules?.[post.id];
   const locked = threadRestriction(state, post);
   if (locked) return { allowed: false, reason: locked };
@@ -142,6 +142,30 @@ function requireCommentPermission(state: MockState, post: Post, user: User) {
   if (!permission.allowed) throw new MockError(403, permission.reason ?? "没有评论权限");
 }
 
+export function createDiscussionComment(
+  context: MockContext, post: Post, user: User, data: CreateCommentInput, rejectOnModeration = false,
+): CommentWriteResult {
+  const { state } = context;
+  requireCommentPermission(state, post, user);
+  if (data.parentId !== null) {
+    if (typeof data.parentId !== "number") throw new MockError(400, "父评论 ID 无效");
+    const root = findComment(state, positiveInt(data.parentId));
+    if (root.postId !== post.id) throw new MockError(404, "回复目标不在当前帖子");
+    if (root.parentId !== null || root.status !== "PUBLISHED") throw new MockError(409, "回复目标已不可用");
+  }
+  const content = commentContent(state, post, user, data);
+  const evaluation = evaluateSubmission(state, post.community.id, content.body ?? "",
+    Boolean(state.interactionRules?.[post.id]?.reviewComments), context.moderationScenario);
+  if (rejectOnModeration && evaluation.result === "REJECTED") throw new MockError(422, "附带评论未通过审核");
+  const now = new Date().toISOString();
+  const comment: MockComment = { ...content, id: state.nextId++, postId: post.id, authorId: user.id,
+    parentId: data.parentId, status: evaluation.result, createdAt: now, updatedAt: now };
+  (state.comments ??= []).push(comment);
+  recordSubmission(state, "COMMENT", comment.id, evaluation);
+  notifyReply(state, comment);
+  return { comment: describeComment(state, post, comment, user), commentCount: countComments(state, post.id) };
+}
+
 export const interactionRoutes: MockRoute[] = [
   ["GET", /^\/comments\/mine$/, (context) => {
     const { state, query } = context;
@@ -189,27 +213,8 @@ export const interactionRoutes: MockRoute[] = [
     const { state, params } = context;
     const { user } = sessionAccount(context).account;
     const post = publicPost(state, positiveInt(params[1]));
-    requireCommentPermission(state, post, user);
     const data = readInput<CreateCommentInput>(context, ["parentId", "body", "attachments"]);
-    if (data.parentId !== null) {
-      if (typeof data.parentId !== "number") throw new MockError(400, "父评论 ID 无效");
-      const root = findComment(state, positiveInt(data.parentId));
-      if (root.postId !== post.id) throw new MockError(404, "回复目标不在当前帖子");
-      if (root.parentId !== null || root.status !== "PUBLISHED") throw new MockError(409, "回复目标已不可用");
-    }
-    const content = commentContent(state, post, user, data);
-    const evaluation = evaluateSubmission(state, post.community.id, content.body ?? "",
-      Boolean(state.interactionRules?.[post.id]?.reviewComments), context.moderationScenario);
-    const now = new Date().toISOString();
-    const comment: MockComment = {
-      ...content, id: state.nextId++, postId: post.id, authorId: user.id, parentId: data.parentId,
-      status: evaluation.result,
-      createdAt: now, updatedAt: now,
-    };
-    (state.comments ??= []).push(comment);
-    recordSubmission(state, "COMMENT", comment.id, evaluation);
-    notifyReply(state, comment);
-    return { comment: describeComment(state, post, comment, user), commentCount: countComments(state, post.id) };
+    return createDiscussionComment(context, post, user, data);
   }],
   ["PATCH", /^\/comments\/(\d+)$/, (context): CommentWriteResult => {
     const { state, params } = context;

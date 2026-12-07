@@ -1,8 +1,9 @@
-import type { CreatePostInput, Post, PostTag, PostTagOptions, SectionSummary, UpdatePostInput } from "@perfectly/contracts";
+import type { CreatePostInput, Post, PostTag, PostTagOptions, SectionSummary, SpecialPostConfig, UpdatePostInput } from "@perfectly/contracts";
 import { tagsIn, type MockState } from "./fixtures";
 import { effectiveRules } from "./community-admin";
 import { describeAttachments, readAttachmentInput } from "./files";
 import { interactionSummary } from "./interactions";
+import { parseSpecialPost, specialConfigText } from "./special-posts";
 import { authorNotice, evaluateSubmission, recordSubmission } from "./moderation-engine";
 import { isReadyAttachment } from "../utils/attachments";
 import {
@@ -21,9 +22,9 @@ function ownedStatus(state: MockState, post: Post) {
   return post.status !== "DELETED" || authorNotice(state, "POST", post.id)?.result === "DELETED";
 }
 
-function describeOwnedPost(state: MockState, post: Post) {
+function describeOwnedPost(state: MockState, post: Post, includeConfig = true) {
   const moderation = authorNotice(state, "POST", post.id);
-  const result = describePost(state, post);
+  const result = describePost(state, post, includeConfig && post.status !== "DELETED");
   if (post.status === "DELETED") return { ...result, body: "", attachments: [], tags: [], moderation };
   return { ...result, ...(moderation ? { moderation } : {}) };
 }
@@ -46,7 +47,7 @@ function editablePost(context: MockContext) {
   return { post, section, user };
 }
 
-function describePost(state: MockState, post: Post) {
+function describePost(state: MockState, post: Post, includeConfig = true) {
   const detail = state.communities.find(({ id }) => id === post.community.id);
   const sectionEntry = detail?.sections.find(({ id }) => id === post.section.id) ??
     state.archivedSections?.find(({ id }) => id === post.section.id && post.community.id === detail?.id);
@@ -55,8 +56,10 @@ function describePost(state: MockState, post: Post) {
     ...(archivedPostSection(state, post) ? { status: "ARCHIVED" as const } : {}),
   };
   const tags = tagsIn(state, post.community.id);
+  const typeConfig = includeConfig ? state.specialPosts?.[post.id]?.typeConfig : undefined;
   return {
     ...post, section, ...(post.attachments ? { attachments: describeAttachments(state, post.attachments) } : {}),
+    ...(typeConfig ? { typeConfig } : {}),
     ...(detail ? { community: { id: detail.id, name: detail.name, slug: detail.slug } } : {}),
     ...(post.tags ? { tags: post.tags.map((tag) => {
       const current = tags.find(({ id }) => id === tag.id) ?? tag;
@@ -106,7 +109,11 @@ function postPage(state: MockState, posts: Post[], query: URLSearchParams, owned
   const result = paginate(posts.sort((first, second) =>
     Date.parse(second.createdAt) - Date.parse(first.createdAt) || second.id - first.id,
   ), query);
-  return { ...result, items: result.items.map((post) => owned ? describeOwnedPost(state, post) : describePost(state, post)) };
+  return { ...result, items: result.items.map((post) => owned ? describeOwnedPost(state, post, false) : describePost(state, post, false)) };
+}
+
+function moderationText(title: string | null, text: string, special?: SpecialPostConfig) {
+  return [title, text, ...specialConfigText(special)].filter(Boolean).join("\n");
 }
 
 export const postRoutes: MockRoute[] = [
@@ -152,7 +159,7 @@ export const postRoutes: MockRoute[] = [
   ["POST", /^\/posts$/, (context) => {
     const { state } = context;
     const { user } = sessionAccount(context).account;
-    const data = readFields<CreatePostInput>(context, ["communityId", "sectionId", "title", "body", "attachments", "tagIds"]);
+    const data = readFields<CreatePostInput>(context, ["communityId", "sectionId", "title", "body", "attachments", "tagIds", "postType", "typeConfig"]);
     const community = communityById(state, positiveInt(data.communityId));
     if (membershipOf(state, community.id, user.id)?.postingRestricted) throw new MockError(403, "你在此社区已被限制发帖");
     if (community.memberPostingOnly && !canManage(state, community.id, user) &&
@@ -166,13 +173,14 @@ export const postRoutes: MockRoute[] = [
     const attachments = data.attachments === undefined ? undefined : readAttachmentInput(state, data.attachments, user.id);
     const title = data.title == null ? null : inputText(data.title, 100, "标题") || null;
     const rules = effectiveRules(state, section);
-    validateContent(rules, "NORMAL", title, text, attachments);
+    validateContent(rules, data.postType ?? "NORMAL", title, text, attachments);
+    const special = parseSpecialPost(data);
     const tags = data.tagIds === undefined ? undefined : selectTags(state, community.id, data.tagIds);
-    const evaluation = evaluateSubmission(state, community.id, [title, text].filter(Boolean).join("\n"),
+    const evaluation = evaluateSubmission(state, community.id, moderationText(title, text, special),
       Boolean(rules?.reviewRequired), context.moderationScenario);
     const now = new Date().toISOString();
     const post: Post = {
-      id: state.nextId++, title, body: text, postType: "NORMAL",
+      id: state.nextId++, title, body: text, postType: special?.postType ?? "NORMAL",
       status: evaluation.result,
       createdAt: now, updatedAt: now,
       author: {
@@ -185,6 +193,7 @@ export const postRoutes: MockRoute[] = [
       ...(tags !== undefined ? { tags } : {}),
     };
     state.posts.push(post);
+    if (special) (state.specialPosts ??= {})[post.id] = special;
     recordSubmission(state, "POST", post.id, evaluation);
     return describeSubmission(state, post);
   }],
@@ -203,7 +212,8 @@ export const postRoutes: MockRoute[] = [
     const tags = tagIds === undefined ? post.tags : selectTags(context.state, post.community.id, tagIds, post.tags);
     const rules = effectiveRules(context.state, section);
     validateContent(rules, post.postType, nextTitle, nextBody, nextAttachments);
-    const evaluation = evaluateSubmission(context.state, post.community.id, [nextTitle, nextBody].filter(Boolean).join("\n"),
+    const evaluation = evaluateSubmission(context.state, post.community.id,
+      moderationText(nextTitle, nextBody, context.state.specialPosts?.[post.id]),
       Boolean(rules?.reviewRequired), context.moderationScenario);
     Object.assign(post, {
       title: nextTitle, body: nextBody, updatedAt: new Date().toISOString(),

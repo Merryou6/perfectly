@@ -14,12 +14,15 @@ import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { TagChoices } from "@/components/PostTags";
 import { SessionState } from "@/components/SessionState";
+import { isSpecialType, specialPosts, specialTypes } from "@/components/special-posts/registry";
+import type { SpecialDraft } from "@/components/special-posts/DraftFields";
+import "@/components/special-posts/special-posts.css";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
 import { useUploads } from "@/components/media/useUploads";
 import { uploadsAvailable } from "@/services/media";
 import { useAuthStore } from "@/store/auth";
 import { postRestriction } from "@/utils/posts";
-import type { PostTag, PostTagOptions } from "@perfectly/contracts";
+import type { PostTag, PostTagOptions, SpecialPostType } from "@perfectly/contracts";
 import type {
   CommunityDetail,
   CommunitySummary,
@@ -38,6 +41,9 @@ export default function PublishPage() {
   const [sectionId, setSectionId] = useState(Number(router.params.sectionId || 0));
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [postType, setPostType] = useState<"NORMAL" | SpecialPostType>("NORMAL");
+  const [editingType, setEditingType] = useState("NORMAL");
+  const [typeDrafts, setTypeDrafts] = useState<Partial<Record<SpecialPostType, SpecialDraft>>>({});
   const [canPost, setCanPost] = useState(false);
   const [permissionError, setPermissionError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -80,6 +86,7 @@ export default function PublishPage() {
         if (version !== loadVersion.current) return;
         setTitle(post.title || "");
         setBody(post.body);
+        setEditingType(post.postType);
         setOriginalTags(post.tags ?? []);
         setTagIds(post.tags?.map(({ id }) => id) ?? []);
         if (uploadsAvailable) uploads.initialize(post.attachments);
@@ -166,8 +173,8 @@ export default function PublishPage() {
 
   const publish = async () => {
     if (!signedIn || submittingRef.current || loading || uploads.uploading || loadError) return;
-    if (!isEditing && activeSection?.postingRules?.allowedTypes && !activeSection.postingRules.allowedTypes.includes("NORMAL")) {
-      setError("此分区不允许发布普通帖子");
+    if (!isEditing && !selectedType) {
+      setError("此分区当前没有可发布的帖子类型");
       return;
     }
     if (!title.trim() && activeSection?.postingRules?.requiresTitle) {
@@ -195,6 +202,7 @@ export default function PublishPage() {
     setSubmitting(true);
     setError("");
     try {
+      const special = registration && draft ? registration.serialize(draft) : undefined;
       const content = {
         title: isEditing ? title.trim() : title.trim() || undefined,
         body: body.replace(/\r\n?/g, "\n").trim(),
@@ -203,7 +211,7 @@ export default function PublishPage() {
       };
       const post = isEditing
         ? await postsApi.update(editingId, content)
-        : await postsApi.create({ ...content, communityId, sectionId });
+        : await postsApi.create({ ...content, communityId, sectionId, ...special });
       if (token !== useAuthStore.getState().token) return;
       const pending = post.status === "PENDING";
       const own = post.status !== "PUBLISHED" || post.moderation?.fallback;
@@ -232,7 +240,15 @@ export default function PublishPage() {
     community?.sections.findIndex((item) => item.id === sectionId) ?? 0,
   );
   const activeSection = community?.sections.find(({ id }) => id === sectionId);
-  const disabled = submitting || loading || Boolean(loadError) || !canPost || !sectionId || uploads.uploading;
+  const allowed = activeSection?.postingRules?.allowedTypes;
+  const types: Array<"NORMAL" | SpecialPostType> = postExtensionsAvailable ? ["NORMAL", ...specialTypes] : ["NORMAL"];
+  const available = types.filter((type) => !allowed || allowed.includes(type));
+  const selectedType = available.includes(postType) ? postType : available[0];
+  const selectedSpecial = postExtensionsAvailable && !isEditing && selectedType && isSpecialType(selectedType) ? selectedType : undefined;
+  const registration = selectedSpecial ? specialPosts[selectedSpecial] : undefined;
+  const draft = selectedSpecial ? typeDrafts[selectedSpecial] ?? registration?.empty() : undefined;
+  const Editor = registration?.Editor;
+  const disabled = submitting || loading || Boolean(loadError) || !canPost || !sectionId || uploads.uploading || (!isEditing && !selectedType);
   const tagChoices = tagOptions ? [
     ...tagOptions.items, ...originalTags.filter(({ id }) =>
       tagIds.includes(id) && !tagOptions.items.some((tag) => tag.id === id),
@@ -329,13 +345,32 @@ export default function PublishPage() {
                     {activeSection?.postingRules?.guidelines.map((rule) => <li key={rule}>{rule}</li>)}
                     {activeSection?.postingRules?.requiresBody ? <li>此分区要求填写正文。</li> : null}
                     {activeSection?.postingRules?.requiresTitle ? <li>此分区要求填写标题。</li> : null}
-                    {activeSection?.postingRules?.allowedTypes && !activeSection.postingRules.allowedTypes.includes("NORMAL") ? (
-                      <li>此分区不允许发布普通帖子。</li>
-                    ) : null}
+                    {!isEditing && !available.length ? <li>此分区当前没有可发布的帖子类型。</li> : null}
                     {activeSection?.postingRules?.reviewRequired ? <li>提交后须审核通过才会公开。</li> : null}
                   </ul>
                 </section>
               ) : null}
+
+              {postExtensionsAvailable && activeSection && !isEditing ? (
+                <label className="publish-field field-label">帖子类型
+                  <select className="text-input" value={selectedType ?? ""} disabled={submitting || !available.length}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      if (next === "NORMAL" || isSpecialType(next)) setPostType(next);
+                      setError("");
+                    }}>
+                    {!available.length ? <option value="">无可用类型</option> : null}
+                    {available.map((type) => <option key={type} value={type}>
+                      {type === "NORMAL" ? "普通帖子" : specialPosts[type].label}
+                    </option>)}
+                  </select>
+                </label>
+              ) : null}
+              {postExtensionsAvailable && isEditing && isSpecialType(editingType) ? (
+                <p className="field-label">{specialPosts[editingType].label} · 类型配置已随原帖保存</p>
+              ) : null}
+              {Editor && draft && selectedSpecial ? <Editor value={draft} disabled={submitting || !canPost}
+                update={(patch) => setTypeDrafts((current) => ({ ...current, [selectedSpecial]: { ...draft, ...patch } }))} /> : null}
 
               <View className="publish-field">
                 <Text className="field-label">标题（可选）</Text>

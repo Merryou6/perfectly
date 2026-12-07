@@ -1,8 +1,10 @@
 import type { SectionPostingRules } from "./management";
 import type { ContentModerationNotice } from "./moderation";
+import type { SpecialPostConfig, SpecialPostInput } from "./special-posts";
 export type * from "./management";
 export type * from "./moderation";
 export type * from "./social";
+export type * from "./special-posts";
 
 export type UserRole = "USER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";
@@ -267,6 +269,7 @@ export interface Post {
   title: string | null;
   body: string;
   postType: string;
+  typeConfig?: SpecialPostConfig["typeConfig"];
   status: PostStatus;
   createdAt: string;
   updatedAt: string;
@@ -280,7 +283,7 @@ export interface Post {
   moderation?: ContentModerationNotice;
 }
 
-export interface CreatePostInput {
+interface CreatePostFields {
   communityId: number;
   sectionId: number;
   title?: string;
@@ -288,6 +291,10 @@ export interface CreatePostInput {
   attachments?: PostAttachmentInput[];
   tagIds?: number[];
 }
+
+export type CreatePostInput = CreatePostFields & (
+  { postType?: "NORMAL"; typeConfig?: never } | SpecialPostInput
+);
 
 export interface UpdatePostInput {
   title?: string;
