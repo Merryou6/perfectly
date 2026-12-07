@@ -58,6 +58,7 @@ export interface MockState {
   tags?: Record<number, Array<PostTag & { mergedIntoId?: number }>>;
   scheduledRules?: Record<number, ScheduledPostingRules>;
   managementRecords?: Partial<Record<number | "platform", ManagementRecord[]>>;
+  protectedUserIds?: number[];
   pages: Record<string, MockPage>;
 }
 
@@ -183,7 +184,7 @@ export function createFixtures(): MockState {
   posts[0].tags = [...(posts[0].tags ?? []), fixturePostTags[1][6]];
   const draft = starterSchema(communities[0]);
   return {
-    accounts, communities, viewers, posts, archivedSections: [archivedSection], sessions: {}, nextId: 1000,
+    accounts, communities, viewers, posts, archivedSections: [archivedSection], sessions: {}, nextId: 1000, protectedUserIds: [9],
     comments: [
       ...Array.from({ length: 22 }, (_, index): MockComment => ({
         id: 500 + index, postId: 25, parentId: null, authorId: index % 2 ? 1 : 2,

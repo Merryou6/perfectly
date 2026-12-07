@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { type CommunityAdminDetail, type CommunitySettingsInput, type ConfigurablePostType,
   type ManagedSection, type ManagedTag, type SaveTagInput, type SectionStatus } from "@perfectly/contracts";
 import { AdminForm } from "@/components/management/AdminUi";
@@ -7,14 +7,15 @@ import { confirmAction } from "@/services/navigation";
 import { fullDate } from "@/utils/date";
 import { configurablePostTypes } from "@/utils/post-types";
 
-export function CommunitySettingsForm({ initial, label = "保存社区资料", save }: {
-  initial: CommunitySettingsInput; label?: string; save: (data: CommunitySettingsInput) => Promise<void>;
+export function CommunitySettingsForm({ initial, label = "保存社区资料", save, children }: {
+  initial: CommunitySettingsInput; label?: string; save: (data: CommunitySettingsInput) => Promise<void>; children?: ReactNode;
 }) {
   const [form, setForm] = useState(() => ({
     name: initial.name, description: initial.description,
     joinApprovalRequired: initial.joinApprovalRequired, memberPostingOnly: initial.memberPostingOnly,
   }));
   return <AdminForm label={label} save={() => save(form)}>
+    {children}
     <label className="management-field">社区名称<input className="text-input" required maxLength={40} value={form.name}
       onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
     <label className="management-field">社区简介<textarea className="text-input" maxLength={255} value={form.description}

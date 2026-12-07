@@ -15,6 +15,12 @@ export function requireCommunityAdmin(context: MockContext, id = positiveInt(con
   return { user, community };
 }
 
+export function requirePlatformAdmin(context: MockContext) {
+  const { user } = sessionAccount(context).account;
+  if (user.role !== "ADMIN") throw new MockError(403, "只有平台管理员可以访问");
+  return user;
+}
+
 export function fields<T extends object>(context: MockContext, ...keys: Array<keyof T>): T {
   const value = body<T>(context.request);
   if (typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== keys.length ||

@@ -141,6 +141,16 @@ FE-03 扩展（仅模拟，后端待实现）。`membership.status` 为 `LEFT` �
 - `POST /:id/tags`、`PUT /:id/tags/:tagId` 接受 `SaveTagInput`，同社区名称唯一，最多 24 字。停用后保留历史引用。显式调用 `POST /:id/tags/:tagId/merge` 传 `{targetId}`，迁移历史引用并按 ID 去重，源标签停用。同社区启用标签才可作为目标。
 - `GET /:id/records` 分页返回 `ManagementRecord`，含操作者、时间、操作、对象、原因。审批通知由 FE-11 接入。
 
+## 平台管理（FE-08，仅模拟，后端待实现）
+
+所有 `/management/platform` 操作仅平台管理员可用。账号和社区的写操作写入平台操作记录，管理表单确认后才提交。
+
+- `GET /users` 支持 `username/displayName/status/dateFrom/dateTo` 和分页，日期按北京时间起止日包含。 `GET /users/:id` 返回基础资料和各操作能力。`PATCH /users/:id` 接收 `ChangeUserStatusInput`，禁用和软删除同时撤销会话，解禁需重新登录。最后一个有效平台管理员、当前账号、关键账号和社区所有者受保护。现有登录对不可用账号仍返回 `401`。
+- `GET /communities` 支持名称或标识、状态及分页，含停用社区。`GET /communities/:id` 返回基础资料和管理员列表。`POST /communities` 接收 `CreateCommunityInput`，名称和小写标识唯一，创建者为所有者。社区资料和分区编辑沿用社区管理接口。
+- `PATCH /communities/:id/status` 接收 `{ status: NORMAL|FROZEN, reason }`。停用后社区不对外开放，不允许新提交，平台可继续管理历史数据。
+- `POST /communities/:id/administrators` 接收 `{ username, action: APPOINT|REVOKE, reason }`。任命有效账号，在指定社区建立或更新已批准的管理员关系，撤销后转为普通成员。所有者关系维持，所有权转让待另定。
+- `GET /records` 分页读取平台操作记录。
+
 ## 帖子
 
 ### `GET /posts?page=1&pageSize=20&communityId=1&sectionId=2`

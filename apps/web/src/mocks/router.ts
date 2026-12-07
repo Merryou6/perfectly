@@ -100,3 +100,25 @@ export function inputText(value: unknown, max: number, label: string) {
   }
   return value.trim();
 }
+
+const dayMs = 24 * 60 * 60 * 1000;
+
+function dateStart(value: string | null) {
+  if (value === null) return null;
+  const utcStart = Date.parse(`${value}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(utcStart) ||
+      new Date(utcStart).toISOString().slice(0, 10) !== value) {
+    throw new MockError(400, "日期格式无效");
+  }
+  return utcStart - 8 * 60 * 60 * 1000;
+}
+
+export function dateFilter(query: URLSearchParams) {
+  const start = dateStart(query.get("dateFrom"));
+  const end = dateStart(query.get("dateTo"));
+  if (start !== null && end !== null && start > end) throw new MockError(400, "截止日期不能早于起始日期");
+  return (date: string) => {
+    const time = Date.parse(date);
+    return (start === null || time >= start) && (end === null || time < end + dayMs);
+  };
+}

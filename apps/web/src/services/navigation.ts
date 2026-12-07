@@ -8,8 +8,10 @@ const LOGIN_PATH = "/pages/login/index";
 export const PROFILE_PATH = "/pages/profile/index";
 export const MY_POSTS_PATH = "/pages/my-posts/index";
 export const SEARCH_PATH = "/pages/search/index";
+export const PLATFORM_MANAGEMENT_PATH = "/pages/platform-admin/index";
 const returnParams: Record<string, readonly string[]> = {
   "/pages/community-admin/index": ["communityId"],
+  [PLATFORM_MANAGEMENT_PATH]: [],
   [PROFILE_PATH]: [],
   [MY_POSTS_PATH]: [],
   "/pages/post-detail/index": ["id", "mine"],

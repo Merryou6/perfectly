@@ -5,7 +5,7 @@ import { describeAttachments, readAttachmentInput } from "./files";
 import { interactionSummary } from "./interactions";
 import { isReadyAttachment } from "../utils/attachments";
 import {
-  activeSectionOf, archivedPostSection, body, canManage, communityById, inputText, membershipOf, MockError, paginate,
+  activeSectionOf, archivedPostSection, body, canManage, communityById, dateFilter, inputText, membershipOf, MockError, paginate,
   positiveInt, publicPost, sessionAccount, type MockContext, type MockRoute,
 } from "./router";
 
@@ -84,18 +84,6 @@ function readFields<T extends object>(context: MockContext, allowed: Array<keyof
   return data;
 }
 
-const dayMs = 24 * 60 * 60 * 1000;
-
-function dateStart(value: string | null) {
-  if (value === null) return null;
-  const utcStart = Date.parse(`${value}T00:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(utcStart) ||
-      new Date(utcStart).toISOString().slice(0, 10) !== value) {
-    throw new MockError(400, "日期格式无效");
-  }
-  return utcStart - 8 * 60 * 60 * 1000;
-}
-
 function postPage(state: MockState, posts: Post[], query: URLSearchParams) {
   const result = paginate(posts.sort((first, second) =>
     Date.parse(second.createdAt) - Date.parse(first.createdAt) || second.id - first.id,
@@ -118,17 +106,14 @@ export const postRoutes: MockRoute[] = [
         !tagIds.every((id) => tagsIn(state, communityId).some((tag) => tag.id === id && tag.status === "ACTIVE")))) {
       throw new MockError(400, "请选择当前社区的可用标签");
     }
-    const start = dateStart(query.get("dateFrom"));
-    const end = dateStart(query.get("dateTo"));
-    if (start !== null && end !== null && start > end) throw new MockError(400, "截止日期不能早于起始日期");
+    const inRange = dateFilter(query);
     return postPage(state, state.posts.filter((post) =>
       post.status === "PUBLISHED" &&
       activeSectionOf(state, post.community.id, post.section.id) &&
       (communityId === null || post.community.id === communityId) &&
       (sectionId === null || post.section.id === sectionId) &&
       (!keyword || post.title?.toLowerCase().includes(keyword) || post.body.toLowerCase().includes(keyword)) &&
-      (start === null || Date.parse(post.createdAt) >= start) &&
-      (end === null || Date.parse(post.createdAt) < end + dayMs) &&
+      inRange(post.createdAt) &&
       tagIds.every((id) => post.tags?.some((tag) => tag.id === id)),
     ), query);
   }],

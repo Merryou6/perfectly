@@ -1,7 +1,7 @@
 import Taro from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
-import { LogIn, LogOut, MessageSquare, PenLine, Search } from "lucide-react";
-import { HOME_PATH, openLogin, PROFILE_PATH, SEARCH_PATH } from "@/services/navigation";
+import { LogIn, LogOut, MessageSquare, PenLine, Search, Shield } from "lucide-react";
+import { HOME_PATH, openLogin, PLATFORM_MANAGEMENT_PATH, PROFILE_PATH, SEARCH_PATH } from "@/services/navigation";
 import { postExtensionsAvailable } from "@/services/api";
 import { useAuthStore } from "@/store/auth";
 import { Avatar } from "./Avatar";
@@ -37,6 +37,10 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
         </View>
 
         <View className="app-header__actions">
+          {postExtensionsAvailable && user?.role === "ADMIN" ? (
+            <button type="button" className="icon-button" aria-label="平台管理" title="平台管理"
+              onClick={() => void Taro.navigateTo({ url: PLATFORM_MANAGEMENT_PATH })}><Shield size={17} /></button>
+          ) : null}
           {postExtensionsAvailable ? (
             <button type="button" className="icon-button" aria-label="检索帖子" title="检索帖子"
               onClick={() => void Taro.navigateTo({ url: SEARCH_PATH })}>

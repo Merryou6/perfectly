@@ -1,7 +1,7 @@
 import type {
   AuthSession, ChangePasswordInput, LoginInput, RegisterInput, UpdateProfileInput,
 } from "@perfectly/contracts";
-import { fixtureTime, type MockAccount, type MockState } from "./fixtures";
+import { type MockAccount, type MockState } from "./fixtures";
 import { hashMockPassword } from "./password-hash";
 import { body, inputText, MockError, sessionAccount, type MockRoute } from "./router";
 import { characterCount, isStrongPassword, PASSWORD_HINT, PASSWORD_LIMIT } from "../utils/account";
@@ -43,7 +43,7 @@ export const authRoutes: MockRoute[] = [
       passwordHash,
       user: {
         id: state.nextId++, username: name, displayName: nickname, role: "USER",
-        status: "ACTIVE", avatarUrl: null, createdAt: fixtureTime,
+        status: "ACTIVE", avatarUrl: null, createdAt: new Date().toISOString(),
       },
     };
     state.accounts.push(account);

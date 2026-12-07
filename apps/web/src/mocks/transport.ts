@@ -8,10 +8,11 @@ import { fileRoutes, type MediaScenario } from "./files";
 import { interactionRoutes } from "./interactions";
 import { inMemoryMedia, type MediaStorage } from "./media-storage";
 import { postRoutes } from "./posts";
+import { platformAdminRoutes } from "./platform-admin";
 import { MockError } from "./router";
 import { wait } from "./wait";
 
-const routes = [...authRoutes, ...communityRoutes, ...communityAdminRoutes, ...postRoutes, ...interactionRoutes, ...cardRoutes, ...fileRoutes];
+const routes = [...authRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...postRoutes, ...interactionRoutes, ...cardRoutes, ...fileRoutes];
 
 export interface MockScenario {
   method: TransportRequest["method"];

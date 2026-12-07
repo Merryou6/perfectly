@@ -1,6 +1,6 @@
 import type {
   CommunityDetail, CommunityMemberRole, CommunityMemberStatus, CommunitySummary, JoinRequestStatus,
-  PaginationQuery, PostTag, SectionStatus, UserSummary,
+  CommunityStatus, InteractionPermission, PaginationQuery, PostTag, SectionStatus, User, UserStatus, UserSummary,
 } from "./index";
 
 export interface ManagementRecord {
@@ -88,3 +88,46 @@ export interface ManagedJoinRequest {
 export interface ReviewJoinInput { decision: "APPROVE" | "REJECT"; reason: string }
 export interface ManageMemberInput { action: "RESTRICT" | "ALLOW" | "REMOVE"; reason: string }
 export type ManagedCommunityChoice = Pick<CommunitySummary, "id" | "name" | "status">;
+
+export interface PlatformUserQuery extends PaginationQuery {
+  username?: string;
+  displayName?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  status?: UserStatus;
+}
+
+export type UserAdminAction = "DISABLE" | "ENABLE" | "DELETE";
+export interface PlatformUserDetail extends User {
+  actions: Partial<Record<UserAdminAction, InteractionPermission>>;
+}
+
+export interface ChangeUserStatusInput {
+  action: UserAdminAction;
+  reason: string;
+}
+
+export interface PlatformCommunityQuery extends PaginationQuery {
+  keyword?: string;
+  status?: CommunityStatus;
+}
+
+export interface CreateCommunityInput extends CommunitySettingsInput {
+  slug: string;
+}
+
+export interface PlatformCommunityDetail {
+  community: CommunitySummary;
+  administrators: (UserSummary & { owner: boolean; status: UserStatus })[];
+}
+
+export interface PlatformCommunityStatusInput {
+  status: "NORMAL" | "FROZEN";
+  reason: string;
+}
+
+export interface AppointCommunityAdminInput {
+  username: string;
+  action: "APPOINT" | "REVOKE";
+  reason: string;
+}
