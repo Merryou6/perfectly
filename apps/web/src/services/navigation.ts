@@ -9,6 +9,7 @@ export const PROFILE_PATH = "/pages/profile/index";
 export const MY_POSTS_PATH = "/pages/my-posts/index";
 export const SEARCH_PATH = "/pages/search/index";
 const returnParams: Record<string, readonly string[]> = {
+  "/pages/community-admin/index": ["communityId"],
   [PROFILE_PATH]: [],
   [MY_POSTS_PATH]: [],
   "/pages/post-detail/index": ["id", "mine"],
@@ -83,7 +84,7 @@ export function canManageCommunity(
 export function canPostInCommunity(
   user: User | null, community: CommunitySummary | null, viewer: CommunityViewerState | null,
 ) {
-  return Boolean(user && community?.status === "NORMAL" && (
+  return Boolean(user && community?.status === "NORMAL" && !viewer?.membership?.postingRestricted && (
     !community.memberPostingOnly || canManageCommunity(user, community, viewer) ||
     viewer?.membership?.status === "APPROVED"
   ));

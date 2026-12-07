@@ -8,6 +8,7 @@ import { PostCard } from "@/components/PostCard";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { canManageCommunity, canPostInCommunity, HOME_PATH, openLogin } from "@/services/navigation";
+import { communityManagementPath, managementAvailable } from "@/services/management";
 import { useAuthStore } from "@/store/auth";
 import { CommunityDirectory, DirectoryFooter, useCommunityDirectory } from "./CommunityDirectory";
 import { CommunityMembership } from "./CommunityMembership";
@@ -76,7 +77,8 @@ export default function FeedPage() {
     }
     if (!canPost) {
       void Taro.showToast({
-        title: membership.viewer ? "加入社区后即可发布帖子" : "请先确认成员状态",
+        title: membership.viewer?.membership?.postingRestricted ? "你在此社区已被限制发帖"
+          : membership.viewer ? "加入社区后即可发布帖子" : "请先确认成员状态",
         icon: "none",
       });
       return;
@@ -162,6 +164,12 @@ export default function FeedPage() {
                     </div>
                   </div>
                   <div className="community-hero__actions">
+                    {managementAvailable && canManageCards ? (
+                      <button type="button" className="secondary-button" onClick={() =>
+                        void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${community.id}` })}>
+                        <Settings2 size={16} />社区管理
+                      </button>
+                    ) : null}
                     {canManageCards ? (
                       <button
                         type="button" className="secondary-button"

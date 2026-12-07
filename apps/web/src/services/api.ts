@@ -8,7 +8,7 @@ import type {
 } from "@perfectly/contracts";
 import { request } from "./request";
 
-function queryString(query: PaginationQuery | ListPostsQuery | ListCommentsQuery) {
+export function queryString(query: object) {
   const params = new URLSearchParams();
   Object.entries(query).forEach(([key, value]) => {
     if (Array.isArray(value)) {

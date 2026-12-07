@@ -1,5 +1,6 @@
 import type {
-  Comment, CommunityDetail, CommunityPageSchema, CommunityViewerState, PageVersionSummary, Post, PostTag, SectionSummary, User,
+  Comment, CommunityDetail, CommunityPageSchema, CommunityViewerState, ManagementRecord,
+  PageVersionSummary, Post, PostTag, ScheduledPostingRules, SectionSummary, User,
 } from "@perfectly/contracts";
 import type { MockFile } from "./files";
 
@@ -54,11 +55,18 @@ export interface MockState {
   ratings?: Record<number, Record<number, number>>;
   interactionRules?: Record<number, MockInteractionRules>;
   mutedCommenters?: Record<string, boolean>;
+  tags?: Record<number, Array<PostTag & { mergedIntoId?: number }>>;
+  scheduledRules?: Record<number, ScheduledPostingRules>;
+  managementRecords?: Partial<Record<number | "platform", ManagementRecord[]>>;
   pages: Record<string, MockPage>;
 }
 
 export function viewerKey(communityId: number, userId: number) {
   return `${communityId}:${userId}`;
+}
+
+export function tagsIn(state: MockState, communityId: number) {
+  return (state.tags ??= {})[communityId] ??= (fixturePostTags[communityId] ?? []).map((tag) => ({ ...tag }));
 }
 
 export function starterSchema(community: CommunityDetail): CommunityPageSchema {

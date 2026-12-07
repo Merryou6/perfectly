@@ -122,11 +122,14 @@ export default function PublishPage() {
       : detail.sections[0]?.id ?? 0;
     let allowed = editing || canPostInCommunity(user, detail, null);
     let permissionMessage = "";
-    if (!allowed) {
+    if (!allowed || postExtensionsAvailable) {
       try {
-        allowed = canPostInCommunity(user, detail, await communitiesApi.viewer(nextCommunityId));
-        if (!allowed) permissionMessage = "这个社区只允许成员发帖，请先回到社区首页加入。";
+        const viewer = await communitiesApi.viewer(nextCommunityId);
+        allowed = !viewer.membership?.postingRestricted && (editing || canPostInCommunity(user, detail, viewer));
+        if (!allowed) permissionMessage = viewer.membership?.postingRestricted ? "你在此社区已被限制发帖"
+          : "这个社区只允许成员发帖，请先回到社区首页加入。";
       } catch (err) {
+        allowed = false;
         permissionMessage = err instanceof Error ? err.message : "暂时无法确认成员权限";
       }
     }
@@ -163,6 +166,14 @@ export default function PublishPage() {
 
   const publish = async () => {
     if (!signedIn || submittingRef.current || loading || uploads.uploading || loadError) return;
+    if (!isEditing && activeSection?.postingRules?.allowedTypes && !activeSection.postingRules.allowedTypes.includes("NORMAL")) {
+      setError("此分区不允许发布普通帖子");
+      return;
+    }
+    if (!title.trim() && activeSection?.postingRules?.requiresTitle) {
+      setError("此分区要求填写标题");
+      return;
+    }
     if (!body.trim() && activeSection?.postingRules?.requiresBody) {
       setError("此分区要求填写正文");
       return;
@@ -176,7 +187,7 @@ export default function PublishPage() {
       return;
     }
     if (!canPost) {
-      setError("加入社区后才能发布帖子");
+      setError(permissionError || "加入社区后才能发布帖子");
       return;
     }
 
@@ -315,6 +326,10 @@ export default function PublishPage() {
                     <li>{community.memberPostingOnly ? "仅社区成员可发帖。" : "登录后可发帖。"}</li>
                     {activeSection?.postingRules?.guidelines.map((rule) => <li key={rule}>{rule}</li>)}
                     {activeSection?.postingRules?.requiresBody ? <li>此分区要求填写正文。</li> : null}
+                    {activeSection?.postingRules?.requiresTitle ? <li>此分区要求填写标题。</li> : null}
+                    {activeSection?.postingRules?.allowedTypes && !activeSection.postingRules.allowedTypes.includes("NORMAL") ? (
+                      <li>此分区不允许发布普通帖子。</li>
+                    ) : null}
                     {activeSection?.postingRules?.reviewRequired ? <li>提交后须审核通过才会公开。</li> : null}
                   </ul>
                 </section>

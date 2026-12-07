@@ -1,5 +1,6 @@
 import type { CreatePostInput, Post, PostTag, PostTagOptions, SectionSummary, UpdatePostInput } from "@perfectly/contracts";
-import { fixturePostTags, type MockState } from "./fixtures";
+import { tagsIn, type MockState } from "./fixtures";
+import { effectiveRules } from "./community-admin";
 import { describeAttachments, readAttachmentInput } from "./files";
 import { interactionSummary } from "./interactions";
 import { isReadyAttachment } from "../utils/attachments";
@@ -28,15 +29,29 @@ function editablePost(context: MockContext) {
 }
 
 function describePost(state: MockState, post: Post) {
-  const section = archivedPostSection(state, post) ? { ...post.section, status: "ARCHIVED" as const } : post.section;
+  const detail = state.communities.find(({ id }) => id === post.community.id);
+  const sectionEntry = detail?.sections.find(({ id }) => id === post.section.id) ??
+    state.archivedSections?.find(({ id }) => id === post.section.id && post.community.id === detail?.id);
+  const section = {
+    ...post.section, name: sectionEntry?.name ?? post.section.name,
+    ...(archivedPostSection(state, post) ? { status: "ARCHIVED" as const } : {}),
+  };
+  const tags = tagsIn(state, post.community.id);
   return {
     ...post, section, ...(post.attachments ? { attachments: describeAttachments(state, post.attachments) } : {}),
+    ...(detail ? { community: { id: detail.id, name: detail.name, slug: detail.slug } } : {}),
+    ...(post.tags ? { tags: post.tags.map((tag) => {
+      const current = tags.find(({ id }) => id === tag.id) ?? tag;
+      return { id: current.id, name: current.name, status: current.status };
+    }) } : {}),
     ...(post.status === "PUBLISHED" ? { interactionSummary: interactionSummary(state, post) } : {}),
   };
 }
 
-function validateContent(section: SectionSummary, text: string, attachments: Post["attachments"]) {
-  if (!text && section.postingRules?.requiresBody) throw new MockError(422, "此分区要求填写正文");
+function validateContent(rules: SectionSummary["postingRules"], type: string, title: string | null, text: string, attachments: Post["attachments"]) {
+  if (rules?.allowedTypes && !rules.allowedTypes.some((item) => item === type)) throw new MockError(422, "此分区不允许发布该类型的帖子");
+  if (!title && rules?.requiresTitle) throw new MockError(422, "此分区要求填写标题");
+  if (!text && rules?.requiresBody) throw new MockError(422, "此分区要求填写正文");
   if (!text && !attachments?.some(({ file }) => isReadyAttachment(file))) {
     throw new MockError(400, "请填写正文或添加至少一个已就绪的附件");
   }
@@ -44,7 +59,7 @@ function validateContent(section: SectionSummary, text: string, attachments: Pos
 
 function postTagOptions(state: MockState, id: number): PostTagOptions {
   communityById(state, id);
-  return { items: (fixturePostTags[id] ?? []).filter(({ status }) => status === "ACTIVE"), maxTagsPerPost: 5 };
+  return { items: tagsIn(state, id).filter(({ status }) => status === "ACTIVE"), maxTagsPerPost: 5 };
 }
 
 function selectTags(state: MockState, id: number, values: unknown, previous: PostTag[] = []) {
@@ -100,7 +115,7 @@ export const postRoutes: MockRoute[] = [
     const keyword = inputText(query.get("keyword") ?? "", 100, "关键词").toLowerCase();
     const tagIds = Array.from(new Set(query.getAll("tagIds").map(positiveInt)));
     if (tagIds.length && (communityId === null ||
-        !tagIds.every((id) => fixturePostTags[communityId]?.some((tag) => tag.id === id && tag.status === "ACTIVE")))) {
+        !tagIds.every((id) => tagsIn(state, communityId).some((tag) => tag.id === id && tag.status === "ACTIVE")))) {
       throw new MockError(400, "请选择当前社区的可用标签");
     }
     const start = dateStart(query.get("dateFrom"));
@@ -136,6 +151,7 @@ export const postRoutes: MockRoute[] = [
     const { user } = sessionAccount(context).account;
     const data = readFields<CreatePostInput>(context, ["communityId", "sectionId", "title", "body", "attachments", "tagIds"]);
     const community = communityById(state, positiveInt(data.communityId));
+    if (membershipOf(state, community.id, user.id)?.postingRestricted) throw new MockError(403, "你在此社区已被限制发帖");
     if (community.memberPostingOnly && !canManage(state, community.id, user) &&
         membershipOf(state, community.id, user.id)?.status !== "APPROVED") {
       throw new MockError(403, "加入社区后才能发布帖子");
@@ -145,13 +161,14 @@ export const postRoutes: MockRoute[] = [
     if (!section) throw new MockError(400, "分区不属于当前社区或不可用");
     const text = inputText(data.body, 20000, "帖子正文").replace(/\r\n?/g, "\n");
     const attachments = data.attachments === undefined ? undefined : readAttachmentInput(state, data.attachments, user.id);
-    validateContent(section, text, attachments);
     const title = data.title == null ? null : inputText(data.title, 100, "标题") || null;
+    const rules = effectiveRules(state, section);
+    validateContent(rules, "NORMAL", title, text, attachments);
     const tags = data.tagIds === undefined ? undefined : selectTags(state, community.id, data.tagIds);
     const now = new Date().toISOString();
     const post: Post = {
       id: state.nextId++, title, body: text, postType: "NORMAL",
-      status: section.postingRules?.reviewRequired ? "PENDING" : "PUBLISHED",
+      status: rules?.reviewRequired ? "PENDING" : "PUBLISHED",
       createdAt: now, updatedAt: now,
       author: {
         id: user.id, username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl,
@@ -167,6 +184,7 @@ export const postRoutes: MockRoute[] = [
   }],
   ["PATCH", /^\/posts\/(\d+)$/, (context) => {
     const { post, section, user } = editablePost(context);
+    if (membershipOf(context.state, post.community.id, user.id)?.postingRestricted) throw new MockError(403, "你在此社区已被限制发帖");
     const { title, body: text, attachments, tagIds } =
       readFields<UpdatePostInput>(context, ["title", "body", "attachments", "tagIds"]);
     if (title === undefined && text === undefined && attachments === undefined && tagIds === undefined) {
@@ -177,10 +195,11 @@ export const postRoutes: MockRoute[] = [
     const nextAttachments = attachments === undefined ? describeAttachments(context.state, post.attachments)
       : readAttachmentInput(context.state, attachments, user.id, post.attachments);
     const tags = tagIds === undefined ? post.tags : selectTags(context.state, post.community.id, tagIds, post.tags);
-    validateContent(section, nextBody, nextAttachments);
+    const rules = effectiveRules(context.state, section);
+    validateContent(rules, post.postType, nextTitle, nextBody, nextAttachments);
     Object.assign(post, {
       title: nextTitle, body: nextBody, updatedAt: new Date().toISOString(),
-      status: section.postingRules?.reviewRequired ? "PENDING" : "PUBLISHED",
+      status: rules?.reviewRequired ? "PENDING" : "PUBLISHED",
       ...(tags !== undefined ? { tags } : {}),
       ...(nextAttachments !== undefined ? { attachments: nextAttachments } : {}),
     });

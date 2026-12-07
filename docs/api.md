@@ -129,6 +129,18 @@ FE-03 扩展（仅模拟，后端待实现）。`membership.status` 为 `LEFT` �
 
 需要登录，无请求字段。普通已批准成员可主动退出，返回 `LeaveCommunityResult`，其中 `membership.status` 为 `LEFT`，`exitReason` 为 `VOLUNTARY`。重复退出该关系时返回当前状态。非成员或待审申请无法执行退出，返回 `409`。社区所有者、已批准的社区管理员须先移交职责，接口返回 `403`。平台角色独立于社区成员关系。退出后仍可浏览公开内容，是否还能发帖取决于社区的 `memberPostingOnly` 和账号权限。角色限制为前端模拟提案，待后端联调确认。
 
+## 社区管理（FE-07，仅模拟，后端待实现）
+
+管理路径前缀为 `/management/communities`。`GET` 根路径分页返回本人可管理的社区，`GET /:id` 返回资料、分区（含归档和待生效规则）及标签。每个操作都校验当前社区管理权限，平台管理员可访问停用社区。分区仅承载分类。
+
+- `PATCH /:id` 接收 `CommunitySettingsInput`，返回更新后的 `CommunityAdminDetail`。名称 1–40 字，平台内唯一，简介最多 255 字。加入审核和仅成员发帖分别生效。
+- `GET /:id/join-requests?status=PENDING` 和 `GET /:id/members?keyword=...` 分页返回申请和成员。申请按 ID 倒序，成员检索匹配用户名或昵称。两者只返回公开用户资料和当前社区关系。
+- `POST /:id/join-requests/:requestId/review` 接收 `{ decision: APPROVE|REJECT, reason }`，同步更新申请与成员，拒绝须填写原因。处理完成的申请再次审批返回 `409`。
+- `PATCH /:id/members/:userId` 接收 `{ action: RESTRICT|ALLOW|REMOVE, reason }`。只处置当前社区已批准的普通成员。移除产生 `LEFT/REMOVED`，不改账号或其他社区的权限。限制发帖优先于社区的发帖开关，并在本人状态中返回。
+- `POST /:id/sections`、`PUT /:id/sections/:sectionId` 接收 `SaveSectionInput`。分区名称 1–32 字，同社区内唯一，排序按数值、ID 升序。归档停止新提交，保留历史帖和管理记录。规则包括发帖类型、标题和正文必填、说明及审核要求，`effectiveAt` 使用 UTC 或 `null`（立即）。未来规则生效前沿用当前规则；变更只影响以后的提交。特殊类型的发布页面由对应阶段接入。
+- `POST /:id/tags`、`PUT /:id/tags/:tagId` 接受 `SaveTagInput`，同社区名称唯一，最多 24 字。停用后保留历史引用。显式调用 `POST /:id/tags/:tagId/merge` 传 `{targetId}`，迁移历史引用并按 ID 去重，源标签停用。同社区启用标签才可作为目标。
+- `GET /:id/records` 分页返回 `ManagementRecord`，含操作者、时间、操作、对象、原因。审批通知由 FE-11 接入。
+
 ## 帖子
 
 ### `GET /posts?page=1&pageSize=20&communityId=1&sectionId=2`

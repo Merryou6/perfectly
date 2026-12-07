@@ -1,21 +1,13 @@
 import type { CommunityDetail, CommunityViewerState, JoinCommunityInput, User } from "@perfectly/contracts";
-import { fixtureTime, viewerKey, type MockState } from "./fixtures";
+import { viewerKey, type MockState } from "./fixtures";
+import { summarizeCommunity } from "./admin-support";
+import { effectiveRules } from "./community-admin";
 import {
   body, communityById, inputText, MockError, paginate, sessionAccount, type MockRoute,
 } from "./router";
 
 function summary(state: MockState, communityId: number) {
-  const { sections, ...community } = communityById(state, communityId);
-  const sectionIds = new Set(sections.map(({ id }) => id));
-  return {
-    ...community,
-    memberCount: Object.entries(state.viewers).filter(([key, value]) =>
-      key.startsWith(`${communityId}:`) && value.membership?.status === "APPROVED",
-    ).length,
-    postCount: state.posts.filter(({ community, section, status }) =>
-      community.id === communityId && status === "PUBLISHED" && sectionIds.has(section.id),
-    ).length,
-  };
+  return summarizeCommunity(state, communityById(state, communityId));
 }
 
 function viewerState(state: MockState, community: CommunityDetail, user: User): CommunityViewerState {
@@ -38,7 +30,7 @@ export const communityRoutes: MockRoute[] = [
     const sections = [...communityById(state, id).sections].sort(
       (first, second) => first.sortOrder - second.sortOrder || first.id - second.id,
     );
-    return { ...summary(state, id), sections };
+    return { ...summary(state, id), sections: sections.map((section) => ({ ...section, postingRules: effectiveRules(state, section) })) };
   }],
   ["GET", /^\/communities\/(\d+)\/me$/, (context): CommunityViewerState => {
     const { state, params } = context;
@@ -50,7 +42,7 @@ export const communityRoutes: MockRoute[] = [
     const { user } = sessionAccount(context).account;
     const community = communityById(state, Number(params[1]));
     const { reason } = body<JoinCommunityInput>(request);
-    if (reason != null) inputText(reason, 255, "申请理由");
+    const message = reason == null ? null : inputText(reason, 255, "申请理由") || null;
     const key = viewerKey(community.id, user.id);
     const current = state.viewers[key] ?? { membership: null, joinRequest: null };
     if (current.membership?.status === "APPROVED") return viewerState(state, community, user);
@@ -63,7 +55,7 @@ export const communityRoutes: MockRoute[] = [
     } else if (current.joinRequest?.status !== "PENDING") {
       state.viewers[key] = {
         membership: current.membership,
-        joinRequest: { id: state.nextId++, status: "PENDING", createdAt: fixtureTime },
+        joinRequest: { id: state.nextId++, status: "PENDING", createdAt: new Date().toISOString(), reason: message },
       };
     }
     return viewerState(state, community, user);

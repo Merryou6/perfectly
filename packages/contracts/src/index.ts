@@ -1,3 +1,6 @@
+import type { SectionPostingRules } from "./management";
+export type * from "./management";
+
 export type UserRole = "USER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";
 export type CommunityStatus = "NORMAL" | "FROZEN" | "ARCHIVED";
@@ -79,7 +82,7 @@ export interface SectionSummary {
   name: string;
   sortOrder: number;
   description?: string | null;
-  postingRules?: { guidelines: string[]; requiresBody?: boolean; reviewRequired?: boolean } | null;
+  postingRules?: SectionPostingRules | null;
 }
 
 export interface CommunitySummary {
@@ -105,12 +108,15 @@ export interface ViewerMembership {
   role: CommunityMemberRole;
   status: CommunityMemberStatus;
   exitReason?: "VOLUNTARY" | "REMOVED";
+  postingRestricted?: boolean;
 }
 
 export interface ViewerJoinRequest {
   id: number;
   status: JoinRequestStatus;
   createdAt: string;
+  reason?: string | null;
+  resolution?: { reason: string | null; reviewedAt: string };
 }
 
 export interface CommunityViewerState {

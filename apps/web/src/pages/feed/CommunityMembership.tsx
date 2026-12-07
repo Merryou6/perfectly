@@ -56,6 +56,8 @@ export function CommunityMembership(props: Props) {
         </>
       )}
       {viewer?.leave?.reason ? <span className="community-membership-feedback">{viewer.leave.reason}</span> : null}
+      {member?.postingRestricted ? <span className="community-membership-feedback">你在此社区已被限制发帖</span> : null}
+      {isRejected && request?.resolution?.reason ? <span className="community-membership-feedback">{request.resolution.reason}</span> : null}
       {actionError ? <span className="community-membership-feedback form-error" role="alert">{actionError}</span> : null}
     </div>
   );

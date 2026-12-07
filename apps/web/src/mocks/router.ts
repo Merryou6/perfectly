@@ -71,8 +71,9 @@ export function publicPost(state: MockState, id: number) {
 
 export function canManage(state: MockState, communityId: number, user: User) {
   const membership = membershipOf(state, communityId, user.id);
-  return user.role === "ADMIN" || communityById(state, communityId).ownerId === user.id ||
-    (membership?.role === "ADMIN" && membership.status === "APPROVED");
+  const community = state.communities.find(({ id }) => id === communityId);
+  return Boolean(community && (user.role === "ADMIN" || (community.status === "NORMAL" &&
+    (community.ownerId === user.id || (membership?.role === "ADMIN" && membership.status === "APPROVED")))));
 }
 
 export function positiveInt(value: unknown) {

@@ -2,6 +2,7 @@ import type { Transport, TransportRequest, TransportResponse } from "../services
 import { authRoutes } from "./auth";
 import { cardRoutes } from "./cards";
 import { communityRoutes } from "./communities";
+import { communityAdminRoutes } from "./community-admin";
 import { createFixtures, type MockState } from "./fixtures";
 import { fileRoutes, type MediaScenario } from "./files";
 import { interactionRoutes } from "./interactions";
@@ -10,7 +11,7 @@ import { postRoutes } from "./posts";
 import { MockError } from "./router";
 import { wait } from "./wait";
 
-const routes = [...authRoutes, ...communityRoutes, ...postRoutes, ...interactionRoutes, ...cardRoutes, ...fileRoutes];
+const routes = [...authRoutes, ...communityRoutes, ...communityAdminRoutes, ...postRoutes, ...interactionRoutes, ...cardRoutes, ...fileRoutes];
 
 export interface MockScenario {
   method: TransportRequest["method"];

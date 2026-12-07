@@ -8,6 +8,7 @@ export default defineAppConfig({
     "pages/publish/index",
     "pages/post-detail/index",
     "pages/card-editor/index",
+    "pages/community-admin/index",
   ],
   window: {
     navigationBarBackgroundColor: "#F4F7F5",

@@ -1,0 +1,71 @@
+.management {
+  width: min(1120px, calc(100% - 36px));
+  margin: 0 auto;
+  padding: 28px 0 60px;
+}
+.management-header, .management-tabs, .management-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.management-header { margin-bottom: 22px; }
+.management-header h1 { margin: 0; font-size: clamp(21px, 3vw, 30px); }
+.management-tabs { margin: 16px 0; }
+.management-tabs [aria-pressed="true"] {
+  background: var(--green-soft);
+  color: var(--green);
+  border-color: var(--green);
+}
+.management-panel {
+  margin: 14px 0;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+.management-panel h2, .management-panel h3 { margin: 0 0 12px; }
+.management-form { margin: 12px 0; }
+.management-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.management-field {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 5px;
+  max-width: 100%;
+}
+.management-field .text-input { width: 100%; min-width: 0; font: inherit; }
+.management-wide { flex-basis: 100%; }
+.management-field textarea { resize: vertical; min-height: 72px; }
+.management-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.management-checks label { display: inline-flex; gap: 5px; align-items: center; }
+.management-list {
+  list-style: none;
+  margin: 14px 0;
+  padding: 0;
+}
+.management-list > li { padding: 12px 0; border-top: 1px solid var(--line); }
+.management-list > li > p { margin: 5px 0; }
+.management-list > li .management-actions { margin-top: 8px; }
+.management-actions > .text-input { max-width: 100%; }
+.management-item-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
