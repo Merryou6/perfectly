@@ -2,7 +2,9 @@ import type {
   FileSummary, PostAttachment, PostAttachmentInput, UploadPolicy, UploadPurpose, UploadResult,
 } from "@perfectly/contracts";
 import type { MockState } from "./fixtures";
-import { inputText, MockError, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
+import { isPublicComment } from "./comment-visibility";
+import { communityById, inputText, isPublicPost, MockError, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
+import { isReadyAttachment } from "../utils/attachments";
 import { wait } from "./wait";
 import { videoPoster } from "./video-poster";
 
@@ -10,6 +12,7 @@ export interface MockFile {
   summary: FileSummary;
   purpose: UploadPurpose;
   ownerId: number;
+  communityId?: number;
   uploadedAt: number;
   processingError?: string;
   contentError?: number;
@@ -27,6 +30,7 @@ const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 const signature = new TextDecoder("ascii");
 const policies: Record<UploadPurpose, UploadPolicy> = {
   AVATAR: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 5 * 1024 ** 2 }] },
+  COMMENT: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 }] },
   POST: { formats: [
     { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
     { kind: "VIDEO", mimeTypes: ["video/mp4", "video/webm"], maxBytes: 100 * 1024 ** 2 },
@@ -34,7 +38,7 @@ const policies: Record<UploadPurpose, UploadPolicy> = {
 };
 
 function uploadPurpose(value: unknown): UploadPurpose {
-  if (value === "POST" || value === "AVATAR") return value;
+  if (value === "POST" || value === "AVATAR" || value === "COMMENT") return value;
   throw new MockError(400, "上传用途无效");
 }
 
@@ -65,7 +69,13 @@ function readableFile(context: MockContext) {
   const published = state.accounts.some(({ user }) => user.avatarFileId === id && user.status === "ACTIVE") ||
     state.posts.some((post) => post.status === "PUBLISHED" &&
       state.communities.some((community) => community.id === post.community.id && community.status === "NORMAL") &&
-      post.attachments?.some(({ fileId }) => fileId === id));
+      post.attachments?.some(({ fileId }) => fileId === id)) ||
+    (file.purpose === "COMMENT" && state.comments?.some((comment) =>
+      comment.attachments.some(({ fileId }) => fileId === id) && isPublicComment(state, comment) &&
+      state.posts.some((post) =>
+        post.id === comment.postId && post.community.id === file.communityId && isPublicPost(state, post),
+      ),
+    ));
   if (!published && !context.request.headers.Authorization) throw new MockError(403, "没有文件访问权限");
   if (!published && sessionAccount(context).account.user.id !== file.ownerId) {
     throw new MockError(403, "没有文件访问权限");
@@ -89,22 +99,30 @@ export function describeAttachments(state: MockState, attachments: PostAttachmen
 }
 
 export function readAttachmentInput(
-  state: MockState, value: PostAttachmentInput[], userId: number, previous: PostAttachment[] = [],
+  state: MockState, value: unknown, userId: number, previous: PostAttachment[] = [], commentCommunityId?: number,
 ): PostAttachment[] {
   if (!Array.isArray(value)) throw new MockError(400, "附件格式无效");
   const seen = new Set<number>();
   return value.map((item) => {
     if (!item || typeof item !== "object") throw new MockError(400, "附件格式无效");
-    const id = positiveInt(item.fileId);
+    const input = item as PostAttachmentInput;
+    if (commentCommunityId !== undefined &&
+        (typeof input.fileId !== "number" || Object.keys(input).some((key) => key !== "fileId" && key !== "altText"))) {
+      throw new MockError(400, "附件格式无效");
+    }
+    const id = positiveInt(input.fileId);
     if (seen.has(id)) throw new MockError(400, "不能重复引用附件");
     seen.add(id);
     const file = resolveFile(state, id);
     const retained = previous.some(({ fileId }) => fileId === id);
-    if (file.purpose !== "POST" || (!retained && file.ownerId !== userId)) {
+    const purpose = commentCommunityId === undefined ? "POST" : "COMMENT";
+    if (file.purpose !== purpose || (!retained && file.ownerId !== userId) ||
+        (purpose === "COMMENT" && (file.communityId !== commentCommunityId || file.ownerId !== userId))) {
       throw new MockError(403, "不能引用此文件");
     }
-    const altText = item.altText === undefined ? undefined : inputText(item.altText, 255, "替代文本");
+    const altText = input.altText === undefined ? undefined : inputText(input.altText, 255, "替代文本");
     const summary = describeFile(file);
+    if (purpose === "COMMENT" && !isReadyAttachment(summary)) throw new MockError(409, "评论附件尚未就绪");
     if (!retained && summary.availability !== "AVAILABLE") throw new MockError(409, "附件文件不可用");
     return { fileId: id, altText, file: summary };
   });
@@ -129,6 +147,7 @@ export const fileRoutes: MockRoute[] = [
     sessionAccount(context);
     if (!(request.data instanceof FormData)) throw new MockError(400, "上传需要文件表单");
     const purpose = uploadPurpose(request.data.get("purpose"));
+    const community = purpose === "COMMENT" ? communityById(state, positiveInt(request.data.get("communityId"))) : undefined;
     const file = request.data.get("file");
     if (!(file instanceof File) || !file.size) throw new MockError(400, "请选择非空文件");
     const format = policies[purpose].formats.find(({ mimeTypes }) => mimeTypes.includes(file.type));
@@ -141,6 +160,7 @@ export const fileRoutes: MockRoute[] = [
       await wait(120, request.signal);
     }
     const { account } = sessionAccount(context);
+    if (community) communityById(state, community.id);
     const id = state.nextId++;
     const summary: FileSummary = {
       id, name: file.name, mimeType: file.type, kind: format.kind, size: file.size,
@@ -156,6 +176,7 @@ export const fileRoutes: MockRoute[] = [
       request.signal?.throwIfAborted();
       (state.files ??= {})[id] = {
         ...mediaScenario, summary, purpose, ownerId: account.user.id, uploadedAt: Date.now(),
+        ...(community ? { communityId: community.id } : {}),
       };
       request.onProgress?.(100);
       return { file: summary };

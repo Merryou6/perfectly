@@ -1,4 +1,4 @@
-import type { PageResult, User } from "@perfectly/contracts";
+import type { PageResult, Post, User } from "@perfectly/contracts";
 import type { TransportRequest } from "../services/transport";
 import { viewerKey, type MockState } from "./fixtures";
 import { characterCount } from "../utils/account";
@@ -49,6 +49,24 @@ export function membershipOf(state: MockState, communityId: number, userId: numb
 export function activeSectionOf(state: MockState, communityId: number, sectionId: number) {
   return state.communities.find(({ id, status }) => id === communityId && status === "NORMAL")
     ?.sections.find(({ id }) => id === sectionId);
+}
+
+export function archivedPostSection(state: MockState, post: Post) {
+  return post.section.status === "ARCHIVED" || Boolean(state.archivedSections?.some(({ id, communityId }) =>
+    id === post.section.id && communityId === post.community.id,
+  ));
+}
+
+export function isPublicPost(state: MockState, post: Post) {
+  return post.status === "PUBLISHED" &&
+    state.communities.some(({ id, status }) => id === post.community.id && status === "NORMAL") &&
+    (archivedPostSection(state, post) || Boolean(activeSectionOf(state, post.community.id, post.section.id)));
+}
+
+export function publicPost(state: MockState, id: number) {
+  const post = state.posts.find((item) => item.id === id && isPublicPost(state, item));
+  if (!post) throw new MockError(404, "帖子不存在或已删除");
+  return post;
 }
 
 export function canManage(state: MockState, communityId: number, user: User) {

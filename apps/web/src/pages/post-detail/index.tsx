@@ -15,6 +15,7 @@ import { useAuthStore } from "@/store/auth";
 import type { Post } from "@/types";
 import { fullDate } from "@/utils/date";
 import { postRestriction } from "@/utils/posts";
+import { PostInteractions } from "./PostInteractions";
 import "./index.css";
 
 export default function PostDetailPage() {
@@ -31,7 +32,7 @@ function OwnPostDetail({ id, params }: { id: number; params: ReturnType<typeof u
 }
 
 function PostDetail({ id, own = false }: { id: number; own?: boolean }) {
-  const { user } = useAuthStore();
+  const { user, token, loading: restoringSession } = useAuthStore();
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -181,6 +182,9 @@ function PostDetail({ id, own = false }: { id: number; own?: boolean }) {
                   <MediaAttachment key={fileId} file={file} altText={altText} active={visible} />,
                 )}
               </section>
+            ) : null}
+            {postExtensionsAvailable && visible && post.status === "PUBLISHED" && !restoringSession ? (
+              <PostInteractions key={`${post.id}:${token}`} post={post} />
             ) : null}
           </View>
         )}

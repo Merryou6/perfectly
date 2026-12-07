@@ -1,5 +1,5 @@
 import type {
-  CommunityDetail, CommunityPageSchema, CommunityViewerState, PageVersionSummary, Post, PostTag, SectionSummary, User,
+  Comment, CommunityDetail, CommunityPageSchema, CommunityViewerState, PageVersionSummary, Post, PostTag, SectionSummary, User,
 } from "@perfectly/contracts";
 import type { MockFile } from "./files";
 
@@ -32,6 +32,15 @@ export interface MockPage {
   versions: Array<{ summary: PageVersionSummary; schema: CommunityPageSchema }>;
 }
 
+export type MockComment = Omit<Comment, "author" | "replyCount" | "actions"> & { authorId: number };
+
+export interface MockInteractionRules {
+  commentsClosed?: boolean;
+  memberCommentsOnly?: boolean;
+  reviewComments?: boolean;
+  rating?: { minScore: number; maxScore: number; allowUpdate: boolean } | null;
+}
+
 export interface MockState {
   nextId: number;
   accounts: MockAccount[];
@@ -41,6 +50,10 @@ export interface MockState {
   files?: Record<number, MockFile>;
   viewers: Record<string, CommunityViewerState>;
   posts: Post[];
+  comments?: MockComment[];
+  ratings?: Record<number, Record<number, number>>;
+  interactionRules?: Record<number, MockInteractionRules>;
+  mutedCommenters?: Record<string, boolean>;
   pages: Record<string, MockPage>;
 }
 
@@ -163,6 +176,24 @@ export function createFixtures(): MockState {
   const draft = starterSchema(communities[0]);
   return {
     accounts, communities, viewers, posts, archivedSections: [archivedSection], sessions: {}, nextId: 1000,
+    comments: [
+      ...Array.from({ length: 22 }, (_, index): MockComment => ({
+        id: 500 + index, postId: 25, parentId: null, authorId: index % 2 ? 1 : 2,
+        body: index === 21 ? "傍晚走河边，哪段路比较安静？" : `路线讨论 ${index + 1}`,
+        attachments: [], status: "PUBLISHED", createdAt: fixtureTime, updatedAt: fixtureTime,
+      })),
+      {
+        id: 522, postId: 25, parentId: 521, authorId: 2, body: "过桥后沿河一直走，人少一些。",
+        attachments: [], status: "PUBLISHED", createdAt: fixtureTime, updatedAt: fixtureTime,
+      },
+    ],
+    ratings: { 25: { 2: 4 } },
+    interactionRules: {
+      22: { rating: null, commentsClosed: true },
+      23: { reviewComments: true, rating: { minScore: 1, maxScore: 10, allowUpdate: false } },
+      26: { memberCommentsOnly: true },
+    },
+    mutedCommenters: { "1:9": true },
     pages: {
       "1:home": {
         id: 301, draft, versions: [{

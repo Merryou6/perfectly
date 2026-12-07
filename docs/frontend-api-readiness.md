@@ -25,21 +25,26 @@
 | 保存草稿 | `PUT /communities/:id/pages/:pageKey/draft` | `SavePageDraftInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.saveDraft` 校验并写草稿 | 模拟 · 待联调 |
 | 发布卡片 | `POST /communities/:id/pages/:pageKey/publish` | `PublishPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.publish` 校验并生成发布版本 | 模拟 · 待联调 |
 | 回滚卡片 | `POST /communities/:id/pages/:pageKey/rollback` | `RollbackPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.rollback` 读取历史版本并生成新版本 | 模拟 · 待联调 |
-
 | 文件上传配置、写入与读取 | `GET /files/upload-policy`、`POST /files`、`GET /files/:id`、`GET /files/:id/content` | `UploadPolicy / UploadResult / FileSummary / 媒体字节` | 上传需登录，读取按文件引用范围 | FE-04 仅模拟，后端待实现 | 模拟 · 待后端 |
 | 文件头像、帖子附件 | `PATCH /users/me`、`POST /posts`、`PATCH /posts/:id` | `avatarFileId`、`PostAttachmentInput[]` | 本人文件或可保留的旧引用 | 现有头像地址与文字操作已实现，新增字段仅模拟 | 模拟 · 待后端 |
 | 组合检索 | `GET /posts` | `ListPostsQuery → PageResult<Post>` | 公开 | 已有 `ListPostsDto` 只支持社区、分区和分页，关键词、日期与标签仅模拟 | 模拟 · 待后端 |
 | 本人帖子和详情 | `GET /posts/mine`、`GET /posts/mine/:id` | `PaginationQuery → PageResult<Post>`、路径 ID → `Post` | 已登录，仅本人 | `PostsController` 无本人查询路由 | 模拟 · 待后端 |
 | 标签选择与写入 | `GET /communities/:id/tags`、`POST /posts`、`PATCH /posts/:id` | `PostTagOptions`、`tagIds`、`Post.tags` | 标签公开，关联需发帖或编辑权限 | 未提供标签查询与关联处理 | 模拟 · 待后端 |
 | 内容规则与审核反馈 | `GET /communities/:id`、`POST /posts`、`PATCH /posts/:id`、`DELETE /posts/:id` | `postingRules.requiresBody/reviewRequired`、`Post.status/locked` | 社区及帖子权限 | 基础版支持纯文字发布、编辑和软删除，分区规则与作者审核/锁定流程仅模拟 | 模拟 · 待后端 |
+| 帖子互动状态 | `GET /posts/:id/interaction`、帖子列表与详情的 `interactionSummary` | `PostInteractionState`、`PostInteractionSummary` | 公开汇总与本人操作权限 | `PostsController` 无互动路由，现有帖子序列化无互动统计 | 模拟 · 待后端 |
+| 评论与二级回复 | `GET/POST /posts/:id/comments`、`PATCH/DELETE /comments/:id` | `ListCommentsQuery → PageResult<Comment>`、`CreateCommentInput / UpdateCommentInput → CommentWriteResult` | 公开读取，写入按作者、禁言、帖子开关及管理作用域 | 无评论控制器或评论数据模型 | 模拟 · 待后端 |
+| 同社区评论图片 | `GET /files/upload-policy?purpose=COMMENT`、`POST /files`、`GET /files/:id/content` | `UploadPolicy / UploadResult / 媒体字节`，上传表单含 `communityId` | 本人上传，公开引用可读，限制社区与就绪状态 | 文件服务及评论附件关系均待实现 | 模拟 · 待后端 |
+| 普通帖子评分 | `POST /posts/:id/rating` | `SubmitPostRatingInput → PostRatingState` | 登录且响应允许评分 | 无评分路由或评分数据模型 | 模拟 · 待后端 |
 
 FE-04 使用模拟文件策略、二进制存储和视频状态。当前真实模式保留文字发帖和头像地址编辑，文件入口随真实协议接入。下载地址解析、文字频道和语音信令分别在 FE-16、FE-17 和 FE-22 登记。未注册的模拟请求会直接报错。
 
 可在模拟 H5 选择 `apps/web/tests/fixtures` 中的 PNG 和 WebM。上传后的实际字节保存在当前模拟会话标识对应的 IndexedDB 中，刷新后可以从帖子和头像读回。重置模拟数据时移除该标识下的上传内容。可对 `POST /files` 注入 `media: { processingError: "样本无法转码" }`、`media: { availability: "QUARANTINED" }` 或 `media: { contentError: 410 }` 复现失败。模拟只改变视频状态，浏览器解码原始上传文件并从中提取封面。
 
-FE-03 的分区介绍、发帖说明、成员退出能力、移除来源、归档分区历史帖与公开列表过滤按 [API 约定](api.md) 模拟。现有社区分页、详情、成员查询、加入和帖子读写可单独联调。后端仍需补充这些可选字段和出入权限处理。互动摘要已预留，FE-06 接入统计。
+FE-03 的分区介绍、发帖说明、成员退出能力、移除来源、归档分区历史帖与公开列表过滤按 [API 约定](api.md) 模拟。现有社区分页、详情、成员查询、加入和帖子读写可单独联调。后端仍需补充这些可选字段和出入权限处理。
 
 FE-05 可从首页的放大镜打开检索，从个人中心进入“我的帖子”。城市漫游的“随手分享”可直接发布，“路线推荐”要求正文，提交后可在本人详情中读到待审状态。账号 `demo` 的帖子 `1` 带有停用标签，帖子 `24` 已锁定，帖子 `52` 待审核。检索日期边界可用帖子 `1` 和 `2` 核对，两者分别创建于北京时间 11 月 23 日 23:59:59.999 和 11 月 24 日 00:00:00。已打开的旧模拟会话可重置后查看新增数据。
+
+FE-06 可从“城市漫游记录 25”检查评论翻页、二级回复、评论图片和可修改的 1–5 分评分。帖子 `22` 已关闭评论和评分，`23` 的评论提交后待审，评分范围为 1–10 分且提交后不可改。帖子 `26` 仅允许社区成员发表评论。账号 `removed` 在城市漫游被禁言，账号 `momo` 可管理城市漫游的评论。已有模拟会话可重置以加载这组初始场景。
 
 ## 模拟账号和社区
 

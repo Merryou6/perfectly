@@ -142,10 +142,74 @@ export interface PostSectionRef {
 
 export interface PostInteractionSummary {
   commentCount?: number;
-  rating?: { count: number; average: number | null };
+  rating?: RatingSummary;
 }
 
-export type UploadPurpose = "POST" | "AVATAR";
+export interface RatingSummary {
+  count: number;
+  average: number | null;
+}
+
+export interface PostRatingState extends RatingSummary {
+  minScore: number;
+  maxScore: number;
+  allowUpdate: boolean;
+  myScore: number | null;
+  submit: InteractionPermission;
+}
+
+export interface SubmitPostRatingInput {
+  score: number;
+}
+
+export interface InteractionPermission {
+  allowed: boolean;
+  reason?: string;
+  signInRequired?: boolean;
+}
+
+export interface PostInteractionState {
+  commentCount: number;
+  comments: { maxBodyLength: number; create: InteractionPermission };
+  rating: PostRatingState | null;
+}
+
+export type CommentStatus = "PUBLISHED" | "PENDING" | "HIDDEN" | "DELETED";
+
+export interface CommentAttachment extends PostAttachment {}
+
+export interface Comment {
+  id: number;
+  postId: number;
+  parentId: number | null;
+  author: UserSummary | null;
+  body: string | null;
+  attachments: CommentAttachment[];
+  status: CommentStatus;
+  createdAt: string;
+  updatedAt: string;
+  replyCount: number;
+  actions: { reply: boolean; edit: boolean; remove: boolean };
+}
+
+export interface ListCommentsQuery extends PaginationQuery {
+  parentId?: number;
+}
+
+export interface CreateCommentInput {
+  parentId: number | null;
+  body: string | null;
+  attachments: PostAttachmentInput[];
+}
+
+export type UpdateCommentInput = Pick<CreateCommentInput, "body" | "attachments">;
+
+export interface CommentWriteResult {
+  comment: Comment | null;
+  commentCount: number;
+}
+
+export type UploadPurpose = "POST" | "AVATAR" | "COMMENT";
 export type FileKind = "IMAGE" | "VIDEO" | "AUDIO" | "FILE";
 export type FileAvailability = "AVAILABLE" | "QUARANTINED" | "DELETED";
 export type VideoProcessingStatus = "PENDING" | "PROCESSING" | "READY" | "FAILED";

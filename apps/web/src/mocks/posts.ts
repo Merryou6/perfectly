@@ -1,18 +1,12 @@
 import type { CreatePostInput, Post, PostTag, PostTagOptions, SectionSummary, UpdatePostInput } from "@perfectly/contracts";
 import { fixturePostTags, type MockState } from "./fixtures";
 import { describeAttachments, readAttachmentInput } from "./files";
+import { interactionSummary } from "./interactions";
 import { isReadyAttachment } from "../utils/attachments";
 import {
-  activeSectionOf, body, canManage, communityById, inputText, membershipOf, MockError, paginate,
-  positiveInt, sessionAccount, type MockContext, type MockRoute,
+  activeSectionOf, archivedPostSection, body, canManage, communityById, inputText, membershipOf, MockError, paginate,
+  positiveInt, publicPost, sessionAccount, type MockContext, type MockRoute,
 } from "./router";
-
-function findPost(state: MockState, id: number): Post {
-  const post = state.posts.find((item) => item.id === id && item.status === "PUBLISHED");
-  if (!post) throw new MockError(404, "帖子不存在或已删除");
-  communityById(state, post.community.id);
-  return post;
-}
 
 function ownPost(state: MockState, id: number, authorId: number) {
   const post = state.posts.find((item) => item.id === id && item.author.id === authorId && item.status !== "DELETED");
@@ -34,10 +28,11 @@ function editablePost(context: MockContext) {
 }
 
 function describePost(state: MockState, post: Post) {
-  const section = state.archivedSections?.some(({ id, communityId }) =>
-    id === post.section.id && communityId === post.community.id,
-  ) ? { ...post.section, status: "ARCHIVED" as const } : post.section;
-  return { ...post, section, ...(post.attachments ? { attachments: describeAttachments(state, post.attachments) } : {}) };
+  const section = archivedPostSection(state, post) ? { ...post.section, status: "ARCHIVED" as const } : post.section;
+  return {
+    ...post, section, ...(post.attachments ? { attachments: describeAttachments(state, post.attachments) } : {}),
+    ...(post.status === "PUBLISHED" ? { interactionSummary: interactionSummary(state, post) } : {}),
+  };
 }
 
 function validateContent(section: SectionSummary, text: string, attachments: Post["attachments"]) {
@@ -135,11 +130,7 @@ export const postRoutes: MockRoute[] = [
     const { user } = sessionAccount(context).account;
     return describePost(state, ownPost(state, positiveInt(params[1]), user.id));
   }],
-  ["GET", /^\/posts\/(\d+)$/, ({ state, params }) => {
-    const post = describePost(state, findPost(state, Number(params[1])));
-    if (post.section.status === "ARCHIVED" || activeSectionOf(state, post.community.id, post.section.id)) return post;
-    throw new MockError(404, "帖子所在分区不可访问");
-  }],
+  ["GET", /^\/posts\/(\d+)$/, ({ state, params }) => describePost(state, publicPost(state, positiveInt(params[1])))],
   ["POST", /^\/posts$/, (context) => {
     const { state } = context;
     const { user } = sessionAccount(context).account;
@@ -172,7 +163,7 @@ export const postRoutes: MockRoute[] = [
       ...(tags !== undefined ? { tags } : {}),
     };
     state.posts.push(post);
-    return post;
+    return describePost(state, post);
   }],
   ["PATCH", /^\/posts\/(\d+)$/, (context) => {
     const { post, section, user } = editablePost(context);

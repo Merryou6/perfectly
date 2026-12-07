@@ -17,7 +17,7 @@ interface UploadEntry {
   retained?: boolean;
 }
 
-export function useUploads(purpose: UploadPurpose, single = false) {
+export function useUploads(purpose: UploadPurpose, single = false, communityId?: number, initialAttachments: PostAttachment[] = []) {
   const [items, setItems] = useState<UploadEntry[]>([]);
   const [policy, setPolicy] = useState<UploadPolicy | null>(null);
   const [policyError, setPolicyError] = useState("");
@@ -52,10 +52,10 @@ export function useUploads(purpose: UploadPurpose, single = false) {
   });
   useDidShow(() => setVisible(true));
   useEffect(() => {
-    setItems([]);
+    initialize(initialAttachments);
     setValidationError("");
     return abortAll;
-  }, [userId]);
+  }, [userId, communityId]);
 
   const loadPolicy = async () => {
     policyRequest.current?.abort();
@@ -85,7 +85,7 @@ export function useUploads(purpose: UploadPurpose, single = false) {
     try {
       const { file } = await mediaApi.upload(input, purpose, controller.signal, (progress) => {
         if (sameAttempt()) change(key, { progress });
-      });
+      }, communityId);
       if (sameAttempt()) change(key, { phase: "UPLOADED", progress: 100, file, input: undefined });
     } catch (err) {
       if (sameAttempt()) change(key, { phase: "FAILED", error: err instanceof Error ? err.message : "上传失败" });

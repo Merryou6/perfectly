@@ -1,13 +1,14 @@
 import type {
   AuthSession, ChangePasswordInput, CommunityDetail, CommunityPageDraftState,
-  CommunitySummary, CommunityViewerState, CreatePostInput, JoinCommunityInput,
-  JoinCommunityResult, LeaveCommunityResult, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
-  Post, PostTagOptions, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
+  Comment, CommentWriteResult, CommunitySummary, CommunityViewerState, CreateCommentInput, CreatePostInput, JoinCommunityInput,
+  JoinCommunityResult, LeaveCommunityResult, ListCommentsQuery, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
+  Post, PostInteractionState, PostRatingState, PostTagOptions, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
+  SubmitPostRatingInput, UpdateCommentInput,
   SavePageDraftInput, UpdatePostInput, UpdateProfileInput, User,
 } from "@perfectly/contracts";
 import { request } from "./request";
 
-function queryString(query: PaginationQuery | ListPostsQuery) {
+function queryString(query: PaginationQuery | ListPostsQuery | ListCommentsQuery) {
   const params = new URLSearchParams();
   Object.entries(query).forEach(([key, value]) => {
     if (Array.isArray(value)) {
@@ -79,6 +80,21 @@ export const postExtensionsApi = {
     postExtension<PageResult<Post>>({ path: `/posts/mine${queryString(query)}`, auth: true }),
   ownDetail: (id: number) =>
     postExtension<Post>({ path: `/posts/mine/${id}`, auth: true }),
+};
+
+export const interactionsApi = {
+  get: (postId: number, signal: AbortSignal) =>
+    postExtension<PostInteractionState>({ path: `/posts/${postId}/interaction`, auth: true, signal }),
+  comments: (postId: number, query: ListCommentsQuery, signal: AbortSignal) =>
+    postExtension<PageResult<Comment>>({ path: `/posts/${postId}/comments${queryString(query)}`, auth: true, signal }),
+  create: (postId: number, data: CreateCommentInput, signal: AbortSignal) =>
+    postExtension<CommentWriteResult>({ path: `/posts/${postId}/comments`, method: "POST", data, auth: true, signal }),
+  update: (id: number, data: UpdateCommentInput, signal: AbortSignal) =>
+    postExtension<CommentWriteResult>({ path: `/comments/${id}`, method: "PATCH", data, auth: true, signal }),
+  remove: (id: number, signal: AbortSignal) =>
+    postExtension<CommentWriteResult>({ path: `/comments/${id}`, method: "DELETE", auth: true, signal }),
+  rate: (postId: number, data: SubmitPostRatingInput, signal: AbortSignal) =>
+    postExtension<PostRatingState>({ path: `/posts/${postId}/rating`, method: "POST", data, auth: true, signal }),
 };
 
 function pagePath(id: number, key: string) {

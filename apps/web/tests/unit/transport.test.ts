@@ -3,15 +3,17 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type {
-  AuthSession, CommunityPageDraftState, CommunitySummary, CommunityViewerState, PageResult, Post, PublishedCommunityPage, UploadResult, User,
+  AuthSession, Comment, CommentWriteResult, CommunityPageDraftState, CommunitySummary, CommunityViewerState, CreateCommentInput,
+  PageResult, Post, PostInteractionState, PostRatingState, PublishedCommunityPage, UploadResult, User,
 } from "@perfectly/contracts";
+import { createFixtures } from "../../src/mocks/fixtures";
 import { createMockTransport, UnhandledMockRequest } from "../../src/mocks/transport";
 import { createRequest } from "../../src/services/transport";
 import { hasNextPage, mergePages } from "../../src/utils/pagination";
 
-function client() {
+function client(initialState?: ReturnType<typeof createFixtures>) {
   const reported: Error[] = [];
-  const mock = createMockTransport({ onUnhandled: (error) => reported.push(error) });
+  const mock = createMockTransport({ initialState, onUnhandled: (error) => reported.push(error) });
   let token = "";
   const request = createRequest(mock.send, {
     getToken: () => token,
@@ -74,6 +76,133 @@ test("a processing video does not satisfy the post content rule", async () => {
   const published = await mock.request<Post>({ path: "/posts", method: "POST", data: { ...post, body: "样本正文" }, auth: true });
   await assert.rejects(mock.request({ path: `/posts/${published.id}`, method: "PATCH", data: { body: "" }, auth: true }), { statusCode: 400 });
   assert.equal((await mock.request<Post>({ path: `/posts/${published.id}` })).body, "样本正文");
+});
+
+test("comments validate whole writes, scope media and preserve two levels", async () => {
+  const mock = client();
+  const list = (id: number, query = "", auth = false) =>
+    mock.request<PageResult<Comment>>({ path: `/posts/${id}/comments${query}`, auth });
+  const create = (id: number, data: Partial<CreateCommentInput>, auth = true) => mock.request<CommentWriteResult>({
+    path: `/posts/${id}/comments`, method: "POST", auth, data: { parentId: null, body: "文字", attachments: [], ...data },
+  });
+  const summary = (id: number) => mock.request<Post>({ path: `/posts/${id}` }).then((post) => post.interactionSummary);
+  const upload = async (communityId: number, quarantined = false) => {
+    const bytes = readFileSync(path.resolve(__dirname, "../fixtures/sample-image.png"));
+    const data = new FormData();
+    data.set("purpose", "COMMENT");
+    data.set("file", new File([new Uint8Array(bytes)], "sample.png", { type: "image/png" }));
+    data.set("communityId", String(communityId));
+    if (quarantined) mock.enqueue({ path: "/files", method: "POST", media: { availability: "QUARANTINED" } });
+    return (await mock.request<UploadResult>({ path: "/files", method: "POST", auth: true, data })).file.id;
+  };
+  const first = await list(25);
+  assert.equal(first.total, 22);
+  assert.equal(first.items.length, 20);
+  assert.equal(first.items[0].replyCount, 1);
+  assert.equal((await list(25, "?page=2")).items.length, 2);
+  await assert.rejects(list(25, "?pageSize=101"), { statusCode: 400 });
+  await assert.rejects(create(25, {}, false), { statusCode: 401 });
+  await mock.login("demo");
+  await assert.rejects(create(25, { body: "  " }), { statusCode: 400 });
+  await assert.rejects(create(25, { body: "甲".repeat(2001) }), { statusCode: 400 });
+  await assert.rejects(create(25, { parentId: 522 }), { statusCode: 409 });
+  await assert.rejects(create(26, { parentId: 521 }), { statusCode: 404 });
+  for (const id of [22, 24, 50]) await assert.rejects(create(id, {}), { statusCode: 403 });
+  for (const id of [51, 52, 53]) await assert.rejects(list(id), { statusCode: 404 });
+
+  const firstFile = await upload(1);
+  const secondFile = await upload(1);
+  const foreignFile = await upload(2);
+  const notReady = await upload(1, true);
+  const references = [{ fileId: secondFile, altText: "第二张" }, { fileId: firstFile, altText: "第一张" }];
+  const firstContent = `/files/${firstFile}/content?variant=original`;
+  await assert.rejects(mock.request({ path: firstContent }), { statusCode: 403 });
+  await assert.rejects(create(25, { attachments: [references[0], { fileId: foreignFile }] }), { statusCode: 403 });
+  await assert.rejects(create(25, { attachments: [references[0], { fileId: notReady }] }), { statusCode: 409 });
+  await assert.rejects(create(25, { attachments: [references[0], references[0]] }), { statusCode: 400 });
+  assert.equal((await summary(25))?.commentCount, 23);
+  const { comment, commentCount } = await create(25, { body: null, attachments: references });
+  assert.ok(comment);
+  assert.equal(commentCount, 24);
+  assert.equal((await mock.request<Blob>({ path: firstContent })).type, "image/png");
+  assert.deepEqual((await list(25)).items[0].attachments.map(({ fileId, altText }) => ({ fileId, altText })), references);
+  const reply = await create(25, { parentId: comment.id, body: "二级回复" });
+  assert.equal((await list(25, `?parentId=${comment.id}`)).items[0].id, reply.comment?.id);
+  const commentPath = `/comments/${comment.id}`;
+  const edit = (data: object) => mock.request({ path: commentPath, method: "PATCH", auth: true, data });
+  const remove = () => mock.request<CommentWriteResult>({ path: commentPath, method: "DELETE", auth: true });
+  await assert.rejects(edit({ body: "编辑失败", attachments: [{ fileId: foreignFile }] }), { statusCode: 403 });
+  assert.equal((await list(25)).items[0].body, null);
+  await edit({ body: "<b>普通文本</b>", attachments: [references[0]] });
+  assert.equal((await list(25)).items[0].body, "<b>普通文本</b>");
+  await assert.rejects(mock.request({ path: firstContent }), { statusCode: 403 });
+  await mock.login("removed");
+  await assert.rejects(create(25, {}), { statusCode: 403, message: "你在此社区已被禁言" });
+  await mock.login("newbie");
+  await assert.rejects(create(26, {}), { statusCode: 403 });
+  await assert.rejects(create(25, { attachments: [references[0]] }), { statusCode: 403 });
+  await assert.rejects(remove(), { statusCode: 403 });
+  await mock.login("momo");
+  await assert.rejects(edit({ body: "管理员尝试改写", attachments: [] }), { statusCode: 403 });
+  const removed = await remove();
+  assert.equal(removed.commentCount, 24);
+  const placeholder = (await list(25)).items[0];
+  assert.equal(placeholder.status, "DELETED");
+  assert.equal(placeholder.author, null);
+  assert.equal(placeholder.body, null);
+  assert.deepEqual(placeholder.attachments, []);
+  await assert.rejects(create(25, { parentId: comment.id }), { statusCode: 409 });
+  assert.equal((await list(25, `?parentId=${comment.id}`)).total, 1);
+  const pending = await create(23, { body: "待审文字" });
+  assert.equal(pending.comment?.status, "PENDING");
+  assert.equal((await list(23)).total, 0);
+  assert.equal((await list(23, "", true)).items[0].body, "待审文字");
+  assert.equal((await summary(23))?.commentCount, 0);
+  await assert.rejects(mock.request({ path: firstContent }), { statusCode: 403 });
+  await mock.login("demo");
+  const demoPending = await create(23, { body: "仅作者可见", attachments: references });
+  assert.equal(demoPending.commentCount, 0);
+  assert.equal((await list(23, "", true)).total, 1);
+  assert.equal((await list(23, "", true)).items[0].body, "仅作者可见");
+  await assert.rejects(mock.request({ path: firstContent }), { statusCode: 403 });
+});
+
+test("rating is unique, idempotent and follows post-specific configuration", async () => {
+  const state = createFixtures();
+  const mock = client(state);
+  const get = (postId: number, auth = true) =>
+    mock.request<PostInteractionState>({ path: `/posts/${postId}/interaction`, auth });
+  const rate = (postId: number, score: number) => mock.request<PostRatingState>({
+    path: `/posts/${postId}/rating`, method: "POST", auth: true, data: { score },
+  });
+  await assert.rejects(rate(25, 4), { statusCode: 401 });
+  await mock.login("demo");
+  assert.equal((await get(25)).rating?.myScore, null);
+  assert.equal((await get(22)).rating, null);
+  await assert.rejects(rate(22, 5), { statusCode: 403 });
+  await assert.rejects(rate(24, 5), { statusCode: 403 });
+  await assert.rejects(rate(25, 5.5), { statusCode: 400 });
+  await assert.rejects(rate(25, 6), { statusCode: 400 });
+  const [first, repeat] = await Promise.all([rate(25, 2), rate(25, 2)]);
+  assert.deepEqual(first, repeat);
+  assert.equal(first.average, 3);
+  assert.equal(first.count, 2);
+  const changed = await rate(25, 5);
+  assert.equal(changed.average, 4.5);
+  assert.equal(changed.count, 2);
+  assert.equal((await get(25)).rating?.myScore, 5);
+  assert.equal((await get(25, false)).rating?.myScore, null);
+  const posts = await mock.request<PageResult<Post>>({ path: "/posts?communityId=1" });
+  assert.deepEqual(posts.items.find(({ id }) => id === 25)?.interactionSummary?.rating, { average: 4.5, count: 2 });
+  const immutable = await rate(23, 8);
+  assert.equal(immutable.maxScore, 10);
+  assert.equal(immutable.submit.allowed, false);
+  assert.deepEqual(await rate(23, 8), immutable);
+  await assert.rejects(rate(23, 7), { statusCode: 409 });
+  assert.equal((await get(23)).rating?.average, 8);
+  state.posts.find(({ id }) => id === 25)!.postType = "SCORE";
+  assert.equal((await get(25)).rating, null);
+  await assert.rejects(rate(25, 5), { statusCode: 403 });
 });
 
 test("public pagination and member writes are read back until reset", async () => {

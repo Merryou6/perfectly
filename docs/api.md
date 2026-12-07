@@ -189,6 +189,17 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 
 公开读取启用社区的可选标签和每帖上限。响应为 `PostTagOptions`，包含 `items` 和 `maxTagsPerPost`。模拟上限为 5，新关联必须引用本社区的启用标签。标签创建、停用和其他管理操作属于 FE-07。
 
+## 评论与普通评分（FE-06，仅模拟，后端待实现）
+
+新增操作使用同一响应结构。公开读取允许访客，提供有效令牌后返回本人分值和操作权限。未登录的写操作返回 `401`，无权写入返回 `403`。不可见帖子、停用社区或不存在的内容返回 `404`。历史归档帖可读，帖子锁定或分区归档时停止新增互动和作者修改。所有写接口只接受下文列出的字段。
+
+- `GET /posts/:id/interaction` 返回 `PostInteractionState`。其中 `comments.create` 给出是否可评论及原因，`maxBodyLength` 给出正文上限。公开的 `commentCount` 包含已发布根评论和二级回复。普通评分已启用时返回规则、汇总、`myScore` 和 `submit` 权限，否则 `rating` 为 `null`。权限中的 `signInRequired` 指示页面是否提供登录入口。帖子列表与详情的可选 `interactionSummary` 仅包含公开统计。
+- `GET /posts/:id/comments?page=1&pageSize=20` 返回 `PageResult<Comment>`，省略 `parentId` 读取根评论，指定同帖一级评论 ID 则读取其回复。两层均按 UTC 创建时间和 ID 倒序排列。返回作者、正文、有序附件、创建和更新时间、状态、当前查看者可见的回复数及操作权限。待审内容仅作者可读，隐藏内容不公开。已删除根评论在仍有可见回复时返回占位，作者、正文和附件清空，可以继续读取已有回复。不可见的根评论不能作为回复列表入口。
+- `POST /posts/:id/comments` 接收 `CreateCommentInput`。根评论传 `parentId: null`，回复传同帖已发布根评论 ID。跨帖、已删除、未发布或二级评论不能作为父级，返回 `404` 或 `409`。关闭评论、禁言和当前社区参与条件由接口检查。模拟中默认允许登录用户评论，限制帖可配置仅成员、关闭评论或提交后待审。
+- `PATCH /comments/:id` 按 `UpdateCommentInput` 整体替换正文与附件，保留父级，只允许作者且当前状态允许修改。正文为纯文本或 `null`，按 Unicode 字符数校验。模拟上限为 2000，去除首尾空白，统一换行。正文与附件不可全空。附件沿用 `{ fileId, altText? }`，数组顺序即展示顺序，文件 ID 不可重复，替代文本最多 255 字符。每个引用均须为本人可引用、同社区、用途为 `COMMENT` 且已就绪的文件。校验全部通过后才更新，解除引用不删除文件实体。
+- `DELETE /comments/:id` 软删除单条评论。作者可在允许互动时删除本人评论。有当前社区管理权限的管理员或平台管理员可以删除违规评论，不能代作者编辑。三种评论写入均返回 `CommentWriteResult`，删除时 `comment` 为 `null`，`commentCount` 为写入后的公开计数。
+- `POST /posts/:id/rating` 接收 `SubmitPostRatingInput`，返回写入后的 `PostRatingState`。评分为规则范围内的整数，范围不合法返回 `400`。按帖子与用户唯一，允许修改时覆盖分值，人数不变。相同分值重提返回当前结果，禁止修改时提交另一分值返回 `409`。无评分时平均值为 `null`，汇总均分保留两位小数。模拟提案采用 1–5 整数，允许修改由配置决定，正式范围和改分策略待产品与接口确认。
+
 ## 社区卡片页面
 
 页面 Schema 只允许平台白名单组件、固定属性和声明式动作，不接收任意 HTML、CSS 或 JavaScript。
@@ -255,6 +266,8 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - `POST /files` 使用 multipart 字段 `purpose` 和 `file`，需要登录，返回 `UploadResult`。上传结束后视频进入 `PENDING`，随后进入 `PROCESSING`、`READY` 或 `FAILED`。客户端上传百分比独立于服务端视频状态。失败原因可在 `file.video.error` 返回。
 - `GET /files/:id` 返回 `FileSummary`。文件可用性使用 `AVAILABLE/QUARANTINED/DELETED`，独立于视频处理进度。摘要包含 ID、文件名、MIME、大小和类型，可带视频状态及封面标记。服务端内部存储键不进入响应。
 - `GET /files/:id/content?variant=original|poster` 读取原图、可播放视频或封面字节。与元数据接口使用同一访问范围。上传中草稿仅上传者可读，头像和正常公开帖的附件允许访客读取。隔离、删除或访问失效返回 `403/404/410`，视频未就绪返回 `409`。真实接口设计中成功响应为媒体字节，错误沿用 JSON 响应。模拟传输把 Blob 放入内部响应，由浏览器创建并释放临时播放地址。
+
+评论图片沿用上述文件读写路径。上传策略支持 `purpose=COMMENT`，上传表单同时提供正整数 `communityId`，后端据此校验社区范围并保存在文件元数据中。模拟阶段允许 PNG、JPEG 和 WebP，大小限制由上传策略给出。公开评论附件允许访客读取，草稿、待审和已解除公开引用的文件仅上传者可读。语音与涂鸦由 FE-15 接入，云盘文件引用由 FE-16 接入。
 
 ## 错误
 

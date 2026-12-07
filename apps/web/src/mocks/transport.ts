@@ -4,12 +4,13 @@ import { cardRoutes } from "./cards";
 import { communityRoutes } from "./communities";
 import { createFixtures, type MockState } from "./fixtures";
 import { fileRoutes, type MediaScenario } from "./files";
+import { interactionRoutes } from "./interactions";
 import { inMemoryMedia, type MediaStorage } from "./media-storage";
 import { postRoutes } from "./posts";
 import { MockError } from "./router";
 import { wait } from "./wait";
 
-const routes = [...authRoutes, ...communityRoutes, ...postRoutes, ...cardRoutes, ...fileRoutes];
+const routes = [...authRoutes, ...communityRoutes, ...postRoutes, ...interactionRoutes, ...cardRoutes, ...fileRoutes];
 
 export interface MockScenario {
   method: TransportRequest["method"];
