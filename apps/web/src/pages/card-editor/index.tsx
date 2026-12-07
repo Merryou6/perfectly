@@ -18,6 +18,7 @@ import { cardsApi, communitiesApi } from "@/services/api";
 import { confirmAction, useSignedInRoute } from "@/services/navigation";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
+import { SessionState } from "@/components/SessionState";
 import type {
   CommunityCard,
   CommunityCardAction,
@@ -45,7 +46,7 @@ export default function CardEditorPage() {
   const router = useRouter();
   const communityId = Number(router.params.communityId || 0);
   const pageKey = router.params.pageKey || "home";
-  const signedIn = useSignedInRoute();
+  const signedIn = useSignedInRoute("/pages/card-editor/index", router.params);
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
   const [pageState, setPageState] = useState<CommunityPageDraftState | null>(null);
   const [schema, setSchema] = useState<CommunityPageSchema | null>(null);
@@ -209,7 +210,7 @@ export default function CardEditorPage() {
 
   const accentIndex = schema ? ACCENTS.indexOf(schema.theme.accent) : 0;
 
-  if (!signedIn) return null;
+  if (!signedIn) return <SessionState allowSwitch />;
 
   return (
     <PageFrame className="card-editor-page">

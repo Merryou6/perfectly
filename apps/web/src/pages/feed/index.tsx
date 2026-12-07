@@ -16,7 +16,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { CommunityCardRenderer } from "@/components/CommunityCardRenderer";
 import { PostCard } from "@/components/PostCard";
 import { cardsApi, communitiesApi, postsApi } from "@/services/api";
-import { canManageCommunity } from "@/services/navigation";
+import { canManageCommunity, openLogin } from "@/services/navigation";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { useAuthStore } from "@/store/auth";
@@ -123,17 +123,13 @@ export default function FeedPage() {
     setViewerState(null);
     setCardPage(null);
     try {
-      const [detail, postResult, membershipState, publishedPage] = await Promise.all([
+      const [detail, postResult, publishedPage] = await Promise.all([
         communitiesApi.get(communityId),
         fetchPosts(communityId, sectionId, 1),
-        token
-          ? communitiesApi.viewer(communityId).catch(() => null)
-          : Promise.resolve(null),
         cardsApi.published(communityId, "home"),
       ]);
       if (requestId !== feedRequestIdRef.current) return;
       setCommunity(detail);
-      setViewerState(membershipState);
       setCardPage(publishedPage);
       applyFirstPostPage(postResult);
     } catch (err) {
@@ -198,6 +194,19 @@ export default function FeedPage() {
   useDidShow(() => {
     void bootstrap();
   });
+
+  useEffect(() => {
+    if (!user || !community) {
+      setViewerState(null);
+      return;
+    }
+    let current = true;
+    void communitiesApi.viewer(community.id).then(
+      (state) => { if (current) setViewerState(state); },
+      () => { if (current) setViewerState(null); },
+    );
+    return () => { current = false; };
+  }, [user?.id, community?.id]);
 
   const selectCommunity = (communityId: number) => {
     if (communityId === selectedCommunityIdRef.current) return;
@@ -266,7 +275,7 @@ export default function FeedPage() {
   const joinCommunity = async () => {
     if (!community) return;
     if (!user || !token) {
-      Taro.navigateTo({ url: "/pages/login/index" });
+      openLogin();
       return;
     }
 
@@ -302,7 +311,7 @@ export default function FeedPage() {
   const openPublish = () => {
     if (!community) return;
     if (!user || !token) {
-      Taro.navigateTo({ url: "/pages/login/index" });
+      openLogin();
       return;
     }
     if (!canPost) {

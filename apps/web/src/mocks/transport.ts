@@ -66,7 +66,9 @@ export function createMockTransport({
 
     try {
       const [, pattern, handler] = route;
-      const data = handler({ state, request, query, params: pattern.exec(pathname)! });
+      const result = handler({ state, request, query, params: pattern.exec(pathname)! });
+      const data = result instanceof Promise ? await result : result;
+      if (requestGeneration !== generation) throw new Error("模拟数据已重置，请重新请求");
       if (request.method !== "GET") onWrite(state);
       return {
         statusCode: request.method === "POST" ? 201 : 200,

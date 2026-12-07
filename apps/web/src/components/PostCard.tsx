@@ -14,7 +14,7 @@ export function PostCard({ post, onOpen }: PostCardProps) {
   return (
     <View className="post-card" onClick={() => onOpen(post)}>
       <View className="post-card__header">
-        <Avatar name={post.author.displayName} />
+        <Avatar name={post.author.displayName} src={post.author.avatarUrl} />
         <View className="post-card__author">
           <Text className="post-card__name">{post.author.displayName}</Text>
           <Text className="post-card__time">{relativeTime(post.createdAt)}</Text>

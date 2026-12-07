@@ -1,36 +1,28 @@
 import Taro from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
 import { LogIn, LogOut, MessageSquare, PenLine } from "lucide-react";
-import { authApi } from "@/services/api";
+import { HOME_PATH, openLogin, PROFILE_PATH } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
 import { Avatar } from "./Avatar";
 import "./AppHeader.css";
 
 export function AppHeader() {
-  const { user, token, clearSession } = useAuthStore();
+  const { user, loading, signingOut, signOut } = useAuthStore();
 
   const openHome = () => {
-    Taro.reLaunch({ url: "/pages/feed/index" });
+    Taro.reLaunch({ url: HOME_PATH });
   };
 
   const openPublish = () => {
     Taro.navigateTo({ url: "/pages/publish/index" });
   };
 
-  const openLogin = () => {
-    Taro.navigateTo({ url: "/pages/login/index" });
-  };
-
   const logout = async () => {
     try {
-      if (token) {
-        await authApi.logout();
-      }
+      await signOut();
+      void Taro.showToast({ title: "已退出登录", icon: "none" });
     } catch {
-      // Local session still needs to be cleared if the server is unavailable.
-    } finally {
-      if (useAuthStore.getState().token === token) clearSession();
-      Taro.showToast({ title: "已退出登录", icon: "none" });
+      void Taro.showToast({ title: "本地已退出，服务器会话撤销未确认", icon: "none" });
     }
   };
 
@@ -58,21 +50,35 @@ export function AppHeader() {
           </button>
           {user ? (
             <View className="app-header__user">
-              <Avatar name={user.displayName} size="small" />
-              <Text className="app-header__username">{user.displayName}</Text>
+              <button
+                type="button"
+                className="app-header__profile"
+                onClick={() => void Taro.navigateTo({ url: PROFILE_PATH })}
+                disabled={signingOut}
+                aria-label={`个人中心，${user.displayName}`}
+              >
+                <Avatar name={user.displayName} src={user.avatarUrl} size="small" />
+                <Text className="app-header__username">{user.displayName}</Text>
+              </button>
               <button
                 type="button"
                 className="icon-button"
                 onClick={() => void logout()}
+                disabled={signingOut}
                 aria-label="退出登录"
               >
                 <LogOut size={17} />
               </button>
             </View>
           ) : (
-            <button type="button" className="secondary-button" onClick={openLogin}>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={loading}
+              onClick={openLogin}
+            >
               <LogIn size={16} />
-              登录
+              {loading ? "恢复中" : "登录"}
             </button>
           )}
         </View>

@@ -116,7 +116,7 @@ export default function PostDetailPage() {
         ) : (
           <View className="detail-article">
             <View className="detail-author">
-              <Avatar name={post.author.displayName} size="large" />
+              <Avatar name={post.author.displayName} src={post.author.avatarUrl} size="large" />
               <View className="detail-author__copy">
                 <Text className="detail-author__name">{post.author.displayName}</Text>
                 <Text className="detail-author__meta">@{post.author.username}</Text>

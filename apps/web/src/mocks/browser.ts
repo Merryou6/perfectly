@@ -1,22 +1,44 @@
 import { clearStoredSession } from "../services/session-storage";
 import type { Transport } from "../services/transport";
-import type { MockState } from "./fixtures";
-import { createMockTransport } from "./transport";
+import type { MockAccount, MockState } from "./fixtures";
+import { hashMockPassword } from "./password-hash";
+import { createMockTransport, type MockScenario } from "./transport";
 
 const stateKey = "perfectly_mock_data_v1";
-const stored = sessionStorage.getItem(stateKey);
-const transport = createMockTransport({
-  initialState: stored ? JSON.parse(stored) as MockState : undefined,
+type StoredMockState = Omit<MockState, "accounts"> & {
+  accounts: Array<MockAccount | { user: MockAccount["user"]; password: string }>;
+};
+
+async function readMockState(): Promise<MockState | undefined> {
+  const stored = sessionStorage.getItem(stateKey);
+  if (!stored) return;
+  const state = JSON.parse(stored) as StoredMockState;
+  let migrated = false;
+  const accounts = await Promise.all(state.accounts.map(async (account) => {
+    if (!("password" in account)) return account;
+    migrated = true;
+    const { user, password } = account;
+    return { user, passwordHash: await hashMockPassword(password) };
+  }));
+  const currentState = { ...state, accounts };
+  if (migrated) sessionStorage.setItem(stateKey, JSON.stringify(currentState));
+  return currentState;
+}
+
+const ready = readMockState().then((initialState) => createMockTransport({
+  initialState,
   onWrite: (state) => sessionStorage.setItem(stateKey, JSON.stringify(state)),
   onUnhandled: (error) => console.error(error.message),
-});
+}));
 
-export const sendMock: Transport = transport.send;
+export const sendMock: Transport = async (options) => (await ready).send(options);
 
 export const mockControls = {
-  enqueue: transport.enqueue,
-  reset() {
-    transport.reset();
+  async enqueue(scenario: MockScenario) {
+    (await ready).enqueue(scenario);
+  },
+  async reset() {
+    (await ready).reset();
     sessionStorage.removeItem(stateKey);
     clearStoredSession();
     window.location.replace("/");

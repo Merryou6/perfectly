@@ -11,6 +11,7 @@ import {
 import { communitiesApi, postsApi } from "@/services/api";
 import { useSignedInRoute } from "@/services/navigation";
 import { PageFrame } from "@/components/PageFrame";
+import { SessionState } from "@/components/SessionState";
 import { useAuthStore } from "@/store/auth";
 import type {
   CommunityDetail,
@@ -23,7 +24,7 @@ export default function PublishPage() {
   const editingId = Number(router.params.id || 0);
   const isEditing = Number.isFinite(editingId) && editingId > 0;
   const { token, user } = useAuthStore();
-  const signedIn = useSignedInRoute();
+  const signedIn = useSignedInRoute("/pages/publish/index", router.params);
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
   const [communityId, setCommunityId] = useState(Number(router.params.communityId || 0));
@@ -160,7 +161,7 @@ export default function PublishPage() {
   );
   const activeSection = community?.sections[sectionIndex];
 
-  if (!signedIn) return null;
+  if (!signedIn) return <SessionState allowSwitch />;
 
   return (
     <PageFrame className="publish-page">

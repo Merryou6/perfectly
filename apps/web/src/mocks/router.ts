@@ -1,6 +1,7 @@
 import type { PageResult, User } from "@perfectly/contracts";
 import type { TransportRequest } from "../services/transport";
 import { viewerKey, type MockState } from "./fixtures";
+import { characterCount } from "../utils/account";
 
 export class MockError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -66,7 +67,7 @@ export function paginate<T>(items: T[], query: URLSearchParams): PageResult<T> {
 }
 
 export function inputText(value: unknown, max: number, label: string) {
-  if (typeof value !== "string" || value.length > max) {
+  if (typeof value !== "string" || characterCount(value) > max) {
     throw new MockError(400, `${label}需要为字符串，长度不能超过 ${max}`);
   }
   return value.trim();

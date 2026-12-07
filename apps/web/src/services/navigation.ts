@@ -1,15 +1,70 @@
 import { useEffect } from "react";
-import Taro from "@tarojs/taro";
+import Taro, { useDidShow } from "@tarojs/taro";
 import type { CommunitySummary, CommunityViewerState, User } from "@perfectly/contracts";
 import { useAuthStore } from "../store/auth";
 
-export function useSignedInRoute() {
+export const HOME_PATH = "/pages/feed/index";
+const LOGIN_PATH = "/pages/login/index";
+export const PROFILE_PATH = "/pages/profile/index";
+const returnParams: Record<string, readonly string[]> = {
+  [PROFILE_PATH]: [],
+  "/pages/publish/index": ["id", "communityId", "sectionId", "returnToDetail"],
+  "/pages/card-editor/index": ["communityId", "pageKey"],
+};
+
+export function openLogin() {
+  void Taro.navigateTo({ url: LOGIN_PATH });
+}
+
+export function backOrHome() {
+  if (Taro.getCurrentPages().length < 2) {
+    void Taro.reLaunch({ url: HOME_PATH });
+    return;
+  }
+  void Taro.navigateBack({ fail: () => Taro.reLaunch({ url: HOME_PATH }) });
+}
+
+function protectedDestination(path: string, params: Taro.RouterInfo["params"]): string | undefined {
+  if (!Object.prototype.hasOwnProperty.call(returnParams, path)) return;
+  const query = new URLSearchParams();
+  for (const key of returnParams[path]) {
+    const value = params[key];
+    if (typeof value === "string") query.set(key, value);
+  }
+  return query.size ? `${path}?${query}` : path;
+}
+
+export function finishLogin(returnTo?: string) {
+  if (typeof returnTo === "string") {
+    try {
+      const [path, query] = decodeURIComponent(returnTo).split("?", 2);
+      const destination = protectedDestination(path, Object.fromEntries(new URLSearchParams(query)));
+      if (destination) {
+        void Taro.redirectTo({
+          url: destination,
+          fail: () => Taro.reLaunch({ url: HOME_PATH }),
+        });
+        return;
+      }
+    } catch {
+      // Malformed parameters fall back to the in-app page stack.
+    }
+  }
+  backOrHome();
+}
+
+export function useSignedInRoute(path: keyof typeof returnParams, params: Taro.RouterInfo["params"] = {}, leaving = false) {
   const { token, user } = useAuthStore();
-  const signedIn = Boolean(token && user);
-  useEffect(() => {
-    if (!signedIn) void Taro.redirectTo({ url: "/pages/login/index" });
-  }, [signedIn]);
-  return signedIn;
+  const returnTo = protectedDestination(path, params);
+  const requireLogin = () => {
+    const pages = Taro.getCurrentPages();
+    if (returnTo && !useAuthStore.getState().token && !leaving && pages[pages.length - 1]?.route === path) {
+      void Taro.redirectTo({ url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(returnTo)}` });
+    }
+  };
+  useDidShow(requireLogin);
+  useEffect(requireLogin, [token, returnTo, leaving]);
+  return Boolean(token && user);
 }
 
 export function canManageCommunity(

@@ -3,7 +3,7 @@ import type { User } from "@perfectly/contracts";
 
 type Session = { token: string; user: User | null };
 const mockSessionKey = "perfectly_mock_session";
-let onInvalidated: () => void;
+let onInvalidated: (token: string) => void;
 
 export function readSession(): Session {
   if (__MOCK_MODE__) {
@@ -34,12 +34,12 @@ export function clearStoredSession() {
   Taro.removeStorageSync("perfectly_user");
 }
 
-export function onSessionInvalidated(callback: () => void) {
+export function onSessionInvalidated(callback: (token: string) => void) {
   onInvalidated = callback;
 }
 
 export function invalidateSession(token: string) {
   if (token !== readSession().token) return;
-  clearStoredSession();
-  onInvalidated?.();
+  if (onInvalidated) onInvalidated(token);
+  else clearStoredSession();
 }

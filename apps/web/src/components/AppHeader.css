@@ -68,6 +68,23 @@
   gap: 9px;
 }
 
+.app-header__profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.app-header__profile:hover {
+  background: var(--green-soft);
+}
+
 .app-header__username {
   max-width: 120px;
   overflow: hidden;

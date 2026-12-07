@@ -3,11 +3,11 @@ import type {
 } from "@perfectly/contracts";
 
 export const fixtureTime = "2026-11-24T08:00:00.000Z";
-export const fixturePassword = "demo12345";
+const fixturePasswordHash = "51459c23ca91ebce271449dd8b5c26751c99039c2ae4c628067898ca0e104039";
 
 export interface MockAccount {
   user: User;
-  password: string;
+  passwordHash: string;
 }
 
 export interface MockPage {
@@ -55,7 +55,7 @@ export function createFixtures(): MockState {
   ];
   const accounts = users.map((user) => ({
     user: { ...user, avatarUrl: null, createdAt: fixtureTime },
-    password: fixturePassword,
+    passwordHash: fixturePasswordHash,
   }));
   const communities: CommunityDetail[] = [
     {

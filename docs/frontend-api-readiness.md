@@ -8,8 +8,8 @@
 | 登录 | `POST /auth/login` | `LoginInput → AuthSession` | 公开 | 已实现，`AuthService.login` 校验密码和账号状态后创建会话 | 模拟 · 待联调 |
 | 当前用户 | `GET /auth/me` | `— → User` | 已登录 | 已实现，`AuthService.getProfile` 查询有效用户，`JwtAuthGuard` 检查会话 | 模拟 · 待联调 |
 | 退出 | `POST /auth/logout` | `— → null` | 已登录 | 已实现，`AuthService.logout` 撤销当前会话 | 模拟 · 待联调 |
-| 修改资料 | `PATCH /users/me` | `UpdateProfileInput → User` | 已登录 | 已实现，`UserService.updateProfile` 更新本人资料 | 模拟 · 待联调，资料页面属 FE-02 |
-| 修改密码 | `PATCH /users/me/password` | `ChangePasswordInput → AuthSession` | 已登录 | 已实现，`AuthService.changePassword` 更新密码并撤销旧会话 | 模拟 · 待联调，改密页面属 FE-02 |
+| 修改资料 | `PATCH /users/me` | `UpdateProfileInput → User` | 已登录 | 已实现，`UserService.updateProfile` 更新本人资料，`UpdateProfileDto` 只允许昵称和头像地址 | FE-02 个人中心、导航和帖子作者资料通过模拟验收 · 待联调 |
+| 修改密码 | `PATCH /users/me/password` | `ChangePasswordInput → AuthSession` | 已登录 | 已实现，`AuthService.changePassword` 更新密码并撤销旧会话 | FE-02 新会话替换和旧令牌失效通过模拟验收 · 待联调 |
 | 社区列表 | `GET /communities` | `PaginationQuery → PageResult<CommunitySummary>` | 公开 | 已实现，`CommunityService.list` 查询正常社区及计数 | 模拟 · 待联调 |
 | 社区与分区 | `GET /communities/:id` | 路径 ID → `CommunityDetail` | 公开 | 已实现，`CommunityService.get` 查询正常社区与启用分区 | 模拟 · 待联调 |
 | 我的成员状态 | `GET /communities/:id/me` | 路径 ID → `CommunityViewerState` | 已登录 | 已实现，`CommunityService.getViewerState` 查询成员和待审申请 | 模拟 · 待联调 |
@@ -42,4 +42,6 @@
 | `left` | 非成员 | 已退出 |
 | `disabled` | 账号受限 | 账号受限 |
 
-模拟会话和业务数据存于当前标签页的 `sessionStorage`。刷新可读回写入结果，在浏览器控制台执行 `window.perfectlyMock.reset()` 可恢复初始数据并退出模拟账号。单次请求场景可通过 `window.perfectlyMock.enqueue({ method: "GET", path: "/posts", delayMs: 500, failure: { status: 503, message: "列表暂不可用" } })` 注入。路径带查询串时按完整路径匹配。场景也支持 `failure: "network"` 或 `"timeout"`，只填 `delayMs` 可检查加载、响应乱序以及请求返回前的权限变化。
+模拟会话和业务数据存于当前标签页的 `sessionStorage`。刷新可读回写入结果，在浏览器控制台执行 `await window.perfectlyMock.reset()` 可恢复初始数据并退出模拟账号。单次请求场景可通过 `await window.perfectlyMock.enqueue({ method: "GET", path: "/posts", delayMs: 500, failure: { status: 503, message: "列表暂不可用" } })` 注入。路径带查询串时按完整路径匹配。场景也支持 `failure: "network"` 或 `"timeout"`，只填 `delayMs` 可检查加载、响应乱序以及请求返回前的权限变化。
+
+模拟账号使用浏览器的 Web Crypto 保存密码摘要。运行模拟 H5 时使用 `localhost`、`127.0.0.1` 或 HTTPS，旧标签页中已保存的模拟账号在首次读取时迁移为摘要格式。注册表单仅提交用户名和密码，昵称默认取用户名。个人中心支持 HTTP(S) 和站内头像地址，留空保存会发送 `avatarUrl: null`，图片加载失败时显示昵称首字。头像选取和上传安排在 FE-04。

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type {
-  AuthSession, CommunityPageDraftState, CommunityViewerState, PageResult, Post, PublishedCommunityPage,
+  AuthSession, CommunityPageDraftState, CommunityViewerState, PageResult, Post, PublishedCommunityPage, User,
 } from "@perfectly/contracts";
 import { createMockTransport, UnhandledMockRequest } from "../../src/mocks/transport";
 import { createRequest } from "../../src/services/transport";
@@ -62,6 +62,48 @@ test("credentials and late 401 cannot clear a newer session", async () => {
   await request({ path: "/auth/logout", method: "POST", auth: true });
   await assert.rejects(request({ path: "/auth/me", auth: true }), { statusCode: 401 });
   assert.equal(mock.token(), "");
+});
+
+test("profile updates use a field whitelist and password changes revoke every old session", async () => {
+  const mock = client();
+  const { request } = mock;
+  const firstSession = await mock.login("demo");
+  const secondSession = await mock.login("demo");
+  const profile = { path: "/users/me", method: "PATCH", auth: true } as const;
+  const password = { path: "/users/me/password", method: "PATCH", auth: true } as const;
+  const update = { displayName: "新的作者名", avatarUrl: "/avatar.png" };
+  const newPassword = "new-demo123";
+  const me = { path: "/auth/me", auth: true } as const;
+
+  for (const fields of [{ role: "ADMIN" }, { status: "DISABLED" }, { username: "another" }]) {
+    await assert.rejects(request({ ...profile, data: { ...update, ...fields } }), { statusCode: 400 });
+    assert.deepEqual(await request(me), secondSession.user);
+  }
+  const updated = await request<User>({ ...profile, data: update });
+  assert.deepEqual(await request(me), updated);
+  assert.equal((await request<Post>({ path: "/posts/25" })).author.avatarUrl, update.avatarUrl);
+  assert.equal((await request<PageResult<Post>>({ path: "/posts" })).items[0].author.displayName, update.displayName);
+
+  await assert.rejects(request({ ...password, data: { oldPassword: "wrong123", newPassword } }), {
+    statusCode: 400, message: "原密码不正确",
+  });
+  await assert.rejects(request({ ...password, data: { oldPassword: "demo12345", newPassword: "lowercase" } }), {
+    statusCode: 400,
+  });
+  const replacement = await request<AuthSession>({
+    ...password, data: { oldPassword: "demo12345", newPassword },
+  });
+  for (const revoked of [firstSession, secondSession]) {
+    const response = await mock.send({
+      path: me.path, method: "GET", headers: { Authorization: `Bearer ${revoked.token}` },
+    });
+    assert.equal(response.statusCode, 401);
+  }
+  assert.equal((await mock.send({
+    path: me.path, method: "GET", headers: { Authorization: `Bearer ${replacement.token}` },
+  })).statusCode, 200);
+  await assert.rejects(mock.login("demo"), { statusCode: 401 });
+  assert.deepEqual((await mock.login("demo", newPassword)).user, updated);
 });
 
 test("card drafts are isolated from published versions and permissions are scoped", async () => {
