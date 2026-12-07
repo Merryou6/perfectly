@@ -11,6 +11,7 @@ export default defineAppConfig({
     "pages/card-editor/index",
     "pages/community-admin/index",
     "pages/platform-admin/index",
+    "pages/social/index",
   ],
   window: {
     navigationBarBackgroundColor: "#F4F7F5",

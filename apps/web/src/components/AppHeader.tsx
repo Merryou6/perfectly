@@ -1,14 +1,27 @@
+import { useEffect, useState } from "react";
 import Taro from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
-import { LogIn, LogOut, MessageSquare, PenLine, Search, Shield } from "lucide-react";
-import { HOME_PATH, openLogin, PLATFORM_MANAGEMENT_PATH, PROFILE_PATH, SEARCH_PATH } from "@/services/navigation";
+import { Bell, LogIn, LogOut, MessageSquare, PenLine, Search, Shield } from "lucide-react";
+import { HOME_PATH, openLogin, PLATFORM_MANAGEMENT_PATH, PROFILE_PATH, SEARCH_PATH, SOCIAL_PATH } from "@/services/navigation";
 import { postExtensionsAvailable } from "@/services/api";
+import { socialApi, socialAvailable } from "@/services/social";
 import { useAuthStore } from "@/store/auth";
 import { Avatar } from "./Avatar";
 import "./AppHeader.css";
 
 export function AppHeader({ onPublish, active = true }: { onPublish: () => void; active?: boolean }) {
-  const { user, loading, signingOut, signOut } = useAuthStore();
+  const { user, loading, signingOut, signOut, token } = useAuthStore();
+  const [noticeCount, setNoticeCount] = useState<{ token: string; count: number }>();
+  const unread = noticeCount?.token === token ? noticeCount?.count ?? 0 : 0;
+
+  useEffect(() => {
+    if (!socialAvailable || !active || !user || !token) return;
+    const controller = new AbortController();
+    void socialApi.unread(controller.signal).then(({ unreadCount }) => {
+      if (!controller.signal.aborted) setNoticeCount({ token, count: unreadCount });
+    }, () => {});
+    return () => controller.abort();
+  }, [active, token, user?.id]);
 
   const openHome = () => {
     Taro.reLaunch({ url: HOME_PATH });
@@ -57,6 +70,14 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
           </button>
           {user ? (
             <View className="app-header__user">
+              {socialAvailable ? (
+                <button type="button" className="icon-button app-header__notices"
+                  aria-label={unread ? `通知中心，${unread} 条未读` : "通知中心"}
+                  onClick={() => void Taro.navigateTo({ url: `${SOCIAL_PATH}?tab=notifications` })}>
+                  <Bell size={17} aria-hidden="true" />
+                  {unread ? <span className="app-header__unread" aria-hidden="true">{unread > 99 ? "99+" : unread}</span> : null}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="app-header__profile"

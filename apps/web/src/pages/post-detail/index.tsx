@@ -5,7 +5,8 @@ import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { MediaAttachment } from "@/components/media/MediaAttachment";
 import { postsApi, postExtensionsApi, postExtensionsAvailable } from "@/services/api";
-import { backOrHome, confirmAction, useSignedInRoute } from "@/services/navigation";
+import { backOrHome, confirmAction, openPublicProfile, useSignedInRoute } from "@/services/navigation";
+import { socialAvailable } from "@/services/social";
 import { ApiError } from "@/services/transport";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
@@ -22,7 +23,7 @@ export default function PostDetailPage() {
   const { params } = useRouter();
   return postExtensionsAvailable && params.mine === "1"
     ? <OwnPostDetail id={Number(params.id)} params={params} />
-    : <PostDetail id={Number(params.id)} />;
+    : <PostDetail id={Number(params.id)} showComments={params.comments === "1"} />;
 }
 
 function OwnPostDetail({ id, params }: { id: number; params: ReturnType<typeof useRouter>["params"] }) {
@@ -31,7 +32,7 @@ function OwnPostDetail({ id, params }: { id: number; params: ReturnType<typeof u
   return signedIn ? <PostDetail key={userId} id={id} own /> : <SessionState allowSwitch />;
 }
 
-function PostDetail({ id, own = false }: { id: number; own?: boolean }) {
+function PostDetail({ id, own = false, showComments = false }: { id: number; own?: boolean; showComments?: boolean }) {
   const { user, token, loading: restoringSession } = useAuthStore();
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
@@ -160,7 +161,11 @@ function PostDetail({ id, own = false }: { id: number; own?: boolean }) {
             <View className="detail-author">
               <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="large" />
               <View className="detail-author__copy">
-                <Text className="detail-author__name">{post.author.displayName}</Text>
+                {socialAvailable && user ? (
+                  <button type="button" className="text-button detail-author__name" onClick={() => openPublicProfile(post.author.id)}>
+                    {post.author.displayName}
+                  </button>
+                ) : <Text className="detail-author__name">{post.author.displayName}</Text>}
                 <Text className="detail-author__meta">@{post.author.username}</Text>
               </View>
             </View>
@@ -185,7 +190,7 @@ function PostDetail({ id, own = false }: { id: number; own?: boolean }) {
               </section>
             ) : null}
             {postExtensionsAvailable && visible && post.status === "PUBLISHED" && !restoringSession ? (
-              <PostInteractions key={`${post.id}:${token}`} post={post} />
+              <PostInteractions key={`${post.id}:${token}`} post={post} showComments={showComments} />
             ) : null}
           </View>
         )}

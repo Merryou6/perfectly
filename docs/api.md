@@ -317,3 +317,22 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - GET /communities/:id/pages/:pageKey/versions/:versionId 返回 CommunityPageVersionDetail（当前快照、操作者、时间、变更说明、上一版本快照或 null）。仅有该社区管理权限的账号可读。其他社区的版本编号返回 404。
 - POST /files 的用途 COMMUNITY_BACKGROUND 需带 communityId 且有对应管理权限。接受 PNG、JPEG、WebP，限制 5 MiB，校验字节格式和文件可用状态。草稿文件限同社区管理员，当前发布版本引用的文件可公开读取，隔离或访问失败时回退。保存与发布拒绝引用外社区或非背景文件。真实内容安全审查待文件服务联调。
 - 草稿和发布继续按 communityId + pageKey 隔离。主题字段、停用标记、版本详情与背景文件用途仅在模拟模式使用，旧版客户端和后端继续兼容。发布与回滚生成新快照，历史版本按版本号倒序返回，使用 ISO 8601 时间。AI 需求与模型审计由 FE-20 接入。
+
+## FE-11 好友与站内通知（仅模拟）
+
+所有操作需登录，写入主体从会话确定。列表使用 page 和 pageSize，按更新时间或通知创建时间倒序，同一时刻按 ID 倒序，时间以 ISO 8601 返回。公开资料只含 id、username、displayName、avatarUrl 和可选 avatarFileId。
+
+| 方法与路径 | 输入和响应 |
+|---|---|
+| GET /users/:id/public | PublicUserProfile，仅启用账号。关系按当前账号读取。 |
+| GET /users/public?username= | 完整用户名查找启用账号，返回 PublicUserProfile。 |
+| GET /friends?view= | friends、incoming 或 outgoing，默认 friends；返回 FriendRelationship 分页。 |
+| POST /friends/requests | { userId }，返回 PENDING 关系。本人返回 400，双向待处理或已为好友返回 409。拒绝或解除后可以重新申请。 |
+| PATCH /friends/requests/:id | { decision: ACCEPT 或 REJECT }。仅接收方处理待定申请，重复处理 409，其他账号得到 404。 |
+| DELETE /friends/:userId | 双方均可解除当前关系，返回 REMOVED 关系。 |
+| GET /notifications | NotificationPage 含 unreadCount，列表项目只含当前账号通知。 |
+| GET /notifications/unread | { unreadCount }，用于页头提示。 |
+| PATCH /notifications/:id/read | 不需要请求体。返回已读通知与未读数，重复标记保留首次时间。 |
+| GET /notifications/:id/target | NotificationTarget 或 null。访问时重新校验对象和作用域，失效返回 null，通知仍保留。 |
+
+通知来自好友申请及处理、加入审批、公开回复和人工审核。评论通过审核后首次公开时可通知被回复者，每条回复只通知一次。通知对象由服务端返回类型和标识，H5 只使用已登记的站内路由。抽奖结果类型由 FE-14 写入。

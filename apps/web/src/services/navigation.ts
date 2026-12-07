@@ -9,17 +9,23 @@ export const PROFILE_PATH = "/pages/profile/index";
 export const MY_POSTS_PATH = "/pages/my-posts/index";
 export const MY_COMMENTS_PATH = "/pages/my-comments/index";
 export const SEARCH_PATH = "/pages/search/index";
+export const SOCIAL_PATH = "/pages/social/index";
 export const PLATFORM_MANAGEMENT_PATH = "/pages/platform-admin/index";
 const returnParams: Record<string, readonly string[]> = {
-  "/pages/community-admin/index": ["communityId"],
+  "/pages/community-admin/index": ["communityId", "tab"],
   [PLATFORM_MANAGEMENT_PATH]: [],
   [PROFILE_PATH]: [],
   [MY_POSTS_PATH]: [],
   [MY_COMMENTS_PATH]: [],
-  "/pages/post-detail/index": ["id", "mine"],
+  [SOCIAL_PATH]: ["tab", "userId"],
+  "/pages/post-detail/index": ["id", "mine", "comments"],
   "/pages/publish/index": ["id", "communityId", "sectionId", "returnToDetail"],
   "/pages/card-editor/index": ["communityId", "pageKey"],
 };
+
+export function openPublicProfile(userId: number) {
+  void Taro.navigateTo({ url: `${SOCIAL_PATH}?userId=${userId}` });
+}
 
 export function openLogin() {
   void Taro.navigateTo({ url: LOGIN_PATH });

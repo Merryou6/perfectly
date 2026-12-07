@@ -1,3 +1,4 @@
+import { notify, notifyReply } from "./notification-events";
 import type {
   CommunityModerationPolicy, ModerationContentStatus, ModerationItem, ModerationItemDetail,
   ModerationTargetType, ModerationVerdict, ReviewContentInput, SensitiveWord, SensitiveWordInput,
@@ -163,6 +164,9 @@ export const moderationRoutes: MockRoute[] = [
     addAudit(state, history, { source: "MANUAL", verdict, reason, actor: { id: user.id, displayName: user.displayName },
       matches: [], modelReviewId: history.reviews.at(-1)?.id ?? null });
     history.notice = { reason, result: target.status };
+    notify(state, item.author.id, { kind: "MODERATION_RESULT", title: `${type === "POST" ? "帖子" : "评论"}审核结果`,
+      message: reason, target: type === "POST" ? { type: "OWN_POST", postId: id } : { type: "OWN_COMMENT", commentId: id } });
+    if (type === "COMMENT" && target.status === "PUBLISHED" && "authorId" in target) notifyReply(state, target);
     return detail(state, contentItem(state, type, id));
   }],
   ["GET", /^\/management\/communities\/(\d+)\/moderation-policy$/, (context) => policyOf(context.state, requireCommunityAdmin(context).community.id)],

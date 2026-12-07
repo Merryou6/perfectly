@@ -68,6 +68,24 @@
   gap: 9px;
 }
 
+.app-header__notices {
+  position: relative;
+}
+
+.app-header__unread {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  min-width: 16px;
+  padding: 2px;
+  border-radius: 10px;
+  background: #8f3f29;
+  color: #fff;
+  font-size: 10px;
+  line-height: 12px;
+  text-align: center;
+}
+
 .app-header__profile {
   display: flex;
   align-items: center;
@@ -96,6 +114,11 @@
 }
 
 @media (max-width: 640px) {
+  .app-header__actions,
+  .app-header__user {
+    gap: 5px;
+  }
+
   .app-header__inner {
     width: calc(100% - 28px);
     min-height: 62px;

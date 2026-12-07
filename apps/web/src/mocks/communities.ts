@@ -2,8 +2,9 @@ import type { CommunityDetail, CommunityViewerState, JoinCommunityInput, User } 
 import { viewerKey, type MockState } from "./fixtures";
 import { summarizeCommunity } from "./admin-support";
 import { effectiveRules } from "./community-admin";
+import { notify } from "./notification-events";
 import {
-  body, communityById, inputText, MockError, paginate, sessionAccount, type MockRoute,
+  body, communityById, inputText, membershipOf, MockError, paginate, sessionAccount, type MockRoute,
 } from "./router";
 
 function summary(state: MockState, communityId: number) {
@@ -52,11 +53,25 @@ export const communityRoutes: MockRoute[] = [
         membership: { id: current.membership?.id ?? state.nextId++, role: isOwner ? "ADMIN" : "MEMBER", status: "APPROVED" },
         joinRequest: null,
       };
+      if (!isOwner && user.role !== "ADMIN") notify(state, community.ownerId, {
+        kind: "JOIN_RESULT", title: "社区有新成员", message: `${user.displayName} 加入了「${community.name}」。`,
+        target: { type: "COMMUNITY", communityId: community.id },
+      });
     } else if (current.joinRequest?.status !== "PENDING") {
+      const joinRequest = { id: state.nextId++, status: "PENDING" as const, createdAt: new Date().toISOString(), reason: message };
       state.viewers[key] = {
         membership: current.membership,
-        joinRequest: { id: state.nextId++, status: "PENDING", createdAt: new Date().toISOString(), reason: message },
+        joinRequest,
       };
+      for (const { user: reviewer } of state.accounts) {
+        const membership = membershipOf(state, community.id, reviewer.id);
+        if (reviewer.status === "ACTIVE" && (community.ownerId === reviewer.id ||
+            (membership?.status === "APPROVED" && membership.role === "ADMIN"))) {
+          notify(state, reviewer.id, { kind: "JOIN_REQUEST", title: "收到社区加入申请",
+            message: `${user.displayName} 申请加入「${community.name}」。`,
+            target: { type: "JOIN_REQUEST", communityId: community.id, requestId: joinRequest.id } });
+        }
+      }
     }
     return viewerState(state, community, user);
   }],

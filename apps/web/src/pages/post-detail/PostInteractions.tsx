@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Taro from "@tarojs/taro";
 import type { Comment, CommentWriteResult, Post, PostInteractionState } from "@perfectly/contracts";
 import { MessageSquare } from "lucide-react";
 import { PageState } from "@/components/PageState";
@@ -9,7 +10,7 @@ import { CommentList } from "./CommentList";
 import { PostRating } from "./PostRating";
 import "./interactions.css";
 
-export function PostInteractions({ post }: { post: Post }) {
+export function PostInteractions({ post, showComments = false }: { post: Post; showComments?: boolean }) {
   const [state, setState] = useState<PostInteractionState | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -22,6 +23,10 @@ export function PostInteractions({ post }: { post: Post }) {
     });
     return () => controller.abort();
   }, [post.id, attempt]);
+
+  useEffect(() => {
+    if (showComments && state) void Taro.pageScrollTo({ selector: "#post-comments", duration: 0 });
+  }, [showComments, state]);
 
   if (error) return <PageState kind="error" title="互动信息暂时没有加载出来"
     message={error} retry={() => setAttempt(attempt + 1)} />;
@@ -108,7 +113,7 @@ function PostComments({ post, initial }: { post: Post; initial: PostInteractionS
   const openEdit = (comment: Comment) => showEditor({ kind: "edit", comment });
 
   return (
-    <section className="post-comments" aria-label="帖子评论">
+    <section className="post-comments" id="post-comments" aria-label="帖子评论">
       <div className="interaction-heading">
         <h2><MessageSquare size={18} aria-hidden="true" />评论 <span>{count}</span></h2>
         {create.allowed ? <button type="button" className="secondary-button" disabled={Boolean(target) || removing}

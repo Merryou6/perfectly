@@ -1,3 +1,4 @@
+import { notify } from "./notification-events";
 import {
   type CommunityAdminDetail, type CommunityAdminMember, type CommunitySettingsInput,
   type ManagedJoinRequest, type ManageMemberInput, type ManagedTag, type MergeTagInput,
@@ -178,6 +179,9 @@ export const communityAdminRoutes: MockRoute[] = [
       membership: { id: current.membership?.id ?? state.nextId++, role: "MEMBER", status },
     });
     recordAction(state, community.id, user, decision === "APPROVE" ? "批准申请" : "拒绝申请", target.user.username, reason || null);
+    notify(state, target.user.id, { kind: "JOIN_RESULT", title: "社区申请已处理",
+      message: `你加入「${community.name}」的申请${status === "APPROVED" ? "已通过" : "未通过"}。${reason}`,
+      target: { type: "COMMUNITY", communityId: community.id } });
     return { ...request, user: target.user, reason: target.reason };
   }],
   ["GET", /^\/management\/communities\/(\d+)\/members$/, (context) => {

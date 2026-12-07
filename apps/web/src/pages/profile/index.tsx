@@ -9,7 +9,8 @@ import { SessionState } from "@/components/SessionState";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
 import { useUploads } from "@/components/media/useUploads";
 import { authApi, postExtensionsAvailable } from "@/services/api";
-import { backOrHome, MY_COMMENTS_PATH, MY_POSTS_PATH, PROFILE_PATH, useSignedInRoute } from "@/services/navigation";
+import { backOrHome, MY_COMMENTS_PATH, MY_POSTS_PATH, PROFILE_PATH, SOCIAL_PATH, useSignedInRoute } from "@/services/navigation";
+import { socialAvailable } from "@/services/social";
 import { useAuthStore } from "@/store/auth";
 import {
   AVATAR_URL_LIMIT, characterCount, DISPLAY_NAME_LIMIT, isAvatarUrl, isStrongPassword, PASSWORD_HINT, PASSWORD_LIMIT,
@@ -152,6 +153,8 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
           <span className="muted">@{user.username}</span>
         </div>
         <div className="profile-identity__actions">
+          {socialAvailable ? <button type="button" className="secondary-button" disabled={Boolean(pending)}
+            onClick={() => void Taro.navigateTo({ url: SOCIAL_PATH })}>好友与通知</button> : null}
           {postExtensionsAvailable ? (
             <>
               <button type="button" className="secondary-button" disabled={Boolean(pending)}

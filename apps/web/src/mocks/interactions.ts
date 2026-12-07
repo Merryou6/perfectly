@@ -1,3 +1,4 @@
+import { notifyReply } from "./notification-events";
 import type {
   Comment, CommentWriteResult, CreateCommentInput, InteractionPermission, Post, PostInteractionState,
   OwnCommentStatus, PostInteractionSummary, PostRatingState, RatingSummary, SubmitPostRatingInput, UpdateCommentInput, User,
@@ -207,6 +208,7 @@ export const interactionRoutes: MockRoute[] = [
     };
     (state.comments ??= []).push(comment);
     recordSubmission(state, "COMMENT", comment.id, evaluation);
+    notifyReply(state, comment);
     return { comment: describeComment(state, post, comment, user), commentCount: countComments(state, post.id) };
   }],
   ["PATCH", /^\/comments\/(\d+)$/, (context): CommentWriteResult => {
@@ -223,6 +225,7 @@ export const interactionRoutes: MockRoute[] = [
       Boolean(state.interactionRules?.[post.id]?.reviewComments), context.moderationScenario);
     Object.assign(comment, content, { updatedAt: new Date().toISOString(), status: evaluation.result });
     recordSubmission(state, "COMMENT", comment.id, evaluation);
+    notifyReply(state, comment);
     return { comment: describeComment(state, post, comment, user), commentCount: countComments(state, post.id) };
   }],
   ["DELETE", /^\/comments\/(\d+)$/, (context): CommentWriteResult => {

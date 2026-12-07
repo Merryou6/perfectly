@@ -4,6 +4,9 @@ import { Avatar } from "@/components/Avatar";
 import { MediaAttachment } from "@/components/media/MediaAttachment";
 import { PageState } from "@/components/PageState";
 import { interactionsApi } from "@/services/api";
+import { openPublicProfile } from "@/services/navigation";
+import { socialAvailable } from "@/services/social";
+import { useAuthStore } from "@/store/auth";
 import { fullDate } from "@/utils/date";
 import { hasNextPage, mergePages } from "@/utils/pagination";
 
@@ -22,6 +25,7 @@ interface Props {
 }
 
 export function CommentList(props: Props) {
+  const viewerId = useAuthStore((state) => state.user?.id);
   const { postId, parentId, revision, expanded, disabled, onToggle, onReply, onEdit, onRemove } = props;
   const [items, setItems] = useState<Comment[]>([]);
   const [page, setPage] = useState(0);
@@ -84,7 +88,9 @@ export function CommentList(props: Props) {
                   <div className="comment-author">
                     <Avatar name={comment.author.displayName} src={comment.author.avatarUrl} fileId={comment.author.avatarFileId} />
                     <div>
-                      <strong>{comment.author.displayName}</strong>
+                      {socialAvailable && viewerId ? <button type="button" className="text-button"
+                        onClick={() => { if (comment.author) openPublicProfile(comment.author.id); }}>{comment.author.displayName}</button>
+                        : <strong>{comment.author.displayName}</strong>}
                       <time dateTime={comment.createdAt}>{fullDate(comment.createdAt)}</time>
                     </div>
                   </div>

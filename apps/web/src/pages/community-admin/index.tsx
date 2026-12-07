@@ -33,11 +33,11 @@ export default function CommunityAdminPage() {
   const id = params.communityId === undefined ? undefined : Number(params.communityId);
   return <ManagementFrame title="社区管理">
     {!managementAvailable ? <PageState kind="error" title="社区管理服务尚未接入" />
-      : signedIn ? <CommunityDirectory key={token} requestedId={id} /> : <SessionState allowSwitch />}
+      : signedIn ? <CommunityDirectory key={token} requestedId={id} initialTab={params.tab === "requests" ? "requests" : "settings"} /> : <SessionState allowSwitch />}
   </ManagementFrame>;
 }
 
-function CommunityDirectory({ requestedId }: { requestedId?: number }) {
+function CommunityDirectory({ requestedId, initialTab }: { requestedId?: number; initialTab: Tab }) {
   const choices = useAdminRead(managedCommunities, []);
   const [selection, setSelection] = useState<number>();
   return <AdminRead result={choices}>{(items) => {
@@ -45,7 +45,7 @@ function CommunityDirectory({ requestedId }: { requestedId?: number }) {
     const allowed = items.some((item) => item.id === id);
     return <>
       {items.length ? <CommunityChooser items={items} id={allowed ? id : undefined} onSelect={setSelection} /> : null}
-      {allowed && id !== undefined ? <CommunityAdmin key={id} id={id} />
+      {allowed && id !== undefined ? <CommunityAdmin key={id} id={id} initialTab={selection === undefined ? initialTab : "settings"} />
         : <PageState kind="error" title="没有此社区的管理权限" message="可以管理的社区会显示在选择列表中。" />}
     </>;
   }}</AdminRead>;
@@ -62,8 +62,8 @@ export function CommunityChooser({ items, id, onSelect }: {
   </label>;
 }
 
-function CommunityAdmin({ id }: { id: number }) {
-  const [tab, setTab] = useState<Tab>("settings");
+function CommunityAdmin({ id, initialTab }: { id: number; initialTab: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const detail = useAdminRead((signal) => communityAdminApi.detail(id, signal), [id]);
   const records = useCallback((query: { page?: number }, signal: AbortSignal) => communityAdminApi.records(id, query, signal), [id]);
   const update = (data: CommunityAdminDetail) => detail.setData(data);

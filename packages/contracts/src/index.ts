@@ -2,6 +2,7 @@ import type { SectionPostingRules } from "./management";
 import type { ContentModerationNotice } from "./moderation";
 export type * from "./management";
 export type * from "./moderation";
+export type * from "./social";
 
 export type UserRole = "USER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";

@@ -4,6 +4,8 @@ import type {
 } from "@perfectly/contracts";
 import type { MockFile } from "./files";
 import type { ModerationHistory } from "./moderation-engine";
+import type { MockNotification } from "./notification-events";
+import type { MockFriendship } from "./social";
 
 export const fixtureTime = "2026-11-24T08:00:00.000Z";
 export const fixturePostTags: Record<number, PostTag[]> = {
@@ -49,6 +51,8 @@ export interface MockState {
   sessions: Record<string, { userId: number; expiresAt: number }>;
   communities: CommunityDetail[];
   archivedSections?: SectionSummary[];
+  friendships?: MockFriendship[];
+  notifications?: MockNotification[];
   files?: Record<number, MockFile>;
   viewers: Record<string, CommunityViewerState>;
   posts: Post[];
