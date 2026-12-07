@@ -6,7 +6,7 @@ import { useAuthStore } from "@/store/auth";
 import { Avatar } from "./Avatar";
 import "./AppHeader.css";
 
-export function AppHeader({ onPublish }: { onPublish: () => void }) {
+export function AppHeader({ onPublish, active = true }: { onPublish: () => void; active?: boolean }) {
   const { user, loading, signingOut, signOut } = useAuthStore();
 
   const openHome = () => {
@@ -53,7 +53,7 @@ export function AppHeader({ onPublish }: { onPublish: () => void }) {
                 disabled={signingOut}
                 aria-label={`个人中心，${user.displayName}`}
               >
-                <Avatar name={user.displayName} src={user.avatarUrl} size="small" />
+                <Avatar name={user.displayName} src={user.avatarUrl} fileId={user.avatarFileId} active={active} size="small" />
                 <Text className="app-header__username">{user.displayName}</Text>
               </button>
               <button

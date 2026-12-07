@@ -1,0 +1,189 @@
+import type {
+  FileSummary, PostAttachment, PostAttachmentInput, UploadPolicy, UploadPurpose, UploadResult,
+} from "@perfectly/contracts";
+import type { MockState } from "./fixtures";
+import { inputText, MockError, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
+import { wait } from "./wait";
+import { videoPoster } from "./video-poster";
+
+export interface MockFile {
+  summary: FileSummary;
+  purpose: UploadPurpose;
+  ownerId: number;
+  uploadedAt: number;
+  processingError?: string;
+  contentError?: number;
+  processingMs?: number;
+}
+
+export interface MediaScenario {
+  availability?: FileSummary["availability"];
+  processingError?: string;
+  contentError?: 404 | 410;
+  processingMs?: number;
+}
+
+const imageTypes = ["image/jpeg", "image/png", "image/webp"];
+const signature = new TextDecoder("ascii");
+const policies: Record<UploadPurpose, UploadPolicy> = {
+  AVATAR: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 5 * 1024 ** 2 }] },
+  POST: { formats: [
+    { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
+    { kind: "VIDEO", mimeTypes: ["video/mp4", "video/webm"], maxBytes: 100 * 1024 ** 2 },
+  ] },
+};
+
+function uploadPurpose(value: unknown): UploadPurpose {
+  if (value === "POST" || value === "AVATAR") return value;
+  throw new MockError(400, "上传用途无效");
+}
+
+function resolveFile(state: MockState, id: number) {
+  const file = state.files?.[id];
+  if (!file) throw new MockError(404, "文件不存在");
+  return file;
+}
+
+function describeFile(file: MockFile): FileSummary {
+  if (!file.summary.video) return file.summary;
+  const elapsed = Date.now() - file.uploadedAt;
+  const duration = file.processingMs ?? 2400;
+  if (elapsed < duration / 3) return { ...file.summary, video: { status: "PENDING" } };
+  if (elapsed < duration) return { ...file.summary, video: { status: "PROCESSING" } };
+  return {
+    ...file.summary,
+    video: file.processingError
+      ? { status: "FAILED", error: file.processingError }
+      : { status: "READY", hasPoster: true },
+  };
+}
+
+function readableFile(context: MockContext) {
+  const { state, params } = context;
+  const id = positiveInt(params[1]);
+  const file = resolveFile(state, id);
+  const published = state.accounts.some(({ user }) => user.avatarFileId === id && user.status === "ACTIVE") ||
+    state.posts.some((post) => post.status === "PUBLISHED" &&
+      state.communities.some((community) => community.id === post.community.id && community.status === "NORMAL") &&
+      post.attachments?.some(({ fileId }) => fileId === id));
+  if (!published && !context.request.headers.Authorization) throw new MockError(403, "没有文件访问权限");
+  if (!published && sessionAccount(context).account.user.id !== file.ownerId) {
+    throw new MockError(403, "没有文件访问权限");
+  }
+  return file;
+}
+
+export function avatarFileId(state: MockState, value: unknown, userId: number) {
+  const id = positiveInt(value);
+  const file = resolveFile(state, id);
+  if (file.ownerId !== userId || file.purpose !== "AVATAR") throw new MockError(403, "不能使用此头像文件");
+  if (file.summary.availability !== "AVAILABLE") throw new MockError(409, "头像文件不可用");
+  return id;
+}
+
+export function describeAttachments(state: MockState, attachments: PostAttachment[] | undefined) {
+  return attachments?.map((attachment) => {
+    const file = state.files?.[attachment.fileId];
+    return file ? { ...attachment, file: describeFile(file) } : attachment;
+  });
+}
+
+export function readAttachmentInput(
+  state: MockState, value: PostAttachmentInput[], userId: number, previous: PostAttachment[] = [],
+): PostAttachment[] {
+  if (!Array.isArray(value)) throw new MockError(400, "附件格式无效");
+  const seen = new Set<number>();
+  return value.map((item) => {
+    if (!item || typeof item !== "object") throw new MockError(400, "附件格式无效");
+    const id = positiveInt(item.fileId);
+    if (seen.has(id)) throw new MockError(400, "不能重复引用附件");
+    seen.add(id);
+    const file = resolveFile(state, id);
+    const retained = previous.some(({ fileId }) => fileId === id);
+    if (file.purpose !== "POST" || (!retained && file.ownerId !== userId)) {
+      throw new MockError(403, "不能引用此文件");
+    }
+    const altText = item.altText === undefined ? undefined : inputText(item.altText, 255, "替代文本");
+    const summary = describeFile(file);
+    if (!retained && summary.availability !== "AVAILABLE") throw new MockError(409, "附件文件不可用");
+    return { fileId: id, altText, file: summary };
+  });
+}
+
+async function hasFileHeader(file: File) {
+  const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  switch (file.type) {
+    case "image/png": return bytes[0] === 137 && signature.decode(bytes.slice(1, 4)) === "PNG";
+    case "image/jpeg": return bytes[0] === 255 && bytes[1] === 216;
+    case "image/webp": return signature.decode(bytes.slice(0, 4)) === "RIFF" && signature.decode(bytes.slice(8, 12)) === "WEBP";
+    case "video/webm": return bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163;
+    case "video/mp4": return signature.decode(bytes.slice(4, 8)) === "ftyp";
+    default: return false;
+  }
+}
+
+export const fileRoutes: MockRoute[] = [
+  ["GET", /^\/files\/upload-policy$/, ({ query }) => policies[uploadPurpose(query.get("purpose"))]],
+  ["POST", /^\/files$/, async (context): Promise<UploadResult> => {
+    const { state, request, media, mediaScenario } = context;
+    sessionAccount(context);
+    if (!(request.data instanceof FormData)) throw new MockError(400, "上传需要文件表单");
+    const purpose = uploadPurpose(request.data.get("purpose"));
+    const file = request.data.get("file");
+    if (!(file instanceof File) || !file.size) throw new MockError(400, "请选择非空文件");
+    const format = policies[purpose].formats.find(({ mimeTypes }) => mimeTypes.includes(file.type));
+    if (!format) throw new MockError(422, "不支持此文件格式");
+    if (format.maxBytes !== undefined && file.size > format.maxBytes) throw new MockError(413, "文件超过上传大小限制");
+    if (!await hasFileHeader(file)) throw new MockError(422, "文件内容与格式不符或已损坏");
+
+    for (const percent of [20, 55, 85]) {
+      request.onProgress?.(percent);
+      await wait(120, request.signal);
+    }
+    const { account } = sessionAccount(context);
+    const id = state.nextId++;
+    const summary: FileSummary = {
+      id, name: file.name, mimeType: file.type, kind: format.kind, size: file.size,
+      availability: mediaScenario?.availability ?? "AVAILABLE",
+      ...(format.kind === "VIDEO" ? { video: { status: "PENDING" } } : {}),
+    };
+    try {
+      await media.put(id, file);
+    } catch {
+      throw new MockError(507, "浏览器无法保存上传文件，请检查可用存储空间后重试");
+    }
+    try {
+      request.signal?.throwIfAborted();
+      (state.files ??= {})[id] = {
+        ...mediaScenario, summary, purpose, ownerId: account.user.id, uploadedAt: Date.now(),
+      };
+      request.onProgress?.(100);
+      return { file: summary };
+    } catch (error) {
+      await media.remove(id);
+      throw error;
+    }
+  }],
+  ["GET", /^\/files\/(\d+)$/, (context) => describeFile(readableFile(context))],
+  ["GET", /^\/files\/(\d+)\/content$/, async (context) => {
+    const file = readableFile(context);
+    const variant = context.query.get("variant");
+    if (variant !== "original" && variant !== "poster") throw new MockError(400, "文件读取类型无效");
+    if (file.summary.availability === "QUARANTINED") throw new MockError(403, "文件已隔离");
+    if (file.summary.availability === "DELETED") throw new MockError(404, "文件已删除");
+    if (file.contentError) throw new MockError(file.contentError, "媒体访问已失效");
+    const summary = describeFile(file);
+    if (summary.video && summary.video.status !== "READY") throw new MockError(409, "视频暂不可播放");
+    const bytes = await context.media.get(summary.id);
+    if (!bytes) throw new MockError(404, "文件内容不存在");
+    if (variant === "poster") {
+      if (!summary.video?.hasPoster || typeof document === "undefined") throw new MockError(404, "没有视频封面");
+      try {
+        return await videoPoster(bytes, context.request.signal!);
+      } catch {
+        throw new MockError(422, "无法读取视频封面");
+      }
+    }
+    return bytes;
+  }],
+];

@@ -1,0 +1,133 @@
+import { useEffect, useRef, useState } from "react";
+import type { FileSummary } from "@perfectly/contracts";
+import { mediaApi, uploadsAvailable } from "@/services/media";
+import { useMediaResource } from "./useMediaResource";
+import "./media.css";
+
+interface Props {
+  file: FileSummary;
+  altText?: string;
+  active: boolean;
+  onFileChange?: (file: FileSummary) => void;
+}
+
+export function MediaAttachment({ file, altText, active, onFileChange }: Props) {
+  const [latest, setLatest] = useState(file);
+  const [statusError, setStatusError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const update = useRef(onFileChange);
+  update.current = onFileChange;
+  const videoStatus = latest.video?.status;
+  const needsProcessing = videoStatus === "PENDING" || videoStatus === "PROCESSING";
+
+  useEffect(() => {
+    if (!active || !uploadsAvailable || !needsProcessing || latest.availability !== "AVAILABLE") return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void mediaApi.get(file.id, controller.signal).then((next) => {
+        if (!controller.signal.aborted) {
+          setLatest(next);
+          update.current?.(next);
+        }
+      }).catch((err: unknown) => {
+        if (!controller.signal.aborted) setStatusError(err instanceof Error ? err.message : "视频状态读取失败");
+      });
+    }, 600);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [active, latest, needsProcessing, file.id, attempt]);
+
+  useEffect(() => {
+    setLatest(file);
+    setStatusError("");
+  }, [file]);
+
+  if (!active) return null;
+  if (latest.availability !== "AVAILABLE") {
+    return <p className="media-status" role="status">{latest.availability === "QUARANTINED" ? "附件已隔离" : "附件已删除"}</p>;
+  }
+  if (needsProcessing) {
+    return (
+      <div className="media-status" role="status">
+        {videoStatus === "PENDING" ? "视频待处理" : "视频处理中"}
+        {statusError ? (
+          <>
+            <p role="alert">{statusError}</p>
+            <button className="text-button" type="button" onClick={() => { setStatusError(""); setAttempt((value) => value + 1); }}>
+              重试视频状态
+            </button>
+          </>
+        ) : null}
+      </div>
+    );
+  }
+  if (videoStatus === "FAILED") {
+    return <p className="media-status" role="alert">视频处理失败{latest.video?.error ? `，${latest.video.error}` : ""}</p>;
+  }
+  if (latest.kind === "VIDEO" && videoStatus !== "READY") {
+    return <p className="media-status" role="status">视频暂不可播放</p>;
+  }
+  return <MediaContent file={latest} altText={altText} />;
+}
+
+function MediaContent({ file, altText }: { file: FileSummary; altText?: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const [decodeError, setDecodeError] = useState(false);
+  const [zoom, setZoom] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const isVideo = file.kind === "VIDEO";
+  const isImage = file.kind === "IMAGE";
+  const content = useMediaResource(file.id, "original", isImage || isVideo, attempt);
+  const poster = useMediaResource(file.id, "poster", Boolean(isVideo && file.video?.hasPoster), attempt);
+  const label = altText || file.name;
+
+  useEffect(() => {
+    if (zoom && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [zoom]);
+
+  useEffect(() => {
+    const player = video.current;
+    return () => {
+      if (player && !player.paused) player.pause();
+    };
+  }, [content?.url]);
+
+  if (!isImage && !isVideo) return <p className="media-status">{file.name}</p>;
+  if (!uploadsAvailable) return <p className="media-status">附件暂不可读取</p>;
+  if (content?.error || decodeError) {
+    return (
+      <div className="media-status" role="alert">
+        <p>{content?.error || (isVideo ? "视频无法播放" : "图片无法显示")}</p>
+        <button className="text-button" type="button" onClick={() => {
+          setDecodeError(false);
+          setZoom(false);
+          setAttempt((value) => value + 1);
+        }}>重试媒体</button>
+      </div>
+    );
+  }
+  if (!content?.url) return <p className="media-status" role="status">正在读取媒体</p>;
+
+  if (isVideo) {
+    return (
+      <video ref={video} className="attachment-video" aria-label={file.name} controls playsInline
+        preload="metadata" poster={poster?.url} src={content.url} onError={() => setDecodeError(true)} />
+    );
+  }
+  return (
+    <>
+      <button type="button" className="attachment-image-button" aria-label={`查看大图 ${label}`} onClick={() => setZoom(true)}>
+        <img src={content.url} alt={label} onError={() => setDecodeError(true)} />
+      </button>
+      {zoom ? (
+        <dialog ref={dialog} className="media-dialog" aria-label="图片预览" onClose={() => setZoom(false)}>
+          <button type="button" className="secondary-button" onClick={() => dialog.current?.close()}>关闭大图</button>
+          <img src={content.url} alt={label} />
+        </dialog>
+      ) : null}
+    </>
+  );
+}

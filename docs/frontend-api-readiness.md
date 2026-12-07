@@ -26,7 +26,12 @@
 | 发布卡片 | `POST /communities/:id/pages/:pageKey/publish` | `PublishPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.publish` 校验并生成发布版本 | 模拟 · 待联调 |
 | 回滚卡片 | `POST /communities/:id/pages/:pageKey/rollback` | `RollbackPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.rollback` 读取历史版本并生成新版本 | 模拟 · 待联调 |
 
-上传、下载地址解析、文字频道和语音信令的契约分别在 FE-04、FE-16、FE-17 和 FE-22 登记。接入这些能力时，传输入口须按数据模式选择适配器，模拟模式只允许已登记操作。当前 H5 模拟模式没有这些入口，未注册的 HTTP 请求会直接报错。
+| 文件上传配置、写入与读取 | `GET /files/upload-policy`、`POST /files`、`GET /files/:id`、`GET /files/:id/content` | `UploadPolicy / UploadResult / FileSummary / 媒体字节` | 上传需登录，读取按文件引用范围 | FE-04 仅模拟，后端待实现 | 模拟 · 待后端 |
+| 文件头像、帖子附件 | `PATCH /users/me`、`POST /posts`、`PATCH /posts/:id` | `avatarFileId`、`PostAttachmentInput[]` | 本人文件或可保留的旧引用 | 现有头像地址与文字操作已实现，新增字段仅模拟 | 模拟 · 待后端 |
+
+FE-04 使用模拟文件策略、二进制存储和视频状态。当前真实模式保留文字发帖和头像地址编辑，文件入口随真实协议接入。下载地址解析、文字频道和语音信令分别在 FE-16、FE-17 和 FE-22 登记。未注册的模拟请求会直接报错。
+
+可在模拟 H5 选择 `apps/web/tests/fixtures` 中的 PNG 和 WebM。上传后的实际字节保存在当前模拟会话标识对应的 IndexedDB 中，刷新后可以从帖子和头像读回。重置模拟数据时移除该标识下的上传内容。可对 `POST /files` 注入 `media: { processingError: "样本无法转码" }`、`media: { availability: "QUARANTINED" }` 或 `media: { contentError: 410 }` 复现失败。模拟只改变视频状态，浏览器解码原始上传文件并从中提取封面。
 
 FE-03 的分区介绍、发帖说明、成员退出能力、移除来源、归档分区历史帖与公开列表过滤按 [API 约定](api.md) 模拟。现有社区分页、详情、成员查询、加入和帖子读写可单独联调。后端仍需补充这些可选字段和出入权限处理。互动摘要已预留，FE-06 接入统计。
 
@@ -50,4 +55,4 @@ FE-03 的分区介绍、发帖说明、成员退出能力、移除来源、归�
 
 模拟会话和业务数据存于当前标签页的 `sessionStorage`。刷新可读回写入结果，在浏览器控制台执行 `await window.perfectlyMock.reset()` 可恢复初始数据并退出模拟账号。单次请求场景可通过 `await window.perfectlyMock.enqueue({ method: "GET", path: "/posts", delayMs: 500, failure: { status: 503, message: "列表暂不可用" } })` 注入。路径带查询串时按完整路径匹配。场景也支持 `failure: "network"` 或 `"timeout"`，只填 `delayMs` 可检查加载、响应乱序以及请求返回前的权限变化。
 
-模拟账号使用浏览器的 Web Crypto 保存密码摘要。运行模拟 H5 时使用 `localhost`、`127.0.0.1` 或 HTTPS，旧标签页中已保存的模拟账号在首次读取时迁移为摘要格式。注册表单仅提交用户名和密码，昵称默认取用户名。个人中心支持 HTTP(S) 和站内头像地址，留空保存会发送 `avatarUrl: null`，图片加载失败时显示昵称首字。头像选取和上传安排在 FE-04。
+模拟账号使用浏览器的 Web Crypto 保存密码摘要。运行模拟 H5 时使用 `localhost`、`127.0.0.1` 或 HTTPS，旧标签页中已保存的模拟账号在首次读取时迁移为摘要格式。注册表单仅提交用户名和密码，昵称默认取用户名。个人中心支持 HTTP(S) 和站内头像地址，也可选择并上传头像图片后保存资料。图片加载失败时显示昵称首字。

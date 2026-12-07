@@ -38,6 +38,7 @@ export interface UserSummary {
   username: string;
   displayName: string;
   avatarUrl: string | null;
+  avatarFileId?: number | null;
 }
 
 export interface User extends UserSummary {
@@ -64,6 +65,7 @@ export interface RegisterInput extends LoginInput {
 export interface UpdateProfileInput {
   displayName?: string;
   avatarUrl?: string | null;
+  avatarFileId?: number | null;
 }
 
 export interface ChangePasswordInput {
@@ -143,6 +145,38 @@ export interface PostInteractionSummary {
   rating?: { count: number; average: number | null };
 }
 
+export type UploadPurpose = "POST" | "AVATAR";
+export type FileKind = "IMAGE" | "VIDEO" | "AUDIO" | "FILE";
+export type FileAvailability = "AVAILABLE" | "QUARANTINED" | "DELETED";
+export type VideoProcessingStatus = "PENDING" | "PROCESSING" | "READY" | "FAILED";
+
+export interface UploadPolicy {
+  formats: Array<{ kind: FileKind; mimeTypes: string[]; maxBytes?: number }>;
+}
+
+export interface FileSummary {
+  id: number;
+  name: string;
+  mimeType: string;
+  kind: FileKind;
+  size: number;
+  availability: FileAvailability;
+  video?: { status: VideoProcessingStatus; hasPoster?: boolean; error?: string };
+}
+
+export interface UploadResult {
+  file: FileSummary;
+}
+
+export interface PostAttachmentInput {
+  fileId: number;
+  altText?: string;
+}
+
+export interface PostAttachment extends PostAttachmentInput {
+  file: FileSummary;
+}
+
 export interface Post {
   id: number;
   title: string | null;
@@ -155,6 +189,7 @@ export interface Post {
   community: PostCommunityRef;
   section: PostSectionRef;
   interactionSummary?: PostInteractionSummary | null;
+  attachments?: PostAttachment[];
 }
 
 export interface CreatePostInput {
@@ -162,11 +197,13 @@ export interface CreatePostInput {
   sectionId: number;
   title?: string;
   body: string;
+  attachments?: PostAttachmentInput[];
 }
 
 export interface UpdatePostInput {
   title?: string;
   body?: string;
+  attachments?: PostAttachmentInput[];
 }
 
 export interface ListPostsQuery extends PaginationQuery {

@@ -2,9 +2,12 @@ import { clearStoredSession } from "../services/session-storage";
 import type { Transport } from "../services/transport";
 import type { MockAccount, MockState } from "./fixtures";
 import { hashMockPassword } from "./password-hash";
+import { browserMedia } from "./media-storage";
 import { createMockTransport, type MockScenario } from "./transport";
 
 const stateKey = "perfectly_mock_data_v1";
+const mediaScopeKey = "perfectly_mock_media_scope";
+const mediaScope = sessionStorage.getItem(mediaScopeKey) ?? crypto.randomUUID();
 type StoredMockState = Omit<MockState, "accounts"> & {
   accounts: Array<MockAccount | { user: MockAccount["user"]; password: string }>;
 };
@@ -27,7 +30,11 @@ async function readMockState(): Promise<MockState | undefined> {
 
 const ready = readMockState().then((initialState) => createMockTransport({
   initialState,
-  onWrite: (state) => sessionStorage.setItem(stateKey, JSON.stringify(state)),
+  media: browserMedia(mediaScope),
+  onWrite: (state) => {
+    sessionStorage.setItem(stateKey, JSON.stringify(state));
+    if (state.files) sessionStorage.setItem(mediaScopeKey, mediaScope);
+  },
   onUnhandled: (error) => console.error(error.message),
 }));
 
@@ -38,8 +45,9 @@ export const mockControls = {
     (await ready).enqueue(scenario);
   },
   async reset() {
-    (await ready).reset();
+    await (await ready).reset();
     sessionStorage.removeItem(stateKey);
+    sessionStorage.removeItem(mediaScopeKey);
     clearStoredSession();
     window.location.replace("/");
   },

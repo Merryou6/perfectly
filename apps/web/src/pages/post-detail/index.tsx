@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import Taro, { useDidShow, useRouter } from "@tarojs/taro";
+import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
+import { MediaAttachment } from "@/components/media/MediaAttachment";
 import { postsApi } from "@/services/api";
 import { backOrHome, confirmAction } from "@/services/navigation";
 import { ApiError } from "@/services/transport";
@@ -22,6 +23,7 @@ export default function PostDetailPage() {
   const [error, setError] = useState("");
   const [unavailable, setUnavailable] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [visible, setVisible] = useState(true);
   const requestId = useRef(0);
 
   const loadPost = async () => {
@@ -56,7 +58,12 @@ export default function PostDetailPage() {
   };
 
   useDidShow(() => {
+    setVisible(true);
     void loadPost();
+  });
+  useDidHide(() => {
+    setVisible(false);
+    requestId.current += 1;
   });
 
   const removePost = async () => {
@@ -126,7 +133,7 @@ export default function PostDetailPage() {
         ) : (
           <View className="detail-article">
             <View className="detail-author">
-              <Avatar name={post.author.displayName} src={post.author.avatarUrl} size="large" />
+              <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="large" />
               <View className="detail-author__copy">
                 <Text className="detail-author__name">{post.author.displayName}</Text>
                 <Text className="detail-author__meta">@{post.author.username}</Text>
@@ -140,7 +147,14 @@ export default function PostDetailPage() {
               <Text>{post.section.name}{post.section.status === "ARCHIVED" ? "（已归档）" : ""}</Text>
             </View>
             {post.title ? <Text className="detail-title">{post.title}</Text> : null}
-            <Text className="detail-content">{post.body}</Text>
+            {post.body ? <Text className="detail-content">{post.body}</Text> : null}
+            {post.attachments?.length ? (
+              <section className="post-attachments" aria-label="帖子附件">
+                {post.attachments.map(({ fileId, altText, file }) =>
+                  <MediaAttachment key={fileId} file={file} altText={altText} active={visible} />,
+                )}
+              </section>
+            ) : null}
 
             <View className="detail-end">
               <View className="detail-end__line" />

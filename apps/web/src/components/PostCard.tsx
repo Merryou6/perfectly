@@ -8,13 +8,14 @@ import "./PostCard.css";
 interface PostCardProps {
   post: Post;
   onOpen: (post: Post) => void;
+  active?: boolean;
 }
 
-export function PostCard({ post, onOpen }: PostCardProps) {
+export function PostCard({ post, onOpen, active = true }: PostCardProps) {
   return (
     <button type="button" className="post-card" onClick={() => onOpen(post)}>
       <View className="post-card__header">
-        <Avatar name={post.author.displayName} src={post.author.avatarUrl} />
+        <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={active} />
         <View className="post-card__author">
           <Text className="post-card__name">{post.author.displayName}</Text>
           <time className="post-card__time" dateTime={post.createdAt} title={fullDate(post.createdAt)}>
@@ -24,7 +25,7 @@ export function PostCard({ post, onOpen }: PostCardProps) {
       </View>
 
       {post.title ? <Text className="post-card__title">{post.title}</Text> : null}
-      <Text className="post-card__content">{post.body}</Text>
+      {post.body ? <Text className="post-card__content">{post.body}</Text> : null}
 
       <View className="post-card__footer">
         <View className="post-card__action">
@@ -44,6 +45,7 @@ export function PostCard({ post, onOpen }: PostCardProps) {
               : `${post.interactionSummary.rating.average} 分 · ${post.interactionSummary.rating.count} 人评分`}
           </span>
         ) : null}
+        {post.attachments?.length ? <Text>{post.attachments.length} 个附件</Text> : null}
         <Text className="post-card__read">阅读全文</Text>
       </View>
     </button>

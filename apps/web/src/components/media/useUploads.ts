@@ -1,0 +1,155 @@
+import { useEffect, useRef, useState } from "react";
+import { useDidHide, useDidShow } from "@tarojs/taro";
+import type { FileSummary, PostAttachment, PostAttachmentInput, UploadPolicy, UploadPurpose } from "@perfectly/contracts";
+import { mediaApi, uploadsAvailable } from "@/services/media";
+import { useAuthStore } from "@/store/auth";
+
+interface UploadEntry {
+  key: number;
+  name: string;
+  input?: File;
+  altText: string;
+  phase: "UPLOADING" | "UPLOADED" | "FAILED" | "CANCELLED";
+  progress: number;
+  file?: FileSummary;
+  error?: string;
+  retained?: boolean;
+}
+
+export function useUploads(purpose: UploadPurpose, single = false) {
+  const [items, setItems] = useState<UploadEntry[]>([]);
+  const [policy, setPolicy] = useState<UploadPolicy | null>(null);
+  const [policyError, setPolicyError] = useState("");
+  const [validationError, setValidationError] = useState("");
+  const [visible, setVisible] = useState(true);
+  const nextKey = useRef(0);
+  const controllers = useRef(new Map<number, AbortController>());
+  const policyRequest = useRef<AbortController | null>(null);
+  const userId = useAuthStore((state) => state.user?.id);
+
+  const change = (key: number, fields: Partial<UploadEntry>) => {
+    setItems((current) => current.map((item) => item.key === key ? { ...item, ...fields } : item));
+  };
+
+  const cancel = (key: number) => {
+    const controller = controllers.current.get(key);
+    if (!controller) return;
+    controllers.current.delete(key);
+    controller.abort();
+    change(key, { phase: "CANCELLED" });
+  };
+
+  const abortAll = () => {
+    for (const controller of controllers.current.values()) controller.abort();
+    controllers.current.clear();
+    policyRequest.current?.abort();
+  };
+
+  useDidHide(() => {
+    setVisible(false);
+    for (const key of controllers.current.keys()) cancel(key);
+  });
+  useDidShow(() => setVisible(true));
+  useEffect(() => {
+    setItems([]);
+    setValidationError("");
+    return abortAll;
+  }, [userId]);
+
+  const loadPolicy = async () => {
+    policyRequest.current?.abort();
+    const controller = new AbortController();
+    policyRequest.current = controller;
+    setPolicyError("");
+    try {
+      const result = await mediaApi.policy(purpose, controller.signal);
+      if (!controller.signal.aborted) setPolicy(result);
+    } catch (err) {
+      if (!controller.signal.aborted) setPolicyError(err instanceof Error ? err.message : "无法读取上传配置");
+    } finally {
+      if (policyRequest.current === controller) policyRequest.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (uploadsAvailable && userId) void loadPolicy();
+  }, [purpose, userId]);
+
+  const upload = async (key: number, input: File) => {
+    if (controllers.current.has(key)) return;
+    const controller = new AbortController();
+    controllers.current.set(key, controller);
+    const sameAttempt = () => controllers.current.get(key) === controller;
+    change(key, { phase: "UPLOADING", progress: 0, error: undefined });
+    try {
+      const { file } = await mediaApi.upload(input, purpose, controller.signal, (progress) => {
+        if (sameAttempt()) change(key, { progress });
+      });
+      if (sameAttempt()) change(key, { phase: "UPLOADED", progress: 100, file, input: undefined });
+    } catch (err) {
+      if (sameAttempt()) change(key, { phase: "FAILED", error: err instanceof Error ? err.message : "上传失败" });
+    } finally {
+      if (sameAttempt()) controllers.current.delete(key);
+    }
+  };
+
+  const add = (files: File[]) => {
+    if (!policy || !files.length) return;
+    const errors: string[] = [];
+    const entries: UploadEntry[] = [];
+    for (const input of single ? files.slice(0, 1) : files) {
+      const format = policy.formats.find(({ mimeTypes }) => mimeTypes.includes(input.type));
+      const problem = !input.size ? "文件为空" : !format ? "格式不支持"
+        : format.maxBytes !== undefined && input.size > format.maxBytes ? "超过上传大小限制" : "";
+      if (problem) {
+        errors.push(`${input.name}：${problem}`);
+        continue;
+      }
+      entries.push({ key: ++nextKey.current, name: input.name, input, altText: "", phase: "UPLOADING", progress: 0 });
+    }
+    setValidationError(errors.join("；"));
+    if (!entries.length) return;
+    if (single) for (const key of controllers.current.keys()) cancel(key);
+    setItems((current) => single ? entries : [...current, ...entries]);
+    for (const entry of entries) void upload(entry.key, entry.input!);
+  };
+
+  const remove = (key: number) => {
+    cancel(key);
+    setItems((current) => current.filter((entry) => entry.key !== key));
+  };
+
+  const move = (key: number, direction: -1 | 1) => {
+    setItems((current) => {
+      const index = current.findIndex((entry) => entry.key === key);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
+  const initialize = (attachments: PostAttachment[] = []) => {
+    for (const key of controllers.current.keys()) cancel(key);
+    setItems(attachments.map(({ file, altText }) => ({
+      key: ++nextKey.current, name: file.name, altText: altText ?? "", file, phase: "UPLOADED", progress: 100, retained: true,
+    })));
+  };
+
+  const usable = items.some(({ file }) => file?.availability === "AVAILABLE" && file.video?.status !== "FAILED");
+  const references: PostAttachmentInput[] = items.flatMap(({ file, altText, retained }) =>
+    file && (retained || file.availability === "AVAILABLE")
+      ? [{ fileId: file.id, ...(altText.trim() ? { altText: altText.trim() } : {}) }]
+      : [],
+  );
+
+  return {
+    items, policy, policyError, validationError, visible, references, usable,
+    uploading: items.some(({ phase }) => phase === "UPLOADING"),
+    loadPolicy, add, remove, move, cancel, initialize,
+    retry: (entry: UploadEntry) => { if (entry.input) void upload(entry.key, entry.input); },
+    setAlt: (key: number, altText: string) => change(key, { altText }),
+    setFile: (key: number, file: FileSummary) => change(key, { file }),
+  };
+}

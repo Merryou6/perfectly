@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import { Input, Picker, Text, Textarea, View } from "@tarojs/components";
 import {
@@ -12,6 +12,9 @@ import { communitiesApi, postsApi } from "@/services/api";
 import { backOrHome, canPostInCommunity, useSignedInRoute } from "@/services/navigation";
 import { PageFrame } from "@/components/PageFrame";
 import { SessionState } from "@/components/SessionState";
+import { AttachmentEditor } from "@/components/media/AttachmentEditor";
+import { useUploads } from "@/components/media/useUploads";
+import { uploadsAvailable } from "@/services/media";
 import { useAuthStore } from "@/store/auth";
 import type {
   CommunityDetail,
@@ -36,6 +39,8 @@ export default function PublishPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const uploads = useUploads("POST");
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (signedIn) void initialize();
@@ -54,6 +59,7 @@ export default function PublishPage() {
         const post = await postsApi.get(editingId);
         setTitle(post.title || "");
         setBody(post.body);
+        if (uploadsAvailable) uploads.initialize(post.attachments);
         setCommunityId(post.community.id);
         setSectionId(post.section.id);
         await loadCommunity(post.community.id, post.section.id, true);
@@ -122,9 +128,9 @@ export default function PublishPage() {
   };
 
   const publish = async () => {
-    if (!signedIn || submitting || loading) return;
-    if (!body.trim()) {
-      setError("写点正文再发布吧");
+    if (!signedIn || submittingRef.current || loading || uploads.uploading) return;
+    if (!body.trim() && !(uploadsAvailable && uploads.usable)) {
+      setError(uploadsAvailable ? "请填写正文或添加至少一个可用附件" : "写点正文再发布吧");
       return;
     }
     if (!communityId || !sectionId) {
@@ -136,10 +142,14 @@ export default function PublishPage() {
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setError("");
     try {
-      const content = { title: title.trim() || undefined, body: body.trim() };
+      const content = {
+        title: title.trim() || undefined, body: body.trim(),
+        ...(uploadsAvailable ? { attachments: uploads.references } : {}),
+      };
       const post = isEditing
         ? await postsApi.update(editingId, content)
         : await postsApi.create({ ...content, communityId, sectionId });
@@ -153,6 +163,7 @@ export default function PublishPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "发布失败，请稍后重试");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -182,7 +193,7 @@ export default function PublishPage() {
           type="button"
           className="primary-button"
           onClick={publish}
-          disabled={submitting || loading || !canPost || !sectionId}
+          disabled={submitting || loading || !canPost || !sectionId || uploads.uploading}
         >
           {submitting ? <LoaderCircle className="spin" size={16} /> : <Send size={16} />}
           {submitting ? "保存中" : isEditing ? "保存" : "发布"}
@@ -281,6 +292,7 @@ export default function PublishPage() {
                 />
               </View>
 
+              <AttachmentEditor uploads={uploads} disabled={submitting || !canPost} />
               {error ? <View className="form-error" role="alert">{error}</View> : null}
 
               <View className="publish-footer">
@@ -293,7 +305,7 @@ export default function PublishPage() {
                   type="button"
                   className="primary-button"
                   onClick={publish}
-                  disabled={submitting || loading || !canPost || !sectionId}
+                  disabled={submitting || loading || !canPost || !sectionId || uploads.uploading}
                 >
                   {submitting ? "保存中" : isEditing ? "保存修改" : "发布帖子"}
                 </button>

@@ -69,6 +69,8 @@ Authorization: Bearer <token>
 
 需要登录。修改昵称或头像地址，至少提交一个字段。
 
+FE-04 扩展（仅模拟，后端待实现）。从上传文件设置头像时提交 `avatarFileId`，只允许当前用户已上传且可用的头像图片。它与 `avatarUrl` 不能同时提交。更换地址会清除文件头像，`avatarFileId: null` 或 `avatarUrl: null` 会移除头像。用户和帖子作者对象可返回 `avatarFileId`，旧资料仍使用 `avatarUrl`。
+
 ```json
 {
   "displayName": "新昵称",
@@ -158,6 +160,8 @@ FE-03 模拟口径允许直达正常社区内归档分区的历史公开帖子�
 
 需要登录，仅作者或平台/社区管理员可修改。
 
+FE-04 附件扩展（仅模拟，后端待实现）。列表、详情、发布和编辑响应可带 `attachments: PostAttachment[]`。发布及编辑接受有序的 `attachments: [{ fileId, altText? }]`，数组顺序即展示顺序，重复 ID 返回 `400`。仅可引用本人上传的帖子文件，编辑可保留原有引用。发布允许正文或至少一个可用附件，视频还在处理时可引用，播放由处理状态决定。编辑省略 `attachments` 时保留旧附件，传空数组会全部移除。操作只变更引用。
+
 ```json
 {
   "title": "新标题",
@@ -228,6 +232,13 @@ FE-03 模拟口径允许直达正常社区内归档分区的历史公开帖子�
 当前支持的卡片类型：`hero`、`notice`、`stats`、`action`。
 
 当前支持的动作：`publish-post`、`join-community`、`browse-posts`。
+
+## 文件与媒体（FE-04，仅模拟，后端待实现）
+
+- `GET /files/upload-policy?purpose=POST|AVATAR` 返回 `UploadPolicy`。客户端按响应限制 MIME 和字节数。模拟配置支持 JPEG、PNG、WebP、MP4、WebM，分别在模拟配置中指定各用途的上传大小上限。文件为空或不支持时拒绝上传。无产品级数量或视频时长限制。
+- `POST /files` 使用 multipart 字段 `purpose` 和 `file`，需要登录，返回 `UploadResult`。上传结束后视频进入 `PENDING`，随后进入 `PROCESSING`、`READY` 或 `FAILED`。客户端上传百分比独立于服务端视频状态。失败原因可在 `file.video.error` 返回。
+- `GET /files/:id` 返回 `FileSummary`。文件可用性使用 `AVAILABLE/QUARANTINED/DELETED`，独立于视频处理进度。摘要包含 ID、文件名、MIME、大小和类型，可带视频状态及封面标记。服务端内部存储键不进入响应。
+- `GET /files/:id/content?variant=original|poster` 读取原图、可播放视频或封面字节。与元数据接口使用同一访问范围。上传中草稿仅上传者可读，头像和正常公开帖的附件允许访客读取。隔离、删除或访问失效返回 `403/404/410`，视频未就绪返回 `409`。真实接口设计中成功响应为媒体字节，错误沿用 JSON 响应。模拟传输把 Blob 放入内部响应，由浏览器创建并释放临时播放地址。
 
 ## 错误
 

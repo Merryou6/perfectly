@@ -5,6 +5,8 @@ export interface TransportRequest {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   data?: unknown;
   headers: Record<string, string>;
+  signal?: AbortSignal;
+  onProgress?: (percent: number) => void;
 }
 
 export interface TransportResponse {
@@ -34,23 +36,29 @@ export function createRequest(
   },
 ) {
   return async function request<T>({
-    path, method = "GET", data, auth = false,
+    path, method = "GET", data, auth = false, signal, onProgress,
   }: {
     path: string;
     method?: TransportRequest["method"];
     data?: unknown;
     auth?: boolean;
+    signal?: AbortSignal;
+    onProgress?: (percent: number) => void;
   }): Promise<T> {
     const token = auth ? getToken() : "";
+    signal?.throwIfAborted();
     const response = await send({
       path,
       method,
       data,
+      signal,
+      onProgress,
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
+    signal?.throwIfAborted();
 
     const { statusCode, data: body } = response;
     if (statusCode === 401 && token) {
@@ -58,7 +66,7 @@ export function createRequest(
       throw new ApiError("登录已过期，请重新登录", statusCode, body?.code, body?.requestId);
     }
     if (statusCode < 200 || statusCode >= 300 ||
-        typeof body !== "object" || body?.code !== 0 || !("data" in body)) {
+        !body || typeof body !== "object" || body.code !== 0 || !("data" in body)) {
       throw new ApiError(body?.message || "请求失败，请稍后重试", statusCode, body?.code, body?.requestId);
     }
     return body.data as T;

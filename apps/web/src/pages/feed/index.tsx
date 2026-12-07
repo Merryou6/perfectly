@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import Taro, { useDidShow, useRouter } from "@tarojs/taro";
+import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
 import { Hash, LoaderCircle, PenLine, RotateCcw, Settings2, Users } from "lucide-react";
 import type { CommunityCardAction, CommunitySummary, Post } from "@perfectly/contracts";
 import { AppHeader } from "@/components/AppHeader";
@@ -29,6 +29,7 @@ export default function FeedPage() {
   const { community, sectionId, selection } = feed;
   const initialized = useRef(false);
   const [returnCount, setReturnCount] = useState(0);
+  const [visible, setVisible] = useState(true);
   const membership = useCommunityMembership(community, user, token, returnCount, (id, submittedToken) => {
     if (selection.current.communityId === id && useAuthStore.getState().token === submittedToken) {
       void feed.loadCommunity(id, selection.current.sectionId, true);
@@ -47,6 +48,7 @@ export default function FeedPage() {
   };
 
   useDidShow(() => {
+    setVisible(true);
     const { communityId, sectionId: currentSectionId } = selection.current;
     if (!initialized.current) {
       initialized.current = true;
@@ -57,6 +59,7 @@ export default function FeedPage() {
     setReturnCount((count) => count + 1);
     if (communityId !== null) void feed.loadCommunity(communityId, currentSectionId, Boolean(community));
   });
+  useDidHide(() => setVisible(false));
 
   const selectCommunity = (id: number) => {
     if (selection.current.communityId === id && community && !feed.error) return;
@@ -105,7 +108,7 @@ export default function FeedPage() {
 
   return (
     <PageFrame>
-      <AppHeader onPublish={openPublish} />
+      <AppHeader onPublish={openPublish} active={visible} />
       <div className="feed-shell">
         <div className="feed-layout">
           <CommunityDirectory
@@ -231,7 +234,7 @@ export default function FeedPage() {
                       ) : feed.posts.length ? (
                         <>
                           <div className="post-list">
-                            {feed.posts.map((post) => <PostCard key={post.id} post={post} onOpen={openPost} />)}
+                            {feed.posts.map((post) => <PostCard key={post.id} post={post} onOpen={openPost} active={visible} />)}
                           </div>
                           <div className={`post-list-footer ${feed.postError ? "post-list-footer--error" : ""}`}>
                             {feed.loadingMore ? (

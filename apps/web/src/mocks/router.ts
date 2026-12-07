@@ -2,6 +2,8 @@ import type { PageResult, User } from "@perfectly/contracts";
 import type { TransportRequest } from "../services/transport";
 import { viewerKey, type MockState } from "./fixtures";
 import { characterCount } from "../utils/account";
+import type { MediaStorage } from "./media-storage";
+import type { MediaScenario } from "./files";
 
 export class MockError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -12,6 +14,8 @@ export interface MockContext {
   request: TransportRequest;
   query: URLSearchParams;
   params: RegExpExecArray;
+  media: MediaStorage;
+  mediaScenario?: MediaScenario;
 }
 
 export type MockRoute = [

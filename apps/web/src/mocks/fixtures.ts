@@ -1,6 +1,7 @@
 import type {
   CommunityDetail, CommunityPageSchema, CommunityViewerState, PageVersionSummary, Post, SectionSummary, User,
 } from "@perfectly/contracts";
+import type { MockFile } from "./files";
 
 export const fixtureTime = "2026-11-24T08:00:00.000Z";
 const fixturePasswordHash = "51459c23ca91ebce271449dd8b5c26751c99039c2ae4c628067898ca0e104039";
@@ -22,6 +23,7 @@ export interface MockState {
   sessions: Record<string, { userId: number; expiresAt: number }>;
   communities: CommunityDetail[];
   archivedSections?: SectionSummary[];
+  files?: Record<number, MockFile>;
   viewers: Record<string, CommunityViewerState>;
   posts: Post[];
   pages: Record<string, MockPage>;

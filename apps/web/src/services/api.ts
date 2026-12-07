@@ -23,8 +23,8 @@ export const authApi = {
     request<AuthSession>({ path: "/auth/register", method: "POST", data }),
   me: () => request<User>({ path: "/auth/me", auth: true }),
   logout: () => request<null>({ path: "/auth/logout", method: "POST", auth: true }),
-  updateProfile: ({ displayName, avatarUrl }: UpdateProfileInput) =>
-    request<User>({ path: "/users/me", method: "PATCH", data: { displayName, avatarUrl }, auth: true }),
+  updateProfile: ({ displayName, avatarUrl, avatarFileId }: UpdateProfileInput) =>
+    request<User>({ path: "/users/me", method: "PATCH", data: { displayName, avatarUrl, avatarFileId }, auth: true }),
   changePassword: (data: ChangePasswordInput) =>
     request<AuthSession>({ path: "/users/me/password", method: "PATCH", data, auth: true }),
 };

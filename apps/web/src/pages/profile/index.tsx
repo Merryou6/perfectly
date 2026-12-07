@@ -6,6 +6,8 @@ import { Avatar } from "@/components/Avatar";
 import { PageFrame } from "@/components/PageFrame";
 import { PasswordField } from "@/components/PasswordField";
 import { SessionState } from "@/components/SessionState";
+import { AttachmentEditor } from "@/components/media/AttachmentEditor";
+import { useUploads } from "@/components/media/useUploads";
 import { authApi } from "@/services/api";
 import { backOrHome, PROFILE_PATH, useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
@@ -45,25 +47,32 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
   const [profileError, setProfileError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const submitting = useRef(false);
+  const uploads = useUploads("AVATAR", true);
+  const [removeAvatar, setRemoveAvatar] = useState(false);
+  const uploadedFileId = uploads.references[0]?.fileId;
   const nickname = displayName.trim();
   const avatar = avatarUrl.trim() || null;
-  const profileChanged = nickname !== user.displayName || avatar !== user.avatarUrl;
+  const profileChanged = nickname !== user.displayName || avatar !== user.avatarUrl ||
+    removeAvatar || uploadedFileId !== undefined;
 
   const saveProfile = async (event: FormEvent) => {
     event.preventDefault();
-    if (submitting.current || !profileChanged) return;
+    if (submitting.current || !profileChanged || uploads.uploading) return;
     if (!nickname || characterCount(nickname) > DISPLAY_NAME_LIMIT) {
       setProfileError("昵称长度需要在 1 到 32 个字符之间");
       return;
     }
-    if (avatar && avatar !== user.avatarUrl && (characterCount(avatar) > AVATAR_URL_LIMIT || !isAvatarUrl(avatar))) {
+    if (!uploadedFileId && avatar && avatar !== user.avatarUrl &&
+        (characterCount(avatar) > AVATAR_URL_LIMIT || !isAvatarUrl(avatar))) {
       setProfileError("请输入 HTTP 或 HTTPS 图片地址，或以单个 / 开头的站内地址，最多 255 个字符");
       return;
     }
 
     const data: UpdateProfileInput = {};
     if (nickname !== user.displayName) data.displayName = nickname;
-    if (avatar !== user.avatarUrl) data.avatarUrl = avatar;
+    if (uploadedFileId !== undefined) data.avatarFileId = uploadedFileId;
+    else if (removeAvatar) data.avatarFileId = null;
+    else if (avatar !== user.avatarUrl) data.avatarUrl = avatar;
     const { token } = useAuthStore.getState();
     submitting.current = true;
     setPending("profile");
@@ -74,6 +83,8 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
         setSession(token, updated);
         setDisplayName(updated.displayName);
         setAvatarUrl(updated.avatarUrl ?? "");
+        setRemoveAvatar(false);
+        uploads.initialize();
         void Taro.showToast({ title: "资料已保存", icon: "none" });
       }
     } catch (err) {
@@ -135,7 +146,7 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
   return (
     <main className="profile-layout">
       <section className="profile-panel profile-identity" aria-label="当前账号">
-        <Avatar name={user.displayName} src={user.avatarUrl} size="large" />
+        <Avatar name={user.displayName} src={user.avatarUrl} fileId={user.avatarFileId} active={uploads.visible} size="large" />
         <div className="profile-identity__name">
           <strong className="profile-display-name">{user.displayName}</strong>
           <span className="muted">@{user.username}</span>
@@ -159,11 +170,18 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
               <label className="field-label" htmlFor="profile-avatar">头像地址</label>
               <input id="profile-avatar" className="text-input" value={avatarUrl} inputMode="url"
                 placeholder="https://example.com/avatar.png" aria-describedby="profile-avatar-hint"
-                onChange={(event) => setAvatarUrl(event.target.value)} />
+                disabled={uploads.items.length > 0}
+                onChange={(event) => { setRemoveAvatar(false); setAvatarUrl(event.target.value); }} />
               <p id="profile-avatar-hint" className="account-field-hint">留空并保存可移除头像。</p>
             </div>
+            <AttachmentEditor uploads={uploads} single disabled={Boolean(pending)} />
+            {user.avatarFileId && !uploads.items.length ? (
+              <button type="button" className="secondary-button" onClick={() => { setRemoveAvatar(true); setAvatarUrl(""); }}>
+                {removeAvatar ? "保存后移除头像" : "移除已上传头像"}
+              </button>
+            ) : null}
             {profileError ? <div className="form-error" role="alert">{profileError}</div> : null}
-            <button type="submit" className="primary-button" disabled={!profileChanged || Boolean(pending)}>
+            <button type="submit" className="primary-button" disabled={!profileChanged || Boolean(pending) || uploads.uploading}>
               {pending === "profile" ? "正在保存" : "保存资料"}
             </button>
           </fieldset>

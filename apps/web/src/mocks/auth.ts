@@ -5,6 +5,7 @@ import { fixtureTime, type MockAccount, type MockState } from "./fixtures";
 import { hashMockPassword } from "./password-hash";
 import { body, inputText, MockError, sessionAccount, type MockRoute } from "./router";
 import { characterCount, isStrongPassword, PASSWORD_HINT, PASSWORD_LIMIT } from "../utils/account";
+import { avatarFileId } from "./files";
 
 function issueSession(state: MockState, account: MockAccount): AuthSession {
   const token = `mock-${state.nextId++}`;
@@ -56,19 +57,31 @@ export const authRoutes: MockRoute[] = [
   ["PATCH", /^\/users\/me$/, (context) => {
     const { user } = sessionAccount(context).account;
     const data = body<UpdateProfileInput>(context.request);
-    if (Object.keys(data).some((key) => key !== "displayName" && key !== "avatarUrl")) {
-      throw new MockError(400, "只能修改昵称和头像地址");
+    if (Object.keys(data).some((key) => key !== "displayName" && key !== "avatarUrl" && key !== "avatarFileId")) {
+      throw new MockError(400, "只能修改昵称和头像");
     }
-    const { displayName, avatarUrl } = data;
-    if (displayName === undefined && avatarUrl === undefined) throw new MockError(400, "没有需要更新的资料");
+    const { displayName, avatarUrl, avatarFileId: fileId } = data;
+    if (displayName === undefined && avatarUrl === undefined && fileId === undefined) throw new MockError(400, "没有需要更新的资料");
+    if (avatarUrl !== undefined && fileId !== undefined) throw new MockError(400, "请指定一种头像来源");
     const nickname = displayName === undefined ? user.displayName : inputText(displayName, 32, "昵称");
     if (!nickname) throw new MockError(400, "昵称不能为空");
     const avatar = avatarUrl === undefined || avatarUrl === null
       ? avatarUrl : inputText(avatarUrl, 255, "头像地址");
-    Object.assign(user, { displayName: nickname, avatarUrl: avatar === undefined ? user.avatarUrl : avatar || null });
+    const selectedFile = fileId != null ? avatarFileId(context.state, fileId, user.id) : fileId;
+    user.displayName = nickname;
+    if (selectedFile !== undefined) {
+      user.avatarFileId = selectedFile;
+      user.avatarUrl = null;
+    } else if (avatar !== undefined) {
+      if (user.avatarFileId !== undefined) user.avatarFileId = null;
+      user.avatarUrl = avatar || null;
+    }
     for (const post of context.state.posts) {
       if (post.author.id === user.id) {
-        post.author = { id: user.id, username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl };
+        post.author = {
+          id: user.id, username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl,
+          ...(user.avatarFileId !== undefined ? { avatarFileId: user.avatarFileId } : {}),
+        };
       }
     }
     return user;

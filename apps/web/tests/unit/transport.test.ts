@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import type {
-  AuthSession, CommunityPageDraftState, CommunitySummary, CommunityViewerState, PageResult, Post, PublishedCommunityPage, User,
+  AuthSession, CommunityPageDraftState, CommunitySummary, CommunityViewerState, PageResult, Post, PublishedCommunityPage, UploadResult, User,
 } from "@perfectly/contracts";
 import { createMockTransport, UnhandledMockRequest } from "../../src/mocks/transport";
 import { createRequest } from "../../src/services/transport";
@@ -22,6 +24,41 @@ function client() {
   };
   return { ...mock, request, login, reported, token: () => token };
 }
+
+test("uploaded bytes are private until referenced, cancellation prevents writes, and reset deletes media", async () => {
+  const mock = client();
+  const bytes = readFileSync(path.resolve(__dirname, "../fixtures/sample-image.png"));
+  const data = new FormData();
+  data.set("purpose", "POST");
+  data.set("file", new File([new Uint8Array(bytes)], "sample.png", { type: "image/png" }));
+  const upload = { path: "/files", method: "POST", data, auth: true } as const;
+  await assert.rejects(mock.request(upload), { statusCode: 401 });
+  await mock.login("demo");
+  const controller = new AbortController();
+  const stopped = assert.rejects(mock.request({
+    ...upload, signal: controller.signal, onProgress: () => controller.abort(),
+  }), { name: "AbortError" });
+  await stopped;
+  const uploaded = await mock.request<UploadResult>(upload);
+  assert.equal(uploaded.file.size, bytes.length);
+  assert.equal("storageKey" in uploaded.file, false);
+  const content = `/files/${uploaded.file.id}/content?variant=original`;
+  await assert.rejects(mock.request({ path: content }), { statusCode: 403 });
+  assert.deepEqual(Buffer.from(await (await mock.request<Blob>({ path: content, auth: true })).arrayBuffer()), bytes);
+
+  const attachments = [{ fileId: uploaded.file.id, altText: "样本" }];
+  const post = { path: "/posts", method: "POST", auth: true, data: { body: "", communityId: 1, sectionId: 1, attachments } } as const;
+  await mock.login("momo");
+  await assert.rejects(mock.request(post), { statusCode: 403 });
+  await mock.login("demo");
+  const published = await mock.request<Post>(post);
+  assert.equal(published.attachments?.[0].altText, "样本");
+  assert.equal((await mock.request<Blob>({ path: content })).size, bytes.length);
+  await mock.request({ path: `/posts/${published.id}`, method: "PATCH", auth: true, data: { body: "保留正文", attachments: [] } });
+  await assert.rejects(mock.request({ path: content }), { statusCode: 403 });
+  await mock.reset();
+  await assert.rejects(mock.request({ path: content }), { statusCode: 404 });
+});
 
 test("public pagination and member writes are read back until reset", async () => {
   const mock = client();

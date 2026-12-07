@@ -1,5 +1,6 @@
 import type { CreatePostInput, Post, UpdatePostInput } from "@perfectly/contracts";
 import { fixtureTime, type MockState } from "./fixtures";
+import { describeAttachments, readAttachmentInput } from "./files";
 import {
   activeSectionOf, body, canManage, communityById, inputText, membershipOf, MockError, paginate,
   positiveInt, sessionAccount, type MockContext, type MockRoute,
@@ -22,10 +23,14 @@ function editablePost(context: MockContext) {
   return post;
 }
 
-function postBody(value: unknown) {
-  const text = inputText(value, 20000, "帖子正文");
-  if (!text) throw new MockError(400, "帖子正文不能为空");
-  return text;
+function describePost(state: MockState, post: Post) {
+  return post.attachments ? { ...post, attachments: describeAttachments(state, post.attachments) } : post;
+}
+
+function validateContent(text: string, attachments: Post["attachments"]) {
+  if (!text && !attachments?.some(({ file }) => file.availability === "AVAILABLE" && file.video?.status !== "FAILED")) {
+    throw new MockError(400, "请填写正文或添加至少一个可用附件");
+  }
 }
 
 export const postRoutes: MockRoute[] = [
@@ -41,10 +46,10 @@ export const postRoutes: MockRoute[] = [
       activeSectionOf(state, post.community.id, post.section.id) &&
       (communityId === null || post.community.id === communityId) &&
       (sectionId === null || post.section.id === sectionId),
-    ).sort((first, second) => second.id - first.id), query);
+    ).sort((first, second) => second.id - first.id).map((post) => describePost(state, post)), query);
   }],
   ["GET", /^\/posts\/(\d+)$/, ({ state, params }) => {
-    const post = findPost(state, Number(params[1]));
+    const post = describePost(state, findPost(state, Number(params[1])));
     if (activeSectionOf(state, post.community.id, post.section.id)) return post;
     if (state.archivedSections?.some(({ id, communityId }) =>
       id === post.section.id && communityId === post.community.id,
@@ -63,26 +68,38 @@ export const postRoutes: MockRoute[] = [
     const sectionId = positiveInt(data.sectionId);
     const section = activeSectionOf(state, community.id, sectionId);
     if (!section) throw new MockError(400, "分区不属于当前社区或不可用");
-    const text = postBody(data.body);
+    const text = inputText(data.body, 20000, "帖子正文");
+    const attachments = data.attachments === undefined ? undefined : readAttachmentInput(state, data.attachments, user.id);
+    validateContent(text, attachments);
     const title = data.title == null ? null : inputText(data.title, 100, "标题") || null;
     const post: Post = {
       id: state.nextId++, title, body: text, postType: "NORMAL", status: "PUBLISHED",
       createdAt: fixtureTime, updatedAt: fixtureTime,
-      author: { id: user.id, username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl },
+      author: {
+        id: user.id, username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl,
+        ...(user.avatarFileId !== undefined ? { avatarFileId: user.avatarFileId } : {}),
+      },
       community: { id: community.id, name: community.name, slug: community.slug },
       section: { id: section.id, name: section.name },
+      ...(attachments !== undefined ? { attachments } : {}),
     };
     state.posts.push(post);
     return post;
   }],
   ["PATCH", /^\/posts\/(\d+)$/, (context) => {
     const post = editablePost(context);
-    const { title, body: text } = body<UpdatePostInput>(context.request);
-    if (title === undefined && text === undefined) throw new MockError(400, "没有需要更新的内容");
+    const { title, body: text, attachments } = body<UpdatePostInput>(context.request);
+    if (title === undefined && text === undefined && attachments === undefined) throw new MockError(400, "没有需要更新的内容");
     const nextTitle = title === undefined ? post.title : inputText(title, 100, "标题") || null;
-    const nextBody = text === undefined ? post.body : postBody(text);
-    Object.assign(post, { title: nextTitle, body: nextBody, updatedAt: fixtureTime });
-    return post;
+    const nextBody = text === undefined ? post.body : inputText(text, 20000, "帖子正文");
+    const nextAttachments = attachments === undefined ? describeAttachments(context.state, post.attachments)
+      : readAttachmentInput(context.state, attachments, sessionAccount(context).account.user.id, post.attachments);
+    validateContent(nextBody, nextAttachments);
+    Object.assign(post, {
+      title: nextTitle, body: nextBody, updatedAt: fixtureTime,
+      ...(nextAttachments !== undefined ? { attachments: nextAttachments } : {}),
+    });
+    return describePost(context.state, post);
   }],
   ["DELETE", /^\/posts\/(\d+)$/, (context) => {
     editablePost(context).status = "DELETED";
