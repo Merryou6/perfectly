@@ -6,6 +6,8 @@ dist/
 .env.local
 .DS_Store
 coverage/
+test-results/
+playwright-report/
 apps/server/src/generated/
 apps/server/prisma/dev.db
 .local/

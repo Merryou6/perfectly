@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
-import Taro, { useRouter } from "@tarojs/taro";
+import { useState } from "react";
+import Taro, { useDidShow, useRouter } from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
-import { ArrowLeft, LoaderCircle, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
-import { request } from "@/services/request";
+import { postsApi } from "@/services/api";
+import { confirmAction } from "@/services/navigation";
+import { PageFrame } from "@/components/PageFrame";
+import { PageState } from "@/components/PageState";
 import { useAuthStore } from "@/store/auth";
 import type { Post } from "@/types";
 import { fullDate } from "@/utils/date";
@@ -27,7 +30,7 @@ export default function PostDetailPage() {
     setLoading(true);
     setError("");
     try {
-      const result = await request<Post>({ path: `/posts/${id}` });
+      const result = await postsApi.get(id);
       setPost(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "帖子加载失败");
@@ -36,9 +39,9 @@ export default function PostDetailPage() {
     }
   };
 
-  useEffect(() => {
+  useDidShow(() => {
     void loadPost();
-  }, [id]);
+  });
 
   const goBack = () => {
     Taro.navigateBack({
@@ -48,23 +51,21 @@ export default function PostDetailPage() {
 
   const removePost = async () => {
     if (!post) return;
-    const result = await Taro.showModal({
+    const confirmed = await confirmAction({
       title: "删除帖子",
       content: "删除后无法恢复，确定继续吗？",
       confirmText: "删除",
       confirmColor: "#B94D31",
     });
-    if (!result.confirm) return;
+    if (!confirmed) return;
 
     setDeleting(true);
     try {
-      await request<null>({
-        path: `/posts/${post.id}`,
-        method: "DELETE",
-        auth: true,
-      });
+      await postsApi.remove(post.id);
       Taro.showToast({ title: "帖子已删除", icon: "none" });
-      Taro.redirectTo({ url: "/pages/feed/index" });
+      Taro.navigateBack({
+        fail: () => Taro.reLaunch({ url: "/pages/feed/index" }),
+      });
     } catch (err) {
       Taro.showToast({
         title: err instanceof Error ? err.message : "删除失败",
@@ -76,7 +77,7 @@ export default function PostDetailPage() {
   };
 
   return (
-    <View className="page-frame detail-page">
+    <PageFrame className="detail-page">
       <View className="detail-topbar">
         <button type="button" className="icon-button" onClick={goBack} aria-label="返回">
           <ArrowLeft size={18} />
@@ -87,7 +88,7 @@ export default function PostDetailPage() {
             <button
               type="button"
               className="icon-button"
-              onClick={() => Taro.navigateTo({ url: `/pages/publish/index?id=${post.id}` })}
+              onClick={() => Taro.navigateTo({ url: `/pages/publish/index?id=${post.id}&returnToDetail=1` })}
               aria-label="编辑帖子"
             >
               <Pencil size={17} />
@@ -109,19 +110,9 @@ export default function PostDetailPage() {
 
       <View className="detail-layout">
         {loading ? (
-          <View className="detail-state">
-            <LoaderCircle className="spin" size={24} />
-            <Text>正在打开这篇帖子</Text>
-          </View>
+          <PageState kind="loading" message="正在打开这篇帖子" />
         ) : error || !post ? (
-          <View className="detail-state">
-            <Text className="detail-state__title">没有找到这篇帖子</Text>
-            <Text className="detail-state__copy">{error || "它可能已经被删除"}</Text>
-            <button type="button" className="secondary-button" onClick={loadPost}>
-              <RotateCcw size={16} />
-              重试
-            </button>
-          </View>
+          <PageState kind="error" title="没有找到这篇帖子" message={error || "它可能已经被删除"} retry={loadPost} />
         ) : (
           <View className="detail-article">
             <View className="detail-author">
@@ -149,6 +140,6 @@ export default function PostDetailPage() {
           </View>
         )}
       </View>
-    </View>
+    </PageFrame>
   );
 }

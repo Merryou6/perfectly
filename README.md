@@ -101,6 +101,20 @@ H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` �
 
 社区管理员可以从社区首页进入“管理卡片”。当前支持主视觉、公告、数据统计和动作四种白名单卡片，草稿不会影响线上页面。
 
+## 前端模拟与验证
+
+运行 `pnpm dev:web:mock`，打开 `http://localhost:10086`。页面显示“模拟模式”，可直接使用模拟账号浏览、加入社区、发帖和管理卡片。账号、角色、场景注入和数据重置方法见 [前端接口就绪表](docs/frontend-api-readiness.md)。
+
+`pnpm dev:web` 默认接真实 API。生产构建只使用真实传输。模拟会话与数据存在当前标签页，在真实模式下使用独立的登录存储。
+
+安装依赖后，首次运行浏览器测试前执行：
+
+```bash
+pnpm --filter @perfectly/web exec playwright install chromium
+```
+
+Linux 环境缺少 Chromium 系统依赖时可以使用 `playwright install --with-deps chromium`。之后运行 `pnpm test:web` 执行传输与模拟业务的单元测试，运行 `pnpm test:web:e2e` 自动在 `10186` 端口启动模拟 H5 并执行浏览器测试。两个命令也可通过 `./init.ps1` 或 `./init.sh` 一并执行。
+
 ## 常用检查
 
 ```bash

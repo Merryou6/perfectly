@@ -1,7 +1,7 @@
 import Taro from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
 import { LogIn, LogOut, MessageSquare, PenLine } from "lucide-react";
-import { request } from "@/services/request";
+import { authApi } from "@/services/api";
 import { useAuthStore } from "@/store/auth";
 import { Avatar } from "./Avatar";
 import "./AppHeader.css";
@@ -24,16 +24,12 @@ export function AppHeader() {
   const logout = async () => {
     try {
       if (token) {
-        await request<null>({
-          path: "/auth/logout",
-          method: "POST",
-          auth: true,
-        });
+        await authApi.logout();
       }
     } catch {
       // Local session still needs to be cleared if the server is unavailable.
     } finally {
-      clearSession();
+      if (useAuthStore.getState().token === token) clearSession();
       Taro.showToast({ title: "已退出登录", icon: "none" });
     }
   };

@@ -15,14 +15,16 @@ import {
 import { AppHeader } from "@/components/AppHeader";
 import { CommunityCardRenderer } from "@/components/CommunityCardRenderer";
 import { PostCard } from "@/components/PostCard";
-import { request } from "@/services/request";
+import { cardsApi, communitiesApi, postsApi } from "@/services/api";
+import { canManageCommunity } from "@/services/navigation";
+import { PageFrame } from "@/components/PageFrame";
+import { PageState } from "@/components/PageState";
 import { useAuthStore } from "@/store/auth";
 import type {
   CommunityDetail,
   CommunityCardAction,
   CommunitySummary,
   CommunityViewerState,
-  JoinCommunityResult,
   PageResult,
   Post,
   PublishedCommunityPage,
@@ -31,14 +33,8 @@ import "./index.css";
 
 const POST_PAGE_SIZE = 20;
 
-function postsPath(
-  communityId: number,
-  sectionId: number | null,
-  page: number,
-) {
-  return `/posts?communityId=${communityId}${
-    sectionId ? `&sectionId=${sectionId}` : ""
-  }&page=${page}&pageSize=${POST_PAGE_SIZE}`;
+function fetchPosts(communityId: number, sectionId: number | null, page: number) {
+  return postsApi.list({ communityId, sectionId: sectionId ?? undefined, page, pageSize: POST_PAGE_SIZE });
 }
 
 function mergeUniquePosts(current: Post[], incoming: Post[]) {
@@ -54,7 +50,7 @@ export default function FeedPage() {
   const router = useRouter();
   const initialCommunityId = Number(router.params.communityId || 0);
   const initialSectionId = Number(router.params.sectionId || 0);
-  const { user, token, restoreSession } = useAuthStore();
+  const { user, token } = useAuthStore();
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
   const [selectedCommunityId, setSelectedCommunityId] = useState<number | null>(
@@ -128,19 +124,12 @@ export default function FeedPage() {
     setCardPage(null);
     try {
       const [detail, postResult, membershipState, publishedPage] = await Promise.all([
-        request<CommunityDetail>({ path: `/communities/${communityId}` }),
-        request<PageResult<Post>>({
-          path: postsPath(communityId, sectionId, 1),
-        }),
+        communitiesApi.get(communityId),
+        fetchPosts(communityId, sectionId, 1),
         token
-          ? request<CommunityViewerState>({
-              path: `/communities/${communityId}/me`,
-              auth: true,
-            }).catch(() => null)
+          ? communitiesApi.viewer(communityId).catch(() => null)
           : Promise.resolve(null),
-        request<PublishedCommunityPage | null>({
-          path: `/communities/${communityId}/pages/home`,
-        }),
+        cardsApi.published(communityId, "home"),
       ]);
       if (requestId !== feedRequestIdRef.current) return;
       setCommunity(detail);
@@ -165,9 +154,7 @@ export default function FeedPage() {
     setLoading(true);
     setError("");
     try {
-      const result = await request<PageResult<CommunitySummary>>({
-        path: "/communities?page=1&pageSize=20",
-      });
+      const result = await communitiesApi.list({ page: 1, pageSize: 20 });
       if (requestId !== bootstrapRequestIdRef.current) return;
       setCommunities(result.items);
       const routeCommunityId = !initialRouteConsumedRef.current
@@ -199,12 +186,6 @@ export default function FeedPage() {
     }
   };
 
-  useEffect(() => {
-    if (token) {
-      void restoreSession();
-    }
-  }, [token, restoreSession]);
-
   useEffect(
     () => () => {
       feedRequestIdRef.current += 1;
@@ -229,9 +210,7 @@ export default function FeedPage() {
     resetPostList(sectionId);
     setListLoading(true);
     try {
-      const result = await request<PageResult<Post>>({
-        path: postsPath(community.id, sectionId, 1),
-      });
+      const result = await fetchPosts(community.id, sectionId, 1);
       if (requestId !== feedRequestIdRef.current) return;
       applyFirstPostPage(result);
     } catch (err) {
@@ -265,9 +244,7 @@ export default function FeedPage() {
     setLoadingMore(true);
     setPostError("");
     try {
-      const result = await request<PageResult<Post>>({
-        path: postsPath(community.id, activeSectionIdRef.current, nextPage),
-      });
+      const result = await fetchPosts(community.id, activeSectionIdRef.current, nextPage);
       if (requestId !== feedRequestIdRef.current) return;
       setPosts((current) => mergeUniquePosts(current, result.items));
       setPostPage(result.page);
@@ -295,12 +272,7 @@ export default function FeedPage() {
 
     setJoining(true);
     try {
-      const result = await request<JoinCommunityResult>({
-        path: `/communities/${community.id}/join`,
-        method: "POST",
-        auth: true,
-        data: {},
-      });
+      const result = await communitiesApi.join(community.id);
       setViewerState(result);
       Taro.showToast({
         title:
@@ -320,18 +292,12 @@ export default function FeedPage() {
     }
   };
 
-  const isMember = viewerState?.membership?.status === "APPROVED";
-  const isPending = viewerState?.joinRequest?.status === "PENDING";
+  const isMember = Boolean(user) && viewerState?.membership?.status === "APPROVED";
+  const isPending = Boolean(user) && viewerState?.joinRequest?.status === "PENDING";
   const canPost =
     Boolean(community) &&
     (user?.role === "ADMIN" || !community?.memberPostingOnly || isMember);
-  const canManageCards =
-    Boolean(community) &&
-    Boolean(user) &&
-    (user?.role === "ADMIN" ||
-      community?.ownerId === user?.id ||
-      (viewerState?.membership?.role === "ADMIN" &&
-        viewerState.membership.status === "APPROVED"));
+  const canManageCards = canManageCommunity(user, community, viewerState);
 
   const openPublish = () => {
     if (!community) return;
@@ -375,7 +341,7 @@ export default function FeedPage() {
   };
 
   return (
-    <View className="page-frame">
+    <PageFrame>
       <AppHeader />
       <View className="feed-shell">
         <View className="feed-layout">
@@ -446,19 +412,9 @@ export default function FeedPage() {
             </View>
 
             {error ? (
-              <View className="feed-state">
-                <Text className="feed-state__title">社区内容暂时没有加载出来</Text>
-                <Text className="feed-state__copy">{error}</Text>
-                <button type="button" className="secondary-button" onClick={bootstrap}>
-                  <RotateCcw size={16} />
-                  重试
-                </button>
-              </View>
+              <PageState kind="error" title="社区内容暂时没有加载出来" message={error} retry={bootstrap} />
             ) : loading && !community ? (
-              <View className="feed-state feed-state--loading">
-                <LoaderCircle className="spin" size={24} />
-                <Text className="feed-state__copy">正在加载社区</Text>
-              </View>
+              <PageState kind="loading" message="正在加载社区" />
             ) : community ? (
               <>
                 <View className="community-hero">
@@ -568,10 +524,7 @@ export default function FeedPage() {
 
                 <View id="community-posts" />
                 {listLoading ? (
-                  <View className="feed-state feed-state--loading">
-                    <LoaderCircle className="spin" size={22} />
-                    <Text className="feed-state__copy">正在加载帖子</Text>
-                  </View>
+                  <PageState kind="loading" message="正在加载帖子" />
                 ) : posts.length ? (
                   <>
                     <View className="post-list">
@@ -615,42 +568,27 @@ export default function FeedPage() {
                     </View>
                   </>
                 ) : postError ? (
-                  <View className="feed-state">
-                    <Text className="feed-state__title">帖子暂时没有加载出来</Text>
-                    <Text className="feed-state__copy">{postError}</Text>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => void loadFirstPostPage(activeSectionIdRef.current)}
-                    >
-                      <RotateCcw size={16} />
-                      重试
-                    </button>
-                  </View>
+                  <PageState
+                    kind="error"
+                    title="帖子暂时没有加载出来"
+                    message={postError}
+                    retry={() => void loadFirstPostPage(activeSectionIdRef.current)}
+                  />
                 ) : (
-                  <View className="feed-state">
-                    <Text className="feed-state__title">这个分区还没有帖子</Text>
-                    <Text className="feed-state__copy">
-                      换一个分区看看，或者留下第一篇内容。
-                    </Text>
-                    <button type="button" className="primary-button" onClick={openPublish}>
-                      <PenLine size={16} />
-                      发布帖子
-                    </button>
-                  </View>
+                  <PageState
+                    kind="empty"
+                    title="这个分区还没有帖子"
+                    message="换一个分区看看，或者留下第一篇内容。"
+                    action={{ label: "发布帖子", run: openPublish }}
+                  />
                 )}
               </>
             ) : (
-              <View className="feed-state">
-                <Text className="feed-state__title">还没有可浏览的社区</Text>
-                <Text className="feed-state__copy">
-                  运行种子数据后，这里会出现用于联调的社区和帖子。
-                </Text>
-              </View>
+              <PageState kind="empty" title="还没有可浏览的社区" />
             )}
           </View>
         </View>
       </View>
-    </View>
+    </PageFrame>
   );
 }

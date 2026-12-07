@@ -1,0 +1,80 @@
+import type { CreatePostInput, Post, UpdatePostInput } from "@perfectly/contracts";
+import { fixtureTime, type MockState } from "./fixtures";
+import {
+  body, canManage, communityById, inputText, membershipOf, MockError, paginate,
+  positiveInt, sessionAccount, type MockContext, type MockRoute,
+} from "./router";
+
+function findPost(state: MockState, id: number): Post {
+  const post = state.posts.find((item) => item.id === id && item.status === "PUBLISHED");
+  if (!post) throw new MockError(404, "帖子不存在或已删除");
+  communityById(state, post.community.id);
+  return post;
+}
+
+function editablePost(context: MockContext) {
+  const { state, params } = context;
+  const { user } = sessionAccount(context).account;
+  const post = findPost(state, Number(params[1]));
+  if (post.author.id !== user.id && !canManage(state, post.community.id, user)) {
+    throw new MockError(403, "只能管理自己发布的帖子");
+  }
+  return post;
+}
+
+function postBody(value: unknown) {
+  const text = inputText(value, 20000, "帖子正文");
+  if (!text) throw new MockError(400, "帖子正文不能为空");
+  return text;
+}
+
+export const postRoutes: MockRoute[] = [
+  ["GET", /^\/posts$/, ({ state, query }) => {
+    const communityId = query.has("communityId") ? positiveInt(query.get("communityId")) : null;
+    const sectionId = query.has("sectionId") ? positiveInt(query.get("sectionId")) : null;
+    return paginate(state.posts.filter((post) =>
+      post.status === "PUBLISHED" &&
+      state.communities.some(({ id, status }) => id === post.community.id && status === "NORMAL") &&
+      (communityId === null || post.community.id === communityId) &&
+      (sectionId === null || post.section.id === sectionId),
+    ).sort((first, second) => second.id - first.id), query);
+  }],
+  ["GET", /^\/posts\/(\d+)$/, ({ state, params }) => findPost(state, Number(params[1]))],
+  ["POST", /^\/posts$/, (context) => {
+    const { state, request } = context;
+    const { user } = sessionAccount(context).account;
+    const data = body<CreatePostInput>(request);
+    const community = communityById(state, positiveInt(data.communityId));
+    if (community.memberPostingOnly && !canManage(state, community.id, user) &&
+        membershipOf(state, community.id, user.id)?.status !== "APPROVED") {
+      throw new MockError(403, "加入社区后才能发布帖子");
+    }
+    const sectionId = positiveInt(data.sectionId);
+    const section = community.sections.find(({ id }) => id === sectionId);
+    if (!section) throw new MockError(400, "分区不属于当前社区或不可用");
+    const text = postBody(data.body);
+    const title = data.title == null ? null : inputText(data.title, 100, "标题") || null;
+    const post: Post = {
+      id: state.nextId++, title, body: text, postType: "NORMAL", status: "PUBLISHED",
+      createdAt: fixtureTime, updatedAt: fixtureTime,
+      author: { id: user.id, username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl },
+      community: { id: community.id, name: community.name, slug: community.slug },
+      section: { id: section.id, name: section.name },
+    };
+    state.posts.push(post);
+    return post;
+  }],
+  ["PATCH", /^\/posts\/(\d+)$/, (context) => {
+    const post = editablePost(context);
+    const { title, body: text } = body<UpdatePostInput>(context.request);
+    if (title === undefined && text === undefined) throw new MockError(400, "没有需要更新的内容");
+    const nextTitle = title === undefined ? post.title : inputText(title, 100, "标题") || null;
+    const nextBody = text === undefined ? post.body : postBody(text);
+    Object.assign(post, { title: nextTitle, body: nextBody, updatedAt: fixtureTime });
+    return post;
+  }],
+  ["DELETE", /^\/posts\/(\d+)$/, (context) => {
+    editablePost(context).status = "DELETED";
+    return null;
+  }],
+];

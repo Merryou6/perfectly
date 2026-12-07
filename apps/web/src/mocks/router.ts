@@ -1,0 +1,73 @@
+import type { PageResult, User } from "@perfectly/contracts";
+import type { TransportRequest } from "../services/transport";
+import { viewerKey, type MockState } from "./fixtures";
+
+export class MockError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+export interface MockContext {
+  state: MockState;
+  request: TransportRequest;
+  query: URLSearchParams;
+  params: RegExpExecArray;
+}
+
+export type MockRoute = [
+  TransportRequest["method"], RegExp, (context: MockContext) => unknown,
+];
+
+export function body<T>(request: TransportRequest): T {
+  return (request.data ?? {}) as T;
+}
+
+export function sessionAccount({ state, request }: MockContext) {
+  const token = request.headers.Authorization?.replace(/^Bearer /, "");
+  const session = token ? state.sessions[token] : undefined;
+  const account = session && state.accounts.find(({ user }) => user.id === session.userId);
+  if (!token || !session || session.expiresAt <= Date.now() || !account || account.user.status !== "ACTIVE") {
+    throw new MockError(401, "需要登录");
+  }
+  return { account, token };
+}
+
+export function communityById(state: MockState, id: number) {
+  const community = state.communities.find((item) => item.id === id && item.status === "NORMAL");
+  if (!community) throw new MockError(404, "社区不存在或已停用");
+  return community;
+}
+
+export function membershipOf(state: MockState, communityId: number, userId: number) {
+  return state.viewers[viewerKey(communityId, userId)]?.membership;
+}
+
+export function canManage(state: MockState, communityId: number, user: User) {
+  const membership = membershipOf(state, communityId, user.id);
+  return user.role === "ADMIN" || communityById(state, communityId).ownerId === user.id ||
+    (membership?.role === "ADMIN" && membership.status === "APPROVED");
+}
+
+export function positiveInt(value: unknown) {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < 1) throw new MockError(400, "参数需要为正整数");
+  return number;
+}
+
+export function paginate<T>(items: T[], query: URLSearchParams): PageResult<T> {
+  const page = positiveInt(query.get("page") ?? 1);
+  const pageSize = positiveInt(query.get("pageSize") ?? 20);
+  if (pageSize > 100) throw new MockError(400, "pageSize 不能超过 100");
+  return {
+    items: items.slice((page - 1) * pageSize, page * pageSize),
+    total: items.length,
+    page,
+    pageSize,
+  };
+}
+
+export function inputText(value: unknown, max: number, label: string) {
+  if (typeof value !== "string" || value.length > max) {
+    throw new MockError(400, `${label}需要为字符串，长度不能超过 ${max}`);
+  }
+  return value.trim();
+}

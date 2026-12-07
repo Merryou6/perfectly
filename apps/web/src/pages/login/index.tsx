@@ -8,9 +8,8 @@ import {
   MessageSquare,
   UserRound,
 } from "lucide-react";
-import { request } from "@/services/request";
+import { authApi } from "@/services/api";
 import { useAuthStore } from "@/store/auth";
-import type { AuthSession } from "@/types";
 import "./index.css";
 
 export default function LoginPage() {
@@ -45,6 +44,7 @@ export default function LoginPage() {
   };
 
   const submit = async () => {
+    if (submitting) return;
     if (!username.trim() || !password) {
       setError("请填写用户名和密码");
       return;
@@ -57,21 +57,12 @@ export default function LoginPage() {
     setSubmitting(true);
     setError("");
     try {
-      const result = await request<AuthSession>({
-        path: `/auth/${mode}`,
-        method: "POST",
-        data:
-          mode === "register"
-            ? {
-                username: username.trim(),
-                password,
-                displayName: displayName.trim() || username.trim(),
-              }
-            : { username: username.trim(), password },
-      });
+      const credentials = { username: username.trim(), password };
+      const result = mode === "register"
+        ? await authApi.register({ ...credentials, displayName: displayName.trim() || credentials.username })
+        : await authApi.login(credentials);
       setSession(result.token, result.user);
       Taro.showToast({ title: mode === "login" ? "欢迎回来" : "账号已创建", icon: "none" });
-      leaveLogin();
     } catch (err) {
       setError(err instanceof Error ? err.message : "提交失败，请稍后重试");
     } finally {

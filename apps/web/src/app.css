@@ -52,6 +52,31 @@ button:disabled {
   background: var(--canvas);
 }
 
+.mock-mode-banner {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 25;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .primary-button,
 .secondary-button,
 .icon-button,

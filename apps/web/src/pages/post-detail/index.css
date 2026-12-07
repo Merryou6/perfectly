@@ -126,31 +126,6 @@
   background: #e5e9e7;
 }
 
-.detail-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 380px;
-  gap: 12px;
-  padding: 32px;
-  border: 1px dashed #cbd4cf;
-  border-radius: 8px;
-  background: #fafcfb;
-  color: #66736c;
-  text-align: center;
-}
-
-.detail-state__title {
-  color: #17211d;
-  font-size: 20px;
-  font-weight: 800;
-}
-
-.detail-state__copy {
-  font-size: 14px;
-}
-
 @media (max-width: 640px) {
   .detail-topbar {
     width: calc(100% - 28px);

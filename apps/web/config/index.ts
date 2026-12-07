@@ -8,6 +8,7 @@ import prodConfig from "./prod";
 loadEnv({ path: path.resolve(process.cwd(), "../../.env") });
 
 export default defineConfig<"webpack5">(async (merge) => {
+  const mockMode = process.env.NODE_ENV === "development" && process.env.TARO_APP_DATA_MODE === "mock";
   const baseConfig: UserConfigExport<"webpack5"> = {
     projectName: "perfectly",
     date: "2026-11-24",
@@ -19,14 +20,19 @@ export default defineConfig<"webpack5">(async (merge) => {
       828: 1.81 / 2,
     },
     sourceRoot: "src",
-    outputRoot: "dist",
+    outputRoot: mockMode ? ".local/mock-h5" : "dist",
     defineConstants: {
+      __MOCK_MODE__: JSON.stringify(mockMode),
       __API_BASE__: JSON.stringify(
         process.env.TARO_APP_API_BASE || "http://127.0.0.1:3000/api/v1",
       ),
     },
     framework: "react",
-    compiler: "webpack5",
+    compiler: {
+      type: "webpack5",
+      // Build lucide icons through Webpack. Taro's prebundle treats the Infinity icon as the global.
+      prebundle: { exclude: ["lucide-react"] },
+    },
     cache: { enable: false },
     h5: {
       publicPath: "/",

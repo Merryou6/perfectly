@@ -9,14 +9,15 @@ import {
   History,
   LoaderCircle,
   Plus,
-  RotateCcw,
   Save,
   Send,
   Trash2,
 } from "lucide-react";
 import { CommunityCardRenderer } from "@/components/CommunityCardRenderer";
-import { request } from "@/services/request";
-import { useAuthStore } from "@/store/auth";
+import { cardsApi, communitiesApi } from "@/services/api";
+import { confirmAction, useSignedInRoute } from "@/services/navigation";
+import { PageFrame } from "@/components/PageFrame";
+import { PageState } from "@/components/PageState";
 import type {
   CommunityCard,
   CommunityCardAction,
@@ -44,7 +45,7 @@ export default function CardEditorPage() {
   const router = useRouter();
   const communityId = Number(router.params.communityId || 0);
   const pageKey = router.params.pageKey || "home";
-  const { token, user } = useAuthStore();
+  const signedIn = useSignedInRoute();
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
   const [pageState, setPageState] = useState<CommunityPageDraftState | null>(null);
   const [schema, setSchema] = useState<CommunityPageSchema | null>(null);
@@ -54,12 +55,8 @@ export default function CardEditorPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!token || !user) {
-      Taro.redirectTo({ url: "/pages/login/index" });
-      return;
-    }
-    void loadEditor();
-  }, [communityId, token, user]);
+    if (signedIn) void loadEditor();
+  }, [communityId, pageKey, signedIn]);
 
   const loadEditor = async () => {
     if (!communityId) {
@@ -71,11 +68,8 @@ export default function CardEditorPage() {
     setError("");
     try {
       const [communityDetail, draftState] = await Promise.all([
-        request<CommunityDetail>({ path: `/communities/${communityId}` }),
-        request<CommunityPageDraftState>({
-          path: `/communities/${communityId}/pages/${pageKey}/draft`,
-          auth: true,
-        }),
+        communitiesApi.get(communityId),
+        cardsApi.draft(communityId, pageKey),
       ]);
       setCommunity(communityDetail);
       setPageState(draftState);
@@ -88,16 +82,11 @@ export default function CardEditorPage() {
   };
 
   const saveDraft = async () => {
-    if (!schema) return;
+    if (!schema || saving || publishing) return;
     setSaving(true);
     setError("");
     try {
-      const result = await request<CommunityPageDraftState>({
-        path: `/communities/${communityId}/pages/${pageKey}/draft`,
-        method: "PUT",
-        auth: true,
-        data: { schema },
-      });
+      const result = await cardsApi.save(communityId, pageKey, { schema });
       setPageState(result);
       setSchema(result.draftSchema);
       Taro.showToast({ title: "草稿已保存", icon: "none" });
@@ -109,16 +98,11 @@ export default function CardEditorPage() {
   };
 
   const publish = async () => {
-    if (!schema) return;
+    if (!schema || saving || publishing) return;
     setPublishing(true);
     setError("");
     try {
-      const result = await request<CommunityPageDraftState>({
-        path: `/communities/${communityId}/pages/${pageKey}/publish`,
-        method: "POST",
-        auth: true,
-        data: { schema, changeSummary: "手动编辑并发布社区卡片" },
-      });
+      const result = await cardsApi.publish(communityId, pageKey, { schema, changeSummary: "手动编辑并发布社区卡片" });
       setPageState(result);
       setSchema(result.draftSchema);
       Taro.showToast({ title: "新版本已发布", icon: "none" });
@@ -130,22 +114,18 @@ export default function CardEditorPage() {
   };
 
   const rollback = async (versionId: number, versionNo: number) => {
-    const confirmed = await Taro.showModal({
+    if (saving || publishing) return;
+    const confirmed = await confirmAction({
       title: `回滚到 v${versionNo}`,
       content: "系统会复制该版本并生成一个新的发布版本，历史记录不会删除。",
       confirmText: "回滚",
     });
-    if (!confirmed.confirm) return;
+    if (!confirmed) return;
 
     setPublishing(true);
     setError("");
     try {
-      const result = await request<CommunityPageDraftState>({
-        path: `/communities/${communityId}/pages/${pageKey}/rollback`,
-        method: "POST",
-        auth: true,
-        data: { versionId, changeSummary: `回滚到版本 ${versionNo}` },
-      });
+      const result = await cardsApi.rollback(communityId, pageKey, { versionId, changeSummary: `回滚到版本 ${versionNo}` });
       setPageState(result);
       setSchema(result.draftSchema);
       Taro.showToast({ title: "已生成新的回滚版本", icon: "none" });
@@ -229,8 +209,10 @@ export default function CardEditorPage() {
 
   const accentIndex = schema ? ACCENTS.indexOf(schema.theme.accent) : 0;
 
+  if (!signedIn) return null;
+
   return (
-    <View className="page-frame card-editor-page">
+    <PageFrame className="card-editor-page">
       <View className="card-editor-topbar">
         <button type="button" className="icon-button" onClick={goBack} aria-label="返回">
           <ArrowLeft size={18} />
@@ -247,7 +229,7 @@ export default function CardEditorPage() {
             type="button"
             className="secondary-button"
             onClick={saveDraft}
-            disabled={loading || saving || !schema}
+            disabled={loading || saving || publishing || !schema}
           >
             {saving ? <LoaderCircle className="spin" size={16} /> : <Save size={16} />}
             {saving ? "保存中" : "保存草稿"}
@@ -256,7 +238,7 @@ export default function CardEditorPage() {
             type="button"
             className="primary-button"
             onClick={publish}
-            disabled={loading || publishing || !schema}
+            disabled={loading || saving || publishing || !schema}
           >
             {publishing ? <LoaderCircle className="spin" size={16} /> : <Send size={16} />}
             {publishing ? "发布中" : "发布"}
@@ -265,19 +247,9 @@ export default function CardEditorPage() {
       </View>
 
       {loading ? (
-        <View className="card-editor-state">
-          <LoaderCircle className="spin" size={24} />
-          <Text>正在准备卡片编辑器</Text>
-        </View>
+        <PageState kind="loading" message="正在准备卡片编辑器" />
       ) : error && !schema ? (
-        <View className="card-editor-state">
-          <Text className="card-editor-state__title">编辑器没有打开</Text>
-          <Text className="card-editor-state__copy">{error}</Text>
-          <button type="button" className="secondary-button" onClick={loadEditor}>
-            <RotateCcw size={16} />
-            重试
-          </button>
-        </View>
+        <PageState kind="error" title="编辑器没有打开" message={error} retry={loadEditor} />
       ) : schema && community ? (
         <View className="card-editor-layout">
           <View className="card-editor-panel">
@@ -496,7 +468,7 @@ export default function CardEditorPage() {
                             type="button"
                             className="text-button"
                             onClick={() => void rollback(version.id, version.versionNo)}
-                            disabled={publishing}
+                            disabled={saving || publishing}
                           >
                             回滚
                           </button>
@@ -512,7 +484,7 @@ export default function CardEditorPage() {
           </View>
         </View>
       ) : null}
-    </View>
+    </PageFrame>
   );
 }
 

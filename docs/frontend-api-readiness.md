@@ -1,0 +1,45 @@
+# 前端接口就绪表
+
+路径以 `/api/v1` 为前缀。本表根据服务端控制器调用的应用服务及其数据读写逻辑核对。标记为“已实现”的操作均通过前端模拟响应验收，真实接口联调待安排。权限以服务端 `PermissionService` 和受保护路由的鉴权结果为准。
+
+| 业务操作 | 方法与路径 | 请求 → 响应（`@perfectly/contracts`） | 权限 | 处理器状态与核对证据 | 验收数据与真实联调 |
+|---|---|---|---|---|---|
+| 注册 | `POST /auth/register` | `RegisterInput → AuthSession` | 公开 | 已实现，`AuthService.register` 创建账户和会话 | 模拟 · 待联调 |
+| 登录 | `POST /auth/login` | `LoginInput → AuthSession` | 公开 | 已实现，`AuthService.login` 校验密码和账号状态后创建会话 | 模拟 · 待联调 |
+| 当前用户 | `GET /auth/me` | `— → User` | 已登录 | 已实现，`AuthService.getProfile` 查询有效用户，`JwtAuthGuard` 检查会话 | 模拟 · 待联调 |
+| 退出 | `POST /auth/logout` | `— → null` | 已登录 | 已实现，`AuthService.logout` 撤销当前会话 | 模拟 · 待联调 |
+| 修改资料 | `PATCH /users/me` | `UpdateProfileInput → User` | 已登录 | 已实现，`UserService.updateProfile` 更新本人资料 | 模拟 · 待联调，资料页面属 FE-02 |
+| 修改密码 | `PATCH /users/me/password` | `ChangePasswordInput → AuthSession` | 已登录 | 已实现，`AuthService.changePassword` 更新密码并撤销旧会话 | 模拟 · 待联调，改密页面属 FE-02 |
+| 社区列表 | `GET /communities` | `PaginationQuery → PageResult<CommunitySummary>` | 公开 | 已实现，`CommunityService.list` 查询正常社区及计数 | 模拟 · 待联调 |
+| 社区与分区 | `GET /communities/:id` | 路径 ID → `CommunityDetail` | 公开 | 已实现，`CommunityService.get` 查询正常社区与启用分区 | 模拟 · 待联调 |
+| 我的成员状态 | `GET /communities/:id/me` | 路径 ID → `CommunityViewerState` | 已登录 | 已实现，`CommunityService.getViewerState` 查询成员和待审申请 | 模拟 · 待联调 |
+| 加入社区 | `POST /communities/:id/join` | `JoinCommunityInput → JoinCommunityResult` | 已登录 | 已实现，`CommunityService.join` 写成员或待审申请 | 模拟 · 待联调 |
+| 帖子列表 | `GET /posts` | `ListPostsQuery → PageResult<Post>` | 公开 | 已实现，`PostsService.list` 分页查询已发布帖子 | 模拟 · 待联调 |
+| 帖子详情 | `GET /posts/:id` | 路径 ID → `Post` | 公开 | 已实现，`PostsService.get` 查询已发布帖子 | 模拟 · 待联调 |
+| 发帖 | `POST /posts` | `CreatePostInput → Post` | 已登录且符合社区发帖规则 | 已实现，`PostsService.create` 检查社区、分区与权限后写帖 | 模拟 · 待联调 |
+| 编辑帖子 | `PATCH /posts/:id` | `UpdatePostInput → Post` | 作者或有权管理员 | 已实现，`PostsService.update` 检查权限后更新 | 模拟 · 待联调 |
+| 删除帖子 | `DELETE /posts/:id` | 路径 ID → `null` | 作者或有权管理员 | 已实现，`PostsService.remove` 软删除 | 模拟 · 待联调 |
+| 线上卡片 | `GET /communities/:id/pages/:pageKey` | 路径参数 → `PublishedCommunityPage \| null` | 公开 | 已实现，`CommunityPageService.getPublished` 查询当前发布版本 | 模拟 · 待联调 |
+| 卡片草稿 | `GET /communities/:id/pages/:pageKey/draft` | 路径参数 → `CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.getDraftState` 查询草稿、线上版本和历史 | 模拟 · 待联调 |
+| 保存草稿 | `PUT /communities/:id/pages/:pageKey/draft` | `SavePageDraftInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.saveDraft` 校验并写草稿 | 模拟 · 待联调 |
+| 发布卡片 | `POST /communities/:id/pages/:pageKey/publish` | `PublishPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.publish` 校验并生成发布版本 | 模拟 · 待联调 |
+| 回滚卡片 | `POST /communities/:id/pages/:pageKey/rollback` | `RollbackPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.rollback` 读取历史版本并生成新版本 | 模拟 · 待联调 |
+
+上传、下载地址解析、文字频道和语音信令的契约分别在 FE-04、FE-16、FE-17 和 FE-22 登记。接入这些能力时，传输入口须按数据模式选择适配器，模拟模式只允许已登记操作。当前 H5 模拟模式没有这些入口，未注册的 HTTP 请求会直接报错。
+
+## 模拟账号和社区
+
+模拟账号的初始密码均为 `demo12345`。退出登录后可用访客身份浏览。账号跨社区的角色按成员记录分别判定。
+
+| 账号 | 城市漫游（直接加入） | 胶片俱乐部（加入需审核） |
+|---|---|---|
+| `momo` | 社区管理员 | 普通成员 |
+| `demo` | 普通成员 | 社区管理员 |
+| `admin` | 平台管理员 | 平台管理员 |
+| `newbie` | 非成员 | 非成员 |
+| `pending` | 非成员 | 待审 |
+| `rejected` | 非成员 | 已拒绝 |
+| `left` | 非成员 | 已退出 |
+| `disabled` | 账号受限 | 账号受限 |
+
+模拟会话和业务数据存于当前标签页的 `sessionStorage`。刷新可读回写入结果，在浏览器控制台执行 `window.perfectlyMock.reset()` 可恢复初始数据并退出模拟账号。单次请求场景可通过 `window.perfectlyMock.enqueue({ method: "GET", path: "/posts", delayMs: 500, failure: { status: 503, message: "列表暂不可用" } })` 注入。路径带查询串时按完整路径匹配。场景也支持 `failure: "network"` 或 `"timeout"`，只填 `delayMs` 可检查加载、响应乱序以及请求返回前的权限变化。

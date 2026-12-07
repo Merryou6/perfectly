@@ -8,14 +8,13 @@ import {
   Send,
   ShieldAlert,
 } from "lucide-react";
-import { request } from "@/services/request";
+import { communitiesApi, postsApi } from "@/services/api";
+import { useSignedInRoute } from "@/services/navigation";
+import { PageFrame } from "@/components/PageFrame";
 import { useAuthStore } from "@/store/auth";
 import type {
   CommunityDetail,
   CommunitySummary,
-  CommunityViewerState,
-  PageResult,
-  Post,
 } from "@/types";
 import "./index.css";
 
@@ -24,6 +23,7 @@ export default function PublishPage() {
   const editingId = Number(router.params.id || 0);
   const isEditing = Number.isFinite(editingId) && editingId > 0;
   const { token, user } = useAuthStore();
+  const signedIn = useSignedInRoute();
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
   const [communityId, setCommunityId] = useState(Number(router.params.communityId || 0));
@@ -36,26 +36,18 @@ export default function PublishPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!token || !user) {
-      Taro.redirectTo({ url: "/pages/login/index" });
-    }
-  }, [token, user]);
-
-  useEffect(() => {
-    void initialize();
-  }, []);
+    if (signedIn) void initialize();
+  }, [signedIn]);
 
   const initialize = async () => {
     setLoading(true);
     setError("");
     try {
-      const result = await request<PageResult<CommunitySummary>>({
-        path: "/communities?page=1&pageSize=20",
-      });
+      const result = await communitiesApi.list({ page: 1, pageSize: 20 });
       setCommunities(result.items);
 
       if (isEditing) {
-        const post = await request<Post>({ path: `/posts/${editingId}` });
+        const post = await postsApi.get(editingId);
         setTitle(post.title || "");
         setBody(post.body);
         setCommunityId(post.community.id);
@@ -81,14 +73,9 @@ export default function PublishPage() {
     preferredSectionId: number,
     editing: boolean,
   ) => {
-    const detail = await request<CommunityDetail>({
-      path: `/communities/${nextCommunityId}`,
-    });
+    const detail = await communitiesApi.get(nextCommunityId);
     const membershipState = token
-      ? await request<CommunityViewerState>({
-          path: `/communities/${nextCommunityId}/me`,
-          auth: true,
-        }).catch(() => null)
+      ? await communitiesApi.viewer(nextCommunityId).catch(() => null)
       : null;
     const nextSectionId =
       detail.sections.find((section) => section.id === preferredSectionId)?.id ??
@@ -122,6 +109,7 @@ export default function PublishPage() {
   };
 
   const publish = async () => {
+    if (!signedIn || submitting || loading) return;
     if (!body.trim()) {
       setError("写点正文再发布吧");
       return;
@@ -138,24 +126,17 @@ export default function PublishPage() {
     setSubmitting(true);
     setError("");
     try {
-      const post = await request<Post>({
-        path: isEditing ? `/posts/${editingId}` : "/posts",
-        method: isEditing ? "PATCH" : "POST",
-        auth: true,
-        data: isEditing
-          ? {
-              title: title.trim() || undefined,
-              body: body.trim(),
-            }
-          : {
-              communityId,
-              sectionId,
-              title: title.trim() || undefined,
-              body: body.trim(),
-            },
-      });
+      const content = { title: title.trim() || undefined, body: body.trim() };
+      const post = isEditing
+        ? await postsApi.update(editingId, content)
+        : await postsApi.create({ ...content, communityId, sectionId });
       Taro.showToast({ title: isEditing ? "帖子已更新" : "帖子已发布", icon: "none" });
-      Taro.redirectTo({ url: `/pages/post-detail/index?id=${post.id}` });
+      const openDetail = () => Taro.redirectTo({ url: `/pages/post-detail/index?id=${post.id}` });
+      if (isEditing && router.params.returnToDetail === "1") {
+        Taro.navigateBack({ fail: openDetail });
+      } else {
+        openDetail();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "发布失败，请稍后重试");
     } finally {
@@ -179,8 +160,10 @@ export default function PublishPage() {
   );
   const activeSection = community?.sections[sectionIndex];
 
+  if (!signedIn) return null;
+
   return (
-    <View className="page-frame publish-page">
+    <PageFrame className="publish-page">
       <View className="publish-topbar">
         <button type="button" className="icon-button" onClick={goBack} aria-label="返回">
           <ArrowLeft size={18} />
@@ -306,6 +289,6 @@ export default function PublishPage() {
           )}
         </View>
       </View>
-    </View>
+    </PageFrame>
   );
 }

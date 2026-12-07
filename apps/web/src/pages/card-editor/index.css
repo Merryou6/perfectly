@@ -125,6 +125,15 @@
   background: #fafcfb;
 }
 
+.editor-card .text-input {
+  font-size: 14px;
+}
+
+.editor-card .text-input input {
+  height: 100%;
+  font: inherit;
+}
+
 .editor-card__header {
   display: flex;
   align-items: center;
@@ -312,34 +321,6 @@
 .editor-history__empty {
   color: #7a857f;
   font-size: 12px;
-  line-height: 1.6;
-}
-
-.card-editor-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: min(720px, calc(100% - 40px));
-  min-height: 420px;
-  gap: 12px;
-  margin: 40px auto;
-  border: 1px dashed #cbd4cf;
-  border-radius: 8px;
-  background: #fafcfb;
-  color: #66736c;
-  text-align: center;
-}
-
-.card-editor-state__title {
-  color: #17211d;
-  font-size: 20px;
-  font-weight: 800;
-}
-
-.card-editor-state__copy {
-  max-width: 480px;
-  font-size: 13px;
   line-height: 1.6;
 }
 

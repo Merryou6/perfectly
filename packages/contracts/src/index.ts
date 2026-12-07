@@ -51,6 +51,15 @@ export interface AuthSession {
   user: User;
 }
 
+export interface LoginInput {
+  username: string;
+  password: string;
+}
+
+export interface RegisterInput extends LoginInput {
+  displayName?: string;
+}
+
 export interface UpdateProfileInput {
   displayName?: string;
   avatarUrl?: string | null;
@@ -105,6 +114,10 @@ export interface CommunityViewerState {
 
 export interface JoinCommunityResult extends CommunityViewerState {}
 
+export interface JoinCommunityInput {
+  reason?: string;
+}
+
 export interface PostAuthor extends UserSummary {}
 
 export interface PostCommunityRef {
@@ -143,6 +156,11 @@ export interface UpdatePostInput {
   body?: string;
 }
 
+export interface ListPostsQuery extends PaginationQuery {
+  communityId?: number;
+  sectionId?: number;
+}
+
 export interface CommunityCard {
   id: string;
   type: CommunityCardType;
@@ -157,6 +175,19 @@ export interface CommunityPageSchema {
     accent: CommunityPageAccent;
   };
   cards: CommunityCard[];
+}
+
+export interface SavePageDraftInput {
+  schema: CommunityPageSchema;
+}
+
+export interface PublishPageInput extends SavePageDraftInput {
+  changeSummary?: string;
+}
+
+export interface RollbackPageInput {
+  versionId: number;
+  changeSummary?: string;
 }
 
 export interface PageVersionSummary {

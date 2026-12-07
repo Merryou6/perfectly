@@ -5,7 +5,10 @@
   "description": "Perfectly Taro H5 client",
   "scripts": {
     "dev": "taro build --type h5 --watch",
+    "dev:mock": "cross-env TARO_APP_DATA_MODE=mock pnpm dev",
     "build": "taro build --type h5",
+    "test": "tsx --test tests/unit/*.test.ts",
+    "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit"
   },
   "browserslist": [
@@ -13,8 +16,8 @@
     "maintained node versions"
   ],
   "dependencies": {
-    "@perfectly/contracts": "workspace:*",
     "@babel/runtime": "7.28.4",
+    "@perfectly/contracts": "workspace:*",
     "@tarojs/components": "4.3.3",
     "@tarojs/helper": "4.3.3",
     "@tarojs/plugin-framework-react": "4.3.3",
@@ -32,6 +35,7 @@
     "@babel/core": "7.28.4",
     "@babel/plugin-transform-class-properties": "7.27.1",
     "@babel/preset-react": "7.27.1",
+    "@playwright/test": "1.65.2",
     "@pmmmwh/react-refresh-webpack-plugin": "0.6.1",
     "@tarojs/cli": "4.3.3",
     "@tarojs/taro-loader": "4.3.3",
@@ -40,11 +44,13 @@
     "@types/react": "18.3.31",
     "@types/react-dom": "18.3.7",
     "babel-preset-taro": "4.3.3",
+    "cross-env": "7.0.3",
     "dotenv": "18.0.10",
-    "postcss": "8.5.6",
     "less": "4.2.0",
+    "postcss": "8.5.6",
     "react-refresh": "0.14.2",
     "tsconfig-paths-webpack-plugin": "4.2.0",
+    "tsx": "4.20.6",
     "typescript": "6.0.3",
     "webpack": "5.91.0"
   }
