@@ -4,6 +4,7 @@ export default defineAppConfig({
     "pages/login/index",
     "pages/profile/index",
     "pages/my-posts/index",
+    "pages/my-comments/index",
     "pages/search/index",
     "pages/publish/index",
     "pages/post-detail/index",

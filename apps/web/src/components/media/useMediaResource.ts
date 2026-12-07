@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { mediaApi, uploadsAvailable } from "@/services/media";
+import { moderationApi } from "@/services/moderation";
+import type { ModerationTargetType } from "@perfectly/contracts";
 import { useAuthStore } from "@/store/auth";
 
 interface AvatarRequest {
@@ -33,10 +35,12 @@ function acquireAvatar(key: string, id: number): AvatarRequest {
 
 export function useMediaResource(
   id: number | undefined, variant: "original" | "poster", enabled: boolean, attempt = 0, sharedAvatar = false,
+  moderation?: { type: ModerationTargetType; id: number },
 ) {
   const userId = useAuthStore((state) => state.user?.id);
   const key = enabled && uploadsAvailable && id ? `${id}:${variant}:${attempt}` : "";
-  const cacheKey = sharedAvatar ? `${userId ?? "guest"}:${key}` : key;
+  const scope = moderation ? `${moderation.type}:${moderation.id}` : "";
+  const cacheKey = sharedAvatar || scope ? `${userId ?? "guest"}:${scope}:${key}` : key;
   const [result, setResult] = useState<{ key: string; url?: string; error?: string } | null>(null);
   useEffect(() => {
     setResult(null);
@@ -44,7 +48,8 @@ export function useMediaResource(
     const controller = new AbortController();
     const avatar = sharedAvatar ? acquireAvatar(cacheKey, id) : null;
     let url: string | undefined;
-    const resource = avatar?.promise ?? mediaApi.content(id, variant, controller.signal).then((blob) => {
+    const resource = avatar?.promise ?? (moderation ? moderationApi.content(moderation, id, variant, controller.signal)
+      : mediaApi.content(id, variant, controller.signal)).then((blob) => {
       controller.signal.throwIfAborted();
       url = URL.createObjectURL(blob);
       return url;

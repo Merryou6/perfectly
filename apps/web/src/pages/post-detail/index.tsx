@@ -173,6 +173,7 @@ function PostDetail({ id, own = false }: { id: number; own?: boolean }) {
             </View>
             {post.title ? <Text className="detail-title">{post.title}</Text> : null}
             {owner && restriction ? <p className="detail-restriction">{restriction}</p> : null}
+            {own && post.moderation ? <p className="detail-restriction">{post.moderation.reason}</p> : null}
             {post.tags?.length ? <div className="detail-tags"><PostTags tags={post.tags} /></div> : null}
             {deleteError ? <p className="form-error" role="alert">{deleteError}</p> : null}
             {post.body ? <Text className="detail-content">{post.body}</Text> : null}

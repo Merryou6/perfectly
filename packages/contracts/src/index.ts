@@ -1,5 +1,7 @@
 import type { SectionPostingRules } from "./management";
+import type { ContentModerationNotice } from "./moderation";
 export type * from "./management";
+export type * from "./moderation";
 
 export type UserRole = "USER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";
@@ -8,7 +10,7 @@ export type CommunityMemberRole = "ADMIN" | "MEMBER";
 export type CommunityMemberStatus = "PENDING" | "APPROVED" | "REJECTED" | "LEFT";
 export type SectionStatus = "NORMAL" | "ARCHIVED";
 export type JoinRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
-export type PostStatus = "PENDING" | "PUBLISHED" | "HIDDEN" | "DELETED";
+export type PostStatus = "PENDING" | "PUBLISHED" | "HIDDEN" | "DELETED" | "REJECTED";
 export type PageVersionStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type CommunityPageAccent = "forest" | "ocean" | "amber";
 export type CommunityCardType = "hero" | "notice" | "stats" | "action";
@@ -180,7 +182,7 @@ export interface PostInteractionState {
   rating: PostRatingState | null;
 }
 
-export type CommentStatus = "PUBLISHED" | "PENDING" | "HIDDEN" | "DELETED";
+export type CommentStatus = "PUBLISHED" | "PENDING" | "HIDDEN" | "DELETED" | "REJECTED";
 
 export interface CommentAttachment extends PostAttachment {}
 
@@ -196,6 +198,7 @@ export interface Comment {
   updatedAt: string;
   replyCount: number;
   actions: { reply: boolean; edit: boolean; remove: boolean };
+  moderation?: ContentModerationNotice;
 }
 
 export interface ListCommentsQuery extends PaginationQuery {
@@ -273,6 +276,7 @@ export interface Post {
   attachments?: PostAttachment[];
   tags?: PostTag[];
   locked?: boolean;
+  moderation?: ContentModerationNotice;
 }
 
 export interface CreatePostInput {

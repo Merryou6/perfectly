@@ -206,9 +206,11 @@ export default function PublishPage() {
         : await postsApi.create({ ...content, communityId, sectionId });
       if (token !== useAuthStore.getState().token) return;
       const pending = post.status === "PENDING";
-      void Taro.showToast({ title: pending ? "帖子已提交审核" : isEditing ? "帖子已更新" : "帖子已发布", icon: "none" });
-      const openDetail = () => Taro.redirectTo({ url: `/pages/post-detail/index?id=${post.id}${pending ? "&mine=1" : ""}` });
-      if (isEditing && router.params.returnToDetail === "1" && !pending) {
+      const own = post.status !== "PUBLISHED" || post.moderation?.fallback;
+      void Taro.showToast({ title: pending ? "帖子已提交审核" : post.status === "REJECTED" ? "帖子未通过审核"
+        : isEditing ? "帖子已更新" : "帖子已发布", icon: "none" });
+      const openDetail = () => Taro.redirectTo({ url: `/pages/post-detail/index?id=${post.id}${own ? "&mine=1" : ""}` });
+      if (isEditing && router.params.returnToDetail === "1" && !own) {
         Taro.navigateBack({ fail: openDetail });
       } else {
         openDetail();

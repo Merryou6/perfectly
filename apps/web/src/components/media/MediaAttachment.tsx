@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { FileSummary } from "@perfectly/contracts";
+import type { FileSummary, ModerationTargetType } from "@perfectly/contracts";
 import { mediaApi, uploadsAvailable } from "@/services/media";
+import { moderationApi } from "@/services/moderation";
 import { useMediaResource } from "./useMediaResource";
 import "./media.css";
 
@@ -9,9 +10,10 @@ interface Props {
   altText?: string;
   active: boolean;
   onFileChange?: (file: FileSummary) => void;
+  moderation?: { type: ModerationTargetType; id: number };
 }
 
-export function MediaAttachment({ file, altText, active, onFileChange }: Props) {
+export function MediaAttachment({ file, altText, active, onFileChange, moderation }: Props) {
   const [latest, setLatest] = useState(file);
   const [statusError, setStatusError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -24,7 +26,7 @@ export function MediaAttachment({ file, altText, active, onFileChange }: Props) 
     if (!active || !uploadsAvailable || !needsProcessing || latest.availability !== "AVAILABLE") return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      void mediaApi.get(file.id, controller.signal).then((next) => {
+      void (moderation ? moderationApi.file(moderation, file.id, controller.signal) : mediaApi.get(file.id, controller.signal)).then((next) => {
         if (!controller.signal.aborted) {
           setLatest(next);
           update.current?.(next);
@@ -37,7 +39,7 @@ export function MediaAttachment({ file, altText, active, onFileChange }: Props) 
       clearTimeout(timer);
       controller.abort();
     };
-  }, [active, latest, needsProcessing, file.id, attempt]);
+  }, [active, latest, needsProcessing, file.id, attempt, moderation?.id, moderation?.type]);
 
   useEffect(() => {
     setLatest(file);
@@ -69,10 +71,10 @@ export function MediaAttachment({ file, altText, active, onFileChange }: Props) 
   if (latest.kind === "VIDEO" && videoStatus !== "READY") {
     return <p className="media-status" role="status">视频暂不可播放</p>;
   }
-  return <MediaContent file={latest} altText={altText} />;
+  return <MediaContent file={latest} altText={altText} moderation={moderation} />;
 }
 
-function MediaContent({ file, altText }: { file: FileSummary; altText?: string }) {
+function MediaContent({ file, altText, moderation }: Pick<Props, "file" | "altText" | "moderation">) {
   const [attempt, setAttempt] = useState(0);
   const [decodeError, setDecodeError] = useState(false);
   const [zoom, setZoom] = useState(false);
@@ -80,8 +82,8 @@ function MediaContent({ file, altText }: { file: FileSummary; altText?: string }
   const video = useRef<HTMLVideoElement>(null);
   const isVideo = file.kind === "VIDEO";
   const isImage = file.kind === "IMAGE";
-  const content = useMediaResource(file.id, "original", isImage || isVideo, attempt);
-  const poster = useMediaResource(file.id, "poster", Boolean(isVideo && file.video?.hasPoster), attempt);
+  const content = useMediaResource(file.id, "original", isImage || isVideo, attempt, false, moderation);
+  const poster = useMediaResource(file.id, "poster", Boolean(isVideo && file.video?.hasPoster), attempt, false, moderation);
   const label = altText || file.name;
 
   useEffect(() => {

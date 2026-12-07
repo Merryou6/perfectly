@@ -1,8 +1,9 @@
 import type {
-  Comment, CommunityDetail, CommunityPageSchema, CommunityViewerState, ManagementRecord,
-  PageVersionSummary, Post, PostTag, ScheduledPostingRules, SectionSummary, User,
+  Comment, CommunityDetail, CommunityModerationPolicy, CommunityPageSchema, CommunityViewerState, ManagementRecord, ModerationAuditEntry,
+  PageVersionSummary, Post, PostTag, ScheduledPostingRules, SectionSummary, SensitiveWord, User,
 } from "@perfectly/contracts";
 import type { MockFile } from "./files";
+import type { ModerationHistory } from "./moderation-engine";
 
 export const fixtureTime = "2026-11-24T08:00:00.000Z";
 export const fixturePostTags: Record<number, PostTag[]> = {
@@ -59,6 +60,10 @@ export interface MockState {
   scheduledRules?: Record<number, ScheduledPostingRules>;
   managementRecords?: Partial<Record<number | "platform", ManagementRecord[]>>;
   protectedUserIds?: number[];
+  moderationHistory?: Record<string, ModerationHistory>;
+  moderationPolicies?: Record<number, CommunityModerationPolicy>;
+  sensitiveWords?: Partial<Record<number | "platform", SensitiveWord[]>>;
+  rejectedSubmissions?: Record<number, ModerationAuditEntry[]>;
   pages: Record<string, MockPage>;
 }
 

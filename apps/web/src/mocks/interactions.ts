@@ -1,12 +1,13 @@
 import type {
   Comment, CommentWriteResult, CreateCommentInput, InteractionPermission, Post, PostInteractionState,
-  PostInteractionSummary, PostRatingState, RatingSummary, SubmitPostRatingInput, UpdateCommentInput, User,
+  OwnCommentStatus, PostInteractionSummary, PostRatingState, RatingSummary, SubmitPostRatingInput, UpdateCommentInput, User,
 } from "@perfectly/contracts";
 import { isPublicComment, isReadableComment, rootAllowsReplies } from "./comment-visibility";
 import { describeAttachments, readAttachmentInput } from "./files";
+import { authorNotice, evaluateSubmission, recordSubmission } from "./moderation-engine";
 import { viewerKey, type MockComment, type MockState } from "./fixtures";
 import {
-  archivedPostSection, body, canManage, inputText, membershipOf, MockError, paginate, positiveInt, publicPost,
+  archivedPostSection, body, canManage, inputText, isPublicPost, membershipOf, MockError, paginate, positiveInt, publicPost,
   sessionAccount, type MockContext, type MockRoute,
 } from "./router";
 
@@ -85,6 +86,7 @@ function describeComment(state: MockState, post: Post, comment: MockComment, use
   const author = state.accounts.find((account) => account.user.id === comment.authorId)?.user;
   const deleted = status === "DELETED";
   const isOwner = user?.id === comment.authorId;
+  const moderation = isOwner ? authorNotice(state, "COMMENT", id) : undefined;
   const canParticipate = commentPermission(state, post, user).allowed;
   return {
     id, postId, parentId, status, createdAt, updatedAt,
@@ -100,6 +102,7 @@ function describeComment(state: MockState, post: Post, comment: MockComment, use
       edit: !deleted && isOwner && canParticipate,
       remove: !deleted && Boolean(user && (canManage(state, post.community.id, user) || (isOwner && canParticipate))),
     },
+    ...(moderation ? { moderation } : {}),
   };
 }
 
@@ -139,6 +142,21 @@ function requireCommentPermission(state: MockState, post: Post, user: User) {
 }
 
 export const interactionRoutes: MockRoute[] = [
+  ["GET", /^\/comments\/mine$/, (context) => {
+    const { state, query } = context;
+    const { user } = sessionAccount(context).account;
+    const rows: OwnCommentStatus[] = (state.comments ?? []).filter(({ authorId }) => user.id === authorId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id).map((comment) => {
+        const post = state.posts.find(({ id }) => id === comment.postId);
+        const available = Boolean(post && isPublicPost(state, post));
+        const moderatorNotice = authorNotice(state, "COMMENT", comment.id);
+        const notice = moderatorNotice?.result === comment.status ? moderatorNotice : { result: comment.status,
+          reason: { PUBLISHED: "评论已发布", PENDING: "评论待审核", HIDDEN: "评论已隐藏", DELETED: "评论已删除", REJECTED: "评论未通过审核" }[comment.status] };
+        return { id: comment.id, postId: comment.postId, postTitle: available ? post?.title ?? null : null,
+          body: comment.status === "DELETED" ? null : comment.body, publicPost: available, createdAt: comment.createdAt, moderation: notice };
+      });
+    return paginate(rows, query);
+  }],
   ["GET", /^\/posts\/(\d+)\/interaction$/, (context): PostInteractionState => {
     const { state, params } = context;
     const post = publicPost(state, positiveInt(params[1]));
@@ -179,13 +197,16 @@ export const interactionRoutes: MockRoute[] = [
       if (root.parentId !== null || root.status !== "PUBLISHED") throw new MockError(409, "回复目标已不可用");
     }
     const content = commentContent(state, post, user, data);
+    const evaluation = evaluateSubmission(state, post.community.id, content.body ?? "",
+      Boolean(state.interactionRules?.[post.id]?.reviewComments), context.moderationScenario);
     const now = new Date().toISOString();
     const comment: MockComment = {
       ...content, id: state.nextId++, postId: post.id, authorId: user.id, parentId: data.parentId,
-      status: state.interactionRules?.[post.id]?.reviewComments ? "PENDING" : "PUBLISHED",
+      status: evaluation.result,
       createdAt: now, updatedAt: now,
     };
     (state.comments ??= []).push(comment);
+    recordSubmission(state, "COMMENT", comment.id, evaluation);
     return { comment: describeComment(state, post, comment, user), commentCount: countComments(state, post.id) };
   }],
   ["PATCH", /^\/comments\/(\d+)$/, (context): CommentWriteResult => {
@@ -198,8 +219,10 @@ export const interactionRoutes: MockRoute[] = [
     requireCommentPermission(state, post, user);
     const data = readInput<UpdateCommentInput>(context, ["body", "attachments"]);
     const content = commentContent(state, post, user, data);
-    // The audit flow for temporarily hiding an edited root and its replies is handled by FE-09.
-    Object.assign(comment, content, { updatedAt: new Date().toISOString() });
+    const evaluation = evaluateSubmission(state, post.community.id, content.body ?? "",
+      Boolean(state.interactionRules?.[post.id]?.reviewComments), context.moderationScenario);
+    Object.assign(comment, content, { updatedAt: new Date().toISOString(), status: evaluation.result });
+    recordSubmission(state, "COMMENT", comment.id, evaluation);
     return { comment: describeComment(state, post, comment, user), commentCount: countComments(state, post.id) };
   }],
   ["DELETE", /^\/comments\/(\d+)$/, (context): CommentWriteResult => {

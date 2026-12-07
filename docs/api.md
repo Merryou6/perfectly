@@ -151,6 +151,15 @@ FE-03 扩展（仅模拟，后端待实现）。`membership.status` 为 `LEFT` �
 - `POST /communities/:id/administrators` 接收 `{ username, action: APPOINT|REVOKE, reason }`。任命有效账号，在指定社区建立或更新已批准的管理员关系，撤销后转为普通成员。所有者关系维持，所有权转让待另定。
 - `GET /records` 分页读取平台操作记录。
 
+## 内容审核与敏感词（FE-09，仅模拟，后端待实现）
+
+- `GET /management/moderation` 接收作者（用户名或昵称）、社区、分区、内容类型、状态、北京时间日期及分页。按发布时间、ID 倒序。指定社区时检查该社区权限。省略社区时平台查询全局，社区管理员仅查询可管理社区。
+- `GET /management/moderation/{posts|comments}/:id` 返回正文及媒体快照、模型调用记录、文本规则命中、处置历史及允许操作。`POST .../:id/review` 提交 `ReviewContentInput`，必带当前 `revision` 和非空原因。版本冲突返回 `409`。待审可通过、驳回、隐藏或删除，已发布可隐藏或删除，被隐藏或驳回可恢复或删除。删除不可恢复。所有复核追加记录并保留原模型结果。
+- `GET/PUT /management/communities/:id/moderation-policy` 读取或保存策略，变更只用于新提交。模型启用时低风险默认通过，中风险未配置默认人工，高风险固定人工复核。模型超时、失败、输出无效分别记录，降级可通过、驳回或转人工。基础校验和文本检查先于模型模拟。
+- `GET/POST /management/sensitive-words/{platform|communityId}` 查询或新增词条，`PUT/DELETE .../:id` 更新、停用或删除。平台词条全局适用且仅平台管理员维护，社区词条只在本社区匹配。模拟以 NFKC、大小写折叠和忽略空白及标点匹配文本。处理包括拦截、提示修改、转人工，拦截优先。拒绝提交返回通用文案。
+- `GET /management/communities/:id/rejected-submissions` 分页读取因规则拦截、未写入内容的记录。管理媒体读取使用 `GET /management/moderation/{posts|comments}/:id/files/:fileId` 及其 `/content?variant=original|poster`，每次核对管理权限和附件引用。
+- 作者通过本人帖子及 `GET /comments/mine` 获取公开处置说明。公开详情和列表只返回已发布内容；作者专用响应无命中词、模型理由或审核人资料。经管理删除的帖子保留作者状态条目，正文和媒体不可读。频道文本检查由 FE-17 接入。
+
 ## 帖子
 
 ### `GET /posts?page=1&pageSize=20&communityId=1&sectionId=2`
@@ -205,7 +214,7 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 
 ### `GET /posts/mine`、`GET /posts/mine/:id`（仅模拟，后端待实现）
 
-登录后分页查询本人帖子或打开本人帖子详情。返回已发布、待审核和隐藏的本人帖子，已删除和所属社区停用的帖子不返回。详情对非作者返回 `404`。公开详情和公开检索仍按公开状态返回。可选 `locked: true` 表示内容被锁定。FE-05 本人管理流程中，待审、隐藏、锁定或所属分区归档时编辑和删除返回 `409`，非作者的写操作返回 `403`。现有后端管理员权限沿用原接口，管理端操作属于 FE-09。
+登录后分页查询本人帖子或打开本人帖子详情。返回已发布、待审核、隐藏和驳回的本人帖子。经管理删除的帖子只返回状态条目，主动删除或所属社区停用的帖子不返回。详情对非作者返回 `404`。公开详情和检索仍只返回可见内容。可选 `locked: true` 表示内容被锁定。待审、隐藏、驳回、锁定或所属分区归档时，作者编辑和删除返回 `409`，非作者的写操作返回 `403`。现有后端管理员权限沿用原接口，FE-09 管理端使用新审核接口。
 
 ### `GET /communities/:id/tags`（仅模拟，后端待实现）
 

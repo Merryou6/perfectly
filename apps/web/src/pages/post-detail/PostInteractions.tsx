@@ -69,7 +69,9 @@ function PostComments({ post, initial }: { post: Post; initial: PostInteractionS
     const comment = result.comment;
     const parentId = comment?.parentId;
     if (parentId != null) setExpanded((current) => new Set([...current, parentId]));
-    setFeedback(comment?.status === "PENDING" ? "评论已提交，等待审核"
+    setFeedback(comment?.status === "REJECTED" ? comment.moderation?.reason ?? "评论未通过审核"
+      : comment?.status === "PENDING" ? "评论已提交，等待审核"
+      : comment?.moderation?.fallback ? comment.moderation.reason
       : target?.kind === "edit" ? "评论已保存" : parentId != null ? "回复已发布" : "评论已发布");
     setTarget(null);
   };

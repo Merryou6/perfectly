@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { AdminTabs, ManagementFrame, ManagementRecords } from "@/components/management/AdminUi";
+import { AdminRead, AdminTabs, ManagementFrame, ManagementRecords, useAdminRead } from "@/components/management/AdminUi";
+import { ContentReviewPanel } from "@/components/management/ContentReviewPanel";
+import { SensitiveWordsPanel } from "@/components/management/ModerationPolicyPanels";
 import { PageState } from "@/components/PageState";
 import { SessionState } from "@/components/SessionState";
 import { platformAdminApi } from "@/services/platform-admin";
-import { managementAvailable } from "@/services/management";
+import { communityAdminApi, managedCommunities, managementAvailable } from "@/services/management";
 import { PLATFORM_MANAGEMENT_PATH, useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
 import { PlatformUsers } from "./PlatformUsers";
@@ -12,6 +14,8 @@ import { PlatformCommunities } from "./PlatformCommunities";
 const tabs = [
   { id: "users", label: "用户管理" },
   { id: "communities", label: "平台社区" },
+  { id: "moderation", label: "平台内容审核" },
+  { id: "words", label: "平台词条" },
   { id: "records", label: "操作记录" },
 ] as const;
 
@@ -35,6 +39,26 @@ function PlatformAdmin() {
       {tab === "users" ? <PlatformUsers /> : null}
       {tab === "communities" ? <PlatformCommunities /> : null}
       {tab === "records" ? <ManagementRecords read={platformAdminApi.records} /> : null}
+      {tab === "moderation" ? <PlatformModeration /> : null}
+      {tab === "words" ? <SensitiveWordsPanel scope="platform" /> : null}
     </section>
   </>;
+}
+
+function PlatformModeration() {
+  const [communityId, setCommunity] = useState(0);
+  const choices = useAdminRead(managedCommunities, []);
+  return <AdminRead result={choices}>{(items) => <>
+    <label className="management-field">所属社区<select className="text-input" value={communityId}
+      onChange={(event) => setCommunity(Number(event.target.value))}>
+      <option value={0}>全部社区</option>
+      {items.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    </select></label>
+    {communityId ? <ScopedContent key={communityId} id={communityId} /> : <ContentReviewPanel />}
+  </>}</AdminRead>;
+}
+
+function ScopedContent({ id }: { id: number }) {
+  const context = useAdminRead((signal) => communityAdminApi.detail(id, signal), [id]);
+  return <AdminRead result={context}>{({ sections }) => <ContentReviewPanel communityId={id} sections={sections} />}</AdminRead>;
 }

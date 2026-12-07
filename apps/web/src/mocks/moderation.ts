@@ -1,0 +1,185 @@
+import type {
+  CommunityModerationPolicy, ModerationContentStatus, ModerationItem, ModerationItemDetail,
+  ModerationTargetType, ModerationVerdict, ReviewContentInput, SensitiveWord, SensitiveWordInput,
+} from "@perfectly/contracts";
+import { bool, fields, requireCommunityAdmin, requirePlatformAdmin, requiredText, userSummary } from "./admin-support";
+import { describeAttachments, moderationFile } from "./files";
+import type { MockState } from "./fixtures";
+import { addAudit, historyKey, historyOf, policyOf, wordKey, wordsOf } from "./moderation-engine";
+import { canManage, dateFilter, inputText, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
+
+const itemStatuses = ["PUBLISHED", "PENDING", "HIDDEN", "REJECTED", "DELETED"];
+const policyActions = ["PASS", "REVIEW", "REJECT"];
+
+function scopedUser(context: MockContext, communityId: number | null) {
+  if (communityId === null) return requirePlatformAdmin(context);
+  return requireCommunityAdmin(context, communityId).user;
+}
+
+function currentTarget(state: MockState, type: ModerationTargetType, id: number) {
+  const comment = type === "COMMENT" ? state.comments?.find((item) => item.id === id) : undefined;
+  const post = state.posts.find((post) => post.id === (comment?.postId ?? id));
+  if (!post || (type === "COMMENT" && !comment)) throw new MockError(404, "内容不存在");
+  return { post, comment, target: comment ?? post };
+}
+
+function contentItem(state: MockState, type: ModerationTargetType, id: number): ModerationItem {
+  const { post, comment, target } = currentTarget(state, type, id);
+  const authorId = comment?.authorId ?? post.author.id;
+  const author = state.accounts.find(({ user }) => user.id === authorId)?.user;
+  const history = historyOf(state, type, id);
+  return {
+    type, id, postId: post.id, communityId: post.community.id, sectionId: post.section.id,
+    author: author ? userSummary(author) : post.author,
+    title: type === "POST" ? post.title : null, body: target.body, status: target.status,
+    createdAt: target.createdAt, revision: `${target.updatedAt}:${history?.audit.at(-1)?.id ?? 0}`,
+  };
+}
+
+function scopedTarget(context: MockContext, type: ModerationTargetType, id: number) {
+  const item = contentItem(context.state, type, id);
+  const user = requireCommunityAdmin(context, item.communityId).user;
+  return { item, user };
+}
+
+function allowedFor(status: ModerationContentStatus): ModerationVerdict[] {
+  switch (status) {
+    case "PENDING": return ["PASS", "REJECT", "HIDE", "DELETE"];
+    case "PUBLISHED": return ["HIDE", "DELETE"];
+    case "HIDDEN":
+    case "REJECTED": return ["RESTORE", "DELETE"];
+    default: return [];
+  }
+}
+
+function detail(state: MockState, item: ModerationItem): ModerationItemDetail {
+  const { target } = currentTarget(state, item.type, item.id);
+  const history = historyOf(state, item.type, item.id);
+  return { ...item, attachments: describeAttachments(state, target.attachments) ?? [],
+    reviews: history?.reviews ?? [], audit: history?.audit ?? [], allowed: allowedFor(item.status) };
+}
+
+function requireScope(context: MockContext) {
+  const { state, query } = context;
+  const { user } = sessionAccount(context).account;
+  const scope = query.get("communityId");
+  const communityId = scope === null ? null : positiveInt(scope);
+  if (communityId === null && user.role !== "ADMIN") {
+    if (!state.communities.some(({ id }) => canManage(state, id, user))) throw new MockError(403, "需要社区管理权限");
+  } else scopedUser(context, communityId);
+  return { communityId, user };
+}
+
+function readItems(context: MockContext) {
+  const { state, query } = context;
+  const { communityId, user } = requireScope(context);
+  const type = query.get("type");
+  const status = query.get("status");
+  if (type && type !== "POST" && type !== "COMMENT") throw new MockError(400, "内容类型无效");
+  if (status && !itemStatuses.includes(status)) throw new MockError(400, "内容状态无效");
+  const sectionId = query.has("sectionId") ? positiveInt(query.get("sectionId")) : null;
+  const author = inputText(query.get("author") ?? "", 64, "作者").toLowerCase();
+  const inRange = dateFilter(query);
+  const scopedPosts = state.posts.filter((post) => (communityId === null || post.community.id === communityId) &&
+    canManage(state, post.community.id, user) && (sectionId === null || sectionId === post.section.id));
+  const ids = new Set(scopedPosts.map(({ id }) => id));
+  const posts = type === "COMMENT" ? [] : scopedPosts.map(({ id }) => contentItem(state, "POST", id));
+  const comments = type === "POST" ? [] : (state.comments ?? []).filter(({ postId }) => ids.has(postId)).map(({ id }) => contentItem(state, "COMMENT", id));
+  return paginate([...posts, ...comments].filter((row) => (!status || status === row.status) &&
+    (row.author.username.toLowerCase().includes(author) || row.author.displayName.toLowerCase().includes(author)) &&
+    inRange(row.createdAt)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id), query);
+}
+
+function typeOf(value: string): ModerationTargetType {
+  return value === "posts" ? "POST" : "COMMENT";
+}
+
+function savePolicy(context: MockContext) {
+  const { state } = context;
+  const { community } = requireCommunityAdmin(context);
+  const data = fields<CommunityModerationPolicy>(context, "enabled", "lowAction", "mediumAction", "highAction", "fallbackAction");
+  const enabled = bool(data.enabled);
+  if (!policyActions.includes(data.lowAction) ||
+      (data.mediumAction !== null && !policyActions.includes(data.mediumAction)) ||
+      data.highAction !== "REVIEW" || !policyActions.includes(data.fallbackAction)) {
+    throw new MockError(400, "风险分流配置无效");
+  }
+  return (state.moderationPolicies ??= {})[community.id] = { ...data, enabled };
+}
+
+function wordScope(context: MockContext) {
+  const scope = context.params[1] === "platform" ? "platform" : positiveInt(context.params[1]);
+  if (scope === "platform") requirePlatformAdmin(context);
+  else requireCommunityAdmin(context, scope);
+  return scope;
+}
+
+function saveWord(context: MockContext) {
+  const { state, params } = context;
+  const scope = wordScope(context);
+  const existing = wordsOf(state, scope);
+  const wordId = params[2] ? positiveInt(params[2]) : undefined;
+  const previous = existing.find(({ id }) => id === wordId);
+  if (wordId !== undefined && !previous) throw new MockError(404, "该作用域没有此词条");
+  const { term: raw, action, enabled } = fields<SensitiveWordInput>(context, "term", "action", "enabled");
+  const term = requiredText(raw, 64, "词条");
+  const key = wordKey(term);
+  if (!["BLOCK", "REVISE", "REVIEW"].includes(action)) throw new MockError(400, "词条处理方式无效");
+  const active = bool(enabled);
+  if (existing.some((word) => word.id !== wordId && wordKey(word.term) === key)) throw new MockError(409, "同一作用域已存在此词条");
+  const next: SensitiveWord = { id: wordId ?? state.nextId++, term, action, enabled: active, scope: scope === "platform" ? "PLATFORM" : "COMMUNITY" };
+  (state.sensitiveWords ??= {})[scope] = previous ? existing.map((word) => word.id === wordId ? next : word) : [...existing, next];
+  return next;
+}
+
+export const moderationRoutes: MockRoute[] = [
+  ["GET", /^\/management\/moderation$/, readItems],
+  ["GET", /^\/management\/moderation\/(posts|comments)\/(\d+)\/files\/(\d+)(\/content)?$/, (context) => {
+    const [, kind, itemId, fileId, content] = context.params;
+    const { state } = context;
+    const { item } = scopedTarget(context, typeOf(kind), positiveInt(itemId));
+    const id = positiveInt(fileId);
+    const { target } = currentTarget(state, item.type, item.id);
+    if (!target.attachments?.some(({ fileId }) => fileId === id)) throw new MockError(404, "没有此关联附件");
+    return moderationFile(context, id, Boolean(content));
+  }],
+  ["GET", /^\/management\/moderation\/(posts|comments)\/(\d+)$/, (context) => {
+    const { item } = scopedTarget(context, typeOf(context.params[1]), positiveInt(context.params[2]));
+    return detail(context.state, item);
+  }],
+  ["POST", /^\/management\/moderation\/(posts|comments)\/(\d+)\/review$/, (context) => {
+    const { state, params } = context;
+    const type = typeOf(params[1]);
+    const id = positiveInt(params[2]);
+    const { item, user } = scopedTarget(context, type, id);
+    const { verdict, revision, reason: raw } = fields<ReviewContentInput>(context, "verdict", "revision", "reason");
+    if (item.revision !== revision || !allowedFor(item.status).includes(verdict)) throw new MockError(409, "内容已有变化，请重新读取");
+    const reason = requiredText(raw, 255, "处理原因");
+    const stateByVerdict = { PASS: "PUBLISHED", REJECT: "REJECTED", HIDE: "HIDDEN", DELETE: "DELETED", RESTORE: "PUBLISHED" } as const;
+    const history = ((state.moderationHistory ??= {})[historyKey(type, id)] ??= { audit: [], reviews: [] });
+    const { target } = currentTarget(state, type, id);
+    target.status = stateByVerdict[verdict];
+    target.updatedAt = new Date().toISOString();
+    addAudit(state, history, { source: "MANUAL", verdict, reason, actor: { id: user.id, displayName: user.displayName },
+      matches: [], modelReviewId: history.reviews.at(-1)?.id ?? null });
+    history.notice = { reason, result: target.status };
+    return detail(state, contentItem(state, type, id));
+  }],
+  ["GET", /^\/management\/communities\/(\d+)\/moderation-policy$/, (context) => policyOf(context.state, requireCommunityAdmin(context).community.id)],
+  ["PUT", /^\/management\/communities\/(\d+)\/moderation-policy$/, savePolicy],
+  ["GET", /^\/management\/sensitive-words\/(platform|\d+)$/, (context) => paginate(wordsOf(context.state, wordScope(context)), context.query)],
+  ["POST", /^\/management\/sensitive-words\/(platform|\d+)$/, saveWord],
+  ["PUT", /^\/management\/sensitive-words\/(platform|\d+)\/(\d+)$/, saveWord],
+  ["DELETE", /^\/management\/sensitive-words\/(platform|\d+)\/(\d+)$/, (context) => {
+    const scope = wordScope(context);
+    const id = positiveInt(context.params[2]);
+    const words = wordsOf(context.state, scope);
+    if (!words.some((word) => word.id === id)) throw new MockError(404, "该作用域没有此词条");
+    (context.state.sensitiveWords ??= {})[scope] = words.filter((word) => word.id !== id);
+    return null;
+  }],
+  ["GET", /^\/management\/communities\/(\d+)\/rejected-submissions$/, (context) => {
+    const { community } = requireCommunityAdmin(context);
+    return paginate(context.state.rejectedSubmissions?.[community.id] ?? [], context.query);
+  }],
+];

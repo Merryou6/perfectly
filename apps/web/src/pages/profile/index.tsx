@@ -9,7 +9,7 @@ import { SessionState } from "@/components/SessionState";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
 import { useUploads } from "@/components/media/useUploads";
 import { authApi, postExtensionsAvailable } from "@/services/api";
-import { backOrHome, MY_POSTS_PATH, PROFILE_PATH, useSignedInRoute } from "@/services/navigation";
+import { backOrHome, MY_COMMENTS_PATH, MY_POSTS_PATH, PROFILE_PATH, useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
 import {
   AVATAR_URL_LIMIT, characterCount, DISPLAY_NAME_LIMIT, isAvatarUrl, isStrongPassword, PASSWORD_HINT, PASSWORD_LIMIT,
@@ -153,10 +153,12 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
         </div>
         <div className="profile-identity__actions">
           {postExtensionsAvailable ? (
-            <button type="button" className="secondary-button" disabled={Boolean(pending)}
-              onClick={() => void Taro.navigateTo({ url: MY_POSTS_PATH })}>
-              我的帖子
-            </button>
+            <>
+              <button type="button" className="secondary-button" disabled={Boolean(pending)}
+                onClick={() => void Taro.navigateTo({ url: MY_POSTS_PATH })}>我的帖子</button>
+              <button type="button" className="secondary-button" disabled={Boolean(pending)}
+                onClick={() => void Taro.navigateTo({ url: MY_COMMENTS_PATH })}>我的评论</button>
+            </>
           ) : null}
           <button type="button" className="secondary-button" onClick={logout} disabled={Boolean(pending)}>
             <LogOut size={16} aria-hidden="true" />

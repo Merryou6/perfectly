@@ -3,7 +3,7 @@ import type {
   Comment, CommentWriteResult, CommunitySummary, CommunityViewerState, CreateCommentInput, CreatePostInput, JoinCommunityInput,
   JoinCommunityResult, LeaveCommunityResult, ListCommentsQuery, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
   Post, PostInteractionState, PostRatingState, PostTagOptions, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
-  SubmitPostRatingInput, UpdateCommentInput,
+  OwnCommentStatus, SubmitPostRatingInput, UpdateCommentInput,
   SavePageDraftInput, UpdatePostInput, UpdateProfileInput, User,
 } from "@perfectly/contracts";
 import { request } from "./request";
@@ -83,6 +83,8 @@ export const postExtensionsApi = {
 };
 
 export const interactionsApi = {
+  mine: (query: PaginationQuery, signal: AbortSignal) =>
+    postExtension<PageResult<OwnCommentStatus>>({ path: `/comments/mine${queryString(query)}`, auth: true, signal }),
   get: (postId: number, signal: AbortSignal) =>
     postExtension<PostInteractionState>({ path: `/posts/${postId}/interaction`, auth: true, signal }),
   comments: (postId: number, query: ListCommentsQuery, signal: AbortSignal) =>

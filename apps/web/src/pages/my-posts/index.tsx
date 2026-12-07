@@ -40,7 +40,9 @@ export default function MyPostsPage() {
             onOpen={openPost}
             renderStatus={(post) => {
               const restriction = postRestriction(post);
-              return restriction ? <p className="my-post-restriction">{restriction}</p> : null;
+              return restriction || post.moderation ? <p className="my-post-restriction">
+                {[restriction, post.moderation?.reason].filter(Boolean).join(" ")}
+              </p> : null;
             }}
           /> : <SessionState allowSwitch />}
       </main>

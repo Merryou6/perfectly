@@ -4,9 +4,10 @@ import { viewerKey, type MockState } from "./fixtures";
 import { characterCount } from "../utils/account";
 import type { MediaStorage } from "./media-storage";
 import type { MediaScenario } from "./files";
+import type { ModerationScenario } from "./moderation-engine";
 
 export class MockError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly persist = false) { super(message); }
 }
 
 export interface MockContext {
@@ -16,6 +17,7 @@ export interface MockContext {
   params: RegExpExecArray;
   media: MediaStorage;
   mediaScenario?: MediaScenario;
+  moderationScenario?: ModerationScenario;
 }
 
 export type MockRoute = [

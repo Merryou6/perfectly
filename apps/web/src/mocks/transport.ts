@@ -9,16 +9,20 @@ import { interactionRoutes } from "./interactions";
 import { inMemoryMedia, type MediaStorage } from "./media-storage";
 import { postRoutes } from "./posts";
 import { platformAdminRoutes } from "./platform-admin";
+import { moderationRoutes } from "./moderation";
+import type { ModerationScenario } from "./moderation-engine";
 import { MockError } from "./router";
 import { wait } from "./wait";
 
-const routes = [...authRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...postRoutes, ...interactionRoutes, ...cardRoutes, ...fileRoutes];
+const routes = [...authRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
+  ...postRoutes, ...interactionRoutes, ...cardRoutes, ...fileRoutes];
 
 export interface MockScenario {
   method: TransportRequest["method"];
   path: string;
   delayMs?: number;
   media?: MediaScenario;
+  moderation?: ModerationScenario;
   failure?: { status: number; message: string } | "network" | "timeout";
 }
 
@@ -76,7 +80,8 @@ export function createMockTransport({
 
     try {
       const [, pattern, handler] = route;
-      const result = handler({ state, request, query, params: pattern.exec(pathname)!, media, mediaScenario: scenario?.media });
+      const result = handler({ state, request, query, params: pattern.exec(pathname)!, media,
+        mediaScenario: scenario?.media, moderationScenario: scenario?.moderation });
       const data = result instanceof Promise ? await result : result;
       signal.throwIfAborted();
       if (request.method !== "GET") onWrite(state);
@@ -86,6 +91,7 @@ export function createMockTransport({
       };
     } catch (error) {
       if (!(error instanceof MockError)) throw error;
+      if (error.persist) onWrite(state);
       return errorResponse(error.status, error.message);
     }
   };

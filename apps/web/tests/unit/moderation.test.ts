@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type {
+  AuthSession, CommentWriteResult, ModerationAuditEntry, ModerationItemDetail, PageResult, Post, SensitiveWord,
+} from "@perfectly/contracts";
+import { createMockTransport } from "../../src/mocks/transport";
+import { createRequest } from "../../src/services/transport";
+
+test("moderation separates public state, model failures, scope and reviewer history", async () => {
+  const mock = createMockTransport();
+  let token = "";
+  const request = createRequest(mock.send, { getToken: () => token, invalidate: () => { token = ""; } });
+  const login = async (username: string) => {
+    token = (await request<AuthSession>({ path: "/auth/login", method: "POST", data: { username, password: "demo12345" } })).token;
+    return token;
+  };
+  const read = <T>(path: string) => request<T>({ path, auth: true });
+  const write = <T>(path: string, data: object, method: "POST" | "PUT" | "DELETE" = "POST") => request<T>({ path, data, method, auth: true });
+  const create = (body: string, communityId = 1, sectionId = 1) => write<Post>("/posts", { body, communityId, sectionId });
+  const posts = "/management/moderation/posts";
+  const detail = (id: number) => read<ModerationItemDetail>(`${posts}/${id}`);
+  const mod = (item: ModerationItemDetail, verdict: string, reason: string) =>
+    write<ModerationItemDetail>(`${posts}/${item.id}/review`, { verdict, reason, revision: item.revision });
+  const writer = await login("demo");
+  mock.enqueue({ method: "POST", path: "/posts", moderation: { status: "SUCCESS", risk: "HIGH", labels: ["高风险场景"] } });
+  const high = await create("高风险模拟");
+  assert.equal(high.status, "PENDING");
+  await assert.rejects(read(`/posts/${high.id}`), { statusCode: 404 });
+  await assert.rejects(detail(high.id), { statusCode: 403 });
+  assert.equal((await read<Post>(`/posts/mine/${high.id}`)).moderation?.result, "PENDING");
+  mock.enqueue({ method: "POST", path: "/posts", moderation: { status: "SUCCESS", risk: "MEDIUM" } });
+  assert.equal((await create("默认中风险")).status, "PENDING");
+  const moderator = await login("momo");
+  const original = await detail(high.id);
+  assert.equal(original.reviews[0].risk, "HIGH");
+  assert.deepEqual(original.reviews[0].labels, ["高风险场景"]);
+  await assert.rejects(mod(original, "PASS", ""), { statusCode: 400 });
+  const approved = await mod(original, "PASS", "复核通过");
+  assert.equal(approved.status, "PUBLISHED");
+  assert.deepEqual(approved.reviews, original.reviews);
+  assert.equal(approved.audit.at(-1)?.source, "MANUAL");
+  await assert.rejects(mod(original, "HIDE", "旧版本"), { statusCode: 409 });
+  const hidden = await mod(approved, "HIDE", "需隐藏");
+  await assert.rejects(read(`/posts/${high.id}`), { statusCode: 404 });
+  const restored = await mod(hidden, "RESTORE", "已核实");
+  const deleted = await mod(restored, "DELETE", "删除记录");
+  assert.deepEqual(deleted.allowed, []);
+  assert.equal(deleted.audit.length, 5);
+  token = writer;
+  const removed = await read<Post>(`/posts/mine/${high.id}`);
+  assert.equal(removed.body, "");
+  assert.equal(removed.moderation?.reason, "删除记录");
+  assert.equal("reviews" in removed, false);
+
+  for (const status of ["TIMEOUT", "ERROR", "INVALID_OUTPUT"] as const) {
+    mock.enqueue({ method: "POST", path: "/posts", moderation: { status } });
+    const fallback = await create(status);
+    assert.equal(fallback.status, "PUBLISHED");
+    assert.equal(fallback.moderation?.reason, "内容已通过降级审核");
+    token = moderator;
+    const fallbackDetail = await detail(fallback.id);
+    assert.equal(fallbackDetail.reviews[0].status, status);
+    assert.equal(fallbackDetail.reviews[0].risk, null);
+    assert.equal(fallbackDetail.audit[0].source, "FALLBACK");
+    token = writer;
+  }
+  token = moderator;
+  await assert.rejects(read("/management/sensitive-words/platform"), { statusCode: 403 });
+  await assert.rejects(write("/management/sensitive-words/2", { term: "越权", action: "BLOCK", enabled: true }), { statusCode: 403 });
+  const word = await write<SensitiveWord>("/management/sensitive-words/1", { term: "样本甲", action: "BLOCK", enabled: true });
+  assert.equal(word.scope, "COMMUNITY");
+  token = writer;
+  await assert.rejects(create("样 本·甲"), { statusCode: 422, message: "内容未通过文本检查" });
+  assert.equal((await create("样 本·甲", 2, 3)).status, "PUBLISHED");
+  token = moderator;
+  const blocks = await read<PageResult<ModerationAuditEntry>>("/management/communities/1/rejected-submissions");
+  assert.equal(blocks.items[0].matches[0].term, "样本甲");
+  await write("/management/sensitive-words/1/" + word.id, { term: "样本甲", action: "REVIEW", enabled: true }, "PUT");
+  token = writer;
+  mock.enqueue({ method: "POST", path: "/posts/25/comments", moderation: { status: "INVALID_OUTPUT" } });
+  const comment = await write<CommentWriteResult>("/posts/25/comments", { parentId: null, body: "样本甲", attachments: [] });
+  assert.equal(comment.comment?.status, "PENDING");
+  token = moderator;
+  const commentPath = "/management/moderation/comments/" + comment.comment!.id;
+  const inspected = await read<ModerationItemDetail>(commentPath);
+  assert.equal(inspected.reviews[0].status, "INVALID_OUTPUT");
+  assert.equal(inspected.audit[0].matches[0].scope, "COMMUNITY");
+  await write(commentPath + "/review", { verdict: "REJECT", reason: "未通过审核", revision: inspected.revision });
+  token = writer;
+  const own = await read<PageResult<{ moderation: { reason: string } }>>("/comments/mine");
+  assert.equal(own.items[0].moderation.reason, "未通过审核");
+
+  const policyPath = "/management/communities/1/moderation-policy";
+  const policy = { enabled: true, lowAction: "PASS", mediumAction: null, highAction: "REVIEW" };
+  token = moderator;
+  await write(policyPath, { ...policy, fallbackAction: "REVIEW" }, "PUT");
+  token = writer;
+  mock.enqueue({ method: "POST", path: "/posts", moderation: { status: "TIMEOUT" } });
+  const queued = await create("降级后转人工");
+  assert.equal(queued.status, "PENDING");
+  token = moderator;
+  await write(policyPath, { ...policy, fallbackAction: "REJECT" }, "PUT");
+  assert.equal((await detail(queued.id)).status, "PENDING");
+  token = writer;
+  mock.enqueue({ method: "POST", path: "/posts", moderation: { status: "ERROR" } });
+  const denied = await create("降级后驳回");
+  assert.equal(denied.status, "REJECTED");
+  token = moderator;
+  assert.equal((await detail(denied.id)).audit[0].source, "FALLBACK");
+
+  await login("admin");
+  const global = await write<SensitiveWord>("/management/sensitive-words/platform", { term: "共用文本", action: "REVISE", enabled: true });
+  token = writer;
+  await assert.rejects(create("共用文本", 2, 3), { statusCode: 422, message: "请修改内容后重新提交" });
+  token = moderator;
+  await assert.rejects(write("/management/sensitive-words/platform/" + global.id, {}, "DELETE"), { statusCode: 403 });
+  await login("admin");
+  await write("/management/sensitive-words/platform/" + global.id, {}, "DELETE");
+  token = writer;
+  assert.equal((await create("共用文本", 2, 3)).status, "PUBLISHED");
+});

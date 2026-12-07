@@ -2,6 +2,8 @@ import { useCallback, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import type { CommunityAdminDetail, ManagedCommunityChoice } from "@perfectly/contracts";
 import { AdminRead, AdminTabs, ManagementFrame, ManagementRecords, useAdminRead } from "@/components/management/AdminUi";
+import { ContentReviewPanel } from "@/components/management/ContentReviewPanel";
+import { ModerationPolicyPanel, RejectedSubmissions, SensitiveWordsPanel } from "@/components/management/ModerationPolicyPanels";
 import { PageState } from "@/components/PageState";
 import { SessionState } from "@/components/SessionState";
 import { communityAdminApi, communityManagementPath, managedCommunities, managementAvailable } from "@/services/management";
@@ -16,6 +18,10 @@ const tabs = [
   { id: "members", label: "成员" },
   { id: "sections", label: "分区和规则" },
   { id: "tags", label: "标签" },
+  { id: "moderation", label: "内容审核" },
+  { id: "policy", label: "审核策略" },
+  { id: "words", label: "社区词条" },
+  { id: "blocked", label: "文本拦截记录" },
   { id: "records", label: "操作记录" },
 ] as const;
 type Tab = typeof tabs[number]["id"];
@@ -75,6 +81,10 @@ function CommunityAdmin({ id }: { id: number }) {
       {tab === "members" ? <MemberPanel id={id} /> : null}
       {tab === "sections" ? <SectionsPanel community={data} update={update} /> : null}
       {tab === "tags" ? <TagsPanel community={data} update={update} /> : null}
+      {tab === "moderation" ? <ContentReviewPanel communityId={id} sections={data.sections} /> : null}
+      {tab === "policy" ? <ModerationPolicyPanel id={id} /> : null}
+      {tab === "words" ? <SensitiveWordsPanel scope={id} /> : null}
+      {tab === "blocked" ? <RejectedSubmissions communityId={id} /> : null}
       {tab === "records" ? <ManagementRecords read={records} /> : null}
     </section>
   </>}</AdminRead>;

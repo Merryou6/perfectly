@@ -83,6 +83,15 @@ function readableFile(context: MockContext) {
   return file;
 }
 
+function knownFileContent({ request, query, media }: MockContext, file: MockFile) {
+  return readFileContent(file, query.get("variant"), media, request.signal!);
+}
+
+export function moderationFile(context: MockContext, id: number, content = false) {
+  const file = resolveFile(context.state, id);
+  return content ? knownFileContent(context, file) : describeFile(file);
+}
+
 export function avatarFileId(state: MockState, value: unknown, userId: number) {
   const id = positiveInt(value);
   const file = resolveFile(state, id);
@@ -186,25 +195,25 @@ export const fileRoutes: MockRoute[] = [
     }
   }],
   ["GET", /^\/files\/(\d+)$/, (context) => describeFile(readableFile(context))],
-  ["GET", /^\/files\/(\d+)\/content$/, async (context) => {
-    const file = readableFile(context);
-    const variant = context.query.get("variant");
-    if (variant !== "original" && variant !== "poster") throw new MockError(400, "文件读取类型无效");
-    if (file.summary.availability === "QUARANTINED") throw new MockError(403, "文件已隔离");
-    if (file.summary.availability === "DELETED") throw new MockError(404, "文件已删除");
-    if (file.contentError) throw new MockError(file.contentError, "媒体访问已失效");
-    const summary = describeFile(file);
-    if (summary.video && summary.video.status !== "READY") throw new MockError(409, "视频暂不可播放");
-    const bytes = await context.media.get(summary.id);
-    if (!bytes) throw new MockError(404, "文件内容不存在");
-    if (variant === "poster") {
-      if (!summary.video?.hasPoster || typeof document === "undefined") throw new MockError(404, "没有视频封面");
-      try {
-        return await videoPoster(bytes, context.request.signal!);
-      } catch {
-        throw new MockError(422, "无法读取视频封面");
-      }
-    }
-    return bytes;
-  }],
+  ["GET", /^\/files\/(\d+)\/content$/, (context) => knownFileContent(context, readableFile(context))],
 ];
+
+async function readFileContent(file: MockFile, variant: string | null, media: MockContext["media"], signal: AbortSignal) {
+  if (variant !== "original" && variant !== "poster") throw new MockError(400, "文件读取类型无效");
+  if (file.summary.availability === "QUARANTINED") throw new MockError(403, "文件已隔离");
+  if (file.summary.availability === "DELETED") throw new MockError(404, "文件已删除");
+  if (file.contentError) throw new MockError(file.contentError, "媒体访问已失效");
+  const summary = describeFile(file);
+  if (summary.video && summary.video.status !== "READY") throw new MockError(409, "视频暂不可播放");
+  const bytes = await media.get(summary.id);
+  if (!bytes) throw new MockError(404, "文件内容不存在");
+  if (variant === "poster") {
+    if (!summary.video?.hasPoster || typeof document === "undefined") throw new MockError(404, "没有视频封面");
+    try {
+      return await videoPoster(bytes, signal);
+    } catch {
+      throw new MockError(422, "无法读取视频封面");
+    }
+  }
+  return bytes;
+}

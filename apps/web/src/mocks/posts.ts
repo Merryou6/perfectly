@@ -3,6 +3,7 @@ import { tagsIn, type MockState } from "./fixtures";
 import { effectiveRules } from "./community-admin";
 import { describeAttachments, readAttachmentInput } from "./files";
 import { interactionSummary } from "./interactions";
+import { authorNotice, evaluateSubmission, recordSubmission } from "./moderation-engine";
 import { isReadyAttachment } from "../utils/attachments";
 import {
   activeSectionOf, archivedPostSection, body, canManage, communityById, dateFilter, inputText, membershipOf, MockError, paginate,
@@ -10,10 +11,27 @@ import {
 } from "./router";
 
 function ownPost(state: MockState, id: number, authorId: number) {
-  const post = state.posts.find((item) => item.id === id && item.author.id === authorId && item.status !== "DELETED");
+  const post = state.posts.find((item) => item.id === id && item.author.id === authorId && ownedStatus(state, item));
   if (!post) throw new MockError(404, "帖子不存在或已删除");
   communityById(state, post.community.id);
   return post;
+}
+
+function ownedStatus(state: MockState, post: Post) {
+  return post.status !== "DELETED" || authorNotice(state, "POST", post.id)?.result === "DELETED";
+}
+
+function describeOwnedPost(state: MockState, post: Post) {
+  const moderation = authorNotice(state, "POST", post.id);
+  const result = describePost(state, post);
+  if (post.status === "DELETED") return { ...result, body: "", attachments: [], tags: [], moderation };
+  return { ...result, ...(moderation ? { moderation } : {}) };
+}
+
+function describeSubmission(state: MockState, post: Post) {
+  const notice = authorNotice(state, "POST", post.id);
+  return post.status === "PUBLISHED" && !notice?.fallback
+    ? describePost(state, post) : describeOwnedPost(state, post);
 }
 
 function editablePost(context: MockContext) {
@@ -84,11 +102,11 @@ function readFields<T extends object>(context: MockContext, allowed: Array<keyof
   return data;
 }
 
-function postPage(state: MockState, posts: Post[], query: URLSearchParams) {
+function postPage(state: MockState, posts: Post[], query: URLSearchParams, owned = false) {
   const result = paginate(posts.sort((first, second) =>
     Date.parse(second.createdAt) - Date.parse(first.createdAt) || second.id - first.id,
   ), query);
-  return { ...result, items: result.items.map((post) => describePost(state, post)) };
+  return { ...result, items: result.items.map((post) => owned ? describeOwnedPost(state, post) : describePost(state, post)) };
 }
 
 export const postRoutes: MockRoute[] = [
@@ -122,13 +140,13 @@ export const postRoutes: MockRoute[] = [
     const { user } = sessionAccount(context).account;
     const communityIds = new Set(state.communities.filter(({ status }) => status === "NORMAL").map(({ id }) => id));
     return postPage(state, state.posts.filter((post) =>
-      post.author.id === user.id && post.status !== "DELETED" && communityIds.has(post.community.id),
-    ), query);
+      post.author.id === user.id && ownedStatus(state, post) && communityIds.has(post.community.id),
+    ), query, true);
   }],
   ["GET", /^\/posts\/mine\/(\d+)$/, (context) => {
     const { state, params } = context;
     const { user } = sessionAccount(context).account;
-    return describePost(state, ownPost(state, positiveInt(params[1]), user.id));
+    return describeOwnedPost(state, ownPost(state, positiveInt(params[1]), user.id));
   }],
   ["GET", /^\/posts\/(\d+)$/, ({ state, params }) => describePost(state, publicPost(state, positiveInt(params[1])))],
   ["POST", /^\/posts$/, (context) => {
@@ -150,10 +168,12 @@ export const postRoutes: MockRoute[] = [
     const rules = effectiveRules(state, section);
     validateContent(rules, "NORMAL", title, text, attachments);
     const tags = data.tagIds === undefined ? undefined : selectTags(state, community.id, data.tagIds);
+    const evaluation = evaluateSubmission(state, community.id, [title, text].filter(Boolean).join("\n"),
+      Boolean(rules?.reviewRequired), context.moderationScenario);
     const now = new Date().toISOString();
     const post: Post = {
       id: state.nextId++, title, body: text, postType: "NORMAL",
-      status: rules?.reviewRequired ? "PENDING" : "PUBLISHED",
+      status: evaluation.result,
       createdAt: now, updatedAt: now,
       author: {
         id: user.id, username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl,
@@ -165,7 +185,8 @@ export const postRoutes: MockRoute[] = [
       ...(tags !== undefined ? { tags } : {}),
     };
     state.posts.push(post);
-    return describePost(state, post);
+    recordSubmission(state, "POST", post.id, evaluation);
+    return describeSubmission(state, post);
   }],
   ["PATCH", /^\/posts\/(\d+)$/, (context) => {
     const { post, section, user } = editablePost(context);
@@ -182,13 +203,16 @@ export const postRoutes: MockRoute[] = [
     const tags = tagIds === undefined ? post.tags : selectTags(context.state, post.community.id, tagIds, post.tags);
     const rules = effectiveRules(context.state, section);
     validateContent(rules, post.postType, nextTitle, nextBody, nextAttachments);
+    const evaluation = evaluateSubmission(context.state, post.community.id, [nextTitle, nextBody].filter(Boolean).join("\n"),
+      Boolean(rules?.reviewRequired), context.moderationScenario);
     Object.assign(post, {
       title: nextTitle, body: nextBody, updatedAt: new Date().toISOString(),
-      status: rules?.reviewRequired ? "PENDING" : "PUBLISHED",
+      status: evaluation.result,
       ...(tags !== undefined ? { tags } : {}),
       ...(nextAttachments !== undefined ? { attachments: nextAttachments } : {}),
     });
-    return describePost(context.state, post);
+    recordSubmission(context.state, "POST", post.id, evaluation);
+    return describeSubmission(context.state, post);
   }],
   ["DELETE", /^\/posts\/(\d+)$/, (context) => {
     editablePost(context).post.status = "DELETED";

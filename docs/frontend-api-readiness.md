@@ -50,6 +50,8 @@ FE-07 的社区管理由 `/management/communities` 提供模拟响应。范围�
 
 FE-08 的平台账号查询、禁用、解禁、删除、社区创建、停用、启用、任命及平台记录使用 `/management/platform`。现有认证已检查账号状态和会话有效性，平台状态变更、会话撤销及社区任命接口待后端实现。
 
+FE-09 的 `/management/moderation`、社区审核策略、平台及社区词条、审核媒体和本人评论状态全部待后端实现。可在模拟发布或评论请求注入 `moderation: { status: "SUCCESS", risk: "HIGH" }`，或设置 `TIMEOUT`、`ERROR`、`INVALID_OUTPUT` 检查降级。模拟审核在传输的业务处理器内运行。
+
 ## 模拟账号和社区
 
 模拟账号的初始密码均为 `demo12345`。退出登录后可用访客身份浏览。账号跨社区的角色按成员记录分别判定。
