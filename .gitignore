@@ -12,3 +12,10 @@ apps/server/src/generated/
 apps/server/prisma/dev.db
 .local/
 *.log
+
+# Local development records and verification scripts
+/feature_list.json
+/progress.md
+/session-handoff.md
+/init.ps1
+/init.sh

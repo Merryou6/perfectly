@@ -25,7 +25,7 @@ node apps/web/tests/deployment/nginx.cjs
 
 ## 回归索引
 
-故事编号使用《用户故事文档 V1.3》的完整编号，区间含两端。每组列出本次复跑的主要用例，分阶段验收及共享契约可按故事编号在 `feature_list.json` 中反查。表中的测试文件位于 `apps/web/tests/e2e/`，后缀为 `.spec.ts`。前 23 个阶段的提交已逐一核对。FE-13 的实现合并在 `2280a5d`，FE-14 和 FE-15 的独立提交为 `781d11b` 和 `c3b70b3`，因此这三个阶段还用交付用例复查了实际操作。
+故事编号使用《用户故事文档 V1.3》的完整编号，区间含两端。表中的浏览器用例位于 `apps/web/tests/e2e/`，文件名后缀为 `.spec.ts`。
 
 | 用户故事 | 检查场景 | 浏览器用例 |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ node apps/web/tests/deployment/nginx.cjs
 
 ## 浏览器、静态站与性能检查
 
-- 2026-12-08，Windows 上使用 Playwright Chromium `159.0.8154.6` 执行 87 项模拟 H5 浏览器用例。统一入口 `./init.ps1` 退出 0，Prisma 生成、全仓类型检查、生产构建及 30 项单元测试通过。使用本机 Google Chrome `158.0.8127.108`、Microsoft Edge `158.0.4370.61`，各通过 17 项专项测试。卡片、统计、特殊帖、录音涂鸦和双向通话覆盖 `375×812`、`768×900`、`1440×900`，另测键盘登录。语音使用浏览器虚拟麦克风。复跑时启动 `pnpm dev:web:mock`，设置 `PERFECTLY_E2E_URL` 为其地址，`PERFECTLY_E2E_CHANNEL` 取 `chrome` 或 `msedge`，执行下列命令。
+- 2026-12-08，Windows 上使用 Playwright Chromium `159.0.8154.6` 执行 87 项模拟 H5 浏览器用例。Prisma 生成、全仓类型检查、生产构建和 30 项单元测试也通过。使用本机 Google Chrome `158.0.8127.108`、Microsoft Edge `158.0.4370.61`，各通过 17 项专项测试。卡片、统计、特殊帖、录音涂鸦和双向通话覆盖 `375×812`、`768×900`、`1440×900`，另测键盘登录。语音使用浏览器虚拟麦克风。复跑时启动 `pnpm dev:web:mock`，设置 `PERFECTLY_E2E_URL` 为其地址，`PERFECTLY_E2E_CHANNEL` 取 `chrome` 或 `msedge`，执行下列命令。
 
   ```sh
   pnpm --filter @perfectly/web exec playwright test card-data.spec.ts statistics.spec.ts delivery.spec.ts voice-channels.spec.ts

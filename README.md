@@ -2,8 +2,6 @@
 
 多媒体贴吧社区系统的可运行基础切片，按《软件架构文档 V0.6》和《用户故事文档 V1.3》收敛为“社区 -> 分区 -> 帖子”主模型。
 
-当前目标不是完成全部功能，而是先固定前后端共同依赖的身份、权限、数据模型、响应格式和接口边界。
-
 ## 当前范围
 
 - React + TypeScript + Taro H5 用户端
@@ -18,6 +16,8 @@
 - 共享 TypeScript 契约、数据库迁移和可重复种子数据
 
 后端待接入的功能包括评论、评分、文件上传、媒体转码、实时频道、事件回调、AI 审核、自然语言生成卡片和后台管理。这些模块沿现有边界继续实现，不直接修改主流程表结构。
+
+前后端并行开发。后端未实现的操作只用前端模拟响应验证，前端阶段验收通过后独立提交一个 commit，真实接口联调另行跟踪。
 
 ## 目录
 
@@ -119,16 +119,21 @@ H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` �
 pnpm --filter @perfectly/web exec playwright install chromium
 ```
 
-Linux 环境缺少 Chromium 系统依赖时可以使用 `playwright install --with-deps chromium`。之后运行 `pnpm test:web` 执行传输与模拟业务的单元测试，运行 `pnpm test:web:e2e` 自动在 `10186` 端口启动模拟 H5 并执行浏览器测试。两个命令也可通过 `./init.ps1` 或 `./init.sh` 一并执行。
+Linux 环境缺少 Chromium 系统依赖时可以使用 `playwright install --with-deps chromium`。之后运行 `pnpm test:web` 执行传输与模拟业务的单元测试，运行 `pnpm test:web:e2e` 自动在 `10186` 端口启动模拟 H5 并执行浏览器测试。
 
-## 常用检查
+## 仓库验证
+
+按本地启动步骤安装依赖并准备 `.env`。只运行验证时，`.env.example` 中的占位连接串即可用于生成 Prisma 客户端。
 
 ```bash
+pnpm db:generate
 pnpm typecheck
+pnpm test:web
 pnpm build
-pnpm --filter @perfectly/web build
-pnpm --filter @perfectly/server build
+pnpm test:web:e2e
 ```
+
+需要单独构建时，可运行 `pnpm --filter @perfectly/web build` 或 `pnpm --filter @perfectly/server build`。
 
 停止 Bash 环境中的本地数据库：
 
