@@ -1,11 +1,15 @@
 import type {
-  CardBinding, CardDataQuery, CommunityPageDraftState, CommunityPageSchema, PublishedCommunityPage, PublishPageInput,
-  RollbackPageInput, SavePageDraftInput, User,
+  CardBinding, CardDataQuery, CardGenerationAudit, CommunityPageDraftState, CommunityPageSchema,
+  GenerateCardDraftInput, GeneratedCardDraft, PublishedCommunityPage, PublishPageInput, RollbackPageInput,
+  SavePageDraftInput, User,
 } from "@perfectly/contracts";
 import { starterSchema, type MockPage } from "./fixtures";
 import { communityBackgroundId } from "./files";
 import { cardData, cardResources, resourceIssue } from "./card-data";
 import { schemaIssues } from "../utils/community-cards";
+import { cardPageLabels, cardSchemaDiff } from "../utils/card-schema-diff";
+import { generateCardSchema } from "./card-generation";
+import { wait } from "./wait";
 import {
   body, canManage, communityById, inputText, membershipOf, MockError, positiveInt, sessionAccount,
   type MockContext, type MockRoute,
@@ -47,6 +51,7 @@ function draftState(target: ReturnType<typeof pageContext>): CommunityPageDraftS
     draftSchema: page?.draft ?? starterSchema(community),
     published: published(pageKey, page),
     versions: page?.versions.slice(0, 12).map(({ summary }) => summary) ?? [],
+    ...(page?.draftGeneration ? { draftGeneration: page.draftGeneration } : {}),
   };
 }
 
@@ -77,17 +82,37 @@ function validateSchema(context: MockContext, communityId: number, schema: Commu
   })) };
 }
 
-function savePage(context: MockContext, target: ReturnType<typeof pageContext>, schema: CommunityPageSchema) {
+function savedGeneration(context: MockContext, target: ReturnType<typeof pageContext>, id: number | undefined) {
+  if (id === undefined) return undefined;
+  const draft = generatedDraft(context, target.key, id);
+  validateSchema(context, target.community.id, draft.schema);
+  if (draft.audit.basePublishedVersionId !== (target.page?.versions[0]?.summary.id ?? null)) {
+    throw new MockError(409, "线上版本已更新，请重新载入页面后再生成");
+  }
+  return draft.audit;
+}
+
+function generatedDraft(context: MockContext, key: string, value: unknown): GeneratedCardDraft {
+  const id = positiveInt(value);
+  const draft = context.state.cardGenerations?.[key]?.find(({ audit }) => audit.id === id);
+  if (!draft) throw new MockError(404, "此页面没有该生成草稿");
+  return draft;
+}
+
+function savePage(
+  context: MockContext, target: ReturnType<typeof pageContext>, schema: CommunityPageSchema, generation?: CardGenerationAudit,
+) {
   const { state } = context;
-  const page = target.page ?? { id: state.nextId++, draft: schema, versions: [] };
+  const page: MockPage = target.page ?? { id: state.nextId++, draft: schema, versions: [] };
   page.draft = schema;
+  page.draftGeneration = generation;
   state.pages[target.key] = page;
   return page;
 }
 
 function publishPage(
   context: MockContext, target: ReturnType<typeof pageContext>, user: User,
-  schema: CommunityPageSchema, changeSummary?: string,
+  schema: CommunityPageSchema, changeSummary?: string, generation?: CardGenerationAudit,
 ) {
   const note = changeSummary == null ? null : inputText(changeSummary, 255, "变更说明") || null;
   const page = savePage(context, target, schema);
@@ -100,9 +125,46 @@ function publishPage(
       id: context.state.nextId++, versionNo: (previous?.summary.versionNo ?? 0) + 1,
       status: "PUBLISHED", changeSummary: note, createdBy: { id: user.id, displayName: user.displayName },
       publishedAt: now, createdAt: now,
+      ...(generation ? { generation } : {}),
     },
   });
   return draftState({ ...target, page });
+}
+
+async function generate(context: MockContext): Promise<GeneratedCardDraft> {
+  await wait(200, context.request.signal);
+  const target = managedPage(context);
+  const { page, pageKey, community, key, user } = target;
+  if (!Object.prototype.hasOwnProperty.call(cardPageLabels, pageKey)) throw new MockError(422, "该页面暂不支持生成");
+  const { prompt, baseVersionId, basePublishedVersionId, baseSchema } = body<GenerateCardDraftInput>(context.request);
+  const description = inputText(prompt, 1000, "页面需求");
+  if (!description) throw new MockError(422, "请输入页面需求");
+  if (basePublishedVersionId !== (page?.versions[0]?.summary.id ?? null)) {
+    throw new MockError(409, "线上版本已更新，请重新载入页面");
+  }
+  let parent = draftState(target).draftSchema;
+  if (baseVersionId !== undefined) {
+    const id = positiveInt(baseVersionId);
+    const version = page?.versions.find(({ summary }) => summary.id === id);
+    parent = version?.schema ?? generatedDraft(context, key, id).schema;
+  }
+  const base = validateSchema(context, community.id, baseSchema === undefined ? parent : baseSchema);
+  const schema = generateCardSchema(base, description, cardResources(context.state, community.id),
+    Boolean(context.invalidCardGeneration));
+  const changes = cardSchemaDiff(base, schema);
+  const result: GeneratedCardDraft = {
+    status: "DRAFT", pageKey, schema,
+    audit: {
+      id: context.state.nextId++, baseVersionId: baseVersionId ?? null, basePublishedVersionId,
+      prompt: description,
+      summary: changes.length ? changes.map(({ label }) => label).join("、") : "保留当前页面配置",
+      changes, model: { provider: "mock", name: "社区卡片生成", version: "1" },
+      createdBy: { id: user.id, displayName: user.displayName }, createdAt: new Date().toISOString(),
+    },
+  };
+  const storage = (context.state.cardGenerations ??= {});
+  (storage[key] ??= []).push(result);
+  return result;
 }
 
 export const cardRoutes: MockRoute[] = [
@@ -111,6 +173,20 @@ export const cardRoutes: MockRoute[] = [
     return published(pageKey, page);
   }],
   ["GET", route("/draft"), (context) => draftState(managedPage(context))],
+  ["POST", route("/drafts"), generate],
+  ["GET", route("/drafts/(\\d+)"), (context) =>
+    generatedDraft(context, managedPage(context).key, context.params[3])],
+  ["DELETE", route("/drafts/(\\d+)"), (context) => {
+    const { page, key } = managedPage(context);
+    const { audit } = generatedDraft(context, key, context.params[3]);
+    const drafts = context.state.cardGenerations![key];
+    if (page?.draftGeneration?.id === audit.id || page?.versions.some(({ summary }) => summary.generation?.id === audit.id) ||
+        drafts.some((draft) => draft.audit.baseVersionId === audit.id)) {
+      throw new MockError(409, "该生成草稿已关联版本记录");
+    }
+    context.state.cardGenerations![key] = drafts.filter((item) => item.audit.id !== audit.id);
+    return null;
+  }],
   ["GET", route("/resources"), (context) => cardResources(context.state, managedPage(context).community.id)],
   ["POST", route("/validate"), (context) => pageIssues(context, managedPage(context).community.id,
     body<SavePageDraftInput>(context.request).schema)],
@@ -150,13 +226,15 @@ export const cardRoutes: MockRoute[] = [
   }],
   ["PUT", route("/draft"), (context) => {
     const target = managedPage(context);
-    const { schema } = body<SavePageDraftInput>(context.request);
-    return draftState({ ...target, page: savePage(context, target, validateSchema(context, target.community.id, schema)) });
+    const { schema, generationId } = body<SavePageDraftInput>(context.request);
+    const generation = savedGeneration(context, target, generationId);
+    return draftState({ ...target, page: savePage(context, target, validateSchema(context, target.community.id, schema), generation) });
   }],
   ["POST", route("/publish"), (context) => {
     const target = managedPage(context);
-    const { schema, changeSummary } = body<PublishPageInput>(context.request);
-    return publishPage(context, target, target.user, validateSchema(context, target.community.id, schema), changeSummary);
+    const { schema, changeSummary, generationId } = body<PublishPageInput>(context.request);
+    const generation = savedGeneration(context, target, generationId);
+    return publishPage(context, target, target.user, validateSchema(context, target.community.id, schema), changeSummary, generation);
   }],
   ["POST", route("/rollback"), (context) => {
     const target = managedPage(context);
@@ -164,6 +242,7 @@ export const cardRoutes: MockRoute[] = [
     const id = positiveInt(versionId);
     const version = target.page?.versions.find(({ summary }) => summary.id === id);
     if (!version) throw new MockError(404, "目标版本不存在");
-    return publishPage(context, target, target.user, validateSchema(context, target.community.id, version.schema), changeSummary);
+    return publishPage(context, target, target.user, validateSchema(context, target.community.id, version.schema),
+      changeSummary, version.summary.generation);
   }],
 ];

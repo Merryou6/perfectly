@@ -9,8 +9,8 @@ const pathFor = (communityId: number, pageKey: string) =>
 export const cardDataApi = {
   resources: (communityId: number, pageKey: string) =>
     request<CardResources>({ path: `${pathFor(communityId, pageKey)}/resources`, auth: true }),
-  validate: (communityId: number, pageKey: string, schema: CommunityPageSchema) =>
-    request<CardIssue[]>({ path: `${pathFor(communityId, pageKey)}/validate`, method: "POST", data: { schema }, auth: true }),
+  validate: (communityId: number, pageKey: string, schema: CommunityPageSchema, signal?: AbortSignal) =>
+    request<CardIssue[]>({ path: `${pathFor(communityId, pageKey)}/validate`, method: "POST", data: { schema }, auth: true, signal }),
   preview: (communityId: number, pageKey: string, binding: CardBinding, query: CardDataQuery, signal: AbortSignal) =>
     request<PageResult<CardDataRow>>({
       path: `${pathFor(communityId, pageKey)}/preview-data`, method: "POST", data: { binding, ...query }, auth: true, signal,

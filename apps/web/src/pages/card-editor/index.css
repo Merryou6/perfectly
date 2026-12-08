@@ -424,3 +424,14 @@
     padding: 12px;
   }
 }
+.editor-card-audit {
+  overflow-wrap: anywhere;
+}
+
+.editor-card-audit ul {
+  padding-inline-start: 20px;
+}
+
+.editor-card-audit li + li {
+  margin-top: 8px;
+}

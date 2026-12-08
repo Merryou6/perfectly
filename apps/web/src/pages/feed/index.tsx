@@ -30,7 +30,8 @@ export default function FeedPage() {
   const { params } = useRouter();
   const { user, token } = useAuthStore();
   const directory = useCommunityDirectory();
-  const feed = useCommunityFeed(routeId(params.communityId), routeId(params.sectionId));
+  const pageKey = __MOCK_MODE__ && params.pageKey === "announcements" ? "announcements" : "home";
+  const feed = useCommunityFeed(routeId(params.communityId), routeId(params.sectionId), pageKey);
   const { community, sectionId, selection } = feed;
   const initialized = useRef(false);
   const [returnCount, setReturnCount] = useState(0);
@@ -186,11 +187,15 @@ export default function FeedPage() {
                     {canManageCards ? (
                       <button
                         type="button" className="secondary-button"
-                        onClick={() => void Taro.navigateTo({ url: `/pages/card-editor/index?communityId=${community.id}&pageKey=home` })}
+                        onClick={() => void Taro.navigateTo({ url: `/pages/card-editor/index?communityId=${community.id}&pageKey=${pageKey}` })}
                       >
                         <Settings2 size={16} />管理卡片
                       </button>
                     ) : null}
+                    {(pageKey === "announcements" || feed.announcementsAvailable) && <button type="button"
+                      className="secondary-button" onClick={() => void Taro.navigateTo({
+                        url: `/pages/feed/index?communityId=${community.id}&pageKey=${pageKey === "home" ? "announcements" : "home"}`,
+                      })}>{pageKey === "home" ? "社区公告页" : "社区首页"}</button>}
                     <CommunityMembership
                       signedIn={Boolean(user)}
                       requiresApproval={community.joinApprovalRequired}

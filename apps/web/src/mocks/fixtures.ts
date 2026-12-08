@@ -7,7 +7,7 @@ import type { MockFile } from "./files";
 import type { ModerationHistory } from "./moderation-engine";
 import type { MockNotification } from "./notification-events";
 import type { MockFriendship } from "./social";
-import type { Channel, ChannelMessage, CustomField, CustomFieldValue, Leaderboard } from "@perfectly/contracts";
+import type { CardGenerationAudit, Channel, ChannelMessage, CustomField, CustomFieldValue, GeneratedCardDraft, Leaderboard } from "@perfectly/contracts";
 
 export const fixtureTime = "2026-11-24T08:00:00.000Z";
 export const fixturePostTags: Record<number, PostTag[]> = {
@@ -35,6 +35,7 @@ export interface MockAccount {
 export interface MockPage {
   id: number;
   draft: CommunityPageSchema;
+  draftGeneration?: CardGenerationAudit;
   versions: Array<{ summary: PageVersionSummary; schema: CommunityPageSchema }>;
 }
 
@@ -80,6 +81,7 @@ export interface MockState {
   sensitiveWords?: Partial<Record<number | "platform", SensitiveWord[]>>;
   rejectedSubmissions?: Record<number, ModerationAuditEntry[]>;
   pages: Record<string, MockPage>;
+  cardGenerations?: Record<string, GeneratedCardDraft[]>;
   channels?: Channel[];
   channelMessages?: ChannelMessage[];
   channelEvents?: Array<{ sequence: number; messageId: number; channelId: number }>;

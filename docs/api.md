@@ -382,3 +382,10 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - `POST /validate` 接收 `{ schema }`，返回 `CardIssue[]`，路径从 `cards.0` 等节点定位。保存与发布重复同一校验，非法或失效配置返回 422，线上版本维持原值。
 - `POST /preview-data` 接收 `{ binding, page, filter? }`。管理员预览读取与访客相同的公开投影。`GET /card-data/:cardId?versionNo=&page=&filter=` 从当前发布版本读取绑定，版本过期返回 409，未发布或资源失效返回 404。两者均返回 `PageResult<CardDataRow>`，页码从 1 开始。最多接受 80 字的关键词，筛选使用映射字段并在分页之前执行。
 - 卡片动作支持页内跳转、打开公开帖子、刷新、筛选和提交加入申请。帖子 ID 来自同社区公开投影。预览提交在页面内模拟，实际提交沿用社区加入接口及其权限、审核和幂等规则。Schema 不接收任意 URL、CSS、DOM 或脚本。
+
+## FE-20 自然语言卡片草稿（仅模拟，后端待实现）
+
+- `POST /communities/:id/pages/:pageKey/drafts` 接收 `GenerateCardDraftInput`，返回 `GeneratedCardDraft`。目标页支持首页和公告页，需同社区管理权限。提示词限制 1–1000 字。`basePublishedVersionId` 对应当前发布版本 ID，未发布传 null。可选 `baseVersionId` 引用同页历史发布版本或生成草稿，省略时以当前编辑草稿为准。`baseSchema` 可带当前未保存编辑，仍需完整校验。旧线上基准返回 409，超出组件、数据或动作能力返回 422。
+- 生成版本为 `DRAFT`，独立于当前编辑草稿和线上版本。响应携带完整 Schema、结构化差异、摘要、提示词、模拟模型版本、操作者与时间。生成结果经 FE-19 校验后才进入预览与接受操作。`GET /communities/:id/pages/:pageKey/drafts/:id` 读取对应的生成记录，`DELETE` 放弃未关联编辑草稿或版本记录的候选。
+- 保存与发布沿用原路径，可选 `generationId` 回指同页已校验候选。已保存草稿返回 `draftGeneration`，发布记录返回 `generation`。后续手工编辑仍校验最终 Schema。发布时再核对线上基准，验收失败继续使用当前线上版本。回滚从历史快照创建新版本，保留原生成记录及本次回滚操作者。
+- 模拟传输支持超时、不可用、非法 Schema 和晚到响应。前端只经应用接口提交提示词。

@@ -18,6 +18,7 @@ export interface MockContext {
   media: MediaStorage;
   mediaScenario?: MediaScenario;
   moderationScenario?: ModerationScenario;
+  invalidCardGeneration?: boolean;
 }
 
 export type MockRoute = [

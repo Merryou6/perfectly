@@ -1,3 +1,5 @@
+import type { CommunityPageSchema, UserSummary } from "./index";
+
 export type CardSource = "community" | "posts" | "members" | "custom-field" | "leaderboard";
 export type CardValue = string | number | boolean | null;
 
@@ -35,4 +37,37 @@ export interface CardDataRow {
   id: number;
   title: CardValue;
   detail: CardValue;
+}
+export interface GenerateCardDraftInput {
+  prompt: string;
+  baseVersionId?: number;
+  basePublishedVersionId: number | null;
+  baseSchema?: CommunityPageSchema;
+}
+
+export interface CardSchemaChange {
+  path: string;
+  kind: "added" | "removed" | "changed";
+  label: string;
+  before?: string;
+  after?: string;
+}
+
+export interface CardGenerationAudit {
+  id: number;
+  baseVersionId: number | null;
+  basePublishedVersionId: number | null;
+  prompt: string;
+  summary: string;
+  changes: CardSchemaChange[];
+  model: { provider: string; name: string; version: string };
+  createdBy: Pick<UserSummary, "id" | "displayName">;
+  createdAt: string;
+}
+
+export interface GeneratedCardDraft {
+  status: "DRAFT";
+  pageKey: string;
+  schema: CommunityPageSchema;
+  audit: CardGenerationAudit;
 }

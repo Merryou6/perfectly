@@ -1,7 +1,7 @@
 import type { SectionPostingRules } from "./management";
 import type { ContentModerationNotice } from "./moderation";
 import type { SpecialPostConfig, SpecialPostInput } from "./special-posts";
-import type { CardBinding, CardInteraction } from "./community-cards";
+import type { CardBinding, CardGenerationAudit, CardInteraction } from "./community-cards";
 export type * from "./management";
 export type * from "./moderation";
 export type * from "./social";
@@ -346,6 +346,7 @@ export interface CommunityPageSchema {
 
 export interface SavePageDraftInput {
   schema: CommunityPageSchema;
+  generationId?: number;
 }
 
 export interface PublishPageInput extends SavePageDraftInput {
@@ -365,6 +366,7 @@ export interface PageVersionSummary {
   createdBy: Pick<UserSummary, "id" | "displayName">;
   publishedAt: string | null;
   createdAt: string;
+  generation?: CardGenerationAudit;
 }
 
 export interface PublishedCommunityPage {
@@ -381,6 +383,7 @@ export interface CommunityPageDraftState {
   draftSchema: CommunityPageSchema;
   published: PublishedCommunityPage | null;
   versions: PageVersionSummary[];
+  draftGeneration?: CardGenerationAudit;
 }
 
 export interface CommunityPageVersionDetail {

@@ -27,6 +27,7 @@ export interface MockScenario {
   delayMs?: number;
   media?: MediaScenario;
   moderation?: ModerationScenario;
+  invalidCardGeneration?: boolean;
   channel?: { dropAck?: boolean; reorderEvents?: boolean };
   failure?: { status: number; message: string } | "network" | "timeout";
 }
@@ -86,7 +87,8 @@ export function createMockTransport({
     try {
       const [, pattern, handler] = route;
       const result = handler({ state, request, query, params: pattern.exec(pathname)!, media,
-        mediaScenario: scenario?.media, moderationScenario: scenario?.moderation });
+        mediaScenario: scenario?.media, moderationScenario: scenario?.moderation,
+        invalidCardGeneration: scenario?.invalidCardGeneration });
       const data = result instanceof Promise ? await result : result;
       signal.throwIfAborted();
       if (request.method !== "GET") onWrite(state);

@@ -4,6 +4,7 @@ import type {
   JoinCommunityResult, LeaveCommunityResult, ListCommentsQuery, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
   Post, PostInteractionState, PostRatingState, PostTagOptions, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
   OwnCommentStatus, SubmitPostRatingInput, UpdateCommentInput,
+  GenerateCardDraftInput, GeneratedCardDraft,
   SavePageDraftInput, UpdatePostInput, UpdateProfileInput, User,
 } from "@perfectly/contracts";
 import { request } from "./request";
@@ -117,6 +118,10 @@ export const cardsApi = {
     request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/publish`, method: "POST", data, auth: true }),
   rollback: (id: number, key: string, data: RollbackPageInput) =>
     request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/rollback`, method: "POST", data, auth: true }),
+  generate: (id: number, key: string, data: GenerateCardDraftInput, signal: AbortSignal) =>
+    request<GeneratedCardDraft>({ path: `${pagePath(id, key)}/drafts`, method: "POST", data, auth: true, signal }),
+  discardGenerated: (id: number, key: string, draftId: number) =>
+    request<null>({ path: `${pagePath(id, key)}/drafts/${draftId}`, method: "DELETE", auth: true }),
   version: (id: number, key: string, versionId: number) => __MOCK_MODE__
     ? request<CommunityPageVersionDetail>({ path: `${pagePath(id, key)}/versions/${versionId}`, auth: true })
     : Promise.reject(new Error("版本快照尚未接入")),

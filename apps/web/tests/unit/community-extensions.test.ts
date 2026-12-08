@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type {
   AuthSession, ChannelEvents, ChannelHistory, ChannelMessageAck, CustomField, DriveDownload, DriveFileList,
-  CardDataRow, CardIssue, CommunityPageDraftState, CommunityPageSchema, LeaderboardResult, PageResult, Post,
+  CardDataRow, CardIssue, CommunityPageDraftState, CommunityPageSchema, GeneratedCardDraft, LeaderboardResult, PageResult, Post,
   PublicProfileCard, UploadResult,
 } from "@perfectly/contracts";
 import { createFixtures } from "../../src/mocks/fixtures";
@@ -27,6 +27,41 @@ function fixture() {
   };
   return { state, mock, client };
 }
+
+test("generated cards use scoped snapshots, preserve online state and retain generation audit", async () => {
+  const { client } = fixture();
+  const admin = client();
+  const guest = client();
+  await admin.login("momo");
+  const path = "/communities/1/pages/home";
+  const { versions, published } = await admin.read<CommunityPageDraftState>(`${path}/draft`);
+  const basePublishedVersionId = versions[0].id;
+  const first = await admin.write<GeneratedCardDraft>("POST", `${path}/drafts`, {
+    prompt: "两列显示公开帖子和排行榜", baseVersionId: basePublishedVersionId, basePublishedVersionId,
+  });
+  assert.equal(first.status, "DRAFT");
+  assert.equal(first.schema.cards.filter(({ type }) => type === "data").length, 2);
+  const second = await admin.write<GeneratedCardDraft>("POST", `${path}/drafts`, {
+    prompt: "改成蓝色", baseVersionId: first.audit.id, basePublishedVersionId,
+  });
+  assert.equal(second.schema.cards.length, first.schema.cards.length);
+  assert.equal(second.schema.theme.accent, "ocean");
+  assert.deepEqual(await guest.read(path), published);
+  await assert.rejects(admin.write("POST", "/communities/1/pages/announcements/drafts", {
+    prompt: "改成蓝色", baseVersionId: first.audit.id, basePublishedVersionId: null,
+  }), { statusCode: 404 });
+  const saved = await admin.write<CommunityPageDraftState>("PUT", `${path}/draft`, { schema: second.schema, generationId: second.audit.id });
+  assert.equal(saved.draftGeneration?.id, second.audit.id);
+  assert.deepEqual(saved.published, published);
+  const online = await admin.write<CommunityPageDraftState>("POST", `${path}/publish`, {
+    schema: saved.draftSchema, generationId: second.audit.id,
+  });
+  assert.deepEqual(online.versions[0].generation, second.audit);
+  await assert.rejects(admin.write("POST", `${path}/publish`, { schema: first.schema, generationId: first.audit.id }), { statusCode: 409 });
+  const restored = await admin.write<CommunityPageDraftState>("POST", `${path}/rollback`, { versionId: basePublishedVersionId });
+  assert.deepEqual(restored.published?.schema, published?.schema);
+  assert.equal(restored.versions[1].generation?.id, second.audit.id);
+});
 
 test("card data validates paths and isolates published resources and drafts", async () => {
   const { client, state } = fixture();

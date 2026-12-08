@@ -1,4 +1,5 @@
 import type { CommunityPageVersionDetail } from "@perfectly/contracts";
+import { GenerationAudit } from "./CardGenerationPanel";
 
 export function VersionChanges({ detail }: { detail: CommunityPageVersionDetail }) {
   const { schema, previous, version } = detail;
@@ -30,6 +31,7 @@ export function VersionChanges({ detail }: { detail: CommunityPageVersionDetail 
     <section className="editor-version-diff" aria-label="版本差异">
       <strong>{previous ? `v${previous.versionNo} → v${version.versionNo}` : `v${version.versionNo} 首次发布`}</strong>
       {changes.length ? <ul>{changes.map((change, index) => <li key={index}>{change}</li>)}</ul> : <p>页面配置相同</p>}
+      {version.generation && <GenerationAudit audit={version.generation} />}
       <details>
         <summary>查看版本配置</summary>
         <pre>{JSON.stringify(schema, null, 2)}</pre>
