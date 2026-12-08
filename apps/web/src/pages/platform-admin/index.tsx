@@ -10,6 +10,7 @@ import { PLATFORM_MANAGEMENT_PATH, useSignedInRoute } from "@/services/navigatio
 import { useAuthStore } from "@/store/auth";
 import { PlatformUsers } from "./PlatformUsers";
 import { PlatformCommunities } from "./PlatformCommunities";
+import { PlatformStatistics } from "@/components/management/StatisticsPanel";
 
 const tabs = [
   { id: "users", label: "用户管理" },
@@ -17,6 +18,7 @@ const tabs = [
   { id: "moderation", label: "平台内容审核" },
   { id: "words", label: "平台词条" },
   { id: "records", label: "操作记录" },
+  { id: "statistics", label: "使用统计" },
 ] as const;
 
 export default function PlatformAdminPage() {
@@ -41,6 +43,7 @@ function PlatformAdmin() {
       {tab === "records" ? <ManagementRecords read={platformAdminApi.records} /> : null}
       {tab === "moderation" ? <PlatformModeration /> : null}
       {tab === "words" ? <SensitiveWordsPanel scope="platform" /> : null}
+      {tab === "statistics" ? <PlatformStatistics /> : null}
     </section>
   </>;
 }

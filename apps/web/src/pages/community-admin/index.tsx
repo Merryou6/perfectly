@@ -12,6 +12,7 @@ import { useAuthStore } from "@/store/auth";
 import { CommunitySettingsForm, SectionsPanel, TagsPanel } from "./SettingsPanels";
 import { MemberPanel, RequestsPanel } from "./MembersPanels";
 import { EventHooksPanel } from "./EventHooksPanel";
+import { StatisticsPanel } from "@/components/management/StatisticsPanel";
 
 const tabs = [
   { id: "settings", label: "社区资料" },
@@ -25,6 +26,7 @@ const tabs = [
   { id: "blocked", label: "文本拦截记录" },
   { id: "records", label: "操作记录" },
   { id: "hooks", label: "事件回调" },
+  { id: "statistics", label: "社区统计" },
 ] as const;
 type Tab = typeof tabs[number]["id"];
 
@@ -96,6 +98,7 @@ function CommunityAdmin({ id, initialTab }: { id: number; initialTab: Tab }) {
       {tab === "blocked" ? <RejectedSubmissions communityId={id} /> : null}
       {tab === "records" ? <ManagementRecords read={records} /> : null}
       {tab === "hooks" ? <EventHooksPanel id={id} /> : null}
+      {tab === "statistics" ? <StatisticsPanel communityId={id} /> : null}
     </section>
   </>}</AdminRead>;
 }

@@ -1,7 +1,7 @@
 import type {
   CommunityAdminDetail, CommunityAdminMember, CommunitySettingsInput, ManagedCommunityChoice, ManagedJoinRequest,
   ManageMemberInput, ManageMemberQuery, ManagementRecord, MergeTagInput, PageResult, PaginationQuery, ReviewJoinInput,
-  SaveSectionInput, SaveTagInput,
+  SaveSectionInput, SaveTagInput, StatisticsQuery, StatisticsReport,
 } from "@perfectly/contracts";
 import { queryString } from "./api";
 import { request } from "./request";
@@ -22,6 +22,10 @@ export async function managedCommunities(signal: AbortSignal) {
     (_, index) => managementRequest<PageResult<ManagedCommunityChoice>>(`${root}?page=${index + 2}&pageSize=100`, { signal }),
   ));
   return [first, ...remaining].flatMap(({ items }) => items);
+}
+
+export function readStatistics(query: StatisticsQuery, signal: AbortSignal) {
+  return managementRequest<StatisticsReport>(`/admin/statistics${queryString(query)}`, { signal });
 }
 
 export const communityAdminApi = {

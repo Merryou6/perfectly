@@ -15,13 +15,14 @@ import { specialPostRoutes } from "./special-posts";
 import { channelRoutes } from "./channels";
 import { customizationRoutes } from "./customization";
 import { eventHookRoutes } from "./event-hooks";
+import { statisticsRoutes } from "./statistics";
 import type { ModerationScenario } from "./moderation-engine";
 import { MockError } from "./router";
 import { wait } from "./wait";
 
 const routes = [...authRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
   ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes,
-  ...channelRoutes, ...customizationRoutes, ...eventHookRoutes];
+  ...channelRoutes, ...customizationRoutes, ...eventHookRoutes, ...statisticsRoutes];
 
 export interface MockScenario {
   method: TransportRequest["method"];
