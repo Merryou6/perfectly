@@ -405,7 +405,7 @@ export default function PublishPage() {
                   <TagChoices options={tagChoices} selected={tagIds} limit={tagOptions.maxTagsPerPost} onChange={setTagIds} />
                 </fieldset>
               ) : null}
-              <AttachmentEditor uploads={uploads} disabled={submitting || !canPost} />
+              <AttachmentEditor uploads={uploads} disabled={submitting || !canPost} enableVoice enableDoodle />
               {error ? <View className="form-error" role="alert">{error}</View> : null}
 
               <View className="publish-footer">

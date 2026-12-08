@@ -105,6 +105,42 @@
   background: #17211d;
 }
 
+.attachment-audio {
+  display: block;
+  width: min(100%, 480px);
+}
+
+.voice-recorder,
+.doodle-editor,
+.doodle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.doodle-editor {
+  display: grid;
+  gap: 8px;
+}
+
+.doodle-editor canvas {
+  display: block;
+  width: min(100%, 720px);
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  touch-action: none;
+  background: #fff;
+}
+
+.doodle-preview {
+  display: block;
+  width: min(100%, 360px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
 .media-dialog {
   max-width: min(100% - 24px, 960px);
   max-height: 90vh;

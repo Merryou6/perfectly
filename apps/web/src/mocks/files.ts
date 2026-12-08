@@ -27,15 +27,21 @@ export interface MediaScenario {
 }
 
 const imageTypes = ["image/jpeg", "image/png", "image/webp"];
+const audioTypes = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
 const signature = new TextDecoder("ascii");
 const policies: Record<UploadPurpose, UploadPolicy> = {
   COMMUNITY_BACKGROUND: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 5 * 1024 ** 2 }] },
   AVATAR: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 5 * 1024 ** 2 }] },
-  COMMENT: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 }] },
+  COMMENT: { formats: [
+    { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
+    { kind: "AUDIO", mimeTypes: audioTypes, maxBytes: 20 * 1024 ** 2 },
+  ] },
   POST: { formats: [
     { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
     { kind: "VIDEO", mimeTypes: ["video/mp4", "video/webm"], maxBytes: 100 * 1024 ** 2 },
+    { kind: "AUDIO", mimeTypes: audioTypes, maxBytes: 20 * 1024 ** 2 },
   ] },
+  
 };
 
 function uploadPurpose(value: unknown): UploadPurpose {
@@ -166,6 +172,11 @@ async function hasFileHeader(file: File) {
     case "image/webp": return signature.decode(bytes.slice(0, 4)) === "RIFF" && signature.decode(bytes.slice(8, 12)) === "WEBP";
     case "video/webm": return bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163;
     case "video/mp4": return signature.decode(bytes.slice(4, 8)) === "ftyp";
+    case "audio/webm": return bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163;
+    case "audio/ogg": return signature.decode(bytes.slice(0, 4)) === "OggS";
+    case "audio/wav": return signature.decode(bytes.slice(0, 4)) === "RIFF" && signature.decode(bytes.slice(8, 12)) === "WAVE";
+    case "audio/mpeg": return signature.decode(bytes.slice(0, 3)) === "ID3" || (bytes[0] === 255 && (bytes[1] & 224) === 224);
+    case "audio/mp4": return signature.decode(bytes.slice(4, 8)) === "ftyp";
     default: return false;
   }
 }

@@ -1,4 +1,4 @@
-import type { PollConfigInput, PollResultsVisibility, ScoreConfigInput, SpecialPostInput } from "@perfectly/contracts";
+import type { LotteryConfigInput, PollConfigInput, PollResultsVisibility, PredictionConfigInput, QaConfigInput, ScoreConfigInput, SpecialPostInput } from "@perfectly/contracts";
 
 export interface SpecialDraft {
   topic: string;
@@ -10,6 +10,10 @@ export interface SpecialDraft {
   minScore: string;
   maxScore: string;
   instructions: string;
+  prize: string;
+  winnerCount: string;
+  eligibility: string;
+  minParticipants: string;
 }
 
 export interface DraftProps {
@@ -28,6 +32,7 @@ export function initialSpecialDraft(minimum: number): SpecialDraft {
   return {
     topic: "", items: Array.from({ length: minimum }, () => ""), closesAt: "", allowChange: false,
     mode: "SINGLE", resultsVisibility: "ALWAYS", minScore: "1", maxScore: "5", instructions: "",
+    prize: "", winnerCount: "1", eligibility: "", minParticipants: "1",
   };
 }
 
@@ -55,6 +60,31 @@ export function scoreInput(value: SpecialDraft): SpecialPostInput {
       minScore < 0 || maxScore > 100 || minScore >= maxScore) throw new Error("评分上下限需要是 0 至 100 内不同的整数");
   const typeConfig: ScoreConfigInput = { ...base, targets: items, minScore, maxScore, instructions: value.instructions.trim() };
   return { postType: "SCORE", typeConfig };
+}
+
+export function qaInput(value: SpecialDraft): SpecialPostInput {
+  const { items: _items, ...base } = cleanDraft({ ...value, items: ["回答"] }, 1, "回答");
+  const typeConfig: QaConfigInput = { ...base, answerMode: "SINGLE" };
+  return { postType: "QA", typeConfig };
+}
+
+export function predictionInput(value: SpecialDraft): SpecialPostInput {
+  const { items, ...base } = cleanDraft(value, 2, "竞猜选项");
+  const typeConfig: PredictionConfigInput = { ...base, options: items, resultsVisibility: value.resultsVisibility };
+  return { postType: "PREDICTION", typeConfig };
+}
+
+export function lotteryInput(value: SpecialDraft): SpecialPostInput {
+  const topic = value.topic.trim();
+  if (!topic) throw new Error("请填写主题");
+  const time = value.closesAt ? new Date(value.closesAt) : null;
+  if (!time || !Number.isFinite(time.getTime()) || time.getTime() <= Date.now()) throw new Error("抽奖必须设置未来的截止时间");
+  const winnerCount = Number(value.winnerCount); const minParticipants = Number(value.minParticipants);
+  if (!Number.isInteger(winnerCount) || winnerCount < 1 || !Number.isInteger(minParticipants) || minParticipants < winnerCount) throw new Error("中奖人数和最低参与人数无效");
+  const typeConfig: LotteryConfigInput = { topic, closesAt: time.toISOString(), allowChange: false, prize: value.prize.trim(), winnerCount,
+    eligibility: value.eligibility.trim(), minParticipants };
+  if (!typeConfig.prize || !typeConfig.eligibility) throw new Error("请填写奖品和参与资格");
+  return { postType: "LOTTERY", typeConfig };
 }
 
 export function PollDraftFields(props: DraftProps) {
@@ -92,6 +122,31 @@ export function ScoreDraftFields(props: DraftProps) {
         onChange={(event) => update({ instructions: event.target.value })} /></label>
     </DraftFields>
   );
+}
+
+export function QaDraftFields(props: DraftProps) {
+  return <DraftFields {...props} label="问答" itemLabel="答案" minimum={1}><p className="muted">发布后由其他成员提交回答，提问者可采纳一个答案。</p></DraftFields>;
+}
+
+export function PredictionDraftFields(props: DraftProps) {
+  return <DraftFields {...props} label="竞猜" itemLabel="选项" minimum={2}>
+    <label>结果可见性<select className="text-input" value={props.value.resultsVisibility} onChange={(event) => props.update({ resultsVisibility: event.target.value as PollResultsVisibility })}>
+      {Object.entries(pollVisibilityLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+    </select></label>
+    <label className="special-checkbox"><input type="checkbox" checked={props.value.allowChange} onChange={(event) => props.update({ allowChange: event.target.checked })} />允许修改预测</label>
+  </DraftFields>;
+}
+
+export function LotteryDraftFields(props: DraftProps) {
+  const { value, update } = props;
+  return <fieldset className="special-editor" disabled={props.disabled}><legend>抽奖设置</legend>
+    <label>抽奖主题<input className="text-input" maxLength={100} value={value.topic} onChange={(event) => update({ topic: event.target.value })} /></label>
+    <label>奖品<input className="text-input" maxLength={200} value={value.prize} onChange={(event) => update({ prize: event.target.value })} /></label>
+    <label>参与资格<textarea className="text-area" maxLength={240} value={value.eligibility} onChange={(event) => update({ eligibility: event.target.value })} /></label>
+    <div className="special-score-range"><label>中奖人数<input className="text-input" type="number" min={1} value={value.winnerCount} onChange={(event) => update({ winnerCount: event.target.value })} /></label>
+      <label>最低参与人数<input className="text-input" type="number" min={1} value={value.minParticipants} onChange={(event) => update({ minParticipants: event.target.value })} /></label></div>
+    <label>报名截止时间<input className="text-input" type="datetime-local" value={value.closesAt} onChange={(event) => update({ closesAt: event.target.value })} /></label>
+  </fieldset>;
 }
 
 function DraftFields({ value, update, disabled, label, itemLabel, minimum, children }: DraftProps & {

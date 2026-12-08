@@ -1,6 +1,7 @@
 import type {
   Comment, CommunityDetail, CommunityModerationPolicy, CommunityPageSchema, CommunityViewerState, ManagementRecord, ModerationAuditEntry,
   PageVersionSummary, Post, PostTag, ScheduledPostingRules, ScoreValue, SectionSummary, SensitiveWord, SpecialPostConfig, User,
+  QaAnswer,
 } from "@perfectly/contracts";
 import type { MockFile } from "./files";
 import type { ModerationHistory } from "./moderation-engine";
@@ -59,6 +60,12 @@ export interface MockState {
   specialPosts?: Record<number, SpecialPostConfig>;
   pollVotes?: Record<number, Record<number, number[]>>;
   targetScores?: Record<number, Record<number, ScoreValue[]>>;
+  qaAnswers?: Record<number, QaAnswer[]>;
+  qaAccepted?: Record<number, number | null>;
+  predictionVotes?: Record<number, Record<number, number>>;
+  predictionResults?: Record<number, number | null>;
+  lotteryParticipants?: Record<number, number[]>;
+  lotteryOutcomes?: Record<number, { outcome: "PENDING" | "DRAWN" | "CANCELLED" | "INSUFFICIENT"; winners: number[]; resultAt: string | null }>;
   comments?: MockComment[];
   ratings?: Record<number, Record<number, number>>;
   interactionRules?: Record<number, MockInteractionRules>;

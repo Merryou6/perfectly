@@ -74,7 +74,7 @@ export function CommentEditor({ postId, communityId, target, maxLength, disabled
       <textarea id={inputId} className="text-input" rows={3} value={text} disabled={saving || disabled}
         onChange={(event) => setText(event.target.value)} />
       <p className="muted comment-length">{length} / {maxLength} 字</p>
-      <AttachmentEditor uploads={uploads} disabled={saving || disabled} />
+      <AttachmentEditor uploads={uploads} disabled={saving || disabled} enableVoice enableDoodle />
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="interaction-actions">
         <button type="submit" className="primary-button" disabled={saving || disabled || uploads.uploading}>

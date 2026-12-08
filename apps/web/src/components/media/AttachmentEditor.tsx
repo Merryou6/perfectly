@@ -1,4 +1,6 @@
 import { MediaAttachment } from "./MediaAttachment";
+import { DoodleEditor } from "./DoodleEditor";
+import { VoiceRecorder } from "./VoiceRecorder";
 import { uploadsAvailable } from "@/services/media";
 import type { useUploads } from "./useUploads";
 import "./media.css";
@@ -8,9 +10,11 @@ interface Props {
   single?: boolean;
   disabled?: boolean;
   label?: string;
+  enableVoice?: boolean;
+  enableDoodle?: boolean;
 }
 
-export function AttachmentEditor({ uploads, single = false, disabled = false, label }: Props) {
+export function AttachmentEditor({ uploads, single = false, disabled = false, label, enableVoice = false, enableDoodle = false }: Props) {
   if (!uploadsAvailable) return null;
   const pickerLabel = label ?? (single ? "选择头像图片" : "选择附件");
   const onChoose = (input: HTMLInputElement) => {
@@ -25,6 +29,8 @@ export function AttachmentEditor({ uploads, single = false, disabled = false, la
         <input type="file" aria-label={pickerLabel} accept={uploads.policy?.formats.flatMap(({ mimeTypes }) => mimeTypes).join(",")}
           multiple={!single} disabled={disabled || !uploads.policy} onChange={(event) => onChoose(event.currentTarget)} />
       </label>
+      {enableVoice ? <VoiceRecorder disabled={disabled || uploads.uploading} onFile={(file) => uploads.add([file])} /> : null}
+      {enableDoodle ? <DoodleEditor disabled={disabled || uploads.uploading} onFile={(file) => uploads.add([file])} /> : null}
       {uploads.policy ? (
         <p className="account-field-hint">
           {uploads.policy.formats.map(({ mimeTypes, maxBytes }) =>

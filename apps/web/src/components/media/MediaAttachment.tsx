@@ -82,7 +82,8 @@ function MediaContent({ file, altText, moderation }: Pick<Props, "file" | "altTe
   const video = useRef<HTMLVideoElement>(null);
   const isVideo = file.kind === "VIDEO";
   const isImage = file.kind === "IMAGE";
-  const content = useMediaResource(file.id, "original", isImage || isVideo, attempt, false, moderation);
+  const isAudio = file.kind === "AUDIO";
+  const content = useMediaResource(file.id, "original", isImage || isVideo || isAudio, attempt, false, moderation);
   const poster = useMediaResource(file.id, "poster", Boolean(isVideo && file.video?.hasPoster), attempt, false, moderation);
   const label = altText || file.name;
 
@@ -97,7 +98,7 @@ function MediaContent({ file, altText, moderation }: Pick<Props, "file" | "altTe
     };
   }, [content?.url]);
 
-  if (!isImage && !isVideo) return <p className="media-status">{file.name}</p>;
+  if (!isImage && !isVideo && !isAudio) return <p className="media-status">{file.name}</p>;
   if (!uploadsAvailable) return <p className="media-status">附件暂不可读取</p>;
   if (content?.error || decodeError) {
     return (
@@ -119,6 +120,7 @@ function MediaContent({ file, altText, moderation }: Pick<Props, "file" | "altTe
         preload="metadata" poster={poster?.url} src={content.url} onError={() => setDecodeError(true)} />
     );
   }
+  if (isAudio) return <audio className="attachment-audio" controls preload="metadata" src={content.url} aria-label={file.name} onError={() => setDecodeError(true)} />;
   return (
     <>
       <button type="button" className="attachment-image-button" aria-label={`查看大图 ${label}`} onClick={() => setZoom(true)}>
