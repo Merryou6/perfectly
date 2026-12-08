@@ -24,7 +24,7 @@ export default defineConfig<"webpack5">(async (merge) => {
     defineConstants: {
       __MOCK_MODE__: JSON.stringify(mockMode),
       __API_BASE__: JSON.stringify(
-        process.env.TARO_APP_API_BASE || "http://127.0.0.1:3000/api/v1",
+        process.env.TARO_APP_API_BASE || "/api/v1",
       ),
     },
     framework: "react",

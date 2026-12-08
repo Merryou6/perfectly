@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
-  CommentWriteResult, InteractionPermission, LotteryState, PollState, PredictionState, QaState, ScoreState, SpecialParticipationResult,
+  CommentWriteResult, InteractionPermission, PollState, QaState, ScoreState, SpecialParticipationResult,
 } from "@perfectly/contracts";
 import { PageState } from "@/components/PageState";
 import { openLogin } from "@/services/navigation";
@@ -260,16 +260,117 @@ export function QaParticipation({ postId }: ParticipationProps) {
 }
 
 export function PredictionParticipation({ postId }: ParticipationProps) {
-  const resource = useSimpleState(postId, predictionApi.get); const state = resource.state as PredictionState | undefined; const [selected, setSelected] = useState<number>(); const [actionError, setActionError] = useState("");
-  if (!state) return resource.error ? <p className="form-error" role="alert">{resource.error}</p> : <PageState kind="loading" message="正在读取竞猜" />;
-  const submit = async () => { if (selected === undefined) return; resource.setBusy(true); setActionError(""); try { const result = await predictionApi.submit(postId, { optionId: selected }, new AbortController().signal); resource.setState(result.state); } catch (err) { setActionError(err instanceof Error ? err.message : "预测提交失败"); } finally { resource.setBusy(false); } };
-  return <section className="special-panel" aria-label="竞猜" aria-busy={resource.busy}><header className="special-heading"><h2>{state.config.topic}</h2><p>{state.closed ? "已截止" : "开放预测"}</p></header><fieldset className="special-options" disabled={!state.participation.allowed || resource.busy}><legend>选择预测</legend>{state.config.options.map(({ id, label }) => <label className="special-option" key={id}><input type="radio" name={`prediction-${postId}`} checked={(selected ?? state.myOptionId) === id} onChange={() => setSelected(id)} /><span>{label}</span>{state.summary ? <span className="special-count">{state.summary.find((row) => row.optionId === id)?.predictions ?? 0} 人</span> : null}</label>)}{state.participation.allowed ? <button type="button" className="primary-button" disabled={selected === undefined && state.myOptionId === null} onClick={() => void submit()}>提交预测</button> : <p className="muted">{state.participation.reason}</p>}</fieldset>{state.publishResult.allowed && state.closed ? <div className="special-actions"><button type="button" className="secondary-button" onClick={async () => { if (selected === undefined) return; try { const result = await predictionApi.publishResult(postId, { optionId: selected }, new AbortController().signal); resource.setState(result.state); } catch (err) { setActionError(err instanceof Error ? err.message : "公布结果失败"); } }}>公布当前选项为结果</button></div> : null}{state.resultOptionId ? <p role="status">公布结果：{state.config.options.find(({ id }) => id === state.resultOptionId)?.label}</p> : null}{actionError ? <p className="form-error" role="alert">{actionError}</p> : null}</section>;
+  const resource = useSimpleState(postId, predictionApi.get);
+  const { state } = resource;
+  const [selected, setSelected] = useState<number>();
+  const [result, setResult] = useState<number>();
+  const [error, setError] = useState("");
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!state || state.closed) return;
+    const start = performance.now();
+    const server = Date.parse(state.serverTime);
+    const nextBoundary = [state.config.opensAt, state.config.closesAt].filter((x): x is string => !!x)
+      .map(Date.parse).filter((time) => time > server).sort((a, b) => a - b)[0];
+    if (!nextBoundary) return;
+    setNow(server);
+    const timer = window.setInterval(() => {
+      const time = server + performance.now() - start;
+      setNow(time);
+      if (time >= nextBoundary) { clearInterval(timer); void resource.load(); }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [state, resource.load]);
+  if (resource.error) return <PageState kind="error" title="竞猜暂时无法读取" message={resource.error} retry={resource.load} />;
+  if (!state) return <PageState kind="loading" message="正在读取竞猜" />;
+  const beforeOpen = !!state.config.opensAt && Date.parse(state.config.opensAt) > Date.parse(state.serverTime);
+  const end = beforeOpen ? state.config.opensAt : state.config.closesAt;
+  const remaining = end ? Math.max(0, Math.ceil((Date.parse(end) - Math.max(now, Date.parse(state.serverTime))) / 1000)) : null;
+  const label = (id: number | null) => state.config.options.find((item) => item.id === id)?.label;
+  async function submit(optionId: number | undefined, publish: boolean) {
+    if (optionId === undefined || resource.busy) return;
+    resource.setBusy(true);
+    setError("");
+    try {
+      const operation = publish ? predictionApi.publishResult : predictionApi.submit;
+      const reply = await operation(postId, { optionId }, new AbortController().signal);
+      resource.setState(reply.state);
+      setSelected(undefined);
+    } catch (err) { setError(err instanceof Error ? err.message : "提交失败"); }
+    finally { resource.setBusy(false); }
+  }
+  return <section className="special-panel" aria-label="竞猜" aria-busy={resource.busy}>
+    <h2>{state.config.topic}</h2>
+    <p>{state.closed ? "已截止" : beforeOpen ? "尚未开始" : "开放预测"}
+      {!state.closed && remaining !== null ? ` · 距${beforeOpen ? "开始" : "截止"} ${remaining} 秒` : ""}</p>
+    <fieldset className="special-options" disabled={!state.participation.allowed || resource.busy}>
+      <legend>选择预测</legend>
+      {state.config.options.map(({ id, label }) => <label className="special-option" key={id}>
+        <input type="radio" name={`prediction-${postId}`} checked={(selected ?? state.myOptionId) === id} onChange={() => setSelected(id)} />
+        {label}{state.summary ? ` · ${state.summary.find((row) => row.optionId === id)?.predictions ?? 0} 人` : ""}
+      </label>)}
+      {state.participation.allowed && <button type="button" className="primary-button" disabled={selected === undefined || selected === state.myOptionId}
+        onClick={() => void submit(selected, false)}>提交预测</button>}
+    </fieldset>
+    {!beforeOpen && !state.participation.allowed && <p className="muted">{state.participation.reason}</p>}
+    {state.myOptionId !== null && <p>我的预测：{label(state.myOptionId)}</p>}
+    {state.publishResult.allowed && state.closed && !state.resultOptionId && <div className="special-actions">
+      <label>正确选项<select value={result ?? ""} onChange={(event) => setResult(Number(event.target.value))}>
+        <option value="" disabled>选择正确结果</option>
+        {state.config.options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+      </select></label>
+      <button type="button" className="secondary-button" disabled={!result || resource.busy} onClick={() => void submit(result, true)}>公布结果</button>
+    </div>}
+    {state.resultOptionId && <p role="status">公布结果：{label(state.resultOptionId)}</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </section>;
 }
 
 export function LotteryParticipation({ postId }: ParticipationProps) {
-  const resource = useSimpleState(postId, lotteryApi.get); const state = resource.state as LotteryState | undefined; const [actionError, setActionError] = useState("");
-  if (!state) return resource.error ? <p className="form-error" role="alert">{resource.error}</p> : <PageState kind="loading" message="正在读取抽奖" />;
-  const enter = async () => { resource.setBusy(true); setActionError(""); try { const result = await lotteryApi.enter(postId, {}, new AbortController().signal); resource.setState(result.state); } catch (err) { setActionError(err instanceof Error ? err.message : "报名失败"); } finally { resource.setBusy(false); } };
-  const draw = async () => { resource.setBusy(true); setActionError(""); try { resource.setState(await lotteryApi.draw(postId, new AbortController().signal)); } catch (err) { setActionError(err instanceof Error ? err.message : "开奖失败"); } finally { resource.setBusy(false); } };
-  return <section className="special-panel" aria-label="抽奖" aria-busy={resource.busy}><header className="special-heading"><h2>{state.config.topic}</h2><p>{state.closed ? "报名已截止" : "正在报名"}</p></header><p>{state.config.prize}</p><p className="muted">参与资格：{state.config.eligibility}</p><p className="special-total">{state.participantCount} 人已报名 · 中奖 {state.config.winnerCount} 人</p>{state.participation.allowed ? <button type="button" className="primary-button" disabled={state.participated || resource.busy} onClick={() => void enter()}>{state.participated ? "已报名" : "立即报名"}</button> : <p className="muted">{state.outcome === "CANCELLED" ? "活动已取消" : state.participation.reason}</p>}{state.draw.allowed ? <button type="button" className="secondary-button" disabled={!state.closed || resource.busy} onClick={() => void draw()}>公布抽奖结果</button> : null}{state.outcome === "INSUFFICIENT" ? <p role="status">参与人数不足，活动未开奖</p> : state.myResult === "WINNER" ? <p role="status">你中奖了</p> : state.myResult === "NOT_WINNER" ? <p role="status">本次未中奖</p> : null}{actionError ? <p className="form-error" role="alert">{actionError}</p> : null}</section>;
+  const resource = useSimpleState(postId, lotteryApi.get);
+  const { state } = resource;
+  const [actionError, setActionError] = useState("");
+  useEffect(() => {
+    if (!state || state.closed || state.outcome !== "PENDING" || !state.config.closesAt) return;
+    const delay = Date.parse(state.config.closesAt) - Date.parse(state.serverTime);
+    const timer = window.setTimeout(resource.load, Math.min(Math.max(0, delay) + 100, 2_000_000_000));
+    return () => window.clearTimeout(timer);
+  }, [state, resource.load]);
+  if (resource.error) return <PageState kind="error" title="抽奖暂时无法读取" message={resource.error} retry={resource.load} />;
+  if (!state) return <PageState kind="loading" message="正在读取抽奖" />;
+  async function submit(draw: boolean) {
+    if (resource.busy) return;
+    resource.setBusy(true);
+    setActionError("");
+    try {
+      const signal = new AbortController().signal;
+      const updated = draw ? await lotteryApi.draw(postId, signal) : (await lotteryApi.enter(postId, {}, signal)).state;
+      resource.setState(updated);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "提交失败");
+    } finally {
+      resource.setBusy(false);
+    }
+  }
+
+  return <section className="special-panel" aria-label="抽奖" aria-busy={resource.busy}>
+    <header className="special-heading">
+      <h2>{state.config.topic}</h2>
+      <p>{state.outcome === "CANCELLED" ? "活动已取消" : state.closed ? "报名已截止" : "正在报名"}</p>
+    </header>
+    <p>{state.config.prize}</p>
+    <p className="muted">参与资格：{state.config.eligibility}</p>
+    <p className="special-total">{state.participantCount} 人已报名 · 中奖 {state.config.winnerCount} 人</p>
+    {state.participation.allowed ? <button type="button" className="primary-button"
+      disabled={state.participated || resource.busy} onClick={() => void submit(false)}>
+      {state.participated ? "已报名" : "立即报名"}
+    </button> : <p className="muted">{state.participation.reason}</p>}
+    {state.draw.allowed && state.outcome === "PENDING" && <button type="button" className="secondary-button"
+      disabled={!state.closed || resource.busy} onClick={() => void submit(true)}>公布抽奖结果</button>}
+    {state.resultAt && <p>结果公布时间 {fullDate(state.resultAt)}</p>}
+    {state.winners.length > 0 && <p>中奖成员编号：{state.winners.join("、")}</p>}
+    {state.outcome === "INSUFFICIENT" && <p role="status">参与人数不足，活动未开奖</p>}
+    {state.myResult && <p role="status">{state.myResult === "WINNER" ? "你中奖了" : "本次未中奖"}</p>}
+    {actionError && <p className="form-error" role="alert">{actionError}</p>}
+  </section>;
 }

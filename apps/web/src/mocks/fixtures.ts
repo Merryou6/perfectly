@@ -67,6 +67,7 @@ export interface MockState {
   qaAccepted?: Record<number, number | null>;
   predictionVotes?: Record<number, Record<number, number>>;
   predictionResults?: Record<number, number | null>;
+  predictionPublishedAt?: Record<number, string>;
   lotteryParticipants?: Record<number, number[]>;
   lotteryOutcomes?: Record<number, { outcome: "PENDING" | "DRAWN" | "CANCELLED" | "INSUFFICIENT"; winners: number[]; resultAt: string | null }>;
   comments?: MockComment[];

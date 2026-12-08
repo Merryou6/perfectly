@@ -26,6 +26,7 @@ export interface QaConfigInput extends ParticipationRules {
 }
 
 export interface PredictionConfigInput extends ParticipationRules {
+  opensAt?: string | null;
   options: string[];
   resultsVisibility: PollResultsVisibility;
 }

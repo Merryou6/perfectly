@@ -36,14 +36,17 @@ function entries(values: unknown, minimum: number, label: string) {
   return labels.map((label, index) => ({ id: index + 1, label }));
 }
 
-function validateDeadline(raw: unknown) {
+function validateTime(raw: unknown, label: "开始时间" | "截止时间") {
   if (raw === null) return null;
   if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(raw)) {
-    throw new MockError(400, "截止时间格式无效");
+    throw new MockError(400, `${label}格式无效`);
   }
   const time = Date.parse(raw);
   const canonical = raw.includes(".") ? raw : raw.replace(/Z$/, ".000Z");
-  if (!Number.isFinite(time) || new Date(time).toISOString() !== canonical || time <= Date.now()) {
+  if (!Number.isFinite(time) || new Date(time).toISOString() !== canonical) {
+    throw new MockError(400, `${label}格式无效`);
+  }
+  if (label === "截止时间" && time <= Date.now()) {
     throw new MockError(400, "截止时间需要晚于当前时间");
   }
   return canonical;
@@ -58,7 +61,7 @@ export function parseSpecialPost(data: CreatePostInput): SpecialPostConfig | und
   if (!["POLL", "SCORE", "QA", "PREDICTION", "LOTTERY"].includes(data.postType)) throw new MockError(400, "暂不支持发布该类型帖子");
   const config = data.typeConfig;
   if (!config || typeof config.allowChange !== "boolean") throw new MockError(400, "改动规则无效");
-  const base = { topic: requiredText(config.topic, 100, "主题"), closesAt: validateDeadline(config.closesAt), allowChange: config.allowChange };
+  const base = { topic: requiredText(config.topic, 100, "主题"), closesAt: validateTime(config.closesAt, "截止时间"), allowChange: config.allowChange };
   if (data.postType === "POLL") {
     const { mode, resultsVisibility, options } = data.typeConfig;
     checkFields(data.typeConfig, [...baseFields, "mode", "resultsVisibility", "options"]);
@@ -75,9 +78,13 @@ export function parseSpecialPost(data: CreatePostInput): SpecialPostConfig | und
   }
   if (data.postType === "PREDICTION") {
     const { options, resultsVisibility } = data.typeConfig;
-    checkFields(data.typeConfig, [...baseFields, "options", "resultsVisibility"]);
+    const keys = [...baseFields, "options", "resultsVisibility"];
+    if ("opensAt" in data.typeConfig) keys.push("opensAt");
+    checkFields(data.typeConfig, keys);
+    const opensAt = validateTime(data.typeConfig.opensAt ?? null, "开始时间");
+    if (opensAt && base.closesAt && opensAt >= base.closesAt) throw new MockError(400, "开始时间须早于截止时间");
     if (!["ALWAYS", "AFTER_PARTICIPATION", "AFTER_CLOSE"].includes(resultsVisibility)) throw new MockError(400, "竞猜结果可见性无效");
-    return { postType: "PREDICTION", typeConfig: { ...base, resultsVisibility, options: entries(options, 2, "竞猜选项") } };
+    return { postType: "PREDICTION", typeConfig: { ...base, opensAt, resultsVisibility, options: entries(options, 2, "竞猜选项") } };
   }
   if (data.postType === "LOTTERY") {
     const { prize, winnerCount, eligibility, minParticipants } = data.typeConfig;
@@ -212,8 +219,8 @@ function scoreSubmission(context: MockContext): SpecialParticipationResult<Score
 }
 
 function qaState(state: MockState, post: Post, config: { topic: string; closesAt: string | null; allowChange: boolean; answerMode: "SINGLE" }, user?: User): QaState {
-  const answers = state.qaAnswers?.[post.id] ?? [];
-  const acceptedAnswerId = state.qaAccepted?.[post.id] ?? null;
+  const answers = (state.qaAnswers?.[post.id] ?? []).filter((answer) => answer.status === "PUBLISHED");
+  const acceptedAnswerId = answers.find((answer) => answer.id === state.qaAccepted?.[post.id])?.id ?? null;
   return { ...timing(config), config, answers, acceptedAnswerId,
     participation: eligible(state, post, user, timing(config).closed),
     comment: commentPermission(state, post, user),
@@ -244,7 +251,7 @@ function acceptAnswer(context: MockContext): SpecialParticipationResult<QaState>
   const answer = answers.find(({ id }) => id === answerId);
   if (!answer) throw new MockError(404, "答案不存在或已失效");
   if (state.qaAccepted?.[post.id] === answer.id && !config.allowChange) return { state: qaState(state, post, config, user), comment: null };
-  if (state.qaAccepted?.[post.id] && !config.allowChange) throw new MockError(409, "该问答已经有采纳答案");
+  if (answers.some((row) => row.id === state.qaAccepted?.[post.id]) && !config.allowChange) throw new MockError(409, "该问答已经有采纳答案");
   (state.qaAccepted ??= {})[post.id] = answer.id;
   for (const row of state.qaAnswers![post.id]) row.accepted = row.id === answer.id;
   return { state: qaState(state, post, config, user), comment: null };
@@ -256,8 +263,11 @@ function predictionState(state: MockState, post: Post, config: PredictionConfig,
   const myOptionId = user ? records[user.id] ?? null : null;
   const resultOptionId = state.predictionResults?.[post.id] ?? null;
   const canSee = config.resultsVisibility === "ALWAYS" || clock.closed || (config.resultsVisibility === "AFTER_PARTICIPATION" && myOptionId !== null);
-  return { ...clock, config, myOptionId, resultOptionId, resultPublishedAt: resultOptionId === null ? null : fixtureNow(),
-    participation: eligible(state, post, user, clock.closed), comment: commentPermission(state, post, user),
+  const beforeOpen = config.opensAt && Date.parse(config.opensAt) > Date.now();
+  return { ...clock, config, myOptionId, resultOptionId, resultPublishedAt: state.predictionPublishedAt?.[post.id] ?? null,
+    participation: beforeOpen ? { allowed: false, reason: "竞猜尚未开始" } :
+      myOptionId !== null && !config.allowChange ? { allowed: false, reason: "预测已提交" } : eligible(state, post, user, clock.closed),
+    comment: commentPermission(state, post, user),
     publishResult: user?.id === post.author.id ? { allowed: true } : { allowed: false, reason: "只有发布者可以公布竞猜结果" },
     summary: canSee ? config.options.map(({ id }) => ({ optionId: id, predictions: Object.values(records).filter((value) => value === id).length })) : null };
 }
@@ -267,6 +277,7 @@ function fixtureNow() { return new Date().toISOString(); }
 function predictionSubmission(context: MockContext): SpecialParticipationResult<PredictionState> {
   const { state } = context; const { user } = sessionAccount(context).account;
   const { post, config } = target(context, "PREDICTION"); allowParticipation(state, post, user, config);
+  if (config.opensAt && Date.parse(config.opensAt) > Date.now()) throw new MockError(409, "竞猜尚未开始");
   const { optionId } = fields<SubmitPredictionInput>(context, "optionId");
   if (!config.options.some(({ id }) => id === optionId)) throw new MockError(400, "竞猜选项无效");
   const current = state.predictionVotes?.[post.id]?.[user.id];
@@ -286,6 +297,7 @@ function publishPredictionResult(context: MockContext): SpecialParticipationResu
   const current = state.predictionResults?.[post.id];
   if (current !== undefined && current !== null && current !== optionId) throw new MockError(409, "竞猜结果已经公布");
   ((state.predictionResults ??= {})[post.id]) = optionId;
+  (state.predictionPublishedAt ??= {})[post.id] ??= fixtureNow();
   return { state: predictionState(state, post, config, user), comment: null };
 }
 
@@ -294,7 +306,8 @@ function lotteryState(state: MockState, post: Post, config: LotteryConfig, user?
   const outcome = state.lotteryOutcomes?.[post.id] ?? { outcome: "PENDING" as const, winners: [], resultAt: null };
   return { ...clock, config, participantCount: participants.length, participated: user ? participants.includes(user.id) : false,
     outcome: outcome.outcome, winners: outcome.winners, resultAt: outcome.resultAt,
-    myResult: user && outcome.outcome === "DRAWN" ? (outcome.winners.includes(user.id) ? "WINNER" : "NOT_WINNER") : null,
+    myResult: user && participants.includes(user.id) && outcome.outcome === "DRAWN"
+      ? (outcome.winners.includes(user.id) ? "WINNER" : "NOT_WINNER") : null,
     participation: eligible(state, post, user, clock.closed || outcome.outcome !== "PENDING"), comment: commentPermission(state, post, user),
     draw: user?.id === post.author.id ? { allowed: true } : { allowed: false, reason: "只有发布者可以开奖" } };
 }
@@ -302,6 +315,8 @@ function lotteryState(state: MockState, post: Post, config: LotteryConfig, user?
 function lotterySubmission(context: MockContext): SpecialParticipationResult<LotteryState> {
   const { state } = context; const { user } = sessionAccount(context).account;
   const { post, config } = target(context, "LOTTERY"); allowParticipation(state, post, user, config);
+  const outcome = state.lotteryOutcomes?.[post.id]?.outcome;
+  if (outcome && outcome !== "PENDING") throw new MockError(409, "活动已结束或取消");
   const data = fields<SubmitLotteryInput>(context);
   if (Object.keys(data).length) throw new MockError(400, "报名请求格式无效");
   const participants = ((state.lotteryParticipants ??= {})[post.id] ??= []);

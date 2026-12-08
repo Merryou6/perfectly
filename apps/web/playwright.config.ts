@@ -9,6 +9,7 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: url,
+    channel: process.env.PERFECTLY_E2E_CHANNEL || undefined,
     trace: "retain-on-failure",
   },
   webServer: process.env.PERFECTLY_E2E_URL ? undefined : {

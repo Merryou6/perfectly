@@ -234,7 +234,7 @@ export type FileAvailability = "AVAILABLE" | "QUARANTINED" | "DELETED";
 export type VideoProcessingStatus = "PENDING" | "PROCESSING" | "READY" | "FAILED";
 
 export interface UploadPolicy {
-  formats: Array<{ kind: FileKind; mimeTypes: string[]; maxBytes?: number }>;
+  formats: Array<{ kind: FileKind; mimeTypes: string[]; maxBytes?: number; maxDurationSeconds?: number }>;
 }
 
 export interface FileSummary {
@@ -246,6 +246,8 @@ export interface FileSummary {
   availability: FileAvailability;
   source?: "DRIVE";
   driveCommunityId?: number;
+  durationSeconds?: number;
+  doodle?: { reusable: boolean; originalId?: number };
   video?: { status: VideoProcessingStatus; hasPoster?: boolean; error?: string };
 }
 

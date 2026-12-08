@@ -30,8 +30,8 @@ export function AttachmentEditor({ uploads, single = false, disabled = false, la
         <input type="file" aria-label={pickerLabel} accept={uploads.policy?.formats.flatMap(({ mimeTypes }) => mimeTypes).join(",")}
           multiple={!single} disabled={disabled || !uploads.policy} onChange={(event) => onChoose(event.currentTarget)} />
       </label>
-      {enableVoice ? <VoiceRecorder disabled={disabled || uploads.uploading} onFile={(file) => uploads.add([file])} /> : null}
-      {enableDoodle ? <DoodleEditor disabled={disabled || uploads.uploading} onFile={(file) => uploads.add([file])} /> : null}
+      {enableVoice && uploads.visible ? <VoiceRecorder disabled={disabled || !uploads.policy || uploads.uploading} onFile={(file) => uploads.add([file])} /> : null}
+      {enableDoodle && uploads.visible ? <DoodleEditor disabled={disabled || !uploads.policy || uploads.uploading} onFile={(file, doodle) => uploads.add([file], doodle)} /> : null}
       {uploads.policy ? (
         <p className="account-field-hint">
           {uploads.policy.formats.map(({ mimeTypes, maxBytes }) =>

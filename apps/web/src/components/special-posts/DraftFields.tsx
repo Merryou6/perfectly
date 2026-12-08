@@ -4,6 +4,7 @@ export interface SpecialDraft {
   topic: string;
   items: string[];
   closesAt: string;
+  opensAt?: string;
   allowChange: boolean;
   mode: PollConfigInput["mode"];
   resultsVisibility: PollResultsVisibility;
@@ -70,7 +71,9 @@ export function qaInput(value: SpecialDraft): SpecialPostInput {
 
 export function predictionInput(value: SpecialDraft): SpecialPostInput {
   const { items, ...base } = cleanDraft(value, 2, "竞猜选项");
-  const typeConfig: PredictionConfigInput = { ...base, options: items, resultsVisibility: value.resultsVisibility };
+  const opensAt = value.opensAt ? new Date(value.opensAt).toISOString() : null;
+  if (opensAt && base.closesAt && opensAt >= base.closesAt) throw new Error("开始时间须早于截止时间");
+  const typeConfig: PredictionConfigInput = { ...base, opensAt, options: items, resultsVisibility: value.resultsVisibility };
   return { postType: "PREDICTION", typeConfig };
 }
 
@@ -130,10 +133,11 @@ export function QaDraftFields(props: DraftProps) {
 
 export function PredictionDraftFields(props: DraftProps) {
   return <DraftFields {...props} label="竞猜" itemLabel="选项" minimum={2}>
+    <label>开始时间（留空即刻开始）<input className="text-input" type="datetime-local" value={props.value.opensAt ?? ""}
+      onChange={(event) => props.update({ opensAt: event.target.value })} /></label>
     <label>结果可见性<select className="text-input" value={props.value.resultsVisibility} onChange={(event) => props.update({ resultsVisibility: event.target.value as PollResultsVisibility })}>
       {Object.entries(pollVisibilityLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
     </select></label>
-    <label className="special-checkbox"><input type="checkbox" checked={props.value.allowChange} onChange={(event) => props.update({ allowChange: event.target.checked })} />允许修改预测</label>
   </DraftFields>;
 }
 
@@ -157,21 +161,21 @@ function DraftFields({ value, update, disabled, label, itemLabel, minimum, child
       <legend>{label}设置</legend>
       <label>{label}主题<input className="text-input" maxLength={100} value={value.topic}
         onChange={(event) => update({ topic: event.target.value })} /></label>
-      {value.items.map((item, index) => <div className="special-entry" key={index}>
+      {label !== "问答" && value.items.map((item, index) => <div className="special-entry" key={index}>
         <label>{itemLabel} {index + 1}<input className="text-input" maxLength={60} value={item}
           onChange={(event) => update({ items: value.items.map((entry, i) => i === index ? event.target.value : entry) })} /></label>
         {value.items.length > minimum ? <button type="button" className="text-button" aria-label={`移除${itemLabel} ${index + 1}`}
           onClick={() => update({ items: value.items.filter((_, i) => i !== index) })}>移除</button> : null}
       </div>)}
-      <button type="button" className="secondary-button" disabled={value.items.length >= 12}
-        onClick={() => update({ items: [...value.items, ""] })}>添加{itemLabel}</button>
+      {label !== "问答" && <button type="button" className="secondary-button" disabled={value.items.length >= 12}
+        onClick={() => update({ items: [...value.items, ""] })}>添加{itemLabel}</button>}
       {children}
       <label>截止时间（本地时间，可留空）
         <input className="text-input" type="datetime-local" value={value.closesAt} onChange={(event) => update({ closesAt: event.target.value })} />
       </label>
       <label className="special-checkbox">
         <input type="checkbox" checked={value.allowChange} onChange={(event) => update({ allowChange: event.target.checked })} />
-        {label === "投票" ? "允许改票" : "允许改分"}
+        {{ 投票: "允许改票", 打分: "允许改分", 竞猜: "允许修改预测", 问答: "允许更换采纳答案" }[label]}
       </label>
     </fieldset>
   );

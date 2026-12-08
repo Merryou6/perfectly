@@ -37,17 +37,18 @@ const downloadTickets = new WeakMap<MockState, Map<string, { id: number; communi
 
 const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 const audioTypes = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
+const audioFormat = { kind: "AUDIO" as const, mimeTypes: audioTypes, maxBytes: 20 * 1024 ** 2, maxDurationSeconds: 300 };
 const signature = new TextDecoder("ascii");
 const policies: Record<UploadPurpose, UploadPolicy> = {
   COMMUNITY_BACKGROUND: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 5 * 1024 ** 2 }] },
   AVATAR: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 5 * 1024 ** 2 }] },
   COMMENT: { formats: [
     { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
-    { kind: "AUDIO", mimeTypes: audioTypes, maxBytes: 20 * 1024 ** 2 },
+    audioFormat,
   ] },
   CHANNEL: { formats: [
     { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
-    { kind: "AUDIO", mimeTypes: audioTypes, maxBytes: 20 * 1024 ** 2 },
+    audioFormat,
   ] },
   DRIVE: { formats: [
     { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 50 * 1024 ** 2 },
@@ -58,7 +59,7 @@ const policies: Record<UploadPurpose, UploadPolicy> = {
   POST: { formats: [
     { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
     { kind: "VIDEO", mimeTypes: ["video/mp4", "video/webm"], maxBytes: 100 * 1024 ** 2 },
-    { kind: "AUDIO", mimeTypes: audioTypes, maxBytes: 20 * 1024 ** 2 },
+    audioFormat,
   ] },
   
 };
@@ -139,6 +140,34 @@ function readableFile(context: MockContext) {
     throw new MockError(403, "没有文件访问权限");
   }
   return file;
+}
+
+function reusableDoodles(state: MockState) {
+  const ids = new Set<number>();
+  for (const post of state.posts) {
+    if (isPublicPost(state, post)) post.attachments?.forEach(({ fileId }) => ids.add(fileId));
+  }
+  for (const comment of state.comments ?? []) {
+    if (isPublicComment(state, comment) && state.posts.some((post) => post.id === comment.postId && isPublicPost(state, post))) {
+      comment.attachments.forEach(({ fileId }) => ids.add(fileId));
+    }
+  }
+  return [...ids].map((id) => state.files?.[id]?.summary).filter((file): file is FileSummary =>
+    file?.availability === "AVAILABLE" && file.doodle?.reusable === true);
+}
+
+async function audioDuration(file: File, limit: number) {
+  const audio = new AudioContext();
+  try {
+    const decoded = await audio.decodeAudioData(await file.arrayBuffer());
+    if (!decoded.duration || decoded.duration > limit) throw new MockError(422, `音频时长需在 ${limit} 秒以内`);
+    return decoded.duration;
+  } catch (err) {
+    if (err instanceof MockError) throw err;
+    throw new MockError(422, "音频无法解码，请检查文件格式");
+  } finally {
+    await audio.close();
+  }
 }
 
 function knownFileContent({ request, query, media }: MockContext, file: MockFile) {
@@ -244,6 +273,10 @@ async function hasFileHeader(file: File) {
 }
 
 export const fileRoutes: MockRoute[] = [
+  ["GET", /^\/files\/reusable-doodles$/, (context) => {
+    sessionAccount(context);
+    return reusableDoodles(context.state);
+  }],
   ["GET", /^\/files\/upload-policy$/, ({ query }) => policies[uploadPurpose(query.get("purpose"))]],
   ["POST", /^\/files$/, async (context): Promise<UploadResult> => {
     const { state, request, media, mediaScenario } = context;
@@ -272,6 +305,18 @@ export const fileRoutes: MockRoute[] = [
     if (!format) throw new MockError(422, "不支持此文件格式");
     if (format.maxBytes !== undefined && file.size > format.maxBytes) throw new MockError(413, "文件超过上传大小限制");
     if (!await hasFileHeader(file)) throw new MockError(422, "文件内容与格式不符或已损坏");
+    const durationSeconds = format.maxDurationSeconds ? await audioDuration(file, format.maxDurationSeconds) : undefined;
+    const reusable = request.data.get("doodleReusable");
+    const original = request.data.get("originalId");
+    if (reusable !== null && (file.type !== "image/png" || !["POST", "COMMENT"].includes(purpose) ||
+        (reusable !== "true" && reusable !== "false"))) throw new MockError(400, "涂鸦参数无效");
+    const originalId = original === null ? undefined : positiveInt(original);
+    const checkOriginal = () => {
+      if (originalId && (reusable === null || !reusableDoodles(state).some(({ id }) => id === originalId))) {
+        throw new MockError(403, "原作已不可复用");
+      }
+    };
+    checkOriginal();
     const checkQuota = () => {
       if (purpose === "DRIVE" && community && driveUsage(state, community.id) + file.size > driveQuota) {
         throw new MockError(413, "社区云盘剩余容量不足");
@@ -289,6 +334,8 @@ export const fileRoutes: MockRoute[] = [
     const summary: FileSummary = {
       id, name: file.name, mimeType: file.type, kind: format.kind, size: file.size,
       availability: mediaScenario?.availability ?? "AVAILABLE",
+      ...(durationSeconds === undefined ? {} : { durationSeconds }),
+      ...(reusable === null ? {} : { doodle: { reusable: reusable === "true", originalId } }),
       ...(purpose === "DRIVE" && community ? { source: "DRIVE" as const, driveCommunityId: community.id } : {}),
       ...(format.kind === "VIDEO" ? { video: { status: "PENDING" } } : {}),
     };
@@ -301,6 +348,7 @@ export const fileRoutes: MockRoute[] = [
       request.signal?.throwIfAborted();
       checkUploadPermission();
       checkQuota();
+      checkOriginal();
       (state.files ??= {})[id] = {
         ...mediaScenario, summary, purpose, ownerId: account.user.id, uploadedAt: Date.now(),
         ...(community ? { communityId: community.id } : {}),

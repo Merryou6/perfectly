@@ -105,7 +105,7 @@ function MediaContent({ file, altText, moderation }: Pick<Props, "file" | "altTe
   if (content?.error || decodeError) {
     return (
       <div className="media-status" role="alert">
-        <p>{content?.error || (isVideo ? "视频无法播放" : "图片无法显示")}</p>
+        <p>{content?.error || (isVideo ? "视频无法播放" : isAudio ? "音频无法播放" : "图片无法显示")}</p>
         <button className="text-button" type="button" onClick={() => {
           setDecodeError(false);
           setZoom(false);

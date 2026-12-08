@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type {
-  AuthSession, Comment, PageResult, PollConfigInput, PollState, Post, ScoreConfigInput, ScoreState, SpecialParticipationResult,
+  AuthSession, Comment, LotteryState, PageResult, PollConfigInput, PollState, Post, ScoreConfigInput, ScoreState, SpecialParticipationResult,
 } from "@perfectly/contracts";
 import { createFixtures } from "../../src/mocks/fixtures";
 import { createMockTransport } from "../../src/mocks/transport";
@@ -92,4 +92,46 @@ test("score validates a batch before writing and keeps independent partial recor
   assert.equal(changed.summary.targets[0].average, 4);
   saved.typeConfig.closesAt = new Date(Date.now() - 5000).toISOString();
   await assert.rejects(rate([{ targetId: 2, score: 6 }], false), { statusCode: 409 });
+});
+
+test("prediction accepts older creation payloads and validates its time window", async () => {
+  const { login, write } = setup();
+  await login("demo");
+  const typeConfig = { topic: "开放时间", options: ["今天", "明天"], resultsVisibility: "ALWAYS",
+    allowChange: false, closesAt: new Date(Date.now() + 60_000).toISOString() };
+  const input = { ...content, postType: "PREDICTION", typeConfig };
+  const post = await write<Post>("POST", "/posts", input);
+  await write("POST", `/posts/${post.id}/prediction`, { optionId: 1 });
+  const opensAt = new Date(Date.now() - 60_000).toISOString();
+  await write("POST", "/posts", { ...input, typeConfig: { ...typeConfig, opensAt } });
+  await assert.rejects(write("POST", "/posts", { ...input, typeConfig: { ...typeConfig, opensAt: typeConfig.closesAt } }),
+    { statusCode: 400 });
+});
+
+test("lottery results and notifications belong to entrants and cancelled activities reject entries", async () => {
+  const { state, login, read, write } = setup();
+  await login("demo");
+  const lottery = await write<Post>("POST", "/posts", { ...content, postType: "LOTTERY",
+    typeConfig: { topic: "手册", prize: "路线手册", winnerCount: 1, minParticipants: 1, eligibility: "登录用户",
+      allowChange: false, closesAt: new Date(Date.now() + 60_000).toISOString() } });
+  const path = `/posts/${lottery.id}/lottery`;
+  await write("POST", path, {});
+  await write("POST", path, {});
+  assert.equal((await read<LotteryState>(path)).participantCount, 1);
+  await login("momo");
+  await write("POST", path, {});
+  (state.lotteryOutcomes ??= {})[lottery.id] = { outcome: "CANCELLED", winners: [], resultAt: new Date().toISOString() };
+  await login("admin");
+  await assert.rejects(write("POST", path, {}), { statusCode: 409 });
+  assert.equal((await read<LotteryState>(path)).participantCount, 2);
+  delete state.lotteryOutcomes[lottery.id];
+  state.specialPosts![lottery.id].typeConfig.closesAt = new Date(Date.now() - 1000).toISOString();
+  await login("demo");
+  const result = await write<LotteryState>("POST", path + "/draw", {});
+  assert.equal(result.winners.length, 1);
+  await write("POST", path + "/draw", {});
+  const notices = state.notifications!.filter(n => n.kind === "LOTTERY_RESULT" && n.target?.type === "POST" && n.target.postId === lottery.id);
+  assert.deepEqual(notices.map(n => n.userId).sort(), [...state.lotteryParticipants![lottery.id]].sort());
+  await login("admin");
+  assert.equal((await read<LotteryState>(path)).myResult, null);
 });

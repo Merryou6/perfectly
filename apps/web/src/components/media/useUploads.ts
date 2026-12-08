@@ -15,6 +15,7 @@ interface UploadEntry {
   file?: FileSummary;
   error?: string;
   retained?: boolean;
+  doodle?: FileSummary["doodle"];
 }
 
 export function useUploads(purpose: UploadPurpose, single = false, communityId?: number, initialAttachments: PostAttachment[] = []) {
@@ -76,7 +77,7 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
     if (uploadsAvailable && userId) void loadPolicy();
   }, [purpose, userId]);
 
-  const upload = async (key: number, input: File) => {
+  const upload = async (key: number, input: File, doodle?: FileSummary["doodle"]) => {
     if (controllers.current.has(key)) return;
     const controller = new AbortController();
     controllers.current.set(key, controller);
@@ -85,7 +86,7 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
     try {
       const { file } = await mediaApi.upload(input, purpose, controller.signal, (progress) => {
         if (sameAttempt()) change(key, { progress });
-      }, communityId);
+      }, communityId, doodle);
       if (sameAttempt()) change(key, { phase: "UPLOADED", progress: 100, file, input: undefined });
     } catch (err) {
       if (sameAttempt()) change(key, { phase: "FAILED", error: err instanceof Error ? err.message : "上传失败" });
@@ -94,7 +95,7 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
     }
   };
 
-  const add = (files: File[]) => {
+  const add = (files: File[], doodle?: FileSummary["doodle"]) => {
     if (!policy || !files.length) return;
     const errors: string[] = [];
     const entries: UploadEntry[] = [];
@@ -106,13 +107,13 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
         errors.push(`${input.name}：${problem}`);
         continue;
       }
-      entries.push({ key: ++nextKey.current, name: input.name, input, altText: "", phase: "UPLOADING", progress: 0 });
+      entries.push({ key: ++nextKey.current, name: input.name, input, altText: "", phase: "UPLOADING", progress: 0, doodle });
     }
     setValidationError(errors.join("；"));
     if (!entries.length) return;
     if (single) for (const key of controllers.current.keys()) cancel(key);
     setItems((current) => single ? entries : [...current, ...entries]);
-    for (const entry of entries) void upload(entry.key, entry.input!);
+    for (const entry of entries) void upload(entry.key, entry.input!, entry.doodle);
   };
 
   const remove = (key: number) => {
@@ -155,7 +156,7 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
         : [...current, { key, name: file.name, altText: "", phase: "UPLOADED", progress: 100, file }]);
     },
     clearDriveReferences: () => setItems((current) => current.filter(({ file }) => file?.source !== "DRIVE")),
-    retry: (entry: UploadEntry) => { if (entry.input) void upload(entry.key, entry.input); },
+    retry: (entry: UploadEntry) => { if (entry.input) void upload(entry.key, entry.input, entry.doodle); },
     setAlt: (key: number, altText: string) => change(key, { altText }),
     setFile: (key: number, file: FileSummary) => change(key, { file }),
   };
