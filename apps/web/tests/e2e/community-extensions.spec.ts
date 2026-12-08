@@ -70,7 +70,7 @@ for (const width of [375, 768, 1440]) {
     test("channel retries failed sends and receives another account after reconnect", async ({ page }) => {
       const failures = monitor(page);
       await login(page, "momo");
-      await page.getByRole("button", { name: "文字频道", exact: true }).click();
+      await page.getByRole("button", { name: "社区频道", exact: true }).click();
       await expect(page.getByText("已连接", { exact: true })).toBeVisible();
       await fault(page, { method: "POST", path: "/channels/701/messages", channel: { dropAck: true } });
       await page.getByPlaceholder("发送文字消息").fill("今晚更新路线");
@@ -91,7 +91,7 @@ for (const width of [375, 768, 1440]) {
         await peer.getByRole("button", { name: "删除消息" }).click();
         await page.getByText("删除", { exact: true }).click();
         await expect(page.locator(".channel-message").getByText("消息已删除")).toBeVisible();
-        await page.getByRole("button", { name: "创建文字频道" }).click();
+        await page.getByRole("button", { name: "新建频道" }).click();
         await page.getByLabel("频道名称").fill("步行通知");
         await page.getByRole("button", { name: "创建频道", exact: true }).click();
         await expect(page.getByRole("heading", { name: "步行通知" })).toBeVisible();

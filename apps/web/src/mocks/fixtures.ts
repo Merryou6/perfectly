@@ -215,7 +215,10 @@ export function createFixtures(): MockState {
   );
   posts[0].tags = [...(posts[0].tags ?? []), fixturePostTags[1][6]];
   const draft = starterSchema(communities[0]);
-  const channels: Channel[] = [{ id: 701, communityId: 1, name: "街巷闲聊", description: "实时交流今天走过的路线。", type: "TEXT", status: "OPEN", memberOnly: true, createdAt: fixtureTime, actions: { edit: true, close: true, send: true, enter: true } }];
+  const channels: Channel[] = [
+    { id: 701, communityId: 1, name: "街巷闲聊", description: "实时交流今天走过的路线。", type: "TEXT", status: "OPEN", memberOnly: true, createdAt: fixtureTime, actions: { edit: true, close: true, send: true, enter: true } },
+    { id: 703, communityId: 1, name: "河边会客厅", description: "边走边聊，也可以发文字。", type: "MIXED", status: "OPEN", memberOnly: true, createdAt: fixtureTime, actions: { edit: true, close: true, send: true, enter: true } },
+  ];
   const channelMessages: ChannelMessage[] = [{ id: 702, channelId: 701, author: accounts[0].user, body: "今晚有人走河边吗？", attachments: [], createdAt: new Date().toISOString(), status: "PUBLISHED", actions: { remove: false } }];
   const customFields: CustomField[] = [
     { id: 801, communityId: 1, key: "favoriteRoute", name: "常走路线", type: "TEXT", defaultValue: null,

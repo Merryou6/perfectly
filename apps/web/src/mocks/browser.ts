@@ -4,6 +4,7 @@ import type { Transport } from "../services/transport";
 import { createFixtures, type MockAccount, type MockState } from "./fixtures";
 import { hashMockPassword } from "./password-hash";
 import { browserMedia } from "./media-storage";
+import { resetVoiceRemovals } from "./voice-signaling";
 import { createMockTransport, type MockScenario } from "./transport";
 import { createRequest } from "../services/transport";
 import type { AuthSession, ChannelMessageAck } from "@perfectly/contracts";
@@ -60,6 +61,7 @@ export const mockControls = {
     await (await ready).reset();
     sessionStorage.removeItem(stateKey);
     sessionStorage.removeItem(mediaScopeKey);
+    resetVoiceRemovals();
     clearStoredSession();
     window.location.replace("/");
   },

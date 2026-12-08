@@ -1,4 +1,4 @@
-import type { Channel, ChannelEvents, ChannelHistory, ChannelMessage, ChannelMessageAck, ChannelPage, CreateChannelInput, CreateChannelMessageInput, UpdateChannelInput } from "@perfectly/contracts";
+import type { Channel, ChannelEvents, ChannelHistory, ChannelMessage, ChannelMessageAck, ChannelPage, CreateChannelInput, CreateChannelMessageInput, UpdateChannelInput, VoiceChannelAdmission } from "@perfectly/contracts";
 import { queryString } from "./api";
 import { request } from "./request";
 
@@ -10,6 +10,10 @@ function channelRequest<T>(options: Parameters<typeof request<T>>[0]) {
 }
 
 export const channelsApi = {
+  voice: (channelId: number, signal: AbortSignal) =>
+    channelRequest<VoiceChannelAdmission>({ path: `/channels/${channelId}/voice`, signal }),
+  removeVoice: (channelId: number, peerId: string, signal: AbortSignal) =>
+    channelRequest<{ peerId: string }>({ path: `/channels/${channelId}/voice/remove`, method: "POST", data: { peerId }, signal }),
   list: (communityId: number, page: number, signal?: AbortSignal) =>
     channelRequest<ChannelPage & { canManage: boolean }>({ path: `/communities/${communityId}/channels${queryString({ page })}`, signal }),
   create: (communityId: number, data: CreateChannelInput) =>
@@ -19,7 +23,7 @@ export const channelsApi = {
   history: (channelId: number, before?: number, signal?: AbortSignal) =>
     channelRequest<ChannelHistory>({ path: `/channels/${channelId}/messages${queryString({ before })}`, signal }),
   events: (channelId: number, after: number, signal: AbortSignal) =>
-    channelRequest<ChannelEvents>({ path: `/channels/${channelId}/events${queryString({ after })}`, signal }),
+    channelRequest<ChannelEvents>({ path: `/channels/${channelId}/events${queryString({ after: after || undefined })}`, signal }),
   send: (channelId: number, data: CreateChannelMessageInput, signal?: AbortSignal) =>
     channelRequest<ChannelMessageAck>({ path: `/channels/${channelId}/messages`, method: "POST", data, signal }),
   remove: (channelId: number, messageId: number, signal: AbortSignal) =>

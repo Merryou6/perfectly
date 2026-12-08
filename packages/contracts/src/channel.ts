@@ -33,7 +33,7 @@ export interface ChannelHistory {
   cursor: number;
 }
 
-export interface CreateChannelInput { name: string; description: string; memberOnly: boolean }
+export interface CreateChannelInput { name: string; description: string; memberOnly: boolean; type?: ChannelType }
 export interface UpdateChannelInput extends CreateChannelInput { status: ChannelStatus }
 export interface CreateChannelMessageInput { clientRequestId: string; body: string | null; attachments: PostAttachmentInput[] }
 export interface ChannelMessageAck { clientRequestId: string; message: ChannelMessage }
@@ -47,3 +47,22 @@ export interface ChannelEvents {
   onlineCount: number;
 }
 export type ChannelPage = PageResult<Channel>;
+
+export interface VoiceChannelAdmission {
+  channelId: number;
+  user: UserSummary;
+  canRemove: boolean;
+}
+
+export interface VoiceParticipant {
+  peerId: string;
+  user: UserSummary;
+  muted: boolean;
+}
+
+export type VoiceSignal =
+  | { type: "join" | "presence"; participant: VoiceParticipant }
+  | { type: "leave"; peerId: string }
+  | { type: "description"; from: string; to: string; description: { type: "offer" | "answer"; sdp?: string } }
+  | { type: "ice"; from: string; to: string; candidate: { candidate?: string; sdpMid?: string | null; sdpMLineIndex?: number | null } }
+  | { type: "removed"; to: string };

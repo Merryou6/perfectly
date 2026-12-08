@@ -175,7 +175,7 @@ export default function FeedPage() {
                     {driveAvailable ? <button type="button" className="secondary-button" onClick={() =>
                       void Taro.navigateTo({ url: `/pages/community-files/index?communityId=${community.id}` })}>社区云盘</button> : null}
                     {channelsAvailable ? <button type="button" className="secondary-button" onClick={() =>
-                      void Taro.navigateTo({ url: `/pages/channels/index?communityId=${community.id}` })}>文字频道</button> : null}
+                      void Taro.navigateTo({ url: `/pages/channels/index?communityId=${community.id}` })}>社区频道</button> : null}
                     {customizationAvailable ? <button type="button" className="secondary-button" onClick={() =>
                       void Taro.navigateTo({ url: `/pages/customization/index?communityId=${community.id}` })}>社区排行榜</button> : null}
                     {managementAvailable && canManageCards ? (

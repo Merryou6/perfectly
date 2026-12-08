@@ -9,6 +9,7 @@ import { channelsApi, subscribeChannel } from "@/services/channels";
 import { confirmAction } from "@/services/navigation";
 import { ApiError } from "@/services/transport";
 import { fullDate } from "@/utils/date";
+import { VoiceRoom } from "./VoiceRoom";
 
 function mergeMessages(current: ChannelMessage[], incoming: ChannelMessage[]) {
   const byId = new Map(current.map((item) => [item.id, item]));
@@ -16,7 +17,8 @@ function mergeMessages(current: ChannelMessage[], incoming: ChannelMessage[]) {
   return [...byId.values()].sort((first, second) => first.id - second.id);
 }
 
-export function ChannelRoom({ id, onEdit }: { id: number; onEdit: (channel: Channel) => void }) {
+export function ChannelRoom({ initialChannel, onEdit }: { initialChannel: Channel; onEdit: (channel: Channel) => void }) {
+  const { id, type } = initialChannel;
   const [messages, setMessages] = useState<ChannelMessage[]>([]);
   const [channel, setChannel] = useState<Channel>();
   const [before, setBefore] = useState<number | null>(null);
@@ -53,14 +55,15 @@ export function ChannelRoom({ id, onEdit }: { id: number; onEdit: (channel: Chan
 
     const load = async () => {
       try {
-        const initial = await channelsApi.history(id, undefined, controller.signal);
+        const initial = type === "VOICE" ? { cursor: 0, items: [], olderBefore: null } :
+          await channelsApi.history(id, undefined, controller.signal);
         if (controller.signal.aborted) return;
         setMessages(initial.items);
         setBefore(initial.olderBefore);
         subscribeChannel(id, initial.cursor, controller.signal, {
           onEvents: async (reply) => {
             let cursor: number | undefined;
-            if (reply.requiresHistory) {
+            if (reply.requiresHistory && type !== "VOICE") {
               const fresh = await channelsApi.history(id, undefined, controller.signal);
               if (controller.signal.aborted) return;
               setMessages(fresh.items);
@@ -85,7 +88,7 @@ export function ChannelRoom({ id, onEdit }: { id: number; onEdit: (channel: Chan
     };
     void load();
     return () => controller.abort();
-  }, [id, attempt]);
+  }, [id, type, attempt]);
 
   const older = async () => {
     const controller = session.current;
@@ -114,9 +117,9 @@ export function ChannelRoom({ id, onEdit }: { id: number; onEdit: (channel: Chan
     }
   };
 
-  return <section className="channel-room" aria-label="频道消息">
+  return <section className="channel-room" aria-label={type === "VOICE" ? "语音频道" : "频道消息"}>
     <header className="channel-room__header">
-      <h2>{channel?.name ?? "频道消息"}</h2>
+      <h2>{channel?.name ?? initialChannel.name}</h2>
       <p role="status">{connection}{reason ? ` · ${reason}` : ""}</p>
       {connection === "已连接" && channel?.status === "OPEN" ? <p className="muted">{onlineCount} 人在线</p> : null}
       {channel?.actions.edit ? <button type="button" className="secondary-button" onClick={() => onEdit(channel)}>编辑频道</button> : null}
@@ -124,16 +127,17 @@ export function ChannelRoom({ id, onEdit }: { id: number; onEdit: (channel: Chan
     {channel?.description ? <p>{channel.description}</p> : null}
     {error ? <p className="form-error" role="alert">{error} {connection === "未连接" && !revoked
       ? <button type="button" className="text-button" onClick={() => setAttempt((value) => value + 1)}>重新连接</button> : null}</p> : null}
+    {channel?.status === "OPEN" && channel.actions.enter && type !== "TEXT" ? <VoiceRoom channelId={id} /> : null}
     {before ? <button type="button" className="secondary-button" disabled={paging} onClick={() => void older()}>加载更早的消息</button> : null}
-    <div className="channel-messages" aria-label="消息记录">{messages.map((message) => <article className="channel-message" key={message.id}>
+    {type !== "VOICE" ? <div className="channel-messages" aria-label="消息记录">{messages.map((message) => <article className="channel-message" key={message.id}>
       {message.status === "DELETED" ? <p>消息已删除</p> : <>
         <strong>{message.author?.displayName ?? "已注销用户"}</strong> <time>{fullDate(message.createdAt)}</time>
         {message.body ? <p>{message.body}</p> : null}
         {message.attachments.map(({ file, fileId, altText }) => <MediaAttachment key={fileId} file={file} altText={altText} active />)}
         {message.actions.remove && channel?.actions.edit ? <button type="button" className="text-button" onClick={() => void remove(message)}>删除消息</button> : null}
       </>}
-    </article>)}</div>
-    {channel && !revoked ? <ChannelCompose channel={channel} disabled={connection !== "已连接" || !channel.actions.send}
+    </article>)}</div> : null}
+    {channel && !revoked && type !== "VOICE" ? <ChannelCompose channel={channel} disabled={connection !== "已连接" || !channel.actions.send}
       send={async (data) => {
         const controller = session.current;
         if (!controller || controller.signal.aborted) throw new Error("连接已关闭");

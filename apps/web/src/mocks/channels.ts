@@ -1,4 +1,4 @@
-import type { Channel, ChannelEvents, ChannelMessage, CreateChannelInput, CreateChannelMessageInput, UpdateChannelInput, User } from "@perfectly/contracts";
+import type { Channel, ChannelEvents, ChannelMessage, CreateChannelInput, CreateChannelMessageInput, UpdateChannelInput, User, VoiceChannelAdmission } from "@perfectly/contracts";
 import type { MockState } from "./fixtures";
 import { body, canManage, communityById, canEnterChannel, inputText, membershipOf, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 import { describeAttachments, readAttachmentInput } from "./files";
@@ -39,7 +39,7 @@ function requestedChannel({ state, params }: MockContext) {
 function viewChannel(state: MockState, channel: Channel, user: User): Channel {
   const edit = canManage(state, channel.communityId, user);
   const enter = canEnterChannel(state, channel, user);
-  const send = enter && channel.status === "OPEN" && !membershipOf(state, channel.communityId, user.id)?.postingRestricted &&
+  const send = enter && channel.type !== "VOICE" && channel.status === "OPEN" && !membershipOf(state, channel.communityId, user.id)?.postingRestricted &&
     !state.mutedCommenters?.[`${channel.communityId}:${user.id}`];
   return { ...channel, actions: { edit, enter, send, close: edit && channel.status === "OPEN" } };
 }
@@ -49,6 +49,12 @@ function readChannel(context: MockContext) {
   const channel = viewChannel(context.state, requestedChannel(context), user);
   if (!channel.actions.enter) throw new MockError(403, "频道访问权限已撤销");
   return { channel, user };
+}
+
+function readVoiceAdmission(context: MockContext): VoiceChannelAdmission {
+  const { channel, user } = readChannel(context);
+  if (channel.type === "TEXT" || channel.status !== "OPEN") throw new MockError(403, "频道语音已关闭");
+  return { channelId: channel.id, user: describeAuthor(user), canRemove: channel.actions.edit };
 }
 
 function messageView(state: MockState, channel: Channel, message: ChannelMessage, viewer: User) {
@@ -103,8 +109,10 @@ export const channelRoutes: MockRoute[] = [
     const { user } = sessionAccount(context).account;
     if (!canManage(state, community.id, user)) throw new MockError(403, "只有社区管理员可以创建频道");
     const settings: CreateChannelInput = readSettings(context, community.id);
+    const { type = "TEXT" } = body<CreateChannelInput>(context.request);
+    if (type !== "TEXT" && type !== "VOICE" && type !== "MIXED") throw new MockError(400, "频道类型无效");
     const channel: Channel = { ...settings, id: state.nextId++, communityId: community.id,
-      status: "OPEN", type: "TEXT", createdAt: new Date().toISOString(),
+      status: "OPEN", type, createdAt: new Date().toISOString(),
       actions: { edit: true, close: true, enter: true, send: true } };
     (state.channels ??= []).push(channel);
     return viewChannel(state, channel, user);
@@ -118,6 +126,7 @@ export const channelRoutes: MockRoute[] = [
   }],
   ["GET", /^\/channels\/(\d+)\/messages$/, (context) => {
     const { channel, user } = readChannel(context);
+    if (channel.type === "VOICE") throw new MockError(404, "此频道没有文字消息");
     const before = beforeValue(context.query, "before");
     const rows = (context.state.channelMessages ?? []).filter((item) =>
       item.channelId === channel.id && retained(item.createdAt) && (!before || item.id < before))
@@ -139,7 +148,7 @@ export const channelRoutes: MockRoute[] = [
       });
     return { channel, cursor, events, requiresHistory, onlineCount: touchPresence(state, channel, user.id), send: {
       allowed: channel.actions.send,
-      reason: channel.status === "CLOSED" ? "频道已关闭" : channel.actions.send ? undefined : "你在此社区已被禁言",
+      reason: channel.status === "CLOSED" ? "频道已关闭" : channel.actions.send || channel.type === "VOICE" ? undefined : "你在此社区已被禁言",
     } };
   }],
   ["POST", /^\/channels\/(\d+)\/messages$/, (context) => {
@@ -177,5 +186,13 @@ export const channelRoutes: MockRoute[] = [
       recordEvent(context.state, message);
     }
     return messageView(context.state, channel, message, user);
+  }],
+  ["GET", /^\/channels\/(\d+)\/voice$/, readVoiceAdmission],
+  ["POST", /^\/channels\/(\d+)\/voice\/remove$/, (context) => {
+    const admission = readVoiceAdmission(context);
+    if (!admission.canRemove) throw new MockError(403, "没有移出语音成员的权限");
+    const peerId = inputText(body<{ peerId: string }>(context.request).peerId, 64, "连接 ID");
+    if (!/^[a-f0-9]{32}$/.test(peerId)) throw new MockError(400, "连接 ID 无效");
+    return { peerId };
   }],
 ];
