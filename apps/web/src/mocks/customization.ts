@@ -124,7 +124,7 @@ function boardDefinition(fields: CustomField[], input: LeaderboardInput): Leader
     period: input.period, sort: input.sort, limit: input.limit };
 }
 
-function leaderboardResult(state: MockState, board: Leaderboard, now: number): LeaderboardResult {
+export function leaderboardResult(state: MockState, board: Leaderboard, now: number): LeaderboardResult {
   const cutoff = board.period === "ALL_TIME" ? -Infinity : now - (board.period === "WEEK" ? 7 : 30) * dayMs;
   const rows = (state.customFieldValues ?? []).flatMap(({ fieldId, userId, value, updatedAt }) => {
     if (fieldId !== board.fieldId || typeof value !== "number" || Date.parse(updatedAt) < cutoff ||

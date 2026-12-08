@@ -14,6 +14,7 @@ import type {
 import { Component, type ReactNode, useState } from "react";
 import { useMediaResource } from "@/components/media/useMediaResource";
 import { cardAccents, isRenderableCard } from "@/utils/community-cards";
+import { CommunityCardData, type CardDataContext } from "./CommunityCardData";
 import "./CommunityCardRenderer.css";
 
 interface CommunityCardRendererProps {
@@ -23,6 +24,8 @@ interface CommunityCardRendererProps {
   onAction: (action: CommunityCardAction) => void;
   preview?: boolean;
   actionAvailable?: (action: CommunityCardAction) => boolean;
+  dataContext?: CardDataContext;
+  onPostDetail?: (postId: number) => void;
 }
 
 export function CommunityBackground({ fileId }: { fileId: number }) {
@@ -54,24 +57,40 @@ export function CommunityCardRenderer({
   onAction,
   preview = false,
   actionAvailable,
+  dataContext,
+  onPostDetail,
 }: CommunityCardRendererProps) {
-  if (schema?.version !== 1 || !Array.isArray(schema.cards)) return unavailableCard;
+  if ((schema?.version !== 1 && schema?.version !== 2) || !Array.isArray(schema.cards)) return unavailableCard;
   const accent = cardAccents.includes(schema.theme?.accent) ? schema.theme.accent : "forest";
   const background = schema.theme?.backgroundFileId;
   const seen = new Set<string>();
   return (
     <View
-      className={`card-page card-page--${accent}${preview ? " card-page--preview" : ""}${schema.theme?.cardStyle === "tinted" ? " card-page--tinted" : ""}`}
+      className={`card-page card-page--${accent}${preview ? " card-page--preview" : ""}${schema.theme?.cardStyle === "tinted" ? " card-page--tinted" : ""}${schema.layout === "stack" ? " card-page--stack" : ""}`}
     >
       {preview && background ? <CommunityBackground key={background} fileId={background} /> : null}
       {schema.cards.slice(0, 8).map((card, index) => {
         if (card?.enabled === false) return null;
-        const valid = isRenderableCard(card) && !seen.has(card.id);
+        const valid = isRenderableCard(card, schema.version) && !seen.has(card.id);
         if (valid) seen.add(card.id);
+        if (valid && card.type === "data" && card.binding && dataContext) {
+          if (card.binding.audience === "members" && !dataContext.memberView) return null;
+          return <div className={`card-data-slot${card.span === "full" ? " page-card--full" : ""}`} key={card.id}>
+            <CardBoundary key={JSON.stringify(card)}>
+              <CommunityCardData cardId={card.id} title={card.title} description={card.body} binding={card.binding}
+                action={card.interaction} context={dataContext}
+                joinAvailable={actionAvailable?.("join-community") ?? true}
+                onAction={(action, postId) => {
+                  if (action === "post-detail" && postId !== undefined) onPostDetail?.(postId);
+                  if (action === "browse-posts" || action === "join-community") onAction(action);
+                }} />
+            </CardBoundary>
+          </div>;
+        }
         return <CardBoundary key={`${card?.id ?? "invalid"}:${index}`}>{valid ? (
         <View
           className={`page-card page-card--${card.type} ${
-            card.type === "hero" ? "page-card--wide" : ""
+            card.type === "hero" ? "page-card--wide" : card.span === "full" ? "page-card--full" : ""
           }`}
         >
           <View className="page-card__heading">

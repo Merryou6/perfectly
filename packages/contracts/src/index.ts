@@ -1,6 +1,7 @@
 import type { SectionPostingRules } from "./management";
 import type { ContentModerationNotice } from "./moderation";
 import type { SpecialPostConfig, SpecialPostInput } from "./special-posts";
+import type { CardBinding, CardInteraction } from "./community-cards";
 export type * from "./management";
 export type * from "./moderation";
 export type * from "./social";
@@ -8,6 +9,7 @@ export type * from "./special-posts";
 export type * from "./drive";
 export type * from "./channel";
 export type * from "./customization";
+export type * from "./community-cards";
 
 export type UserRole = "USER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";
@@ -19,7 +21,7 @@ export type JoinRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED
 export type PostStatus = "PENDING" | "PUBLISHED" | "HIDDEN" | "DELETED" | "REJECTED";
 export type PageVersionStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type CommunityPageAccent = "forest" | "ocean" | "amber";
-export type CommunityCardType = "hero" | "notice" | "stats" | "action";
+export type CommunityCardType = "hero" | "notice" | "stats" | "action" | "data";
 export type CommunityCardAction =
   | "publish-post"
   | "join-community"
@@ -324,6 +326,9 @@ export interface CommunityCard {
   body: string;
   action: CommunityCardAction | null;
   enabled?: boolean;
+  span?: "cell" | "full";
+  binding?: CardBinding;
+  interaction?: CardInteraction;
 }
 
 export interface CommunityPageTheme {
@@ -333,7 +338,8 @@ export interface CommunityPageTheme {
 }
 
 export interface CommunityPageSchema {
-  version: 1;
+  version: 1 | 2;
+  layout?: "grid" | "stack";
   theme: CommunityPageTheme;
   cards: CommunityCard[];
 }

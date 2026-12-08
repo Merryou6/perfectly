@@ -212,6 +212,10 @@ export default function FeedPage() {
                     memberCount={community.memberCount}
                     postCount={community.postCount}
                     onAction={handleCardAction}
+                    dataContext={__MOCK_MODE__ ? { communityId: community.id, pageKey: feed.cardPage.pageKey,
+                      versionNo: feed.cardPage.versionNo,
+                      memberView: canManageCards || membership.viewer?.membership?.status === "APPROVED" } : undefined}
+                    onPostDetail={(id) => void Taro.navigateTo({ url: `/pages/post-detail/index?id=${id}` })}
                     actionAvailable={(action) => {
                       if (action === "publish-post") return !feed.sectionUnavailable &&
                         Boolean(community.sections.length) && (!user || canPost);

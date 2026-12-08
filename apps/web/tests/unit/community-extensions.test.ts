@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type {
   AuthSession, ChannelEvents, ChannelHistory, ChannelMessageAck, CustomField, DriveDownload, DriveFileList,
-  LeaderboardResult, Post, PublicProfileCard, UploadResult,
+  CardDataRow, CardIssue, CommunityPageDraftState, CommunityPageSchema, LeaderboardResult, PageResult, Post,
+  PublicProfileCard, UploadResult,
 } from "@perfectly/contracts";
 import { createFixtures } from "../../src/mocks/fixtures";
 import { createMockTransport } from "../../src/mocks/transport";
@@ -26,6 +27,50 @@ function fixture() {
   };
   return { state, mock, client };
 }
+
+test("card data validates paths and isolates published resources and drafts", async () => {
+  const { client, state } = fixture();
+  const admin = client();
+  const guest = client();
+  const outsider = client();
+  await admin.login("momo");
+  await outsider.login("newbie");
+  const path = "/communities/1/pages/home";
+  const { draftSchema } = await admin.read<CommunityPageDraftState>(`${path}/draft`);
+  const schema: CommunityPageSchema = { ...draftSchema, version: 2, cards: [...draftSchema.cards, {
+    id: "board", type: "data", title: "步行排名", body: "", action: null,
+    binding: { source: "leaderboard", resourceId: 901, titleField: "name", detailField: "rank", pageSize: 2 },
+  }] };
+  const validation = (input: unknown) => admin.write<CardIssue[]>("POST", `${path}/validate`, { schema: input });
+  assert.deepEqual(await validation(schema), []);
+  const invalid = structuredClone(schema);
+  const binding = invalid.cards.at(-1)!.binding!;
+  const index = invalid.cards.length - 1;
+  binding.resourceId = 1234;
+  assert.equal((await validation(invalid))[0].path, `cards.${index}.binding.resourceId`);
+  await assert.rejects(admin.write("POST", `${path}/publish`, { schema: invalid }), { statusCode: 422 });
+  Object.assign(binding, { source: "cards.board", script: { nested: { nested: "ignored" } } });
+  assert.deepEqual((await validation(invalid)).map(({ path }) => path), [
+    `cards.${index}.binding.script`, `cards.${index}.binding.source`,
+  ]);
+  assert.equal((await validation({ ...schema, version: 9 }))[0].path, "version");
+  await assert.rejects(guest.write("POST", `${path}/preview-data`, { binding: schema.cards.at(-1)!.binding, page: 1 }), { statusCode: 401 });
+  const online = await admin.write<CommunityPageDraftState>("POST", `${path}/publish`, { schema });
+  assert.ok(online.published);
+  const rows = `${path}/card-data/board?versionNo=${online.published.versionNo}`;
+  assert.ok((await guest.read<PageResult<CardDataRow>>(rows)).total > 0);
+  await admin.write("PUT", `${path}/draft`, { schema: draftSchema });
+  assert.ok((await guest.read<PageResult<CardDataRow>>(rows)).total > 0);
+  schema.cards.at(-1)!.binding!.audience = "members";
+  const memberPage = await admin.write<CommunityPageDraftState>("POST", `${path}/publish`, { schema });
+  const memberRows = `${path}/card-data/board?versionNo=${memberPage.published!.versionNo}`;
+  await assert.rejects(guest.read(memberRows), { statusCode: 401 });
+  await assert.rejects(outsider.read(memberRows), { statusCode: 403 });
+  assert.ok((await admin.read<PageResult<CardDataRow>>(memberRows)).total > 0);
+  state.leaderboards![0].active = false;
+  await assert.rejects(admin.read(memberRows), { statusCode: 404 });
+  await assert.rejects(guest.read(`${path}/card-data/board?versionNo=99`), { statusCode: 409 });
+});
 
 test("drive scope, quota, unlinked file bytes and timed downloads", async (t) => {
   const { state, client, mock } = fixture();

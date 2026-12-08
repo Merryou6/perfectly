@@ -1,11 +1,13 @@
 import type {
-  CommunityPageDraftState, CommunityPageSchema, PublishedCommunityPage, PublishPageInput,
+  CardBinding, CardDataQuery, CommunityPageDraftState, CommunityPageSchema, PublishedCommunityPage, PublishPageInput,
   RollbackPageInput, SavePageDraftInput, User,
 } from "@perfectly/contracts";
 import { starterSchema, type MockPage } from "./fixtures";
 import { communityBackgroundId } from "./files";
+import { cardData, cardResources, resourceIssue } from "./card-data";
+import { schemaIssues } from "../utils/community-cards";
 import {
-  body, canManage, communityById, inputText, MockError, positiveInt, sessionAccount,
+  body, canManage, communityById, inputText, membershipOf, MockError, positiveInt, sessionAccount,
   type MockContext, type MockRoute,
 } from "./router";
 
@@ -48,38 +50,31 @@ function draftState(target: ReturnType<typeof pageContext>): CommunityPageDraftS
   };
 }
 
-function validateSchema(context: MockContext, communityId: number, schema: CommunityPageSchema): CommunityPageSchema {
-  if (schema?.version !== 1 || !["forest", "ocean", "amber"].includes(schema.theme?.accent) ||
-      !Array.isArray(schema.cards) || schema.cards.length < 1 || schema.cards.length > 8) {
-    throw new MockError(422, "页面格式、强调色或卡片数量不合法");
-  }
-  const { accent, cardStyle, backgroundFileId } = schema.theme;
-  if (cardStyle !== undefined && cardStyle !== "outlined" && cardStyle !== "tinted") {
-    throw new MockError(422, "卡片样式不合法");
-  }
-  const theme = {
-    accent,
-    ...(cardStyle === undefined ? {} : { cardStyle }),
-    ...(backgroundFileId === undefined ? {} : { backgroundFileId: communityBackgroundId(context.state, backgroundFileId, communityId) }),
-  };
-  const ids = new Set<string>();
-  const cards = schema.cards.map((card, index) => {
-    const id = inputText(card?.id, 32, "卡片 ID");
-    const title = inputText(card.title, 60, "卡片标题");
-    const text = inputText(card.body, 240, "卡片正文");
-    const action = card.action ?? null;
-    if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(id) || ids.has(id) || !title ||
-        !["hero", "notice", "stats", "action"].includes(card.type) ||
-        (card.enabled !== undefined && typeof card.enabled !== "boolean") ||
-        (action !== null && !["publish-post", "join-community", "browse-posts"].includes(action)) ||
-        (card.type === "action" && action === null)) {
-      throw new MockError(422, `第 ${index + 1} 张卡片的格式、标题或动作不合法`);
+function pageIssues(context: MockContext, communityId: number, schema: CommunityPageSchema) {
+  const issues = schemaIssues(schema);
+  if (issues.length) return issues;
+  if (schema.theme.backgroundFileId !== undefined) {
+    try {
+      communityBackgroundId(context.state, schema.theme.backgroundFileId, communityId);
+    } catch (error) {
+      if (!(error instanceof MockError)) throw error;
+      issues.push({ path: "theme.backgroundFileId", message: error.message });
     }
-    ids.add(id);
-    return { id, title, body: text, type: card.type, action: card.type === "action" ? action : null,
-      ...(card.enabled === undefined ? {} : { enabled: card.enabled }) };
+  }
+  schema.cards.forEach(({ binding }, index) => {
+    if (!binding) return;
+    const issue = resourceIssue(context.state, communityId, binding, `cards.${index}.binding`);
+    if (issue) issues.push(issue);
   });
-  return { version: 1, theme, cards };
+  return issues;
+}
+
+function validateSchema(context: MockContext, communityId: number, schema: CommunityPageSchema): CommunityPageSchema {
+  const [issue] = pageIssues(context, communityId, schema);
+  if (issue) throw new MockError(422, `${issue.path} ${issue.message}`);
+  return { ...schema, cards: schema.cards.map((card) => ({
+    ...card, title: card.title.trim(), body: card.body.trim(), action: card.type === "action" ? card.action : null,
+  })) };
 }
 
 function savePage(context: MockContext, target: ReturnType<typeof pageContext>, schema: CommunityPageSchema) {
@@ -116,6 +111,34 @@ export const cardRoutes: MockRoute[] = [
     return published(pageKey, page);
   }],
   ["GET", route("/draft"), (context) => draftState(managedPage(context))],
+  ["GET", route("/resources"), (context) => cardResources(context.state, managedPage(context).community.id)],
+  ["POST", route("/validate"), (context) => pageIssues(context, managedPage(context).community.id,
+    body<SavePageDraftInput>(context.request).schema)],
+  ["POST", route("/preview-data"), (context) => {
+    const { community } = managedPage(context);
+    const input = body<CardDataQuery & { binding: CardBinding }>(context.request);
+    return cardData(context.state, community, input.binding, input);
+  }],
+  ["GET", route("/card-data/([a-z0-9-]+)"), (context) => {
+    const { community, pageKey, page } = pageContext(context);
+    const online = published(pageKey, page);
+    if (online && online.versionNo !== positiveInt(context.query.get("versionNo"))) {
+      throw new MockError(409, "页面版本已更新，请重新打开页面");
+    }
+    const binding = online?.schema.version === 2
+      ? online.schema.cards.find(({ id, enabled }) => id === context.params[3] && enabled !== false)?.binding : undefined;
+    if (!binding) throw new MockError(404, "数据卡未发布");
+    if (binding.audience === "members") {
+      const { user } = sessionAccount(context).account;
+      if (!canManage(context.state, community.id, user) &&
+          membershipOf(context.state, community.id, user.id)?.status !== "APPROVED") {
+        throw new MockError(403, "数据卡仅向社区成员开放");
+      }
+    }
+    return cardData(context.state, community, binding, {
+      page: positiveInt(context.query.get("page") ?? 1), filter: context.query.get("filter") ?? undefined,
+    });
+  }],
   ["GET", route("/versions/(\\d+)"), (context) => {
     const { page } = managedPage(context);
     const versions = page?.versions ?? [];

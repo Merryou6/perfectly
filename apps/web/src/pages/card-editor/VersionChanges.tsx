@@ -7,6 +7,7 @@ export function VersionChanges({ detail }: { detail: CommunityPageVersionDetail 
     before?.theme.accent !== schema.theme.accent && "强调色",
     (before?.theme.cardStyle ?? "outlined") !== (schema.theme.cardStyle ?? "outlined") && "卡片样式",
     before?.theme.backgroundFileId !== schema.theme.backgroundFileId && "背景图片",
+    (before?.layout ?? "grid") !== (schema.layout ?? "grid") && "页面布局",
   ].filter(Boolean);
   const byId = new Map(before?.cards.map((card, index) => [card.id, { card, index }]));
   for (const [index, card] of schema.cards.entries()) {
@@ -17,6 +18,9 @@ export function VersionChanges({ detail }: { detail: CommunityPageVersionDetail 
       if (old.card.title !== card.title) changes.push(`「${old.card.title}」更名为「${card.title}」`);
       if (old.card.body !== card.body) changes.push(`「${card.title}」更新了说明`);
       if (old.card.type !== card.type || old.card.action !== card.action) changes.push(`「${card.title}」更新了类型或动作`);
+      if (old.card.interaction !== card.interaction || JSON.stringify(old.card.binding) !== JSON.stringify(card.binding))
+        changes.push(`「${card.title}」更新了绑定或数据卡动作`);
+      if ((old.card.span ?? "cell") !== (card.span ?? "cell")) changes.push(`「${card.title}」更新了卡片宽度`);
       if ((old.card.enabled ?? true) !== (card.enabled ?? true)) changes.push(`「${card.title}」已${card.enabled === false ? "停用" : "启用"}`);
       if (old.index !== index) changes.push(`「${card.title}」移到第 ${index + 1} 位`);
     }

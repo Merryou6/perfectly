@@ -16,6 +16,19 @@
   --card-wash: #f7fafc;
 }
 
+.card-page--stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.page-card--full { grid-column: 1 / -1; }
+.card-data-slot { min-width: 0; }
+.card-data-slot:empty, .card-data-slot:not(:has(.page-card)) { display: none; }
+.page-card--data { gap: 12px; height: 100%; overflow-wrap: anywhere; }
+.card-data__rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.card-data__rows li { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.card-data__controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.card-data__controls input { min-width: 0; flex: 1 1 9rem; }
+
 .card-page--amber {
   --card-accent: #875d20;
   --card-soft: #f7eddc;
