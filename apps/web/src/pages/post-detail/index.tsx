@@ -105,8 +105,9 @@ function PostDetail({ id, own = false, showComments = false }: { id: number; own
         confirmText: "删除",
         confirmColor: "#B94D31",
       });
-      if (!confirmed) return;
+      if (!confirmed || token !== useAuthStore.getState().token) return;
       await postsApi.remove(post.id);
+      if (token !== useAuthStore.getState().token) return;
       setPost(null);
       setUnavailable(true);
       setError("帖子已删除");

@@ -17,6 +17,7 @@ import { CommunityCardRenderer } from "@/components/CommunityCardRenderer";
 import { cardsApi, communitiesApi } from "@/services/api";
 import { cardDataApi } from "@/services/card-data";
 import { confirmAction, useSignedInRoute } from "@/services/navigation";
+import { useAuthStore } from "@/store/auth";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { SessionState } from "@/components/SessionState";
@@ -55,17 +56,18 @@ export default function CardEditorPage() {
   const communityId = Number(router.params.communityId || 0);
   const [selectedPage, setSelectedPage] = useState<string>();
   const pageKey = selectedPage ?? router.params.pageKey ?? "home";
-  return <CardEditor key={`${communityId}:${pageKey}`} communityId={communityId} pageKey={pageKey}
-    params={router.params} onPageChange={setSelectedPage} />;
+  const signedIn = useSignedInRoute("/pages/card-editor/index", { ...router.params, pageKey });
+  const token = useAuthStore((state) => state.token);
+  return signedIn ? <CardEditor key={`${communityId}:${pageKey}:${token}`} communityId={communityId}
+    pageKey={pageKey} token={token} onPageChange={setSelectedPage} /> : <SessionState allowSwitch />;
 }
 
-function CardEditor({ communityId, pageKey, params, onPageChange }: {
+function CardEditor({ communityId, pageKey, token, onPageChange }: {
   communityId: number;
   pageKey: string;
-  params: ReturnType<typeof useRouter>["params"];
+  token: string;
   onPageChange: (pageKey: string) => void;
 }) {
-  const signedIn = useSignedInRoute("/pages/card-editor/index", { ...params, pageKey });
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
   const [pageState, setPageState] = useState<CommunityPageDraftState | null>(null);
   const [schema, setSchema] = useState<CommunityPageSchema | null>(null);
@@ -98,9 +100,9 @@ function CardEditor({ communityId, pageKey, params, onPageChange }: {
   }
 
   useEffect(() => {
-    if (signedIn) void loadEditor();
+    void loadEditor();
     return () => { ++loadSequence.current; };
-  }, [communityId, pageKey, signedIn]);
+  }, [communityId, pageKey]);
 
   const loadEditor = async () => {
     const sequence = ++loadSequence.current;
@@ -142,14 +144,17 @@ function CardEditor({ communityId, pageKey, params, onPageChange }: {
     return next.length === 0;
   }
 
+  const sameSession = () => token === useAuthStore.getState().token;
+
   const saveDraft = async () => {
     if (!schema || operation.current) return;
     operation.current = true;
     setSaving(true);
     setError("");
     try {
-      if (!await validate(schema)) return;
+      if (!await validate(schema) || !sameSession()) return;
       const result = await cardsApi.save(communityId, pageKey, { schema, generationId: generation?.id });
+      if (!sameSession()) return;
       setPageState(result);
       setSchema(result.draftSchema);
       Taro.showToast({ title: "草稿已保存", icon: "none" });
@@ -167,16 +172,17 @@ function CardEditor({ communityId, pageKey, params, onPageChange }: {
     setPublishing(true);
     setError("");
     try {
-      if (!await validate(schema)) return;
+      if (!await validate(schema) || !sameSession()) return;
       const confirmed = await confirmAction({
         title: "确认发布新版本",
         content: "发布成功后，访客将看到当前预览中的配置。",
         confirmText: "确认发布",
       });
-      if (!confirmed) return;
+      if (!confirmed || !sameSession()) return;
       const result = await cardsApi.publish(communityId, pageKey, {
         schema, generationId: generation?.id, changeSummary: changeSummary.trim() || "手动编辑并发布社区卡片",
       });
+      if (!sameSession()) return;
       setPageState(result);
       setSchema(result.draftSchema);
       setVersionDetail(null);
@@ -202,8 +208,9 @@ function CardEditor({ communityId, pageKey, params, onPageChange }: {
         content: "系统会复制该版本并生成一个新的发布版本，历史记录不会删除。",
         confirmText: "回滚",
       });
-      if (!confirmed) return;
+      if (!confirmed || !sameSession()) return;
       const result = await cardsApi.rollback(communityId, pageKey, { versionId, changeSummary: `回滚到版本 ${versionNo}` });
+      if (!sameSession()) return;
       setPageState(result);
       setSchema(result.draftSchema);
       setVersionDetail(null);
@@ -311,8 +318,6 @@ function CardEditor({ communityId, pageKey, params, onPageChange }: {
   const accentIndex = schema ? ACCENTS.indexOf(schema.theme.accent) : 0;
   const previewSchema = preview && preview.baseline === schema ? preview.schema : null;
   const supportedPage = Object.prototype.hasOwnProperty.call(cardPageLabels, pageKey);
-
-  if (!signedIn) return <SessionState allowSwitch />;
 
   return (
     <PageFrame className="card-editor-page">

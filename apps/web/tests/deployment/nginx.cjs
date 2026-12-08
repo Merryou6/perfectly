@@ -6,20 +6,72 @@ const { chromium, expect } = require("@playwright/test");
 
 const site = "https://127.0.0.1:17443";
 const list = "/api/v1/communities?page=1&pageSize=4";
+const users = {
+  "first-tab": { id: 1, username: "first", displayName: "第一个账号", avatarUrl: null, role: "USER", status: "ACTIVE" },
+  "second-tab": { id: 2, username: "second", displayName: "第二个账号", avatarUrl: null, role: "USER", status: "ACTIVE" },
+};
+const envelope = (data) => ({ code: 0, message: "ok", requestId: "deployment-check", data });
+
+async function checkSharedSession(browser, width) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: 900 } });
+  let release;
+  try {
+    const first = await context.newPage();
+    await first.addInitScript(() => localStorage.setItem("perfectly_token", JSON.stringify({ data: "first-tab" })));
+    await first.goto(site);
+    await first.getByRole("button", { name: "个人中心，第一个账号" }).click();
+    const nickname = first.getByLabel("昵称", { exact: true });
+    await expect(nickname).toHaveValue("第一个账号");
+    await nickname.fill("上一个账号的编辑");
+
+    const held = new Promise((resolve) => { release = resolve; });
+    await first.route("**/api/v1/users/me", async (route) => {
+      await held;
+      await route.fulfill({ json: envelope({ ...users["first-tab"], displayName: "上一个账号的编辑" }) });
+    });
+    const request = first.waitForRequest("**/api/v1/users/me");
+    await first.getByRole("button", { name: "保存资料" }).click();
+    assert.equal((await request).headers().authorization, "Bearer first-tab");
+
+    const second = await context.newPage();
+    await second.goto(site);
+    await second.evaluate(() => localStorage.setItem("perfectly_token", JSON.stringify({ data: "second-tab" })));
+    await expect(nickname).toHaveValue("第二个账号");
+    const response = first.waitForResponse("**/api/v1/users/me");
+    release();
+    await (await response).finished();
+    await expect(nickname).toHaveValue("第二个账号");
+    assert.equal(await first.evaluate(() => JSON.parse(localStorage.getItem("perfectly_token")).data), "second-tab");
+
+    await second.evaluate(() => localStorage.removeItem("perfectly_token"));
+    await expect(first.getByLabel("用户名", { exact: true })).toBeVisible();
+    console.log(`Shared login, delayed profile save and logout passed at ${width}px.`);
+  } finally {
+    release?.();
+    await context.close();
+  }
+}
 
 async function checkDeployment() {
   const forwarded = new Set();
   const server = createServer((request, response) => {
+    if (request.url === "/api/v1/auth/me" && request.headers["x-forwarded-proto"] === "https") {
+      const user = users[request.headers.authorization?.slice("Bearer ".length)];
+      if (!user) {
+        response.writeHead(401).end();
+        return;
+      }
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(envelope(user)));
+      return;
+    }
     if (request.url !== list || request.headers["x-forwarded-proto"] !== "https") {
       response.writeHead(404).end();
       return;
     }
     forwarded.add(list);
     response.writeHead(200, { "Content-Type": "application/json" });
-    response.end(JSON.stringify({
-      code: 0, message: "ok", requestId: "deployment-check",
-      data: { items: [], page: 1, pageSize: 4, total: 0 },
-    }));
+    response.end(JSON.stringify(envelope({ items: [], page: 1, pageSize: 4, total: 0 })));
   });
   server.on("upgrade", (request, socket) => {
     const key = request.headers["sec-websocket-key"];
@@ -65,6 +117,7 @@ async function checkDeployment() {
     assert.deepEqual(forwarded, new Set([list, "/ws", "/ws/check"]));
     assert.deepEqual(errors, []);
     console.log(`HTTPS, hash refresh, static assets, API and WSS passed in ${browser.version()}.`);
+    for (const width of [375, 768, 1440]) await checkSharedSession(browser, width);
   } finally {
     await browser?.close();
     server.close();

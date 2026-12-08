@@ -1,5 +1,5 @@
 import Taro from "@tarojs/taro";
-import { invalidateSession, readSession } from "./session-storage";
+import { getSessionToken, invalidateSession } from "./session-storage";
 import { createRequest, type Transport } from "./transport";
 import type { ApiEnvelope } from "@perfectly/contracts";
 
@@ -20,5 +20,5 @@ export const request = createRequest(
   __MOCK_MODE__
     ? async (options) => (await import("../mocks/browser")).sendMock(options)
     : send,
-  { getToken: () => readSession().token, invalidate: invalidateSession },
+  { getToken: getSessionToken, invalidate: invalidateSession },
 );

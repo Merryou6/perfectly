@@ -3,7 +3,7 @@ import type { ChangePasswordInput, User } from "@perfectly/contracts";
 import { authApi } from "../services/api";
 import { ApiError } from "../services/transport";
 import {
-  clearStoredSession, onSessionInvalidated, readSession, writeSession,
+  clearStoredSession, getSessionToken, onSessionInvalidated, onSharedSessionChanged, writeSession,
 } from "../services/session-storage";
 
 interface AuthState {
@@ -23,7 +23,7 @@ interface AuthState {
 let restoringToken: string | undefined;
 let changingPasswordFor: { token: string; invalidated: boolean } | undefined;
 const emptySession = { token: "", user: null, loading: false, restoreError: "", signingOut: false };
-const initialToken = readSession().token;
+const initialToken = getSessionToken();
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   ...emptySession,
@@ -86,7 +86,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
 function expireCurrentSession(token: string) {
   const session = useAuthStore.getState();
-  if (token !== session.token || token !== readSession().token) return;
+  if (token !== session.token || token !== getSessionToken()) return;
   clearStoredSession();
   useAuthStore.setState({
     ...emptySession,
@@ -101,4 +101,9 @@ onSessionInvalidated((token) => {
     return;
   }
   expireCurrentSession(token);
+});
+
+onSharedSessionChanged((token) => {
+  useAuthStore.setState({ ...emptySession, token, loading: Boolean(token), sessionNotice: "" });
+  if (token) void useAuthStore.getState().restoreSession();
 });

@@ -60,6 +60,36 @@ for (const width of [375, 768, 1440]) {
   test.describe(`H5 ${width}px`, () => {
     test.use({ viewport: { width, height: width === 375 ? 812 : 900 } });
 
+    test("failed attachment upload keeps the post draft until retry", async ({ page, browser }) => {
+      test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
+      await signIn(page);
+      await page.locator(".compose-prompt").click();
+      const body = page.locator(".publish-textarea textarea");
+      const publish = page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true });
+      const picker = page.getByLabel("选择附件", { exact: true });
+      await body.fill("保留正文和未上传的附件");
+      await expect(picker).toBeEnabled();
+      await inject(page, { method: "POST", path: "/files", failure: "network" });
+      await picker.setInputFiles(png("待重试.png"));
+      const attachment = page.getByRole("listitem").filter({ hasText: "待重试.png" });
+      await expect(attachment.getByText("上传失败", { exact: true })).toBeVisible();
+      await publish.click();
+      await expect(page.getByText("请重试上传或移除未上传的附件", { exact: true })).toBeVisible();
+      await expect(body).toHaveValue("保留正文和未上传的附件");
+      const editor = await page.locator(".publish-editor").boundingBox();
+      expect(editor).not.toBeNull();
+      for (const control of [attachment, page.getByRole("button", { name: "预览并保存涂鸦" })]) {
+        const box = await control.boundingBox();
+        expect(box?.x).toBeGreaterThanOrEqual(editor!.x);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(editor!.x + editor!.width + 1);
+      }
+      await attachment.getByRole("button", { name: "重试上传" }).click();
+      await expect(attachment.getByText("已上传", { exact: true })).toBeVisible();
+      await publish.click();
+      await expect(page.locator(".detail-content")).toHaveText("保留正文和未上传的附件");
+      await expect(page.getByRole("region", { name: "帖子附件" }).getByRole("img", { name: "待重试.png" })).toBeVisible();
+    });
+
     test("upload retry, attachment order and actual playback", async ({ page, browser }) => {
       test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
       await signIn(page);

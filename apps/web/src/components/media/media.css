@@ -2,8 +2,14 @@
 .attachment-items,
 .post-attachments {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
+}
+
+.attachment-editor {
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .attachment-picker {
@@ -37,6 +43,7 @@
 
 .attachment-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
   padding: 12px;
@@ -121,6 +128,7 @@
 
 .doodle-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 

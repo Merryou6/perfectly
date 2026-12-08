@@ -32,10 +32,15 @@ import "./index.css";
 
 export default function PublishPage() {
   const router = useRouter();
+  const signedIn = useSignedInRoute("/pages/publish/index", router.params);
+  const userId = useAuthStore((state) => state.user?.id);
+  return signedIn ? <PublishEditor key={userId} router={router} /> : <SessionState allowSwitch />;
+}
+
+function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   const editingId = Number(router.params.id || 0);
   const isEditing = router.params.id !== undefined;
   const { token, user } = useAuthStore();
-  const signedIn = useSignedInRoute("/pages/publish/index", router.params);
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
   const [communityId, setCommunityId] = useState(Number(router.params.communityId || 0));
@@ -59,9 +64,9 @@ export default function PublishPage() {
   const loadVersion = useRef(0);
 
   useEffect(() => {
-    if (signedIn) void initialize();
+    void initialize();
     return () => { loadVersion.current += 1; };
-  }, [signedIn, token, editingId, router.params.communityId, router.params.sectionId]);
+  }, [token, editingId, router.params.communityId, router.params.sectionId]);
 
   const initialize = async () => {
     const version = ++loadVersion.current;
@@ -176,7 +181,11 @@ export default function PublishPage() {
   };
 
   const publish = async () => {
-    if (!signedIn || submittingRef.current || loading || uploads.uploading || loadError) return;
+    if (token !== useAuthStore.getState().token || submittingRef.current || loading || uploads.uploading || loadError) return;
+    if (uploads.items.some(({ phase }) => phase === "FAILED" || phase === "CANCELLED")) {
+      setError("请重试上传或移除未上传的附件");
+      return;
+    }
     if (!isEditing && !selectedType) {
       setError("此分区当前没有可发布的帖子类型");
       return;
@@ -258,8 +267,6 @@ export default function PublishPage() {
       tagIds.includes(id) && !tagOptions.items.some((tag) => tag.id === id),
     ).map((tag) => ({ ...tag, status: "DISABLED" as const })),
   ] : [];
-
-  if (!signedIn) return <SessionState allowSwitch />;
 
   return (
     <PageFrame className="publish-page">
