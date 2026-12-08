@@ -6,6 +6,8 @@ export type * from "./moderation";
 export type * from "./social";
 export type * from "./special-posts";
 export type * from "./drive";
+export type * from "./channel";
+export type * from "./customization";
 
 export type UserRole = "USER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";
