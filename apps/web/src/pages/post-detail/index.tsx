@@ -7,6 +7,7 @@ import { MediaAttachment } from "@/components/media/MediaAttachment";
 import { postsApi, postExtensionsApi, postExtensionsAvailable } from "@/services/api";
 import { backOrHome, confirmAction, openPublicProfile, useSignedInRoute } from "@/services/navigation";
 import { socialAvailable } from "@/services/social";
+import { customizationAvailable } from "@/services/customization";
 import { ApiError } from "@/services/transport";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
@@ -171,6 +172,8 @@ function PostDetail({ id, own = false, showComments = false }: { id: number; own
             </View>
 
             <Text className="detail-date">{fullDate(post.createdAt)}</Text>
+            {customizationAvailable ? <button type="button" className="text-button" onClick={() =>
+              void Taro.navigateTo({ url: `/pages/customization/index?communityId=${post.community.id}&userId=${post.author.id}` })}>社区资料卡片</button> : null}
             <View className="detail-context">
               <Text className="detail-context__community">{post.community.name}</Text>
               <Text className="detail-context__divider">/</Text>

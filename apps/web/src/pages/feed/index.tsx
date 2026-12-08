@@ -11,6 +11,7 @@ import { canManageCommunity, canPostInCommunity, HOME_PATH, openLogin } from "@/
 import { communityManagementPath, managementAvailable } from "@/services/management";
 import { driveAvailable } from "@/services/drive";
 import { channelsAvailable } from "@/services/channels";
+import { customizationAvailable } from "@/services/customization";
 import { useAuthStore } from "@/store/auth";
 import { cardAccents } from "@/utils/community-cards";
 import { CommunityDirectory, DirectoryFooter, useCommunityDirectory } from "./CommunityDirectory";
@@ -174,6 +175,8 @@ export default function FeedPage() {
                       void Taro.navigateTo({ url: `/pages/community-files/index?communityId=${community.id}` })}>社区云盘</button> : null}
                     {channelsAvailable ? <button type="button" className="secondary-button" onClick={() =>
                       void Taro.navigateTo({ url: `/pages/channels/index?communityId=${community.id}` })}>文字频道</button> : null}
+                    {customizationAvailable ? <button type="button" className="secondary-button" onClick={() =>
+                      void Taro.navigateTo({ url: `/pages/customization/index?communityId=${community.id}` })}>社区排行榜</button> : null}
                     {managementAvailable && canManageCards ? (
                       <button type="button" className="secondary-button" onClick={() =>
                         void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${community.id}` })}>

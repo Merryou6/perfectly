@@ -100,5 +100,38 @@ for (const width of [375, 768, 1440]) {
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       expect(failures).toEqual([]);
     });
+
+    test("public profiles and rankings reflect community settings", async ({ page }) => {
+      const failures = monitor(page);
+      await page.goto("/");
+      await page.getByRole("button", { name: "社区排行榜", exact: true }).click();
+      const ranking = page.getByRole("table");
+      await expect(ranking.getByRole("row").nth(1)).toContainText("莫默");
+      await ranking.getByRole("button", { name: "林晚" }).click();
+      await expect(page.getByText("河岸到旧站", { exact: true })).toBeVisible();
+      await expect(page.getByText("管理员备注", { exact: true })).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      if (width === 375) {
+        await login(page, "momo");
+        await page.getByRole("button", { name: "社区管理", exact: true }).click();
+        await page.getByRole("button", { name: "管理自定义字段和排行榜" }).click();
+        await page.getByRole("button", { name: "新增自定义字段" }).click();
+        await page.getByLabel("字段名称").fill("路线积分");
+        await page.getByLabel("字段标识").fill("routePoints");
+        await page.getByLabel("字段类型").selectOption("NUMBER");
+        await page.getByLabel("最小值").fill("0");
+        await page.getByLabel("默认值").fill("2");
+        await page.getByRole("button", { name: "创建字段", exact: true }).click();
+        await expect(page.getByRole("button", { name: "编辑 路线积分", exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "资料卡片设置", exact: true }).click();
+        await page.getByRole("checkbox", { name: "路线积分" }).check();
+        await page.getByRole("button", { name: "保存资料卡片设置" }).click();
+        await expect(page.getByText("已保存", { exact: true })).toBeVisible();
+        await page.goto("/#/pages/customization/index?communityId=1&userId=1");
+        await expect(page.locator("dt", { hasText: "路线积分" })).toBeVisible();
+        await expect(page.locator("dd", { hasText: "2" }).last()).toHaveText("2");
+      }
+      expect(failures).toEqual([]);
+    });
   });
 }

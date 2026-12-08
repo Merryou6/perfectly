@@ -79,6 +79,8 @@ function CommunityAdmin({ id, initialTab }: { id: number; initialTab: Tab }) {
         {data.status === "NORMAL" ? <div className="management-actions">
           <button type="button" className="secondary-button" onClick={() =>
             void Taro.navigateTo({ url: `/pages/channels/index?communityId=${id}` })}>管理文字频道</button>
+          <button type="button" className="secondary-button" onClick={() =>
+            void Taro.navigateTo({ url: `/pages/customization/index?communityId=${id}&manage=1` })}>管理自定义字段和排行榜</button>
         </div> : null}
       </> : null}
       {tab === "requests" ? <RequestsPanel id={id} /> : null}

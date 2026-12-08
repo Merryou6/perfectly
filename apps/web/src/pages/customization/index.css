@@ -1,0 +1,26 @@
+.profile-field-list {
+  display: grid;
+  gap: 8px;
+}
+
+.profile-field-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-field-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ranking-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ranking-table th, .ranking-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}

@@ -14,6 +14,7 @@ export default defineAppConfig({
     "pages/social/index",
     "pages/community-files/index",
     "pages/channels/index",
+    "pages/customization/index",
   ],
   window: {
     navigationBarBackgroundColor: "#F4F7F5",

@@ -1,0 +1,155 @@
+import { useState } from "react";
+import type { CustomField, Leaderboard, LeaderboardInput } from "@perfectly/contracts";
+import { AdminForm, AdminRead, AdminTabs, useAdminRead, useAdminWrite } from "@/components/management/AdminUi";
+import { customizationApi } from "@/services/customization";
+import { communityAdminApi } from "@/services/management";
+import { confirmAction } from "@/services/navigation";
+import { FieldDefinitionForm, periods, ProfileValues } from "./FieldForms";
+
+const tabs = [
+  { id: "fields", label: "字段定义" }, { id: "values", label: "成员字段值" },
+  { id: "card", label: "资料卡片设置" }, { id: "boards", label: "排行榜设置" },
+] as const;
+
+export function CustomizationAdmin({ id }: { id: number }) {
+  const [tab, setTab] = useState<(typeof tabs)[number]["id"]>("fields");
+  const state = useAdminRead((signal) => customizationApi.management(id, signal), [id]);
+  return <AdminRead result={state}>{({ fields, fieldIds, boards }) => <>
+    <AdminTabs selected={tab} tabs={tabs} onSelect={setTab} />
+    <section className="management-panel" aria-label={tabs.find((item) => item.id === tab)?.label}>
+      {tab === "fields" ? <FieldDefinitions id={id} fields={fields} refresh={state.retry} /> : null}
+      {tab === "values" ? <MemberValues id={id} /> : null}
+      {tab === "card" ? <CardSettings id={id} fields={fields} initial={fieldIds} /> : null}
+      {tab === "boards" ? <BoardSettings id={id} fields={fields} boards={boards} refresh={state.retry} /> : null}
+    </section>
+  </>}</AdminRead>;
+}
+
+function FieldDefinitions({ id, fields, refresh }: { id: number; fields: CustomField[]; refresh: () => void }) {
+  const [editor, setEditor] = useState<CustomField | "NEW">();
+  const write = useAdminWrite();
+  return <>
+    <button type="button" className="primary-button" onClick={() => setEditor("NEW")}>新增自定义字段</button>
+    {editor ? <FieldDefinitionForm key={typeof editor === "string" ? editor : editor.id} field={editor === "NEW" ? undefined : editor}
+      cancel={() => setEditor(undefined)} save={async (input) => {
+        if (editor === "NEW") await customizationApi.createField(id, input);
+        else await customizationApi.updateField(id, editor.id, input);
+        setEditor(undefined);
+        refresh();
+      }} /> : null}
+    {write.error ? <p className="form-error" role="alert">{write.error}</p> : null}
+    <ul className="management-list">{fields.map((field) => <li key={field.id}>
+      <strong>{field.name}</strong> <span>{field.key} · {field.active ? "已启用" : "已停用"}</span>
+      <div className="management-actions">
+        <button type="button" className="secondary-button" onClick={() => setEditor(field)}>编辑 {field.name}</button>
+        <button type="button" className="secondary-button" disabled={write.pending} onClick={() => void write.run(async () => {
+          if (field.active && !await confirmAction({ title: "停用字段", content: "资料卡片和排行榜将停止展示该字段，历史值会保留。", confirmText: "停用" })) return false;
+          await customizationApi.updateField(id, field.id, { active: !field.active });
+          refresh();
+        })}>{field.active ? "停用" : "启用"} {field.name}</button>
+      </div>
+    </li>)}</ul>
+  </>;
+}
+
+function MemberValues({ id }: { id: number }) {
+  const [text, setText] = useState("");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<number>();
+  const members = useAdminRead((signal) => communityAdminApi.members(id, { keyword: query, pageSize: 20 }, signal), [id, query]);
+  return <>
+    <form className="management-actions" onSubmit={(event) => { event.preventDefault(); setSelected(undefined); setQuery(text.trim()); }}>
+      <input className="text-input" aria-label="成员用户名" value={text} onChange={(event) => setText(event.target.value)} />
+      <button className="secondary-button" type="submit">查找成员</button>
+    </form>
+    <AdminRead result={members}>{({ items }) => <label className="management-field">选择成员
+      <select className="text-input" value={selected ?? ""} onChange={(event) => setSelected(Number(event.target.value) || undefined)}>
+        <option value="">请选择成员</option>
+        {items.filter(({ status }) => status === "APPROVED").map(({ user }) => <option key={user.id} value={user.id}>{user.displayName} @{user.username}</option>)}
+      </select>
+    </label>}</AdminRead>
+    {selected ? <ProfileValues key={selected} id={id} target={selected} /> : null}
+  </>;
+}
+
+function CardSettings({ id, fields, initial }: { id: number; fields: CustomField[]; initial: number[] }) {
+  const choices = fields.filter(({ active, visibility }) => active && visibility !== "PRIVATE");
+  const [ids, setIds] = useState(initial.filter((item) => choices.some(({ id }) => id === item)));
+  const replace = (index: number, direction: -1 | 1) => {
+    const next = [...ids];
+    [next[index], next[index + direction]] = [next[index + direction], next[index]];
+    setIds(next);
+  };
+  return <AdminForm label="保存资料卡片设置" save={async () => { await customizationApi.saveProfileCard(id, ids); }}>
+    {choices.map((field) => <label key={field.id}>
+      <input type="checkbox" checked={ids.includes(field.id)} onChange={(event) =>
+        setIds(event.target.checked ? [...ids, field.id] : ids.filter((id) => id !== field.id))} /> {field.name}
+    </label>)}
+    {ids.length ? <ol aria-label="字段展示顺序">{ids.map((fieldId, index) => {
+      const name = choices.find(({ id }) => id === fieldId)?.name;
+      return <li key={fieldId}>{name}
+        <button type="button" className="text-button" disabled={!index} onClick={() => replace(index, -1)}>上移 {name}</button>
+        <button type="button" className="text-button" disabled={index === ids.length - 1} onClick={() => replace(index, 1)}>下移 {name}</button>
+      </li>;
+    })}</ol> : null}
+  </AdminForm>;
+}
+
+function BoardSettings({ id, fields, boards, refresh }: { id: number; fields: CustomField[]; boards: Leaderboard[]; refresh: () => void }) {
+  const [editor, setEditor] = useState<Leaderboard | "NEW">();
+  const write = useAdminWrite();
+  const choices = fields.filter((field) => field.active && field.visibility === "PUBLIC" && field.type === "NUMBER");
+  return <>
+    <button type="button" className="primary-button" disabled={!choices.length} onClick={() => setEditor("NEW")}>新增排行榜</button>
+    {!choices.length ? <p role="status">需先启用一个公开数值字段</p> : null}
+    {editor ? <BoardForm key={typeof editor === "string" ? editor : editor.id} choices={choices} board={editor === "NEW" ? undefined : editor}
+      cancel={() => setEditor(undefined)} save={async (data) => {
+        if (editor === "NEW") await customizationApi.createLeaderboard(id, data);
+        else await customizationApi.updateLeaderboard(id, editor.id, data);
+        setEditor(undefined);
+        refresh();
+      }} /> : null}
+    {write.error ? <p className="form-error" role="alert">{write.error}</p> : null}
+    <ul className="management-list">{boards.map((board) => <li key={board.id}>
+      <strong>{board.name}</strong> · {board.active && choices.some(({ id }) => id === board.fieldId) ? "公开" : "未展示"}
+      <div className="management-actions">
+        <button type="button" className="secondary-button" onClick={() => setEditor(board)}>编辑 {board.name}</button>
+        <button type="button" className="secondary-button" disabled={write.pending} onClick={() => void write.run(async () => {
+          await customizationApi.updateLeaderboard(id, board.id, { active: !board.active });
+          refresh();
+        })}>{board.active ? "停用" : "启用"} {board.name}</button>
+        <button type="button" className="secondary-button" disabled={write.pending} onClick={() => void write.run(async () => {
+          if (!await confirmAction({ title: "删除排行榜", content: `确定删除「${board.name}」？`, confirmText: "删除" })) return false;
+          await customizationApi.deleteLeaderboard(id, board.id);
+          refresh();
+        })}>删除 {board.name}</button>
+      </div>
+    </li>)}</ul>
+  </>;
+}
+
+function BoardForm({ choices, board, save, cancel }: {
+  choices: CustomField[]; board?: Leaderboard; save: (data: LeaderboardInput) => Promise<void>; cancel: () => void;
+}) {
+  const [draft, setDraft] = useState<LeaderboardInput>(board ?? {
+    name: "", description: "", fieldId: choices[0]?.id ?? 0, period: "ALL_TIME", sort: "DESC", limit: 10,
+  });
+  const update = (value: Partial<LeaderboardInput>) => setDraft((current) => ({ ...current, ...value }));
+  return <AdminForm label={board ? "保存排行榜" : "创建排行榜"} save={() => save(draft)}>
+    <label className="management-field">榜单名称<input className="text-input" required maxLength={60} value={draft.name} onChange={(event) => update({ name: event.target.value })} /></label>
+    <label className="management-field">榜单说明<input className="text-input" maxLength={200} value={draft.description} onChange={(event) => update({ description: event.target.value })} /></label>
+    <label className="management-field">排名字段<select className="text-input" required value={choices.some(({ id }) => id === draft.fieldId) ? draft.fieldId : ""}
+      onChange={(event) => update({ fieldId: Number(event.target.value) })}>
+      <option value="" disabled>选择公开数值字段</option>
+      {choices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    </select></label>
+    <label className="management-field">统计周期<select className="text-input" value={draft.period} onChange={(event) => update({ period: event.target.value as LeaderboardInput["period"] })}>
+      {Object.entries(periods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select></label>
+    <label className="management-field">排序方向<select className="text-input" value={draft.sort} onChange={(event) => update({ sort: event.target.value === "ASC" ? "ASC" : "DESC" })}>
+      <option value="DESC">从高到低</option><option value="ASC">从低到高</option>
+    </select></label>
+    <label className="management-field">展示人数<input className="text-input" required type="number" min={1} max={100} value={draft.limit} onChange={(event) => update({ limit: Number(event.target.value) })} /></label>
+    <button type="button" className="secondary-button" onClick={cancel}>取消</button>
+  </AdminForm>;
+}

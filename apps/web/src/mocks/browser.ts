@@ -31,6 +31,10 @@ async function readMockState(): Promise<MockState | undefined> {
     ...state, accounts,
     channels: state.channels ?? fallback.channels,
     channelMessages: state.channelMessages ?? fallback.channelMessages,
+    customFields: state.customFields ?? fallback.customFields,
+    customFieldValues: state.customFieldValues ?? fallback.customFieldValues,
+    communityProfileFields: state.communityProfileFields ?? fallback.communityProfileFields,
+    leaderboards: state.leaderboards ?? fallback.leaderboards,
   };
   if (migrated) sessionStorage.setItem(stateKey, JSON.stringify(currentState));
   return currentState;

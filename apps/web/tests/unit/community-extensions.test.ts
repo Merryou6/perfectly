@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type {
-  AuthSession, ChannelEvents, ChannelHistory, ChannelMessageAck, DriveDownload, DriveFileList, Post, UploadResult,
+  AuthSession, ChannelEvents, ChannelHistory, ChannelMessageAck, CustomField, DriveDownload, DriveFileList,
+  LeaderboardResult, Post, PublicProfileCard, UploadResult,
 } from "@perfectly/contracts";
 import { createFixtures } from "../../src/mocks/fixtures";
 import { createMockTransport } from "../../src/mocks/transport";
@@ -115,4 +116,39 @@ test("channel ACK scope, catch-up, history retention, deletion and revoked acces
   state.viewers["1:1"].membership!.status = "LEFT";
   assert.equal((await first.read<{ items: unknown[] }>("/communities/1/channels")).items.length, 0);
   await assert.rejects(first.read(`${root}/events?after=${latest.cursor}`), { statusCode: 403 });
+});
+
+test("custom fields stay scoped and public rankings omit private, invalid and empty data", async () => {
+  const { client } = fixture();
+  const admin = client();
+  const member = client();
+  const guest = client();
+  await admin.login("momo");
+  await member.login("demo");
+  const root = "/communities/1";
+  const write = (actor = member, values: unknown[] = []) => actor.write("PUT", `${root}/custom-fields/values/1`, { values });
+  await assert.rejects(write(member, [{ fieldId: 802, value: 22 }, { fieldId: 803, value: "私有" }]), { statusCode: 403 });
+  const publicBoard = async () => (await guest.read<LeaderboardResult[]>(`${root}/leaderboards`))[0];
+  assert.deepEqual((await publicBoard()).entries.map(({ value }) => value), [18, 12]);
+  await write(admin, [{ fieldId: 803, value: "只有管理员可读" }]);
+  await write(member, [{ fieldId: 802, value: 18 }]);
+  assert.deepEqual((await publicBoard()).entries.map(({ rank, user }) => [rank, user.id]), [[1, 1], [1, 2]]);
+  await write(member, [{ fieldId: 802, value: null }]);
+  assert.deepEqual((await publicBoard()).entries.map(({ user }) => user.id), [2]);
+  const card = () => guest.read<PublicProfileCard>(`${root}/profile-card/1`);
+  assert.equal((await card()).fields.some(({ id }) => id === 803), false);
+  assert.equal((await card()).fields.find(({ id }) => id === 802)?.value, 0);
+  const valid = { key: "joiningDate", name: "加入日期", description: "", type: "DATE", defaultValue: "2026-02-28",
+    visibility: "MEMBERS", editableBy: "USER", required: false, limits: { earliest: "2026-01-01" } };
+  const field = await admin.write<CustomField>("POST", `${root}/custom-fields`, valid);
+  await assert.rejects(admin.write("POST", `${root}/custom-fields`, valid), { statusCode: 409 });
+  await assert.rejects(write(member, [{ fieldId: field.id, value: "2026-02-30" }]), { statusCode: 422 });
+  await admin.write("PUT", `${root}/profile-card`, { fieldIds: [field.id, 802, 801] });
+  assert.deepEqual((await card()).fields.map(({ id }) => id), [802, 801]);
+  assert.deepEqual((await member.read<PublicProfileCard>(`${root}/profile-card/1`)).fields.map(({ id }) => id), [field.id, 802, 801]);
+  await assert.rejects(admin.write("POST", `${root}/leaderboards`, { name: "私有榜", fieldId: 803, period: "ALL_TIME", sort: "DESC", limit: 10 }), { statusCode: 422 });
+  await assert.rejects(member.write("PUT", "/communities/2/custom-fields/values/1", { values: [{ fieldId: 802, value: 10 }] }), { statusCode: 404 });
+  await admin.write("PATCH", `${root}/custom-fields/802`, { active: false });
+  assert.equal(await publicBoard(), undefined);
+  assert.deepEqual((await card()).fields.map(({ id }) => id), [801]);
 });

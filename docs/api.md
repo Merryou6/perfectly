@@ -364,3 +364,10 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - `GET /channels/:id/messages?before=:messageId` 按消息 ID 取前 20 条，返回升序消息、下一页 `olderBefore` 和事件游标 `cursor`。从首次历史结果的游标订阅增量。历史模拟保留 30 天，管理员删除后保留无正文或附件的占位，用户侧暂未开放撤回。
 - 发送请求提交 `clientRequestId`、可空纯文字 `body` 和有序 `attachments`。至少一项可展示，文字上限 2000 字。文件使用同社区已就绪的 `CHANNEL` 上传或公开云盘引用。检查频道准入、禁言与内容策略，审核未通过返回 `422`。同频道、同发送者、同一请求 ID 重试返回原 `ACK`，不同发送者独立。管理员通过 `DELETE /channels/:id/messages/:messageId` 处置。
 - 正式入口在部署图约定的 `/ws/communities/:communityId/channels/:channelId`。生产接入需确定身份握手，订阅携带末次游标，服务端确认当前会话及准入。模拟适配器使用本地 `GET /channels/:id/events?after=:cursor` 接收带 `sequence` 的新增与删除事件、准入及禁言状态和在线人数，使用本地 `POST /channels/:id/messages` 验证发送与确认。消息按 ID 合并，事件窗口溢出时重新读取历史。每次补取重新鉴权，撤权后清空消息并取消订阅。生产 WebSocket 帧格式与认证方式由前后端联调确认。
+
+## FE-18 自定义字段、资料卡片与排行榜（仅模拟，后端待实现）
+
+- `GET /communities/:id/customization` 返回管理员可配置的字段、资料卡字段顺序和榜单。管理员通过 `POST /communities/:id/custom-fields` 创建定义，`PATCH /communities/:id/custom-fields/:fieldId` 修改定义或停用。标识在社区内按大小写不敏感唯一。字段类型和标识创建后固定。文本可配置字数，数值可配置上下限，日期支持 ISO 日期和起止范围，布尔值使用 `true/false`。调整限制需校验所有历史值，停用保留历史值。
+- `GET /communities/:id/custom-fields/values/:userId` 返回可读取字段及逐字段编辑权限，`PUT` 按 `{ values: [{ fieldId, value }] }` 校验整批后更新。本人可改本人字段，管理员可编辑本社区成员的管理员专属字段。同一字段和成员只有一条值记录，空值使用定义的默认值。基础账号响应保持现有结构。
+- `PUT /communities/:id/profile-card` 由管理员保存 `{ fieldIds }` 的选择与顺序。通过 `GET /communities/:id/profile-card/:userId` 读取卡片。公开字段向访客展示，成员字段依准入读取，私有和停用字段不进展示响应。
+- `GET /communities/:id/leaderboards` 向访客返回已启用榜单，管理员用同路径 `POST` 创建，通过 `PATCH/DELETE /communities/:id/leaderboards/:boardId` 编辑、停用或删除。指标须为当前社区已启用的公开数值字段。模拟结果按全时段、过去 7 天或 30 天筛选字段最后更新时间，过滤空值和无效账号，同分并列并按用户 ID 稳定排列。结果返回名次、显示名、值和计算时间，浏览器按响应展示。
