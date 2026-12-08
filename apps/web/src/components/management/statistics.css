@@ -11,7 +11,7 @@
   border-inline-start: 3px solid var(--green);
   padding-inline-start: 10px;
 }
-.statistics-summary dd { font-size: 1.25rem; font-weight: 650; margin: 4px 0 0; }
+.statistics-summary dd { font-size: 20px; font-weight: 650; margin: 4px 0 0; }
 .statistics-report { min-width: 0; }
 .statistics-chart { margin: 16px 0; }
 .statistics-chart figcaption, .statistics-table caption { text-align: start; font-weight: 650; padding: 8px 0; }

@@ -59,7 +59,7 @@ function CommunityDirectory({ requestedId, initialTab }: { requestedId?: number;
 export function CommunityChooser({ items, id, onSelect }: {
   items: ManagedCommunityChoice[]; id?: number; onSelect: (id: number) => void;
 }) {
-  return <label className="management-field">当前社区
+  return <label className="management-field management-chooser">当前社区
     <select className="text-input" value={id ?? ""} onChange={(event) => onSelect(Number(event.target.value))}>
       {id === undefined ? <option value="" disabled>请选择</option> : null}
       {items.map((item) => <option key={item.id} value={item.id}>{item.name}{item.status === "NORMAL" ? "" : "（已停用）"}</option>)}
@@ -79,9 +79,9 @@ function CommunityAdmin({ id, initialTab }: { id: number; initialTab: Tab }) {
       <h2>{tabs.find((item) => item.id === tab)?.label}</h2>
       {tab === "settings" ? <>
         <CommunitySettingsForm initial={data} save={async (input) => update(await communityAdminApi.settings(id, input))} />
-        {data.status === "NORMAL" ? <button type="button" className="secondary-button" onClick={() =>
-          void Taro.navigateTo({ url: `/pages/card-editor/index?communityId=${id}&pageKey=home` })}>管理卡片</button> : null}
-        {data.status === "NORMAL" ? <div className="management-actions">
+        {data.status === "NORMAL" ? <div className="management-actions management-links">
+          <button type="button" className="secondary-button" onClick={() =>
+            void Taro.navigateTo({ url: `/pages/card-editor/index?communityId=${id}&pageKey=home` })}>管理卡片</button>
           <button type="button" className="secondary-button" onClick={() =>
             void Taro.navigateTo({ url: `/pages/channels/index?communityId=${id}` })}>管理社区频道</button>
           <button type="button" className="secondary-button" onClick={() =>

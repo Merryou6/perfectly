@@ -52,6 +52,11 @@ export default defineConfig<"webpack5">(async (merge) => {
           enable: false,
           config: {},
         },
+        // Pages render native HTML elements; keep element selectors such as
+        // `label` or `input` instead of rewriting them to `taro-*-core`.
+        htmltransform: {
+          enable: false,
+        },
         cssModules: {
           enable: false,
           config: {

@@ -171,13 +171,14 @@ function PostDetail({ id, own = false, showComments = false }: { id: number; own
                     {post.author.displayName}
                   </button>
                 ) : <Text className="detail-author__name">{post.author.displayName}</Text>}
-                <Text className="detail-author__meta">@{post.author.username}</Text>
+                <Text className="detail-author__meta">@{post.author.username}
+                  <Text className="detail-date">{fullDate(post.createdAt)}</Text>
+                </Text>
               </View>
+              {customizationAvailable ? <button type="button" className="secondary-button detail-author__card" onClick={() =>
+                void Taro.navigateTo({ url: `/pages/customization/index?communityId=${post.community.id}&userId=${post.author.id}` })}>社区资料卡片</button> : null}
             </View>
 
-            <Text className="detail-date">{fullDate(post.createdAt)}</Text>
-            {customizationAvailable ? <button type="button" className="text-button" onClick={() =>
-              void Taro.navigateTo({ url: `/pages/customization/index?communityId=${post.community.id}&userId=${post.author.id}` })}>社区资料卡片</button> : null}
             <View className="detail-context">
               <Text className="detail-context__community">{post.community.name}</Text>
               <Text className="detail-context__divider">/</Text>

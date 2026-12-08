@@ -27,7 +27,7 @@
 .card-data__rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .card-data__rows li { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .card-data__controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.card-data__controls input { min-width: 0; flex: 1 1 9rem; }
+.card-data__controls input { min-width: 0; flex: 1 1 144px; }
 
 .card-page--amber {
   --card-accent: #875d20;

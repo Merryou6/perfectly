@@ -19,15 +19,21 @@
   font-weight: 700;
 }
 
+.attachment-picker {
+  color: #46524b;
+  font-size: 13px;
+}
+
 .attachment-picker input {
   display: block;
   width: 100%;
   padding: 8px;
-  border: 1px solid var(--line);
+  border: 1px dashed #b9c7c0;
   border-radius: 8px;
   color: var(--muted);
-  background: var(--canvas);
-  font-size: 14px;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .attachment-editor > p,
@@ -129,12 +135,36 @@
 .doodle-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 10px;
+}
+
+.doodle-editor > select,
+.doodle-editor > label:has(select) {
+  width: 100%;
+}
+
+.doodle-actions label {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
+  color: #46524b;
+  font-size: 13px;
+}
+
+.doodle-actions input[type="color"] {
+  width: 40px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
 }
 
 .doodle-editor canvas {
   display: block;
-  width: min(100%, 720px);
+  width: 100%;
+  max-width: 720px;
   height: auto;
   border: 1px solid var(--line);
   border-radius: 8px;

@@ -27,11 +27,13 @@ function Drive({ communityId, signedIn }: { communityId: number; signedIn: boole
   const files = useAdminRead((signal) => driveApi.list(communityId, { page }, signal), [communityId, page]);
   useDidShow(() => files.retry());
   return <>
-    {files.data?.canUpload ? <CloudUpload communityId={communityId} onComplete={() => {
-      if (page === 1) files.retry();
-      else setPage(1);
-    }} /> : files.loading ? null : signedIn ? <p>社区成员可以上传文件</p>
-      : <button type="button" className="secondary-button" onClick={openLogin}>登录后上传</button>}
+    {files.loading && !files.data?.canUpload ? null : <section className="management-panel drive-upload" aria-label="上传">
+      {files.data?.canUpload ? <CloudUpload communityId={communityId} onComplete={() => {
+        if (page === 1) files.retry();
+        else setPage(1);
+      }} /> : signedIn ? <p className="muted">社区成员可以上传文件</p>
+        : <button type="button" className="secondary-button" onClick={openLogin}>登录后上传</button>}
+    </section>}
     <AdminRead result={files}>{(data) => <DriveList data={data} communityId={communityId} onPage={setPage} refresh={files.retry} />}</AdminRead>
   </>;
 }
@@ -54,7 +56,7 @@ function DriveList({ data, communityId, onPage, refresh }: {
     else refresh();
   });
   return <section className="management-panel" aria-label="云盘文件">
-    {data.canUpload ? <p>已用 {formatFileSize(data.quota.usedBytes)} / {formatFileSize(data.quota.maxBytes)}</p> : null}
+    {data.canUpload ? <p className="drive-quota">已用 {formatFileSize(data.quota.usedBytes)} / {formatFileSize(data.quota.maxBytes)}</p> : null}
     {write.error ? <p className="form-error" role="alert">{write.error}</p> : null}
     {data.items.length ? <ul className="drive-list">{data.items.map((file) => <li key={file.id}>
       <DriveFileDownload file={file} />

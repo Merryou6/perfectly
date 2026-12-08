@@ -416,9 +416,11 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                   <TagChoices options={tagChoices} selected={tagIds} limit={tagOptions.maxTagsPerPost} onChange={setTagIds} />
                 </fieldset>
               ) : null}
-              <AttachmentEditor uploads={uploads} disabled={submitting || !canPost} enableVoice enableDoodle />
-              {communityId ? <DriveFilePicker key={communityId} communityId={communityId}
-                disabled={submitting || !canPost || loading} onSelect={uploads.addReference} /> : null}
+              <section className="publish-media" aria-label="附件与媒体">
+                <AttachmentEditor uploads={uploads} disabled={submitting || !canPost} enableVoice enableDoodle />
+                {communityId ? <DriveFilePicker key={communityId} communityId={communityId}
+                  disabled={submitting || !canPost || loading} onSelect={uploads.addReference} /> : null}
+              </section>
               {error ? <View className="form-error" role="alert">{error}</View> : null}
 
               <View className="publish-footer">

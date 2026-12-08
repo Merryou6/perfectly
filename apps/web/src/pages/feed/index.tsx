@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
-import { Hash, LoaderCircle, PenLine, RotateCcw, Settings2, Users } from "lucide-react";
+import { HardDrive, Hash, LayoutGrid, LoaderCircle, MessagesSquare, PenLine, RotateCcw, Settings2, Trophy, Users } from "lucide-react";
 import type { CommunityCardAction, CommunitySummary, Post } from "@perfectly/contracts";
 import { AppHeader } from "@/components/AppHeader";
 import { CommunityBackground, CommunityCardRenderer } from "@/components/CommunityCardRenderer";
@@ -172,30 +172,6 @@ export default function FeedPage() {
                     </div>
                   </div>
                   <div className="community-hero__actions">
-                    {driveAvailable ? <button type="button" className="secondary-button" onClick={() =>
-                      void Taro.navigateTo({ url: `/pages/community-files/index?communityId=${community.id}` })}>社区云盘</button> : null}
-                    {channelsAvailable ? <button type="button" className="secondary-button" onClick={() =>
-                      void Taro.navigateTo({ url: `/pages/channels/index?communityId=${community.id}` })}>社区频道</button> : null}
-                    {customizationAvailable ? <button type="button" className="secondary-button" onClick={() =>
-                      void Taro.navigateTo({ url: `/pages/customization/index?communityId=${community.id}` })}>社区排行榜</button> : null}
-                    {managementAvailable && canManageCards ? (
-                      <button type="button" className="secondary-button" onClick={() =>
-                        void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${community.id}` })}>
-                        <Settings2 size={16} />社区管理
-                      </button>
-                    ) : null}
-                    {canManageCards ? (
-                      <button
-                        type="button" className="secondary-button"
-                        onClick={() => void Taro.navigateTo({ url: `/pages/card-editor/index?communityId=${community.id}&pageKey=${pageKey}` })}
-                      >
-                        <Settings2 size={16} />管理卡片
-                      </button>
-                    ) : null}
-                    {(pageKey === "announcements" || feed.announcementsAvailable) && <button type="button"
-                      className="secondary-button" onClick={() => void Taro.navigateTo({
-                        url: `/pages/feed/index?communityId=${community.id}&pageKey=${pageKey === "home" ? "announcements" : "home"}`,
-                      })}>{pageKey === "home" ? "社区公告页" : "社区首页"}</button>}
                     <CommunityMembership
                       signedIn={Boolean(user)}
                       requiresApproval={community.joinApprovalRequired}
@@ -207,6 +183,32 @@ export default function FeedPage() {
                       join={() => void membership.change("join")}
                       leave={() => void membership.change("leave")}
                     />
+                  </div>
+                  <div className="community-hero__tools">
+                    {driveAvailable ? <button type="button" className="secondary-button" onClick={() =>
+                      void Taro.navigateTo({ url: `/pages/community-files/index?communityId=${community.id}` })}><HardDrive size={15} aria-hidden="true" />社区云盘</button> : null}
+                    {channelsAvailable ? <button type="button" className="secondary-button" onClick={() =>
+                      void Taro.navigateTo({ url: `/pages/channels/index?communityId=${community.id}` })}><MessagesSquare size={15} aria-hidden="true" />社区频道</button> : null}
+                    {customizationAvailable ? <button type="button" className="secondary-button" onClick={() =>
+                      void Taro.navigateTo({ url: `/pages/customization/index?communityId=${community.id}` })}><Trophy size={15} aria-hidden="true" />社区排行榜</button> : null}
+                    {managementAvailable && canManageCards ? (
+                      <button type="button" className="secondary-button" onClick={() =>
+                        void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${community.id}` })}>
+                        <Settings2 size={15} aria-hidden="true" />社区管理
+                      </button>
+                    ) : null}
+                    {canManageCards ? (
+                      <button
+                        type="button" className="secondary-button"
+                        onClick={() => void Taro.navigateTo({ url: `/pages/card-editor/index?communityId=${community.id}&pageKey=${pageKey}` })}
+                      >
+                        <LayoutGrid size={15} aria-hidden="true" />管理卡片
+                      </button>
+                    ) : null}
+                    {(pageKey === "announcements" || feed.announcementsAvailable) && <button type="button"
+                      className="secondary-button" onClick={() => void Taro.navigateTo({
+                        url: `/pages/feed/index?communityId=${community.id}&pageKey=${pageKey === "home" ? "announcements" : "home"}`,
+                      })}>{pageKey === "home" ? "社区公告页" : "社区首页"}</button>}
                   </div>
                 </div>
 

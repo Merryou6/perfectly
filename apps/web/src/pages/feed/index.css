@@ -116,12 +116,38 @@
 .community-hero {
   position: relative;
   isolation: isolate;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 28px;
-  padding: 4px 0 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "copy actions"
+    "tools tools";
+  align-items: start;
+  gap: 18px 28px;
+  padding: 4px 0 24px;
   border-bottom: 1px solid #dce3df;
+}
+
+.community-hero__tools {
+  grid-area: tools;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.community-hero__tools:empty {
+  display: none;
+}
+
+.community-hero__tools > .secondary-button {
+  min-height: 36px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 13px;
+  color: #344139;
+}
+
+.community-hero__tools > .secondary-button svg {
+  color: var(--card-accent, #1f6b57);
 }
 
 .community-hero .community-stat {
@@ -129,6 +155,7 @@
 }
 
 .community-hero__copy {
+  grid-area: copy;
   min-width: 0;
 }
 
@@ -186,8 +213,8 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
-  flex: 0 0 auto;
-  max-width: 52%;
+  grid-area: actions;
+  max-width: 320px;
 }
 
 .community-membership-group,
@@ -411,15 +438,22 @@
   }
 
   .community-hero {
-    flex-direction: column;
-    gap: 18px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "copy"
+      "actions"
+      "tools";
+    gap: 16px;
+  }
+
+  .community-hero__tools > .secondary-button {
+    min-height: 44px;
   }
 
   .community-hero__title {
     font-size: 26px;
   }
 
-  .community-hero__actions,
   .community-hero__actions > button,
   .community-membership {
     min-height: 44px;

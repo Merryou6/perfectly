@@ -1,6 +1,6 @@
 .social-layout {
   width: min(820px, calc(100% - 28px));
-  margin: 20px auto 48px;
+  margin: 24px auto 48px;
   color: #17211d;
   font-size: 14px;
   line-height: 1.5;
@@ -23,19 +23,48 @@
 
 .social-heading h1 {
   margin: 0;
-  font-size: 23px;
+  font-size: 24px;
 }
 
-.social-tabs [aria-current="page"] {
-  border-color: #1f6b57;
+.social-tabs {
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 4px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.social-tabs > .secondary-button {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.social-tabs > .secondary-button:hover {
+  border-color: transparent;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.social-tabs [aria-current="page"],
+.social-tabs [aria-current="page"]:hover {
+  border-color: transparent;
   color: #1f6b57;
   background: #e8f2ed;
+  font-weight: 700;
 }
 
 .social-panel {
   padding: clamp(14px, 3vw, 25px);
   border: 1px solid #dce3df;
-  border-radius: 12px;
+  border-radius: 8px;
   background: #fff;
 }
 
@@ -95,4 +124,10 @@
 .social-unread {
   color: #596a62;
   font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .social-tabs > .secondary-button {
+    min-height: 42px;
+  }
 }
