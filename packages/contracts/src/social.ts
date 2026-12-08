@@ -22,7 +22,7 @@ export interface SendFriendRequestInput { userId: number }
 export interface ReviewFriendRequestInput { decision: "ACCEPT" | "REJECT" }
 
 export type NotificationKind = "FRIEND_REQUEST" | "FRIEND_RESULT" | "JOIN_REQUEST" | "JOIN_RESULT" |
-  "REPLY" | "MODERATION_RESULT" | "LOTTERY_RESULT";
+  "REPLY" | "MODERATION_RESULT" | "LOTTERY_RESULT" | "COMMUNITY_HOOK";
 
 export type NotificationTarget =
   | { type: "USER"; userId: number }

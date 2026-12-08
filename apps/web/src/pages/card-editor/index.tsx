@@ -554,7 +554,7 @@ function CardEditor({ communityId, pageKey, params, onPageChange }: {
                           <option value="cell">随布局</option><option value="full">整行</option>
                         </select>
                       </label>
-                      {card.type === "data" && <CardBindingFields card={card} resources={resources}
+                      {card.type === "data" && <CardBindingFields card={card} communityId={communityId} resources={resources}
                         update={(patch) => updateCard(index, patch)} />}
                       <label className="editor-field">
                         <input type="checkbox" checked={card.enabled !== false}

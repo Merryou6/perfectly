@@ -389,3 +389,14 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - 生成版本为 `DRAFT`，独立于当前编辑草稿和线上版本。响应携带完整 Schema、结构化差异、摘要、提示词、模拟模型版本、操作者与时间。生成结果经 FE-19 校验后才进入预览与接受操作。`GET /communities/:id/pages/:pageKey/drafts/:id` 读取对应的生成记录，`DELETE` 放弃未关联编辑草稿或版本记录的候选。
 - 保存与发布沿用原路径，可选 `generationId` 回指同页已校验候选。已保存草稿返回 `draftGeneration`，发布记录返回 `generation`。后续手工编辑仍校验最终 Schema。发布时再核对线上基准，验收失败继续使用当前线上版本。回滚从历史快照创建新版本，保留原生成记录及本次回滚操作者。
 - 模拟传输支持超时、不可用、非法 Schema 和晚到响应。前端只经应用接口提交提示词。
+
+## FE-21 事件回调（仅模拟，后端待实现）
+
+回调操作以 `/communities/:id/hooks` 为根路径，均检查本社区的管理权限。事件名为 `member.online`（已通过成员登录）、`post.beforeView`、`post.viewed`、`post.published` 和 `comment.published`，审核通过后首次公开同样触发发布事件。上下文只含事件时间、社区公开识别信息、当前用户公开身份及适用的帖子、评论引用。
+
+- `GET /events` 返回 `HookEventDefinition[]`，提供时机、参数、样例及白名单。根路径 `GET` 返回配置列表，`POST` 接收 `HookInput` 创建停用的版本 1。名称限制 60 字，脚本文本限制 4000 字，超时 1–3000 ms，初始 3000 ms。
+- `PATCH /:hookId` 接收 `HookInput & { version }`，保存时复核版本、校验脚本、递增版本并停用，需重新确认启用。`PUT /:hookId/enabled` 接收 `{ enabled, version }`，独立启停并重复校验。`DELETE /:hookId?version=` 仅删除停用配置，保留执行日志。并发旧版本返回 409。
+- `POST /validate` 接收 `{ eventType, script }`，返回含行号和类别的 `HookIssue[]`。`POST /test` 接收 `{ input: HookInput, sample: HookSample, hookId? }`，返回 `HookLog`。样本仅供测试，不写业务表。模拟文本为每行一个声明式指令，可记录提示或向当前事件用户发送站内通知（`COMMUNITY_HOOK`），前置事件可返回允许或拒绝。读取参数使用 `{{post.id}}` 一类固定字段，可用 `if post.id = 25: deny 暂停开放` 限定匹配。模拟层不运行通用 JavaScript，正式脚本和沙箱协议待后端复测。
+- `GET /logs?page=&pageSize=&hookId=&status=` 按时间及日志 ID 倒序分页，可按回调和结果筛选。日志涵盖试运行及业务事件，返回耗时、参数错误、操作失败、超时及输出。
+- `POST /assist` 接收 `HookAssistInput`，返回 `HookAssistDraft`。回调编辑及数据卡动作编辑各自展示用途、依赖字段、权限及影响，应用生成结果仍需后续保存、验证和确认。
+- 模拟 `GET /posts/:id` 先执行现有可见性检查，随后仅 `post.beforeView` 的明确拒绝返回 403。允许结果保留原权限判断，异常、超时和调用失败只落日志。打开详情成功时再触发 `post.viewed`，后置事件无法更改帖子访问结果。

@@ -1,4 +1,5 @@
 import { notifyReply } from "./notification-events";
+import { dispatchHook } from "./event-hooks";
 import type {
   Comment, CommentWriteResult, CreateCommentInput, InteractionPermission, Post, PostInteractionState,
   OwnCommentStatus, PostInteractionSummary, PostRatingState, RatingSummary, SubmitPostRatingInput, UpdateCommentInput, User,
@@ -163,6 +164,7 @@ export function createDiscussionComment(
   (state.comments ??= []).push(comment);
   recordSubmission(state, "COMMENT", comment.id, evaluation);
   notifyReply(state, comment);
+  if (comment.status === "PUBLISHED") dispatchHook(state, post.community, "comment.published", { user, post, comment });
   return { comment: describeComment(state, post, comment, user), commentCount: countComments(state, post.id) };
 }
 

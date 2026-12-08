@@ -11,6 +11,7 @@ import { useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
 import { CommunitySettingsForm, SectionsPanel, TagsPanel } from "./SettingsPanels";
 import { MemberPanel, RequestsPanel } from "./MembersPanels";
+import { EventHooksPanel } from "./EventHooksPanel";
 
 const tabs = [
   { id: "settings", label: "社区资料" },
@@ -23,6 +24,7 @@ const tabs = [
   { id: "words", label: "社区词条" },
   { id: "blocked", label: "文本拦截记录" },
   { id: "records", label: "操作记录" },
+  { id: "hooks", label: "事件回调" },
 ] as const;
 type Tab = typeof tabs[number]["id"];
 
@@ -33,7 +35,8 @@ export default function CommunityAdminPage() {
   const id = params.communityId === undefined ? undefined : Number(params.communityId);
   return <ManagementFrame title="社区管理">
     {!managementAvailable ? <PageState kind="error" title="社区管理服务尚未接入" />
-      : signedIn ? <CommunityDirectory key={token} requestedId={id} initialTab={params.tab === "requests" ? "requests" : "settings"} /> : <SessionState allowSwitch />}
+      : signedIn ? <CommunityDirectory key={token} requestedId={id}
+        initialTab={params.tab === "requests" || params.tab === "hooks" ? params.tab : "settings"} /> : <SessionState allowSwitch />}
   </ManagementFrame>;
 }
 
@@ -92,6 +95,7 @@ function CommunityAdmin({ id, initialTab }: { id: number; initialTab: Tab }) {
       {tab === "words" ? <SensitiveWordsPanel scope={id} /> : null}
       {tab === "blocked" ? <RejectedSubmissions communityId={id} /> : null}
       {tab === "records" ? <ManagementRecords read={records} /> : null}
+      {tab === "hooks" ? <EventHooksPanel id={id} /> : null}
     </section>
   </>}</AdminRead>;
 }

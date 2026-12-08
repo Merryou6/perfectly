@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { CardBinding, CardInteraction, CardResources, CardSource, CommunityCard } from "@perfectly/contracts";
 import { cardInteractions, cardSources } from "@/utils/community-cards";
+import { HookAssist } from "@/components/HookAssist";
 
 export function defaultBinding(source: CardSource): CardBinding {
   return { source, titleField: Object.keys(cardSources[source].fields)[0], pageSize: 5 };
@@ -14,8 +15,9 @@ function SelectField({ label, value, onChange, children }: {
   </label>;
 }
 
-export function CardBindingFields({ card, resources, update }: {
+export function CardBindingFields({ card, communityId, resources, update }: {
   card: CommunityCard;
+  communityId: number;
   resources?: CardResources;
   update: (patch: Partial<CommunityCard>) => void;
 }) {
@@ -76,5 +78,7 @@ export function CardBindingFields({ card, resources, update }: {
       {Object.entries(cardInteractions).filter(([value]) => value !== "post-detail" || binding.source === "posts")
         .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </SelectField>
+    <HookAssist key={binding.source} communityId={communityId} target={{ kind: "card-action", source: binding.source }}
+      onUse={(draft) => { if (draft.kind === "card-action") update({ interaction: draft.action }); }} />
   </div>;
 }

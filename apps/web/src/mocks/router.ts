@@ -19,6 +19,7 @@ export interface MockContext {
   mediaScenario?: MediaScenario;
   moderationScenario?: ModerationScenario;
   invalidCardGeneration?: boolean;
+  persistRead?: () => void;
 }
 
 export type MockRoute = [
@@ -37,6 +38,16 @@ export function sessionAccount({ state, request }: MockContext) {
     throw new MockError(401, "需要登录");
   }
   return { account, token };
+}
+
+export function optionalViewer(context: MockContext) {
+  if (!context.request.headers.Authorization) return null;
+  try {
+    return sessionAccount(context).account.user;
+  } catch (error) {
+    if (error instanceof MockError && error.status === 401) return null;
+    throw error;
+  }
 }
 
 export function communityById(state: MockState, id: number) {

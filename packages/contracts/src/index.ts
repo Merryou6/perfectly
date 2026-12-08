@@ -10,6 +10,7 @@ export type * from "./drive";
 export type * from "./channel";
 export type * from "./customization";
 export type * from "./community-cards";
+export type * from "./event-hooks";
 
 export type UserRole = "USER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";

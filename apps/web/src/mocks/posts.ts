@@ -8,8 +8,9 @@ import { authorNotice, evaluateSubmission, recordSubmission } from "./moderation
 import { isReadyAttachment } from "../utils/attachments";
 import {
   activeSectionOf, archivedPostSection, body, canManage, communityById, dateFilter, inputText, membershipOf, MockError, paginate,
-  positiveInt, publicPost, sessionAccount, type MockContext, type MockRoute,
+  optionalViewer, positiveInt, publicPost, sessionAccount, type MockContext, type MockRoute,
 } from "./router";
+import { dispatchHook } from "./event-hooks";
 
 function ownPost(state: MockState, id: number, authorId: number) {
   const post = state.posts.find((item) => item.id === id && item.author.id === authorId && ownedStatus(state, item));
@@ -155,7 +156,18 @@ export const postRoutes: MockRoute[] = [
     const { user } = sessionAccount(context).account;
     return describeOwnedPost(state, ownPost(state, positiveInt(params[1]), user.id));
   }],
-  ["GET", /^\/posts\/(\d+)$/, ({ state, params }) => describePost(state, publicPost(state, positiveInt(params[1])))],
+  ["GET", /^\/posts\/(\d+)$/, (context) => {
+    const { state, params } = context;
+    const post = publicPost(state, positiveInt(params[1]));
+    const event = { user: optionalViewer(context), post };
+    const before = state.nextId;
+    const reason = dispatchHook(state, post.community, "post.beforeView", event);
+    if (reason) throw new MockError(403, reason, true);
+    const result = describePost(state, post);
+    dispatchHook(state, post.community, "post.viewed", event);
+    if (state.nextId !== before) context.persistRead?.();
+    return result;
+  }],
   ["POST", /^\/posts$/, (context) => {
     const { state } = context;
     const { user } = sessionAccount(context).account;
@@ -195,6 +207,7 @@ export const postRoutes: MockRoute[] = [
     state.posts.push(post);
     if (special) (state.specialPosts ??= {})[post.id] = special;
     recordSubmission(state, "POST", post.id, evaluation);
+    if (post.status === "PUBLISHED") dispatchHook(state, post.community, "post.published", { user, post });
     return describeSubmission(state, post);
   }],
   ["PATCH", /^\/posts\/(\d+)$/, (context) => {

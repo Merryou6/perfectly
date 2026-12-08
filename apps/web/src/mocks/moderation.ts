@@ -1,4 +1,5 @@
 import { notify, notifyReply } from "./notification-events";
+import { dispatchHook } from "./event-hooks";
 import type {
   CommunityModerationPolicy, ModerationContentStatus, ModerationItem, ModerationItemDetail,
   ModerationTargetType, ModerationVerdict, ReviewContentInput, SensitiveWord, SensitiveWordInput,
@@ -161,7 +162,7 @@ export const moderationRoutes: MockRoute[] = [
     const reason = requiredText(raw, 255, "处理原因");
     const stateByVerdict = { PASS: "PUBLISHED", REJECT: "REJECTED", HIDE: "HIDDEN", DELETE: "DELETED", RESTORE: "PUBLISHED" } as const;
     const history = ((state.moderationHistory ??= {})[historyKey(type, id)] ??= { audit: [], reviews: [] });
-    const { target } = currentTarget(state, type, id);
+    const { target, post, comment } = currentTarget(state, type, id);
     target.status = stateByVerdict[verdict];
     target.updatedAt = new Date().toISOString();
     addAudit(state, history, { source: "MANUAL", verdict, reason, actor: { id: user.id, displayName: user.displayName },
@@ -170,6 +171,10 @@ export const moderationRoutes: MockRoute[] = [
     notify(state, item.author.id, { kind: "MODERATION_RESULT", title: `${type === "POST" ? "帖子" : "评论"}审核结果`,
       message: reason, target: type === "POST" ? { type: "OWN_POST", postId: id } : { type: "OWN_COMMENT", commentId: id } });
     if (type === "COMMENT" && target.status === "PUBLISHED" && "authorId" in target) notifyReply(state, target);
+    if (verdict === "PASS" && target.status === "PUBLISHED") {
+      const author = state.accounts.find(({ user }) => user.id === item.author.id)?.user ?? null;
+      dispatchHook(state, post.community, comment ? "comment.published" : "post.published", { user: author, post, comment });
+    }
     return detail(state, contentItem(state, type, id));
   }],
   ["GET", /^\/management\/communities\/(\d+)\/moderation-policy$/, (context) => policyOf(context.state, requireCommunityAdmin(context).community.id)],

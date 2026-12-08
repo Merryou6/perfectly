@@ -15,6 +15,7 @@ const kindNames: Record<NotificationKind, string> = {
   REPLY: "评论回复",
   MODERATION_RESULT: "内容审核",
   LOTTERY_RESULT: "抽奖结果",
+  COMMUNITY_HOOK: "社区通知",
 };
 
 function destination(target: NotificationTarget) {

@@ -39,6 +39,7 @@ function PostDetail({ id, own = false, showComments = false }: { id: number; own
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [unavailable, setUnavailable] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [visible, setVisible] = useState(true);
@@ -56,6 +57,7 @@ function PostDetail({ id, own = false, showComments = false }: { id: number; own
     setLoading(true);
     setError("");
     setUnavailable(false);
+    setDenied(false);
     try {
       const result = own ? await postExtensionsApi.ownDetail(id) : await postsApi.get(id);
       if (request !== requestId.current) return;
@@ -70,6 +72,7 @@ function PostDetail({ id, own = false, showComments = false }: { id: number; own
       if (request !== requestId.current) return;
       setPost(null);
       setUnavailable(err instanceof ApiError && err.statusCode === 404);
+      setDenied(err instanceof ApiError && err.statusCode === 403);
       setError(err instanceof Error ? err.message : "帖子加载失败");
     } finally {
       if (request === requestId.current) setLoading(false);
@@ -84,7 +87,7 @@ function PostDetail({ id, own = false, showComments = false }: { id: number; own
   useEffect(() => {
     if (visible) void loadPost();
     return () => { requestId.current += 1; };
-  }, [visible, id, own]);
+  }, [visible, id, own, __MOCK_MODE__ ? token : ""]);
 
   const owner = Boolean(post && user?.id === post.author.id);
   const restriction = post ? postRestriction(post) : "";
@@ -154,7 +157,7 @@ function PostDetail({ id, own = false, showComments = false }: { id: number; own
         {loading ? (
           <PageState kind="loading" message="正在打开这篇帖子" />
         ) : error || !post ? (
-          <PageState kind="error" title={unavailable ? "帖子不可访问" : "帖子暂时没有加载出来"}
+          <PageState kind="error" title={denied ? "帖子访问被拒绝" : unavailable ? "帖子不可访问" : "帖子暂时没有加载出来"}
             message={error} retry={unavailable ? undefined : loadPost}
             action={{ label: "返回浏览", run: backOrHome }} />
         ) : (

@@ -3,7 +3,8 @@ import type {
 } from "@perfectly/contracts";
 import { type MockAccount, type MockState } from "./fixtures";
 import { hashMockPassword } from "./password-hash";
-import { body, inputText, MockError, sessionAccount, type MockRoute } from "./router";
+import { body, inputText, membershipOf, MockError, sessionAccount, type MockRoute } from "./router";
+import { dispatchHook } from "./event-hooks";
 import { characterCount, isStrongPassword, PASSWORD_HINT, PASSWORD_LIMIT } from "../utils/account";
 import { avatarFileId } from "./files";
 
@@ -29,6 +30,12 @@ export const authRoutes: MockRoute[] = [
     const account = state.accounts.find(({ user }) => user.username === name);
     if (!account || account.passwordHash !== passwordHash) throw new MockError(401, "用户名或密码错误");
     if (account.user.status !== "ACTIVE") throw new MockError(401, "账号当前不可用");
+    request.signal?.throwIfAborted();
+    for (const community of state.communities) {
+      if (community.status === "NORMAL" && membershipOf(state, community.id, account.user.id)?.status === "APPROVED") {
+        dispatchHook(state, community, "member.online", { user: account.user });
+      }
+    }
     return issueSession(state, account);
   }],
   ["POST", /^\/auth\/register$/, async ({ state, request }) => {

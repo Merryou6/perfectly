@@ -14,12 +14,14 @@ import { socialRoutes } from "./social";
 import { specialPostRoutes } from "./special-posts";
 import { channelRoutes } from "./channels";
 import { customizationRoutes } from "./customization";
+import { eventHookRoutes } from "./event-hooks";
 import type { ModerationScenario } from "./moderation-engine";
 import { MockError } from "./router";
 import { wait } from "./wait";
 
 const routes = [...authRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
-  ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes, ...channelRoutes, ...customizationRoutes];
+  ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes,
+  ...channelRoutes, ...customizationRoutes, ...eventHookRoutes];
 
 export interface MockScenario {
   method: TransportRequest["method"];
@@ -86,12 +88,13 @@ export function createMockTransport({
 
     try {
       const [, pattern, handler] = route;
+      let mutatedRead = false;
       const result = handler({ state, request, query, params: pattern.exec(pathname)!, media,
         mediaScenario: scenario?.media, moderationScenario: scenario?.moderation,
-        invalidCardGeneration: scenario?.invalidCardGeneration });
+        invalidCardGeneration: scenario?.invalidCardGeneration, persistRead: () => { mutatedRead = true; } });
       const data = result instanceof Promise ? await result : result;
       signal.throwIfAborted();
-      if (request.method !== "GET") onWrite(state);
+      if (request.method !== "GET" || mutatedRead) onWrite(state);
       if (scenario?.channel?.dropAck && request.method === "POST" && /^\/channels\/\d+\/messages$/.test(pathname)) {
         throw new Error("消息确认超时，请重试");
       }

@@ -8,6 +8,7 @@ import type { ModerationHistory } from "./moderation-engine";
 import type { MockNotification } from "./notification-events";
 import type { MockFriendship } from "./social";
 import type { CardGenerationAudit, Channel, ChannelMessage, CustomField, CustomFieldValue, GeneratedCardDraft, Leaderboard } from "@perfectly/contracts";
+import type { EventHook, HookLog } from "@perfectly/contracts";
 
 export const fixtureTime = "2026-11-24T08:00:00.000Z";
 export const fixturePostTags: Record<number, PostTag[]> = {
@@ -82,6 +83,8 @@ export interface MockState {
   rejectedSubmissions?: Record<number, ModerationAuditEntry[]>;
   pages: Record<string, MockPage>;
   cardGenerations?: Record<string, GeneratedCardDraft[]>;
+  hooks?: EventHook[];
+  hookLogs?: Record<number, HookLog[]>;
   channels?: Channel[];
   channelMessages?: ChannelMessage[];
   channelEvents?: Array<{ sequence: number; messageId: number; channelId: number }>;

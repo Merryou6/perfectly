@@ -3,7 +3,7 @@ import test from "node:test";
 import type {
   AuthSession, ChannelEvents, ChannelHistory, ChannelMessageAck, CustomField, DriveDownload, DriveFileList,
   CardDataRow, CardIssue, CommunityPageDraftState, CommunityPageSchema, GeneratedCardDraft, LeaderboardResult, PageResult, Post,
-  PublicProfileCard, UploadResult,
+  EventHook, HookAssistDraft, HookEventDefinition, HookInput, HookLog, PublicProfileCard, UploadResult,
 } from "@perfectly/contracts";
 import { createFixtures } from "../../src/mocks/fixtures";
 import { createMockTransport } from "../../src/mocks/transport";
@@ -27,6 +27,75 @@ function fixture() {
   };
   return { state, mock, client };
 }
+
+test("event hooks scope all changes, retain logs and cannot override post visibility", async () => {
+  const { client, state } = fixture();
+  const admin = client();
+  const guest = client();
+  const member = client();
+  await admin.login("momo");
+  await member.login("demo");
+  const root = "/communities/1/hooks";
+  const definitions = await admin.read<HookEventDefinition[]>(`${root}/events`);
+  assert.equal(definitions.length, 5);
+  const event = definitions.find(({ type }) => type === "post.beforeView")!;
+  const input: HookInput = { name: "入口限制", eventType: event.type, timeoutMs: 3000, script: "if post.id = 25: deny 暂停开放" };
+  await assert.rejects(member.write("POST", root, input), { statusCode: 403 });
+  await assert.rejects(admin.read("/communities/2/hooks"), { statusCode: 403 });
+  const test = (changes: Partial<HookInput>, sample: unknown = event.sample) =>
+    admin.write<HookLog>("POST", `${root}/test`, { input: { ...input, ...changes }, sample });
+  assert.equal((await test({})).decision, "DENY");
+  assert.equal((await test({ timeoutMs: 1 })).status, "TIMEOUT");
+  assert.equal((await test({ script: "log {{post.body}}" })).issues[0].code, "PARAMETER");
+  assert.equal((await test({ script: "return true" })).issues[0].code, "RETURN");
+  assert.equal((await test({ script: "notify 消息" })).issues[0].code, "OPERATION");
+  assert.equal((await test({ script: "other" })).issues[0].line, 1);
+  assert.equal((await test({}, { ...event.sample, post: undefined })).status, "INVALID");
+  const before = state.notifications?.length;
+  const viewed = definitions.find(({ type }) => type === "post.viewed")!;
+  assert.equal((await test({ eventType: viewed.type, script: "notify {{post.title}}" }, viewed.sample)).status, "SUCCESS");
+  assert.equal(state.notifications?.length, before);
+  assert.equal((await test({ eventType: viewed.type, script: "notify 消息" }, { ...viewed.sample, user: null })).status, "FAILED");
+  const created = await admin.write<EventHook>("POST", root, input);
+  const item = `${root}/${created.id}`;
+  assert.equal(created.enabled, false);
+  await guest.read("/posts/25");
+  await admin.write("PUT", `${item}/enabled`, { version: 1, enabled: true });
+  await assert.rejects(guest.read("/posts/25"), { statusCode: 403, message: "暂停开放" });
+  await guest.read("/posts/24");
+  const update = await admin.write<EventHook>("PATCH", item, { ...input, script: "allow", version: 1 });
+  assert.deepEqual([update.version, update.enabled], [2, false]);
+  await assert.rejects(admin.write("PUT", `${item}/enabled`, { version: 1, enabled: true }), { statusCode: 409 });
+  await admin.write("PUT", `${item}/enabled`, { version: 2, enabled: true });
+  state.posts.find(({ id }) => id === 25)!.status = "HIDDEN";
+  await assert.rejects(guest.read("/posts/25"), { statusCode: 404 });
+  await admin.write("PUT", `${item}/enabled`, { version: 2, enabled: false });
+  await admin.write("DELETE", `${item}?version=2`);
+  assert.ok((await admin.read<PageResult<HookLog>>(`${root}/logs?hookId=${created.id}`)).items.some(({ decision }) => decision === "DENY"));
+  const recordEvent = async (eventType: HookInput["eventType"], script: string) => {
+    const hook = await admin.write<EventHook>("POST", root, { ...input, name: eventType, eventType, script });
+    await admin.write("PUT", `${root}/${hook.id}/enabled`, { version: 1, enabled: true });
+  };
+  await recordEvent("member.online", "log {{user.displayName}}");
+  await recordEvent("post.published", "log {{post.title}}");
+  await recordEvent("comment.published", "notify 已发布评论 {{comment.id}}");
+  await recordEvent("post.viewed", "notify 已打开 {{post.title}}");
+  await member.login("demo");
+  const post = await member.write<Post>("POST", "/posts", { communityId: 1, sectionId: 1, title: "社区散步", body: "周末一起看河边的树。" });
+  await member.write("POST", `/posts/${post.id}/comments`, { parentId: null, body: "下午见。", attachments: [] });
+  await guest.read(`/posts/${post.id}`);
+  const logs = await admin.read<PageResult<HookLog>>(`${root}/logs?pageSize=100`);
+  assert.ok(logs.items.some(({ eventType, source }) => eventType === "member.online" && source === "EVENT"));
+  assert.ok(logs.items.some(({ eventType, output }) => eventType === "post.published" && output.includes("社区散步")));
+  assert.ok(logs.items.some(({ eventType, status }) => eventType === "post.viewed" && status === "FAILED"));
+  assert.ok(state.notifications?.some(({ kind, message }) => kind === "COMMUNITY_HOOK" && message.startsWith("已发布评论 ")));
+  const hooksBeforeAssist = await admin.read(root);
+  const draft = await admin.write<HookAssistDraft>("POST", `${root}/assist`, {
+    kind: "card-action", source: "posts", prompt: "打开帖子详情",
+  });
+  assert.equal(draft.kind === "card-action" && draft.action, "post-detail");
+  assert.deepEqual(await admin.read(root), hooksBeforeAssist);
+});
 
 test("generated cards use scoped snapshots, preserve online state and retain generation audit", async () => {
   const { client } = fixture();
