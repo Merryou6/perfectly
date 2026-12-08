@@ -170,7 +170,7 @@ export const postRoutes: MockRoute[] = [
     const section = activeSectionOf(state, community.id, sectionId);
     if (!section) throw new MockError(400, "分区不属于当前社区或不可用");
     const text = inputText(data.body, 20000, "帖子正文").replace(/\r\n?/g, "\n");
-    const attachments = data.attachments === undefined ? undefined : readAttachmentInput(state, data.attachments, user.id);
+    const attachments = data.attachments === undefined ? undefined : readAttachmentInput(state, data.attachments, user.id, [], undefined, community.id);
     const title = data.title == null ? null : inputText(data.title, 100, "标题") || null;
     const rules = effectiveRules(state, section);
     validateContent(rules, data.postType ?? "NORMAL", title, text, attachments);
@@ -208,7 +208,7 @@ export const postRoutes: MockRoute[] = [
     const nextTitle = title === undefined ? post.title : inputText(title, 100, "标题") || null;
     const nextBody = text === undefined ? post.body : inputText(text, 20000, "帖子正文").replace(/\r\n?/g, "\n");
     const nextAttachments = attachments === undefined ? describeAttachments(context.state, post.attachments)
-      : readAttachmentInput(context.state, attachments, user.id, post.attachments);
+      : readAttachmentInput(context.state, attachments, user.id, post.attachments, undefined, post.community.id);
     const tags = tagIds === undefined ? post.tags : selectTags(context.state, post.community.id, tagIds, post.tags);
     const rules = effectiveRules(context.state, section);
     validateContent(rules, post.postType, nextTitle, nextBody, nextAttachments);

@@ -3,7 +3,7 @@ import type {
 } from "@perfectly/contracts";
 import type { MockState } from "./fixtures";
 import { isPublicComment } from "./comment-visibility";
-import { canManage, communityById, inputText, isPublicPost, MockError, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
+import { canManage, communityById, inputText, isPublicPost, membershipOf, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 import { isReadyAttachment } from "../utils/attachments";
 import { wait } from "./wait";
 import { videoPoster } from "./video-poster";
@@ -36,6 +36,12 @@ const policies: Record<UploadPurpose, UploadPolicy> = {
     { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
     { kind: "AUDIO", mimeTypes: audioTypes, maxBytes: 20 * 1024 ** 2 },
   ] },
+  DRIVE: { formats: [
+    { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 50 * 1024 ** 2 },
+    { kind: "VIDEO", mimeTypes: ["video/mp4", "video/webm"], maxBytes: 500 * 1024 ** 2 },
+    { kind: "AUDIO", mimeTypes: audioTypes, maxBytes: 50 * 1024 ** 2 },
+    { kind: "FILE", mimeTypes: ["application/pdf", "text/plain", "application/zip"], maxBytes: 100 * 1024 ** 2 },
+  ] },
   POST: { formats: [
     { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
     { kind: "VIDEO", mimeTypes: ["video/mp4", "video/webm"], maxBytes: 100 * 1024 ** 2 },
@@ -45,7 +51,7 @@ const policies: Record<UploadPurpose, UploadPolicy> = {
 };
 
 function uploadPurpose(value: unknown): UploadPurpose {
-  if (value === "POST" || value === "AVATAR" || value === "COMMENT" || value === "COMMUNITY_BACKGROUND") return value;
+  if (value === "POST" || value === "AVATAR" || value === "COMMENT" || value === "COMMUNITY_BACKGROUND" || value === "DRIVE") return value;
   throw new MockError(400, "上传用途无效");
 }
 
@@ -92,7 +98,7 @@ function readableFile(context: MockContext) {
       state.posts.some((post) =>
         post.id === comment.postId && post.community.id === file.communityId && isPublicPost(state, post),
       ),
-    ));
+    )) || (file.purpose === "DRIVE" && file.summary.availability === "AVAILABLE");
   if (!published && !context.request.headers.Authorization) throw new MockError(403, "没有文件访问权限");
   if (!published && sessionAccount(context).account.user.id !== file.ownerId) {
     throw new MockError(403, "没有文件访问权限");
@@ -135,7 +141,7 @@ export function describeAttachments(state: MockState, attachments: PostAttachmen
 }
 
 export function readAttachmentInput(
-  state: MockState, value: unknown, userId: number, previous: PostAttachment[] = [], commentCommunityId?: number,
+  state: MockState, value: unknown, userId: number, previous: PostAttachment[] = [], commentCommunityId?: number, targetCommunityId?: number,
 ): PostAttachment[] {
   if (!Array.isArray(value)) throw new MockError(400, "附件格式无效");
   const seen = new Set<number>();
@@ -152,8 +158,9 @@ export function readAttachmentInput(
     const file = resolveFile(state, id);
     const retained = previous.some(({ fileId }) => fileId === id);
     const purpose = commentCommunityId === undefined ? "POST" : "COMMENT";
-    if (file.purpose !== purpose || (!retained && file.ownerId !== userId) ||
-        (purpose === "COMMENT" && (file.communityId !== commentCommunityId || file.ownerId !== userId))) {
+    const driveReference = file.purpose === "DRIVE" && file.communityId === (commentCommunityId ?? targetCommunityId);
+    if ((file.purpose !== purpose && !driveReference) || (!retained && file.ownerId !== userId && !driveReference) ||
+        (purpose === "COMMENT" && !driveReference && (file.communityId !== commentCommunityId || file.ownerId !== userId))) {
       throw new MockError(403, "不能引用此文件");
     }
     const altText = input.altText === undefined ? undefined : inputText(input.altText, 255, "替代文本");
@@ -177,6 +184,9 @@ async function hasFileHeader(file: File) {
     case "audio/wav": return signature.decode(bytes.slice(0, 4)) === "RIFF" && signature.decode(bytes.slice(8, 12)) === "WAVE";
     case "audio/mpeg": return signature.decode(bytes.slice(0, 3)) === "ID3" || (bytes[0] === 255 && (bytes[1] & 224) === 224);
     case "audio/mp4": return signature.decode(bytes.slice(4, 8)) === "ftyp";
+    case "text/plain": return bytes.length > 0;
+    case "application/pdf": return signature.decode(bytes.slice(0, 4)) === "%PDF";
+    case "application/zip": return bytes[0] === 80 && bytes[1] === 75;
     default: return false;
   }
 }
@@ -188,7 +198,7 @@ export const fileRoutes: MockRoute[] = [
     sessionAccount(context);
     if (!(request.data instanceof FormData)) throw new MockError(400, "上传需要文件表单");
     const purpose = uploadPurpose(request.data.get("purpose"));
-    const community = purpose === "COMMENT" || purpose === "COMMUNITY_BACKGROUND"
+    const community = purpose === "COMMENT" || purpose === "COMMUNITY_BACKGROUND" || purpose === "DRIVE"
       ? communityById(state, positiveInt(request.data.get("communityId"))) : undefined;
     const checkBackgroundPermission = () => {
       if (purpose === "COMMUNITY_BACKGROUND" && community &&
@@ -196,6 +206,10 @@ export const fileRoutes: MockRoute[] = [
         throw new MockError(403, "没有修改该社区背景的权限");
       }
     };
+    if (purpose === "DRIVE" && community && !membershipOf(state, community.id, sessionAccount(context).account.user.id)?.status?.includes("APPROVED") &&
+        !canManage(state, community.id, sessionAccount(context).account.user)) {
+      throw new MockError(403, "只有社区成员可以上传云盘文件");
+    }
     checkBackgroundPermission();
     const file = request.data.get("file");
     if (!(file instanceof File) || !file.size) throw new MockError(400, "请选择非空文件");
@@ -234,6 +248,29 @@ export const fileRoutes: MockRoute[] = [
       await media.remove(id);
       throw error;
     }
+  }],
+  ["GET", /^\/communities\/(\d+)\/files$/, (context) => {
+    const community = communityById(context.state, positiveInt(context.params[1]));
+    const keyword = context.query.get("keyword")?.trim().toLowerCase();
+    const kind = context.query.get("kind");
+    const items = Object.values(context.state.files ?? {}).filter((file) => file.purpose === "DRIVE" && file.communityId === community.id &&
+      file.summary.availability !== "DELETED" && (!keyword || file.summary.name.toLowerCase().includes(keyword)) && (!kind || file.summary.kind === kind))
+      .map((file) => ({ ...file.summary, communityId: community.id, uploadedBy: context.state.accounts.find(({ user }) => user.id === file.ownerId)!.user, uploadedAt: new Date(file.uploadedAt).toISOString(), deletedAt: null }));
+    return paginate(items, context.query);
+  }],
+  ["DELETE", /^\/communities\/(\d+)\/files\/(\d+)$/, (context) => {
+    const community = communityById(context.state, positiveInt(context.params[1]));
+    const account = sessionAccount(context).account;
+    const file = resolveFile(context.state, positiveInt(context.params[2]));
+    if (file.purpose !== "DRIVE" || file.communityId !== community.id) throw new MockError(404, "文件不存在");
+    if (file.ownerId !== account.user.id && !canManage(context.state, community.id, account.user)) throw new MockError(403, "没有删除云盘文件的权限");
+    file.summary = { ...file.summary, availability: "DELETED" };
+    return null;
+  }],
+  ["GET", /^\/files\/(\d+)\/download$/, (context) => {
+    const file = readableFile(context);
+    if (file.summary.availability !== "AVAILABLE") throw new MockError(410, "文件已不可下载");
+    return { url: `/files/${file.summary.id}/content?variant=original`, expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString() };
   }],
   ["GET", /^\/files\/(\d+)$/, (context) => describeFile(readableFile(context))],
   ["GET", /^\/files\/(\d+)\/content$/, (context) => knownFileContent(context, readableFile(context))],

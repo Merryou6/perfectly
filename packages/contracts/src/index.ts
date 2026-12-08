@@ -5,6 +5,7 @@ export type * from "./management";
 export type * from "./moderation";
 export type * from "./social";
 export type * from "./special-posts";
+export type * from "./drive";
 
 export type UserRole = "USER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";
@@ -221,7 +222,7 @@ export interface CommentWriteResult {
   commentCount: number;
 }
 
-export type UploadPurpose = "POST" | "AVATAR" | "COMMENT" | "COMMUNITY_BACKGROUND";
+export type UploadPurpose = "POST" | "AVATAR" | "COMMENT" | "COMMUNITY_BACKGROUND" | "DRIVE";
 export type FileKind = "IMAGE" | "VIDEO" | "AUDIO" | "FILE";
 export type FileAvailability = "AVAILABLE" | "QUARANTINED" | "DELETED";
 export type VideoProcessingStatus = "PENDING" | "PROCESSING" | "READY" | "FAILED";
