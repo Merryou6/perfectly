@@ -1,4 +1,4 @@
-import type { PageResult, Post, User } from "@perfectly/contracts";
+import type { Channel, PageResult, Post, User } from "@perfectly/contracts";
 import type { TransportRequest } from "../services/transport";
 import { viewerKey, type MockState } from "./fixtures";
 import { characterCount } from "../utils/account";
@@ -76,6 +76,12 @@ export function canManage(state: MockState, communityId: number, user: User) {
   const community = state.communities.find(({ id }) => id === communityId);
   return Boolean(community && (user.role === "ADMIN" || (community.status === "NORMAL" &&
     (community.ownerId === user.id || (membership?.role === "ADMIN" && membership.status === "APPROVED")))));
+}
+
+export function canEnterChannel(state: MockState, channel: Channel, user: User) {
+  const member = membershipOf(state, channel.communityId, user.id);
+  return canManage(state, channel.communityId, user) ||
+    (member?.exitReason !== "REMOVED" && (!channel.memberOnly || member?.status === "APPROVED"));
 }
 
 export function positiveInt(value: unknown) {

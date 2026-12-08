@@ -76,6 +76,10 @@ function CommunityAdmin({ id, initialTab }: { id: number; initialTab: Tab }) {
         <CommunitySettingsForm initial={data} save={async (input) => update(await communityAdminApi.settings(id, input))} />
         {data.status === "NORMAL" ? <button type="button" className="secondary-button" onClick={() =>
           void Taro.navigateTo({ url: `/pages/card-editor/index?communityId=${id}&pageKey=home` })}>管理卡片</button> : null}
+        {data.status === "NORMAL" ? <div className="management-actions">
+          <button type="button" className="secondary-button" onClick={() =>
+            void Taro.navigateTo({ url: `/pages/channels/index?communityId=${id}` })}>管理文字频道</button>
+        </div> : null}
       </> : null}
       {tab === "requests" ? <RequestsPanel id={id} /> : null}
       {tab === "members" ? <MemberPanel id={id} /> : null}

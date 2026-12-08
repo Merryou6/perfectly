@@ -1,23 +1,66 @@
-import { useEffect, useRef, useState } from "react";
-import Taro, { useRouter } from "@tarojs/taro";
-import { PageFrame } from "@/components/PageFrame";
+import { useEffect, useState } from "react";
+import { useDidShow, useRouter } from "@tarojs/taro";
+import type { DriveFile, DriveFileList } from "@perfectly/contracts";
+import { AdminPager, AdminRead, ManagementFrame, useAdminRead, useAdminWrite } from "@/components/management/AdminUi";
+import { DriveFileDownload, formatFileSize } from "@/components/media/DriveFile";
+import { AttachmentEditor } from "@/components/media/AttachmentEditor";
+import { useUploads } from "@/components/media/useUploads";
 import { PageState } from "@/components/PageState";
 import { driveApi, driveAvailable } from "@/services/drive";
+import { confirmAction, openLogin } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
-import type { DriveFile } from "@perfectly/contracts";
+import { fullDate } from "@/utils/date";
 import "./index.css";
 
 export default function CommunityFilesPage() {
   const { params } = useRouter();
-  const { token, user } = useAuthStore();
-  const communityId = Number(params.communityId || 1);
-  const [files, setFiles] = useState<DriveFile[]>([]);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const load = async () => { try { setError(""); setFiles((await driveApi.list(communityId)).items); } catch (err) { setError(err instanceof Error ? err.message : "云盘加载失败"); } };
-  useEffect(() => { if (token) void load(); }, [token, communityId]);
-  if (!driveAvailable) return <PageFrame><PageState kind="error" title="云盘服务尚未接入" /></PageFrame>;
-  const upload = async (file: File) => { setBusy(true); try { await driveApi.upload(communityId, file, new AbortController().signal, () => {}); await load(); } catch (err) { setError(err instanceof Error ? err.message : "上传失败"); } finally { setBusy(false); } };
-  return <PageFrame className="drive-page"><header className="drive-header"><button className="secondary-button" onClick={() => Taro.navigateBack()}>返回</button><h1>社区云盘</h1>{token ? <button className="primary-button" disabled={busy} onClick={() => input.current?.click()}>上传文件</button> : <button className="secondary-button" onClick={() => void Taro.navigateTo({ url: "/pages/login/index" })}>登录后上传</button>}<input ref={input} hidden type="file" onChange={(event) => { const file = event.currentTarget.files?.[0]; if (file) void upload(file); event.currentTarget.value = ""; }} /></header>{error ? <p className="form-error" role="alert">{error}<button className="text-button" onClick={() => void load()}>重试</button></p> : null}<ul className="drive-list">{files.map((file) => <li key={file.id}><div><strong>{file.name}</strong><span>{file.kind} · {Math.ceil(file.size / 1024)} KB · {file.uploadedBy.displayName}</span></div><button className="secondary-button" onClick={async () => { try { const result = await driveApi.download(file.id); window.open(result.url, "_blank"); } catch (err) { setError(err instanceof Error ? err.message : "下载失败"); } }}>下载</button>{token && user?.id === file.uploadedBy.id ? <button className="text-button" onClick={async () => { await driveApi.remove(communityId, file.id); await load(); }}>删除</button> : null}</li>)}</ul>{!files.length && !error ? <p className="empty-state">当前社区还没有公开文件。</p> : null}</PageFrame>;
+  const id = Number(params.communityId);
+  const token = useAuthStore((state) => state.token);
+  return <ManagementFrame title="社区云盘">
+    {driveAvailable && Number.isSafeInteger(id) && id > 0 ? <Drive key={`${id}:${token}`} communityId={id} signedIn={Boolean(token)} />
+      : <PageState kind="error" title={driveAvailable ? "社区不存在" : "云盘服务尚未接入"} />}
+  </ManagementFrame>;
+}
+
+function Drive({ communityId, signedIn }: { communityId: number; signedIn: boolean }) {
+  const [page, setPage] = useState(1);
+  const files = useAdminRead((signal) => driveApi.list(communityId, { page }, signal), [communityId, page]);
+  useDidShow(() => files.retry());
+  return <>
+    {files.data?.canUpload ? <CloudUpload communityId={communityId} onComplete={() => {
+      if (page === 1) files.retry();
+      else setPage(1);
+    }} /> : files.loading ? null : signedIn ? <p>社区成员可以上传文件</p>
+      : <button type="button" className="secondary-button" onClick={openLogin}>登录后上传</button>}
+    <AdminRead result={files}>{(data) => <DriveList data={data} communityId={communityId} onPage={setPage} refresh={files.retry} />}</AdminRead>
+  </>;
+}
+
+function CloudUpload({ communityId, onComplete }: { communityId: number; onComplete: () => void }) {
+  const uploads = useUploads("DRIVE", false, communityId);
+  const finished = uploads.items.filter(({ phase }) => phase === "UPLOADED").length;
+  useEffect(() => { if (finished) onComplete(); }, [finished]);
+  return <AttachmentEditor uploads={uploads} label="上传云盘文件" uploadOnly />;
+}
+
+function DriveList({ data, communityId, onPage, refresh }: {
+  data: DriveFileList; communityId: number; onPage: (page: number) => void; refresh: () => void;
+}) {
+  const write = useAdminWrite();
+  const remove = (file: DriveFile) => write.run(async () => {
+    if (!await confirmAction({ title: "删除云盘文件", content: `删除「${file.name}」后，帖子和评论中的已有引用将不可下载。`, confirmText: "删除" })) return false;
+    await driveApi.remove(communityId, file.id);
+    if (data.items.length === 1 && data.page > 1) onPage(data.page - 1);
+    else refresh();
+  });
+  return <section className="management-panel" aria-label="云盘文件">
+    {data.canUpload ? <p>已用 {formatFileSize(data.quota.usedBytes)} / {formatFileSize(data.quota.maxBytes)}</p> : null}
+    {write.error ? <p className="form-error" role="alert">{write.error}</p> : null}
+    {data.items.length ? <ul className="drive-list">{data.items.map((file) => <li key={file.id}>
+      <DriveFileDownload file={file} />
+      <p>{file.uploadedBy.displayName} · {fullDate(file.uploadedAt)}</p>
+      {file.canRemove ? <button type="button" className="secondary-button" disabled={write.pending} onClick={() => void remove(file)}>删除 {file.name}</button> : null}
+    </li>)}</ul> : <p role="status">当前社区还没有公开文件。</p>}
+    {data.total > data.pageSize ? <AdminPager result={data} onPage={onPage} /> : null}
+  </section>;
 }

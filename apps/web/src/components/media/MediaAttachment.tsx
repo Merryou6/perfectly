@@ -3,6 +3,7 @@ import type { FileSummary, ModerationTargetType } from "@perfectly/contracts";
 import { mediaApi, uploadsAvailable } from "@/services/media";
 import { moderationApi } from "@/services/moderation";
 import { useMediaResource } from "./useMediaResource";
+import { DriveFileDownload } from "./DriveFile";
 import "./media.css";
 
 interface Props {
@@ -47,6 +48,7 @@ export function MediaAttachment({ file, altText, active, onFileChange, moderatio
   }, [file]);
 
   if (!active) return null;
+  if (latest.source === "DRIVE") return <DriveFileDownload file={latest} />;
   if (latest.availability !== "AVAILABLE") {
     return <p className="media-status" role="status">{latest.availability === "QUARANTINED" ? "附件已隔离" : "附件已删除"}</p>;
   }

@@ -9,6 +9,8 @@ import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { canManageCommunity, canPostInCommunity, HOME_PATH, openLogin } from "@/services/navigation";
 import { communityManagementPath, managementAvailable } from "@/services/management";
+import { driveAvailable } from "@/services/drive";
+import { channelsAvailable } from "@/services/channels";
 import { useAuthStore } from "@/store/auth";
 import { cardAccents } from "@/utils/community-cards";
 import { CommunityDirectory, DirectoryFooter, useCommunityDirectory } from "./CommunityDirectory";
@@ -168,6 +170,10 @@ export default function FeedPage() {
                     </div>
                   </div>
                   <div className="community-hero__actions">
+                    {driveAvailable ? <button type="button" className="secondary-button" onClick={() =>
+                      void Taro.navigateTo({ url: `/pages/community-files/index?communityId=${community.id}` })}>社区云盘</button> : null}
+                    {channelsAvailable ? <button type="button" className="secondary-button" onClick={() =>
+                      void Taro.navigateTo({ url: `/pages/channels/index?communityId=${community.id}` })}>文字频道</button> : null}
                     {managementAvailable && canManageCards ? (
                       <button type="button" className="secondary-button" onClick={() =>
                         void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${community.id}` })}>

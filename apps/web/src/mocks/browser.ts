@@ -1,10 +1,12 @@
 import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import { clearStoredSession } from "../services/session-storage";
 import type { Transport } from "../services/transport";
-import type { MockAccount, MockState } from "./fixtures";
+import { createFixtures, type MockAccount, type MockState } from "./fixtures";
 import { hashMockPassword } from "./password-hash";
 import { browserMedia } from "./media-storage";
 import { createMockTransport, type MockScenario } from "./transport";
+import { createRequest } from "../services/transport";
+import type { AuthSession, ChannelMessageAck } from "@perfectly/contracts";
 
 const stateKey = "perfectly_mock_data_v1";
 const mediaScopeKey = "perfectly_mock_media_scope";
@@ -24,7 +26,12 @@ async function readMockState(): Promise<MockState | undefined> {
     const { user, password } = account;
     return { user, passwordHash: await hashMockPassword(password) };
   }));
-  const currentState = { ...state, accounts };
+  const fallback = createFixtures();
+  const currentState = {
+    ...state, accounts,
+    channels: state.channels ?? fallback.channels,
+    channelMessages: state.channelMessages ?? fallback.channelMessages,
+  };
   if (migrated) sessionStorage.setItem(stateKey, JSON.stringify(currentState));
   return currentState;
 }
@@ -51,6 +58,22 @@ export const mockControls = {
     sessionStorage.removeItem(mediaScopeKey);
     clearStoredSession();
     window.location.replace("/");
+  },
+  async channelPeerMessage(channelId: number, username: "demo" | "momo", body: string) {
+    const mock = await ready;
+    let token = "";
+    const call = createRequest(mock.send, { getToken: () => token, invalidate: () => { token = ""; } });
+    token = (await call<AuthSession>({
+      path: "/auth/login", method: "POST", data: { username, password: "demo12345" },
+    })).token;
+    try {
+      return await call<ChannelMessageAck>({
+        path: `/channels/${channelId}/messages`, method: "POST", auth: true,
+        data: { clientRequestId: bytesToHex(randomBytes(16)), body, attachments: [] },
+      });
+    } finally {
+      await call({ path: "/auth/logout", method: "POST", auth: true });
+    }
   },
 };
 

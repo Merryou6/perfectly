@@ -1,0 +1,104 @@
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import type { MockScenario } from "../../src/mocks/transport";
+
+async function login(page: Page, username: string) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await page.getByLabel("用户名", { exact: true }).fill(username);
+  await page.getByLabel("密码", { exact: true }).fill("demo12345");
+  await page.locator(".auth-submit").click();
+  await expect(page.getByRole("button", { name: /^个人中心，/ })).toBeVisible();
+}
+
+async function fault(page: Page, scenario: MockScenario) {
+  await page.evaluate((options) => window.perfectlyMock!.enqueue(options), scenario);
+}
+
+function monitor(page: Page) {
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("request", (request) => {
+    if (/^\/(api|files|channels|communities)\//.test(new URL(request.url()).pathname)) failures.push(request.url());
+  });
+  return failures;
+}
+
+for (const width of [375, 768, 1440]) {
+  test.describe(`社区扩展 ${width}px`, () => {
+    test.use({ viewport: { width, height: width === 375 ? 812 : 900 } });
+
+    test("drive uploads and saves real bytes from a post reference", async ({ page, browser }) => {
+      console.log(`${browser.browserType().name()} ${browser.version()}, ${width}px`);
+      const failures = monitor(page);
+      await login(page, "demo");
+      await page.getByRole("button", { name: "社区云盘", exact: true }).click();
+      const bytes = Buffer.from("River walk map\n");
+      const upload = page.getByLabel("上传云盘文件", { exact: true });
+      await expect(upload).toBeEnabled();
+      await upload.setInputFiles({ name: "route.txt", mimeType: "text/plain", buffer: bytes });
+      await expect(page.getByRole("region", { name: "云盘文件" }).getByText("route.txt", { exact: true })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await page.goto("/#/pages/publish/index?communityId=1&sectionId=1");
+      await page.getByRole("button", { name: "从社区云盘选择" }).click();
+      await page.getByRole("button", { name: "引用 route.txt" }).click();
+      await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("社区资料下载");
+      await page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true }).click();
+      const attachments = page.getByRole("region", { name: "帖子附件" });
+      await expect(attachments.getByText("route.txt")).toBeVisible();
+      const detail = page.url();
+      await page.evaluate(() => sessionStorage.removeItem("perfectly_mock_session"));
+      await page.reload();
+      const received = page.waitForEvent("download");
+      await attachments.getByRole("button", { name: "下载", exact: true }).click();
+      const downloaded = await received;
+      expect(downloaded.suggestedFilename()).toBe("route.txt");
+      expect(await readFile((await downloaded.path())!)).toEqual(bytes);
+      if (width === 375) {
+        await login(page, "demo");
+        await page.getByRole("button", { name: "社区云盘", exact: true }).click();
+        await page.getByRole("button", { name: "删除 route.txt" }).click();
+        await page.getByText("删除", { exact: true }).click();
+        await expect(page.getByText("当前社区还没有公开文件。")).toBeVisible();
+        await page.goto(detail);
+        await expect(attachments.getByText("云盘文件不可用")).toBeVisible();
+        await expect(attachments.getByRole("button", { name: "下载" })).toHaveCount(0);
+      }
+      expect(failures).toEqual([]);
+    });
+
+    test("channel retries failed sends and receives another account after reconnect", async ({ page }) => {
+      const failures = monitor(page);
+      await login(page, "momo");
+      await page.getByRole("button", { name: "文字频道", exact: true }).click();
+      await expect(page.getByText("已连接", { exact: true })).toBeVisible();
+      await fault(page, { method: "POST", path: "/channels/701/messages", channel: { dropAck: true } });
+      await page.getByPlaceholder("发送文字消息").fill("今晚更新路线");
+      await page.getByRole("button", { name: "发送", exact: true }).click();
+      await expect(page.getByText("消息待重试")).toBeVisible();
+      await page.getByRole("button", { name: "重试发送" }).click();
+      await expect(page.getByText("今晚更新路线", { exact: true })).toHaveCount(1);
+      await fault(page, { method: "GET", path: "/channels/701/events", failure: "network" });
+      await expect(page.getByText("正在重连", { exact: true })).toBeVisible();
+      await fault(page, { method: "GET", path: "/channels/701/events", channel: { reorderEvents: true } });
+      await page.evaluate(() => window.perfectlyMock!.channelPeerMessage(701, "demo", "西桥可以通行"));
+      await page.evaluate(() => window.perfectlyMock!.channelPeerMessage(701, "demo", "东桥维修中"));
+      const peer = page.locator(".channel-message").filter({ hasText: "西桥可以通行" });
+      await expect(peer).toContainText("林晚");
+      await expect(peer).toHaveCount(1);
+      await expect(page.locator(".channel-message").last()).toContainText("东桥维修中");
+      if (width === 375) {
+        await peer.getByRole("button", { name: "删除消息" }).click();
+        await page.getByText("删除", { exact: true }).click();
+        await expect(page.locator(".channel-message").getByText("消息已删除")).toBeVisible();
+        await page.getByRole("button", { name: "创建文字频道" }).click();
+        await page.getByLabel("频道名称").fill("步行通知");
+        await page.getByRole("button", { name: "创建频道", exact: true }).click();
+        await expect(page.getByRole("heading", { name: "步行通知" })).toBeVisible();
+        await expect(page.getByText("今晚更新路线", { exact: true })).toHaveCount(0);
+      }
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      expect(failures).toEqual([]);
+    });
+  });
+}

@@ -345,3 +345,22 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - closesAt 可为空，非空使用 ISO 8601 UTC 时间。浏览器按本地时区录入，服务端在提交时判定截止。GET /posts/:id/poll 与 GET /posts/:id/score 分别返回 PollState 或 ScoreState，含服务器时间、是否已截止、参与和附评权限、本人记录，以及对当前会话可见的汇总。投票汇总为有效人数及各选项票数，打分汇总为总参与人数、各对象均值、人数和分布。
 - POST /posts/:id/poll 接收 { optionIds, alsoComment }，同一用户保留一组有效选项。POST /posts/:id/score 接收 { scores: [{ targetId, score }], alsoComment }，可仅提交部分对象，同一用户对同一对象仅一条有效记录。禁止修改的记录遇到不同值返回 409，完全相同的重试读回当前状态且不会再生成评论。
 - 参与要求已登录、帖子公开且未锁定，分区仍可互动。无效条目或分值返回 400，非匹配帖子或不可见内容返回 404，截止返回 409。未选择 alsoComment 时仅写参与结果，选中时用实际生效选项或分值走现有评论权限和审核。拒绝则保留原记录和汇总，返回成功时包含当前状态和可选 CommentWriteResult。列表、普通评分与旧版真实发帖接口保持兼容。
+
+## FE-16 社区云盘与文件引用（仅模拟，后端待实现）
+
+| 操作 | 响应与权限 |
+| --- | --- |
+| `GET /communities/:id/files?page=1&pageSize=20` | 公开列表，按上传时间和文件 ID 倒序。可选 `keyword`、`kind`。`reference=1` 只返回同社区中可公开读取且已就绪的文件。返回文件元数据、上传者摘要、时间、`canRemove`、`canUpload` 和社区配额。私有、隔离文件仅授权管理者或上传者在管理列表看见。 |
+| `GET /files/upload-policy?purpose=DRIVE`、`POST /files` | 表单传 `purpose=DRIVE`、`communityId` 和 `file`。有效成员或管理员可上传。单文件上限按 MIME 策略，社区模拟容量为 512 MiB。权限和剩余容量在写入前复核。超限返回 `413`。 |
+| `GET /files/:id/download?communityId=:id` | 校验文件归属、可见性和可用状态，返回 `DriveDownload` 的 `url` 与 UTC `expiresAt`。模拟凭证有效期 5 分钟，绑定文件和社区。正式环境的下载地址由文件服务签发。 |
+| `GET /files/:id/download-content?ticket=…&communityId=:id` | 模拟下载适配器读取实际字节。失效返回 `410`，文件删除或移出原社区返回 `404`，无权访问返回 `403`。过期后重新申请凭证。 |
+| `DELETE /communities/:id/files/:fileId` | 上传者或社区管理员软删除文件。已保存的引用继续展示原名称和不可用状态，文件字节由后续存储清理处理。 |
+
+帖子、评论沿用有序 `attachments: [{ fileId, altText? }]`。引用云盘文件时，校验当前社区、公开权限与就绪状态。编辑移除关联仅更新正文对象的引用。响应中的 `source: "DRIVE"` 和 `driveCommunityId` 用于展示下载操作及核对归属。元数据响应不含存储键。
+
+## FE-17 文字频道（仅模拟，后端待实现）
+
+- `GET /communities/:id/channels` 返回分页频道及管理权限。社区管理员可用 `POST /communities/:id/channels` 创建文字频道并用 `PATCH /channels/:id` 修改名称、简介、准入和开放状态。准入可配置为社区有效成员或已登录用户，移除成员失去频道访问权限。关闭后停止发送，已获准入的用户保留期限内历史的访问权。
+- `GET /channels/:id/messages?before=:messageId` 按消息 ID 取前 20 条，返回升序消息、下一页 `olderBefore` 和事件游标 `cursor`。从首次历史结果的游标订阅增量。历史模拟保留 30 天，管理员删除后保留无正文或附件的占位，用户侧暂未开放撤回。
+- 发送请求提交 `clientRequestId`、可空纯文字 `body` 和有序 `attachments`。至少一项可展示，文字上限 2000 字。文件使用同社区已就绪的 `CHANNEL` 上传或公开云盘引用。检查频道准入、禁言与内容策略，审核未通过返回 `422`。同频道、同发送者、同一请求 ID 重试返回原 `ACK`，不同发送者独立。管理员通过 `DELETE /channels/:id/messages/:messageId` 处置。
+- 正式入口在部署图约定的 `/ws/communities/:communityId/channels/:channelId`。生产接入需确定身份握手，订阅携带末次游标，服务端确认当前会话及准入。模拟适配器使用本地 `GET /channels/:id/events?after=:cursor` 接收带 `sequence` 的新增与删除事件、准入及禁言状态和在线人数，使用本地 `POST /channels/:id/messages` 验证发送与确认。消息按 ID 合并，事件窗口溢出时重新读取历史。每次补取重新鉴权，撤权后清空消息并取消订阅。生产 WebSocket 帧格式与认证方式由前后端联调确认。

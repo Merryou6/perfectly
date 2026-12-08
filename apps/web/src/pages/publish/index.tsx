@@ -18,6 +18,7 @@ import { isSpecialType, specialPosts, specialTypes } from "@/components/special-
 import type { SpecialDraft } from "@/components/special-posts/DraftFields";
 import "@/components/special-posts/special-posts.css";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
+import { DriveFilePicker } from "@/components/media/DriveFile";
 import { useUploads } from "@/components/media/useUploads";
 import { uploadsAvailable } from "@/services/media";
 import { useAuthStore } from "@/store/auth";
@@ -163,7 +164,10 @@ export default function PublishPage() {
     setError("");
     try {
       await loadCommunity(next.id, 0, version);
-      if (version === loadVersion.current) setTagIds([]);
+      if (version === loadVersion.current) {
+        setTagIds([]);
+        if (next.id !== communityId) uploads.clearDriveReferences();
+      }
     } catch (err) {
       if (version === loadVersion.current) setError(err instanceof Error ? err.message : "社区切换失败");
     } finally {
@@ -406,6 +410,8 @@ export default function PublishPage() {
                 </fieldset>
               ) : null}
               <AttachmentEditor uploads={uploads} disabled={submitting || !canPost} enableVoice enableDoodle />
+              {communityId ? <DriveFilePicker key={communityId} communityId={communityId}
+                disabled={submitting || !canPost || loading} onSelect={uploads.addReference} /> : null}
               {error ? <View className="form-error" role="alert">{error}</View> : null}
 
               <View className="publish-footer">

@@ -21,6 +21,7 @@ const returnParams: Record<string, readonly string[]> = {
   "/pages/post-detail/index": ["id", "mine", "comments"],
   "/pages/publish/index": ["id", "communityId", "sectionId", "returnToDetail"],
   "/pages/card-editor/index": ["communityId", "pageKey"],
+  "/pages/channels/index": ["communityId"],
 };
 
 export function openPublicProfile(userId: number) {

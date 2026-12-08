@@ -1,18 +1,81 @@
-import { useEffect, useRef, useState } from "react";
-import Taro, { useRouter } from "@tarojs/taro";
-import { PageFrame } from "@/components/PageFrame";
+import { useState } from "react";
+import { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
+import type { Channel, UpdateChannelInput } from "@perfectly/contracts";
+import { AdminForm, AdminPager, AdminRead, ManagementFrame, useAdminRead } from "@/components/management/AdminUi";
 import { PageState } from "@/components/PageState";
 import { SessionState } from "@/components/SessionState";
-import { channelsApi, channelsAvailable, createChannelClient } from "@/services/channels";
+import { channelsApi, channelsAvailable } from "@/services/channels";
+import { confirmAction, useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
-import type { Channel, ChannelMessage } from "@perfectly/contracts";
+import { ChannelRoom } from "./ChannelRoom";
 import "./index.css";
+
 export default function ChannelsPage() {
-  const { params } = useRouter(); const { token, user } = useAuthStore(); const communityId = Number(params.communityId || 1);
-  const [channels, setChannels] = useState<Channel[]>([]); const [channel, setChannel] = useState<Channel | null>(null); const [messages, setMessages] = useState<ChannelMessage[]>([]); const [body, setBody] = useState(""); const [error, setError] = useState(""); const client = useRef<ReturnType<typeof createChannelClient> | null>(null);
-  const load = async (selected?: Channel) => { try { const result = await channelsApi.list(communityId); setChannels(result.items); const next = selected ?? result.items[0]; setChannel(next ?? null); if (next) setMessages((await channelsApi.history(next.id)).items); } catch (err) { setError(err instanceof Error ? err.message : "频道加载失败"); } };
-  useEffect(() => { if (token) void load(); return () => client.current?.abort(); }, [token, communityId]);
-  if (!token) return <PageFrame><SessionState allowSwitch /></PageFrame>; if (!channelsAvailable) return <PageFrame><PageState kind="error" title="频道服务尚未接入" /></PageFrame>;
-  const send = async () => { if (!channel || !body.trim()) return; const active = client.current ?? (client.current = createChannelClient(channel.id)); const clientRequestId = active.requestId(); const text = body; setBody(""); try { const ack = await channelsApi.send(channel.id, { clientRequestId, body: text, attachments: [] }, active.signal); if (active.isActive()) setMessages((items) => items.some((item) => item.id === ack.message.id) ? items : [...items, ack.message]); } catch (err) { setBody(text); setError(err instanceof Error ? err.message : "消息发送失败"); } };
-  return <PageFrame className="channels-page"><header className="channels-header"><button className="secondary-button" onClick={() => Taro.navigateBack()}>返回</button><h1>文字频道</h1><span className="connection-status">{channel ? "已连接" : "未连接"}</span></header><div className="channels-layout"><nav className="channel-list">{channels.map((item) => <button key={item.id} className={item.id === channel?.id ? "selected" : ""} onClick={() => { client.current?.abort(); client.current = null; void load(item); }}>{item.name}<small>{item.status === "OPEN" ? "开放" : "已关闭"}</small></button>)}</nav><section className="channel-room">{channel ? <><h2>{channel.name}</h2><div className="message-list">{messages.map((message) => <article key={message.id} className="channel-message"><strong>{message.author?.displayName ?? "已删除用户"}</strong><p>{message.body ?? "消息已删除"}</p><time>{new Date(message.createdAt).toLocaleTimeString()}</time></article>)}</div><div className="channel-compose"><textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="发送文字消息" /><button className="primary-button" onClick={() => void send()}>发送</button></div></> : <p className="empty-state">当前没有可进入的频道。</p>}</section></div>{error ? <p className="form-error" role="alert">{error}</p> : null}</PageFrame>;
+  const { params } = useRouter();
+  const signedIn = useSignedInRoute("/pages/channels/index", params, !channelsAvailable);
+  const token = useAuthStore((state) => state.token);
+  const id = Number(params.communityId);
+  const [visible, setVisible] = useState(true);
+  useDidHide(() => setVisible(false));
+  useDidShow(() => setVisible(true));
+  return <ManagementFrame title="文字频道">
+    {!channelsAvailable ? <PageState kind="error" title="频道服务尚未接入" />
+      : !signedIn ? <SessionState allowSwitch /> : !Number.isSafeInteger(id) || id < 1
+        ? <PageState kind="error" title="社区不存在" /> : visible ? <ChannelDirectory key={`${id}:${token}`} communityId={id} /> : null}
+  </ManagementFrame>;
+}
+
+function ChannelDirectory({ communityId }: { communityId: number }) {
+  const [page, setPage] = useState(1);
+  const [choice, setChoice] = useState<number>();
+  const [editing, setEditing] = useState<Channel | "NEW">();
+  const list = useAdminRead((signal) => channelsApi.list(communityId, page, signal), [communityId, page]);
+  return <AdminRead result={list}>{(data) => {
+    const selected = data.items.find(({ id }) => id === choice) ?? data.items[0];
+    return <>
+      <div className="channels-layout">
+        <nav className="channel-list" aria-label="社区频道">
+          {data.items.map((channel) => <button type="button" className="secondary-button" key={channel.id}
+            aria-pressed={channel.id === selected?.id} onClick={() => { setChoice(channel.id); setEditing(undefined); }}>
+            {channel.name}{channel.status === "CLOSED" ? "（已关闭）" : ""}
+          </button>)}
+          {data.canManage ? <button type="button" className="secondary-button" onClick={() => setEditing("NEW")}>创建文字频道</button> : null}
+          {data.total > data.pageSize ? <AdminPager result={data} onPage={setPage} /> : null}
+        </nav>
+        {selected ? <ChannelRoom key={selected.id} id={selected.id} onEdit={setEditing} />
+          : <p role="status">当前没有可进入的频道</p>}
+      </div>
+      {editing ? <ChannelForm key={typeof editing === "string" ? editing : editing.id} channel={editing === "NEW" ? undefined : editing}
+        onCancel={() => setEditing(undefined)} save={async (input) => {
+          const saved = editing === "NEW" ? await channelsApi.create(communityId, input) : await channelsApi.update(editing.id, input);
+          setChoice(saved.id);
+          setEditing(undefined);
+          list.retry();
+        }} /> : null}
+    </>;
+  }}</AdminRead>;
+}
+
+function ChannelForm({ channel, save, onCancel }: {
+  channel?: Channel; save: (value: UpdateChannelInput) => Promise<void>; onCancel: () => void;
+}) {
+  const [name, setName] = useState(channel?.name ?? "");
+  const [description, setDescription] = useState(channel?.description ?? "");
+  const [memberOnly, setMemberOnly] = useState(channel?.memberOnly ?? true);
+  const [status, setStatus] = useState(channel?.status ?? "OPEN");
+  return <AdminForm label={channel ? "保存频道" : "创建频道"} save={async () => {
+    if (channel?.status === "OPEN" && status === "CLOSED" &&
+        !await confirmAction({ title: "关闭频道", content: "关闭后停止接收新消息。", confirmText: "关闭" })) return false;
+    await save({ name, description, memberOnly, status });
+  }}>
+    <label className="management-field">频道名称<input className="text-input" required maxLength={40} value={name} onChange={(event) => setName(event.target.value)} /></label>
+    <label className="management-field">频道简介<textarea className="text-input" maxLength={200} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+    <label className="management-field">准入<select className="text-input" value={String(memberOnly)} onChange={(event) => setMemberOnly(event.target.value === "true")}>
+      <option value="true">社区成员</option><option value="false">已登录用户</option>
+    </select></label>
+    {channel ? <label className="management-field">频道状态<select className="text-input" value={status} onChange={(event) => setStatus(event.target.value === "CLOSED" ? "CLOSED" : "OPEN")}>
+      <option value="OPEN">开放</option><option value="CLOSED">关闭</option>
+    </select></label> : null}
+    <button type="button" className="secondary-button" onClick={onCancel}>取消</button>
+  </AdminForm>;
 }

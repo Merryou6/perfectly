@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import type { Comment, CommentWriteResult } from "@perfectly/contracts";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
+import { DriveFilePicker } from "@/components/media/DriveFile";
 import { useUploads } from "@/components/media/useUploads";
 import { interactionsApi } from "@/services/api";
 import { characterCount } from "@/utils/account";
@@ -44,7 +45,7 @@ export function CommentEditor({ postId, communityId, target, maxLength, disabled
       return;
     }
     if (body === null && !uploads.hasReadyAttachment) {
-      setError("请填写正文或添加至少一张已就绪的图片");
+      setError("请填写正文或添加至少一个已就绪的附件");
       return;
     }
     const controller = new AbortController();
@@ -75,6 +76,7 @@ export function CommentEditor({ postId, communityId, target, maxLength, disabled
         onChange={(event) => setText(event.target.value)} />
       <p className="muted comment-length">{length} / {maxLength} 字</p>
       <AttachmentEditor uploads={uploads} disabled={saving || disabled} enableVoice enableDoodle />
+      <DriveFilePicker communityId={communityId} disabled={saving || disabled} onSelect={uploads.addReference} />
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="interaction-actions">
         <button type="submit" className="primary-button" disabled={saving || disabled || uploads.uploading}>

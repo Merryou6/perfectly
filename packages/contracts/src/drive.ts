@@ -4,7 +4,12 @@ export interface DriveFile extends FileSummary {
   communityId: number;
   uploadedBy: UserSummary;
   uploadedAt: string;
-  deletedAt?: string | null;
+  canRemove: boolean;
+}
+
+export interface DriveFileList extends PageResult<DriveFile> {
+  canUpload: boolean;
+  quota: { usedBytes: number; maxBytes: number };
 }
 
 export interface DriveFileQuery {
@@ -14,18 +19,8 @@ export interface DriveFileQuery {
   kind?: FileKind;
 }
 
-export interface DriveFileUploadInput {
-  name?: string;
-}
-
-export interface DriveFileReference {
-  fileId: number;
-  altText?: string;
-}
 
 export interface DriveDownload {
   url: string;
   expiresAt: string;
 }
-
-export type DriveFilePage = PageResult<DriveFile>;

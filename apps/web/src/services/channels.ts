@@ -1,31 +1,47 @@
-import type { Channel, ChannelHistoryQuery, ChannelMessage, ChannelMessageAck, ChannelMessagePage, CreateChannelInput, CreateChannelMessageInput, UpdateChannelInput } from "@perfectly/contracts";
+import type { Channel, ChannelEvents, ChannelHistory, ChannelMessage, ChannelMessageAck, ChannelPage, CreateChannelInput, CreateChannelMessageInput, UpdateChannelInput } from "@perfectly/contracts";
 import { queryString } from "./api";
 import { request } from "./request";
 
 export const channelsAvailable = __MOCK_MODE__;
+
 function channelRequest<T>(options: Parameters<typeof request<T>>[0]) {
   if (!channelsAvailable) return Promise.reject(new Error("频道服务尚未接入"));
-  return request<T>(options);
+  return request<T>({ ...options, auth: true });
 }
+
 export const channelsApi = {
-  list: (communityId: number, signal?: AbortSignal) => channelRequest<{ items: Channel[]; total: number; page: number; pageSize: number }>({ path: `/communities/${communityId}/channels?page=1&pageSize=100`, auth: true, signal }),
-  create: (communityId: number, data: CreateChannelInput) => channelRequest<Channel>({ path: `/communities/${communityId}/channels`, method: "POST", data, auth: true }),
-  update: (channelId: number, data: UpdateChannelInput) => channelRequest<Channel>({ path: `/channels/${channelId}`, method: "PATCH", data, auth: true }),
-  history: (channelId: number, query: ChannelHistoryQuery = {}, signal?: AbortSignal) => channelRequest<ChannelMessagePage>({ path: `/channels/${channelId}/messages${queryString(query)}`, auth: true, signal }),
-  send: (channelId: number, data: CreateChannelMessageInput, signal?: AbortSignal) => channelRequest<ChannelMessageAck>({ path: `/channels/${channelId}/messages`, method: "POST", data, auth: true, signal }),
-  remove: (channelId: number, messageId: number) => channelRequest<ChannelMessage>({ path: `/channels/${channelId}/messages/${messageId}`, method: "DELETE", auth: true }),
+  list: (communityId: number, page: number, signal?: AbortSignal) =>
+    channelRequest<ChannelPage & { canManage: boolean }>({ path: `/communities/${communityId}/channels${queryString({ page })}`, signal }),
+  create: (communityId: number, data: CreateChannelInput) =>
+    channelRequest<Channel>({ path: `/communities/${communityId}/channels`, method: "POST", data }),
+  update: (channelId: number, data: UpdateChannelInput) =>
+    channelRequest<Channel>({ path: `/channels/${channelId}`, method: "PATCH", data }),
+  history: (channelId: number, before?: number, signal?: AbortSignal) =>
+    channelRequest<ChannelHistory>({ path: `/channels/${channelId}/messages${queryString({ before })}`, signal }),
+  events: (channelId: number, after: number, signal: AbortSignal) =>
+    channelRequest<ChannelEvents>({ path: `/channels/${channelId}/events${queryString({ after })}`, signal }),
+  send: (channelId: number, data: CreateChannelMessageInput, signal?: AbortSignal) =>
+    channelRequest<ChannelMessageAck>({ path: `/channels/${channelId}/messages`, method: "POST", data, signal }),
+  remove: (channelId: number, messageId: number, signal: AbortSignal) =>
+    channelRequest<ChannelMessage>({ path: `/channels/${channelId}/messages/${messageId}`, method: "DELETE", signal }),
 };
 
-export interface ChannelClientState { connection: "DISCONNECTED" | "CONNECTING" | "CONNECTED"; messages: ChannelMessage[]; pending: Record<string, CreateChannelMessageInput>; error: string }
-export function createChannelClient(channelId: number) {
-  let active = true;
-  const pending: Record<string, CreateChannelMessageInput> = {};
-  const abort = new AbortController();
-  return {
-    abort: () => { active = false; abort.abort(); },
-    signal: abort.signal,
-    isActive: () => active,
-    pending,
-    requestId: () => `channel-${channelId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+export function subscribeChannel(channelId: number, initialCursor: number, signal: AbortSignal, handlers: {
+  onEvents: (result: ChannelEvents) => Promise<number | void>;
+  onError: (error: unknown) => boolean;
+}) {
+  let cursor = initialCursor;
+  let timer: ReturnType<typeof setTimeout>;
+  const poll = async () => {
+    try {
+      const result = await channelsApi.events(channelId, cursor, signal);
+      if (signal.aborted) return;
+      cursor = (await handlers.onEvents(result)) ?? Math.max(cursor, result.cursor);
+    } catch (error) {
+      if (signal.aborted || !handlers.onError(error)) return;
+    }
+    if (!signal.aborted) timer = setTimeout(() => void poll(), 1000);
   };
+  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  void poll();
 }

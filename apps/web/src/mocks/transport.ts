@@ -13,13 +13,12 @@ import { moderationRoutes } from "./moderation";
 import { socialRoutes } from "./social";
 import { specialPostRoutes } from "./special-posts";
 import { channelRoutes } from "./channels";
-import { customizationRoutes } from "./customization";
 import type { ModerationScenario } from "./moderation-engine";
 import { MockError } from "./router";
 import { wait } from "./wait";
 
 const routes = [...authRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
-  ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes, ...channelRoutes, ...customizationRoutes];
+  ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes, ...channelRoutes];
 
 export interface MockScenario {
   method: TransportRequest["method"];
@@ -27,6 +26,7 @@ export interface MockScenario {
   delayMs?: number;
   media?: MediaScenario;
   moderation?: ModerationScenario;
+  channel?: { dropAck?: boolean; reorderEvents?: boolean };
   failure?: { status: number; message: string } | "network" | "timeout";
 }
 
@@ -89,6 +89,13 @@ export function createMockTransport({
       const data = result instanceof Promise ? await result : result;
       signal.throwIfAborted();
       if (request.method !== "GET") onWrite(state);
+      if (scenario?.channel?.dropAck && request.method === "POST" && /^\/channels\/\d+\/messages$/.test(pathname)) {
+        throw new Error("消息确认超时，请重试");
+      }
+      if (scenario?.channel?.reorderEvents && request.method === "GET" && /^\/channels\/\d+\/events$/.test(pathname)) {
+        const eventPage = data as import("@perfectly/contracts").ChannelEvents;
+        eventPage.events = [...eventPage.events].reverse().concat(eventPage.events.slice(0, 1));
+      }
       return {
         statusCode: request.method === "POST" ? 201 : 200,
         data: { code: 0, message: "success", data: structuredClone(data), requestId: id },

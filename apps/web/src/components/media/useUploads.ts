@@ -149,6 +149,12 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
     items, policy, policyError, validationError, visible, references, hasReadyAttachment,
     uploading: items.some(({ phase }) => phase === "UPLOADING"),
     loadPolicy, add, remove, move, cancel, initialize,
+    addReference: (file: FileSummary) => {
+      const key = ++nextKey.current;
+      setItems((current) => current.some((entry) => entry.file?.id === file.id) ? current
+        : [...current, { key, name: file.name, altText: "", phase: "UPLOADED", progress: 100, file }]);
+    },
+    clearDriveReferences: () => setItems((current) => current.filter(({ file }) => file?.source !== "DRIVE")),
     retry: (entry: UploadEntry) => { if (entry.input) void upload(entry.key, entry.input); },
     setAlt: (key: number, altText: string) => change(key, { altText }),
     setFile: (key: number, file: FileSummary) => change(key, { file }),

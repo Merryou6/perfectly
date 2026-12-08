@@ -96,7 +96,7 @@ function describeComment(state: MockState, post: Post, comment: MockComment, use
       ...(author.avatarFileId !== undefined ? { avatarFileId: author.avatarFileId } : {}),
     } : null,
     body: deleted ? null : comment.body,
-    attachments: deleted ? [] : describeAttachments(state, comment.attachments) ?? [],
+    attachments: deleted ? [] : describeAttachments(state, comment.attachments, post.community.id) ?? [],
     replyCount: repliesOf(state, comment, user?.id).length,
     actions: {
       reply: parentId === null && status === "PUBLISHED" && canParticipate,
@@ -132,8 +132,8 @@ function readInput<T extends object>(context: MockContext, fields: Array<keyof T
 
 function commentContent(state: MockState, post: Post, user: User, data: UpdateCommentInput) {
   const text = data.body === null ? null : inputText(data.body, maxBodyLength, "评论正文").replace(/\r\n?/g, "\n") || null;
-  const attachments = readAttachmentInput(state, data.attachments, user.id, [], post.community.id);
-  if (!text && !attachments.length) throw new MockError(400, "请填写正文或添加至少一张已就绪的图片");
+  const attachments = readAttachmentInput(state, data.attachments, user.id, { communityId: post.community.id, purpose: "COMMENT" });
+  if (!text && !attachments.length) throw new MockError(400, "请填写正文或添加至少一个已就绪的附件");
   return { body: text, attachments };
 }
 

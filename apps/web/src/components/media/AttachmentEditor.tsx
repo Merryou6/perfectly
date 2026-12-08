@@ -12,9 +12,10 @@ interface Props {
   label?: string;
   enableVoice?: boolean;
   enableDoodle?: boolean;
+  uploadOnly?: boolean;
 }
 
-export function AttachmentEditor({ uploads, single = false, disabled = false, label, enableVoice = false, enableDoodle = false }: Props) {
+export function AttachmentEditor({ uploads, single = false, disabled = false, label, enableVoice = false, enableDoodle = false, uploadOnly = false }: Props) {
   if (!uploadsAvailable) return null;
   const pickerLabel = label ?? (single ? "选择头像图片" : "选择附件");
   const onChoose = (input: HTMLInputElement) => {
@@ -57,14 +58,14 @@ export function AttachmentEditor({ uploads, single = false, disabled = false, la
               </div>
               {item.phase === "UPLOADING" ? <progress max={100} value={item.progress} aria-label={`${item.name} 上传进度`} /> : null}
               {item.error ? <p className="form-error" role="alert">{item.error}</p> : null}
-              {item.file ? (
+              {item.file && !uploadOnly ? (
                 <MediaAttachment key={item.file.id} file={item.file} altText={item.altText} active={uploads.visible}
                   onFileChange={(file) => uploads.setFile(item.key, file)} />
               ) : null}
               {item.file && !item.retained && item.file.availability !== "AVAILABLE" ? (
                 <p className="muted">此文件不会随内容保存。</p>
               ) : null}
-              {!single && (item.file?.kind === "IMAGE" || item.input?.type.startsWith("image/")) ? (
+              {!uploadOnly && !single && (item.file?.kind === "IMAGE" || item.input?.type.startsWith("image/")) ? (
                 <label className="field-label">替代文本
                   <input type="text" className="text-input" value={item.altText} maxLength={255} disabled={disabled}
                     onChange={(event) => uploads.setAlt(item.key, event.target.value)} />
@@ -77,7 +78,7 @@ export function AttachmentEditor({ uploads, single = false, disabled = false, la
                 {item.phase === "FAILED" || item.phase === "CANCELLED" ? (
                   <button type="button" className="secondary-button" disabled={disabled} onClick={() => uploads.retry(item)}>重试上传</button>
                 ) : null}
-                {!single && uploads.items.length > 1 ? (
+                {!uploadOnly && !single && uploads.items.length > 1 ? (
                   <>
                     <button type="button" className="secondary-button" disabled={disabled || index === 0}
                       onClick={() => uploads.move(item.key, -1)}>上移</button>

@@ -7,7 +7,6 @@ export type * from "./social";
 export type * from "./special-posts";
 export type * from "./drive";
 export type * from "./channel";
-export type * from "./customization";
 
 export type UserRole = "USER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";
@@ -224,7 +223,7 @@ export interface CommentWriteResult {
   commentCount: number;
 }
 
-export type UploadPurpose = "POST" | "AVATAR" | "COMMENT" | "COMMUNITY_BACKGROUND" | "DRIVE";
+export type UploadPurpose = "POST" | "AVATAR" | "COMMENT" | "COMMUNITY_BACKGROUND" | "DRIVE" | "CHANNEL";
 export type FileKind = "IMAGE" | "VIDEO" | "AUDIO" | "FILE";
 export type FileAvailability = "AVAILABLE" | "QUARANTINED" | "DELETED";
 export type VideoProcessingStatus = "PENDING" | "PROCESSING" | "READY" | "FAILED";
@@ -240,6 +239,8 @@ export interface FileSummary {
   kind: FileKind;
   size: number;
   availability: FileAvailability;
+  source?: "DRIVE";
+  driveCommunityId?: number;
   video?: { status: VideoProcessingStatus; hasPoster?: boolean; error?: string };
 }
 

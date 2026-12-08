@@ -61,7 +61,7 @@ for (const width of [375, 768, 1440]) {
       const content = comments(page).getByLabel("发表评论", { exact: true });
       const publish = comments(page).getByRole("button", { name: "发布评论", exact: true });
       await publish.click();
-      await expect(comments(page).getByRole("alert")).toContainText("请填写正文或添加至少一张已就绪的图片");
+      await expect(comments(page).getByRole("alert")).toContainText("请填写正文或添加至少一个已就绪的附件");
       const picker = comments(page).getByLabel("选择附件");
       await expect(picker).toBeEnabled();
       await picker.setInputFiles([png("桥头.png"), png("河岸.png")]);
