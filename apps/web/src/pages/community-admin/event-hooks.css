@@ -1,0 +1,60 @@
+.hook-workspace,
+.hook-editor,
+.hook-list {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.hook-workspace h3,
+.hook-editor h4 {
+  margin: 0;
+}
+
+.hook-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hook-list > li,
+.hook-editor {
+  border: 1px solid #dce3df;
+  border-radius: 8px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+
+.hook-list > li > span {
+  margin-inline-start: 8px;
+}
+
+.hook-editor fieldset {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.hook-code {
+  font-family: ui-monospace, monospace;
+  resize: vertical;
+}
+
+.hook-editor pre,
+.hook-assist pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hook-assist .field-label {
+  display: grid;
+  gap: 6px;
+  margin-block: 8px;
+}
+
+.hook-assist textarea {
+  width: 100%;
+}

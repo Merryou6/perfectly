@@ -1,0 +1,26 @@
+.statistics-filters, .statistics-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 16px 0;
+}
+.statistics-filters label { min-width: 0; }
+.statistics-summary > div {
+  flex: 1 1 110px;
+  border-inline-start: 3px solid var(--green);
+  padding-inline-start: 10px;
+}
+.statistics-summary dd { font-size: 20px; font-weight: 650; margin: 4px 0 0; }
+.statistics-report { min-width: 0; }
+.statistics-chart { margin: 16px 0; }
+.statistics-chart figcaption, .statistics-table caption { text-align: start; font-weight: 650; padding: 8px 0; }
+.statistics-point { display: grid; grid-template-columns: 5ch minmax(20px, 1fr) 8ch; align-items: center; gap: 10px; margin: 6px 0; }
+.statistics-point > :last-child { text-align: end; font-variant-numeric: tabular-nums; }
+.statistics-track { background: var(--green-soft); }
+.statistics-track, .statistics-track span { display: block; height: 10px; border-radius: 2px; }
+.statistics-track span { background: var(--green); }
+.statistics-table { overflow-x: auto; }
+.statistics-table table { border-collapse: collapse; min-width: 100%; }
+.statistics-table th, .statistics-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: end; }
+.statistics-table th:first-child { text-align: start; }

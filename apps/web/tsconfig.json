@@ -19,6 +19,6 @@
     },
     "types": ["@tarojs/taro", "node"]
   },
-  "include": ["src", "types", "config"],
+  "include": ["src", "types", "config", "tests", "playwright.config.ts"],
   "compileOnSave": false
 }

@@ -1,656 +1,319 @@
-import { useEffect, useRef, useState } from "react";
-import Taro, { useDidShow, useRouter } from "@tarojs/taro";
-import { Text, View } from "@tarojs/components";
-import {
-  Check,
-  Clock3,
-  Hash,
-  House,
-  LoaderCircle,
-  PenLine,
-  RotateCcw,
-  Settings2,
-  Users,
-} from "lucide-react";
+import { useRef, useState } from "react";
+import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
+import { HardDrive, Hash, LayoutGrid, LoaderCircle, MessagesSquare, PenLine, RotateCcw, Settings2, Trophy, Users } from "lucide-react";
+import type { CommunityCardAction, CommunitySummary, Post } from "@perfectly/contracts";
 import { AppHeader } from "@/components/AppHeader";
-import { CommunityCardRenderer } from "@/components/CommunityCardRenderer";
+import { CommunityBackground, CommunityCardRenderer } from "@/components/CommunityCardRenderer";
 import { PostCard } from "@/components/PostCard";
-import { request } from "@/services/request";
+import { PageFrame } from "@/components/PageFrame";
+import { PageState } from "@/components/PageState";
+import { canManageCommunity, canPostInCommunity, HOME_PATH, openLogin } from "@/services/navigation";
+import { communityManagementPath, managementAvailable } from "@/services/management";
+import { driveAvailable } from "@/services/drive";
+import { channelsAvailable } from "@/services/channels";
+import { customizationAvailable } from "@/services/customization";
 import { useAuthStore } from "@/store/auth";
-import type {
-  CommunityDetail,
-  CommunityCardAction,
-  CommunitySummary,
-  CommunityViewerState,
-  JoinCommunityResult,
-  PageResult,
-  Post,
-  PublishedCommunityPage,
-} from "@/types";
+import { cardAccents } from "@/utils/community-cards";
+import { CommunityDirectory, DirectoryFooter, useCommunityDirectory } from "./CommunityDirectory";
+import { CommunityMembership } from "./CommunityMembership";
+import { useCommunityFeed } from "./useCommunityFeed";
+import { useCommunityMembership } from "./useCommunityMembership";
 import "./index.css";
 
-const POST_PAGE_SIZE = 20;
-
-function postsPath(
-  communityId: number,
-  sectionId: number | null,
-  page: number,
-) {
-  return `/posts?communityId=${communityId}${
-    sectionId ? `&sectionId=${sectionId}` : ""
-  }&page=${page}&pageSize=${POST_PAGE_SIZE}`;
-}
-
-function mergeUniquePosts(current: Post[], incoming: Post[]) {
-  const seen = new Set<number>();
-  return [...current, ...incoming].filter((post) => {
-    if (seen.has(post.id)) return false;
-    seen.add(post.id);
-    return true;
-  });
+function routeId(value: string | undefined) {
+  if (value === undefined) return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : 0;
 }
 
 export default function FeedPage() {
-  const router = useRouter();
-  const initialCommunityId = Number(router.params.communityId || 0);
-  const initialSectionId = Number(router.params.sectionId || 0);
-  const { user, token, restoreSession } = useAuthStore();
-  const [communities, setCommunities] = useState<CommunitySummary[]>([]);
-  const [community, setCommunity] = useState<CommunityDetail | null>(null);
-  const [selectedCommunityId, setSelectedCommunityId] = useState<number | null>(
-    initialCommunityId > 0 ? initialCommunityId : null,
-  );
-  const [viewerState, setViewerState] = useState<CommunityViewerState | null>(null);
-  const [cardPage, setCardPage] = useState<PublishedCommunityPage | null>(null);
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [activeSectionId, setActiveSectionId] = useState<number | null>(
-    initialSectionId > 0 ? initialSectionId : null,
-  );
-  const [postPage, setPostPage] = useState(1);
-  const [postTotal, setPostTotal] = useState(0);
-  const [hasMorePosts, setHasMorePosts] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [listLoading, setListLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [joining, setJoining] = useState(false);
-  const [error, setError] = useState("");
-  const [postError, setPostError] = useState("");
-  const selectedCommunityIdRef = useRef<number | null>(
-    initialCommunityId > 0 ? initialCommunityId : null,
-  );
-  const activeSectionIdRef = useRef<number | null>(
-    initialSectionId > 0 ? initialSectionId : null,
-  );
-  const feedRequestIdRef = useRef(0);
-  const bootstrapRequestIdRef = useRef(0);
-  const loadingMoreRef = useRef(false);
-  const initialRouteConsumedRef = useRef(false);
+  const { params } = useRouter();
+  const { user, token } = useAuthStore();
+  const directory = useCommunityDirectory();
+  const pageKey = __MOCK_MODE__ && params.pageKey === "announcements" ? "announcements" : "home";
+  const feed = useCommunityFeed(routeId(params.communityId), routeId(params.sectionId), pageKey);
+  const { community, sectionId, selection } = feed;
+  const initialized = useRef(false);
+  const [returnCount, setReturnCount] = useState(0);
+  const [visible, setVisible] = useState(true);
+  const membership = useCommunityMembership(community, user, token, returnCount, (id, submittedToken) => {
+    if (selection.current.communityId === id && useAuthStore.getState().token === submittedToken) {
+      void feed.loadCommunity(id, selection.current.sectionId, true);
+    }
+  });
+  const firstCommunity = directory.result?.items[0];
+  const currentSection = community?.sections.find(({ id }) => id === sectionId);
+  const canPost = canPostInCommunity(user, community, membership.viewer);
+  const canManageCards = canManageCommunity(user, community, membership.viewer);
+  const theme = feed.cardPage?.schema?.theme;
+  const accent = theme && cardAccents.includes(theme.accent) ? theme.accent : "forest";
 
-  const selectCommunityContext = (communityId: number | null) => {
-    selectedCommunityIdRef.current = communityId;
-    setSelectedCommunityId(communityId);
-  };
-
-  const selectSectionContext = (sectionId: number | null) => {
-    activeSectionIdRef.current = sectionId;
-    setActiveSectionId(sectionId);
-  };
-
-  const resetPostList = (sectionId: number | null) => {
-    selectSectionContext(sectionId);
-    loadingMoreRef.current = false;
-    setLoadingMore(false);
-    setPosts([]);
-    setPostPage(1);
-    setPostTotal(0);
-    setHasMorePosts(false);
-    setPostError("");
-  };
-
-  const applyFirstPostPage = (result: PageResult<Post>) => {
-    setPosts(mergeUniquePosts([], result.items));
-    setPostPage(result.page);
-    setPostTotal(result.total);
-    setHasMorePosts(
-      result.items.length > 0 && result.page * result.pageSize < result.total,
-    );
-  };
-
-  const loadCommunity = async (communityId: number, sectionId: number | null = null) => {
-    const requestId = ++feedRequestIdRef.current;
-    selectCommunityContext(communityId);
-    resetPostList(sectionId);
-    setLoading(true);
-    setListLoading(false);
-    setError("");
-    setCommunity(null);
-    setViewerState(null);
-    setCardPage(null);
-    try {
-      const [detail, postResult, membershipState, publishedPage] = await Promise.all([
-        request<CommunityDetail>({ path: `/communities/${communityId}` }),
-        request<PageResult<Post>>({
-          path: postsPath(communityId, sectionId, 1),
-        }),
-        token
-          ? request<CommunityViewerState>({
-              path: `/communities/${communityId}/me`,
-              auth: true,
-            }).catch(() => null)
-          : Promise.resolve(null),
-        request<PublishedCommunityPage | null>({
-          path: `/communities/${communityId}/pages/home`,
-        }),
-      ]);
-      if (requestId !== feedRequestIdRef.current) return;
-      setCommunity(detail);
-      setViewerState(membershipState);
-      setCardPage(publishedPage);
-      applyFirstPostPage(postResult);
-    } catch (err) {
-      if (requestId !== feedRequestIdRef.current) return;
-      setError(err instanceof Error ? err.message : "社区内容加载失败");
-    } finally {
-      if (requestId === feedRequestIdRef.current) {
-        setLoading(false);
-      }
+  const loadDirectory = async (page: number) => {
+    const result = await directory.load(page);
+    if (selection.current.communityId === null && result?.items.length) {
+      void feed.loadCommunity(result.items[0].id, selection.current.sectionId);
     }
   };
-
-  const bootstrap = async () => {
-    const requestId = ++bootstrapRequestIdRef.current;
-    feedRequestIdRef.current += 1;
-    loadingMoreRef.current = false;
-    setLoadingMore(false);
-    setLoading(true);
-    setError("");
-    try {
-      const result = await request<PageResult<CommunitySummary>>({
-        path: "/communities?page=1&pageSize=20",
-      });
-      if (requestId !== bootstrapRequestIdRef.current) return;
-      setCommunities(result.items);
-      const routeCommunityId = !initialRouteConsumedRef.current
-        ? result.items.find((item) => item.id === initialCommunityId)?.id
-        : undefined;
-      initialRouteConsumedRef.current = true;
-      const targetId =
-        routeCommunityId ??
-        result.items.find((item) => item.id === selectedCommunityIdRef.current)?.id ??
-        result.items[0]?.id;
-      if (!targetId) {
-        selectCommunityContext(null);
-        resetPostList(null);
-        setCommunity(null);
-        setLoading(false);
-        return;
-      }
-      const targetSectionId =
-        targetId === selectedCommunityIdRef.current
-          ? activeSectionIdRef.current
-          : routeCommunityId
-            ? initialSectionId || null
-            : null;
-      await loadCommunity(targetId, targetSectionId);
-    } catch (err) {
-      if (requestId !== bootstrapRequestIdRef.current) return;
-      setError(err instanceof Error ? err.message : "社区列表加载失败");
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (token) {
-      void restoreSession();
-    }
-  }, [token, restoreSession]);
-
-  useEffect(
-    () => () => {
-      feedRequestIdRef.current += 1;
-      bootstrapRequestIdRef.current += 1;
-      loadingMoreRef.current = false;
-    },
-    [],
-  );
 
   useDidShow(() => {
-    void bootstrap();
+    setVisible(true);
+    const { communityId, sectionId: currentSectionId } = selection.current;
+    if (!initialized.current) {
+      initialized.current = true;
+      void loadDirectory(1);
+      if (communityId !== null) void feed.loadCommunity(communityId, currentSectionId);
+      return;
+    }
+    setReturnCount((count) => count + 1);
+    if (communityId !== null) void feed.loadCommunity(communityId, currentSectionId, Boolean(community));
   });
+  useDidHide(() => setVisible(false));
 
-  const selectCommunity = (communityId: number) => {
-    if (communityId === selectedCommunityIdRef.current) return;
-    void loadCommunity(communityId);
+  const selectCommunity = (id: number) => {
+    if (selection.current.communityId === id && community && !feed.error) return;
+    void feed.loadCommunity(id, null);
   };
-
-  const loadFirstPostPage = async (sectionId: number | null) => {
-    if (!community) return;
-    const requestId = ++feedRequestIdRef.current;
-    resetPostList(sectionId);
-    setListLoading(true);
-    try {
-      const result = await request<PageResult<Post>>({
-        path: postsPath(community.id, sectionId, 1),
-      });
-      if (requestId !== feedRequestIdRef.current) return;
-      applyFirstPostPage(result);
-    } catch (err) {
-      if (requestId !== feedRequestIdRef.current) return;
-      setPostError(err instanceof Error ? err.message : "帖子加载失败");
-    } finally {
-      if (requestId === feedRequestIdRef.current) {
-        setListLoading(false);
-      }
-    }
-  };
-
-  const selectSection = (sectionId: number | null) => {
-    if (!community || sectionId === activeSectionIdRef.current) return;
-    void loadFirstPostPage(sectionId);
-  };
-
-  const loadMorePosts = async () => {
-    if (
-      !community ||
-      !hasMorePosts ||
-      loadingMoreRef.current ||
-      listLoading
-    ) {
-      return;
-    }
-
-    const requestId = feedRequestIdRef.current;
-    const nextPage = postPage + 1;
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-    setPostError("");
-    try {
-      const result = await request<PageResult<Post>>({
-        path: postsPath(community.id, activeSectionIdRef.current, nextPage),
-      });
-      if (requestId !== feedRequestIdRef.current) return;
-      setPosts((current) => mergeUniquePosts(current, result.items));
-      setPostPage(result.page);
-      setPostTotal(result.total);
-      setHasMorePosts(
-        result.items.length > 0 && result.page * result.pageSize < result.total,
-      );
-    } catch (err) {
-      if (requestId !== feedRequestIdRef.current) return;
-      setPostError(err instanceof Error ? err.message : "更多帖子加载失败");
-    } finally {
-      if (requestId === feedRequestIdRef.current) {
-        loadingMoreRef.current = false;
-        setLoadingMore(false);
-      }
-    }
-  };
-
-  const joinCommunity = async () => {
-    if (!community) return;
-    if (!user || !token) {
-      Taro.navigateTo({ url: "/pages/login/index" });
-      return;
-    }
-
-    setJoining(true);
-    try {
-      const result = await request<JoinCommunityResult>({
-        path: `/communities/${community.id}/join`,
-        method: "POST",
-        auth: true,
-        data: {},
-      });
-      setViewerState(result);
-      Taro.showToast({
-        title:
-          result.membership?.status === "APPROVED"
-            ? "已加入社区"
-            : "申请已提交，等待审核",
-        icon: "none",
-      });
-      await loadCommunity(community.id, activeSectionId);
-    } catch (err) {
-      Taro.showToast({
-        title: err instanceof Error ? err.message : "加入失败",
-        icon: "none",
-      });
-    } finally {
-      setJoining(false);
-    }
-  };
-
-  const isMember = viewerState?.membership?.status === "APPROVED";
-  const isPending = viewerState?.joinRequest?.status === "PENDING";
-  const canPost =
-    Boolean(community) &&
-    (user?.role === "ADMIN" || !community?.memberPostingOnly || isMember);
-  const canManageCards =
-    Boolean(community) &&
-    Boolean(user) &&
-    (user?.role === "ADMIN" ||
-      community?.ownerId === user?.id ||
-      (viewerState?.membership?.role === "ADMIN" &&
-        viewerState.membership.status === "APPROVED"));
 
   const openPublish = () => {
-    if (!community) return;
-    if (!user || !token) {
-      Taro.navigateTo({ url: "/pages/login/index" });
+    if (!community || feed.sectionUnavailable) return;
+    const target = currentSection ?? community.sections[0];
+    if (!target) return;
+    if (!user) {
+      openLogin();
       return;
     }
     if (!canPost) {
-      Taro.showToast({ title: "加入社区后即可发布帖子", icon: "none" });
+      void Taro.showToast({
+        title: membership.viewer?.membership?.postingRestricted ? "你在此社区已被限制发帖"
+          : membership.viewer ? "加入社区后即可发布帖子" : "请先确认成员状态",
+        icon: "none",
+      });
       return;
     }
-    const sectionId = activeSectionId ?? community.sections[0]?.id;
-    Taro.navigateTo({
-      url: `/pages/publish/index?communityId=${community.id}${
-        sectionId ? `&sectionId=${sectionId}` : ""
-      }`,
-    });
+    void Taro.navigateTo({ url: `/pages/publish/index?communityId=${community.id}&sectionId=${target.id}` });
   };
 
   const openPost = (post: Post) => {
-    Taro.navigateTo({ url: `/pages/post-detail/index?id=${post.id}` });
-  };
-
-  const openCardEditor = () => {
-    if (!community) return;
-    Taro.navigateTo({
-      url: `/pages/card-editor/index?communityId=${community.id}&pageKey=home`,
-    });
+    void Taro.navigateTo({ url: `/pages/post-detail/index?id=${post.id}` });
   };
 
   const handleCardAction = (action: CommunityCardAction) => {
     if (action === "browse-posts") {
       void Taro.pageScrollTo({ selector: "#community-posts", duration: 300 });
-      return;
+    } else if (action === "join-community") {
+      const viewer = membership.viewer;
+      if ((!user || viewer) && viewer?.membership?.status !== "APPROVED" &&
+          viewer?.membership?.status !== "PENDING" && viewer?.joinRequest?.status !== "PENDING") {
+        void membership.change("join");
+      }
+    } else {
+      openPublish();
     }
-    if (action === "join-community") {
-      if (!isMember) void joinCommunity();
-      return;
-    }
-    openPublish();
   };
 
+  const directoryItems: CommunitySummary[] = (directory.result?.items ?? []).map(
+    (item) => item.id === community?.id ? community : item,
+  );
+
   return (
-    <View className="page-frame">
-      <AppHeader />
-      <View className="feed-shell">
-        <View className="feed-layout">
-          <View className="feed-sidebar">
-            <View className="feed-nav">
-              <View className="feed-nav__item feed-nav__item--active">
-                <House size={18} />
-                <Text>社区广场</Text>
-              </View>
-              <View className="feed-nav__item" onClick={openPublish}>
-                <PenLine size={18} />
-                <Text>发布帖子</Text>
-              </View>
-            </View>
+    <PageFrame>
+      <AppHeader onPublish={openPublish} active={visible} />
+      <div className="feed-shell">
+        <div className="feed-layout">
+          <CommunityDirectory
+            items={directoryItems}
+            selectedId={feed.selectedId}
+            onSelect={selectCommunity}
+            footer={<DirectoryFooter directory={directory} onLoad={(page) => void loadDirectory(page)} />}
+          />
 
-            <View className="feed-sidebar__section">
-              <Text className="feed-sidebar__eyebrow">我的社区</Text>
-              <View className="community-nav">
-                {communities.map((item) => (
-                  <button
-                    type="button"
-                    key={item.id}
-                    className={`community-nav__item ${
-                      item.id === selectedCommunityId
-                        ? "community-nav__item--active"
-                        : ""
-                    }`}
-                    onClick={() => selectCommunity(item.id)}
-                  >
-                    <View className="community-nav__mark">
-                      <Hash size={14} />
-                    </View>
-                    <View className="community-nav__copy">
-                      <Text className="community-nav__name">{item.name}</Text>
-                      <Text className="community-nav__meta">
-                        {item.memberCount} 位成员
-                      </Text>
-                    </View>
-                  </button>
-                ))}
-              </View>
-            </View>
-
-            <View className="feed-sidebar__note">
-              <Text className="feed-sidebar__eyebrow">当前阶段</Text>
-              <Text className="feed-sidebar__copy">
-                先跑通社区、分区和帖子的主流程。评论、媒体与审核会沿这套接口继续扩展。
-              </Text>
-            </View>
-          </View>
-
-          <View className="feed-main">
-            <View className="community-mobile-switch">
-              {communities.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  className={`community-chip ${
-                    item.id === selectedCommunityId
-                      ? "community-chip--active"
-                      : ""
-                  }`}
-                  onClick={() => selectCommunity(item.id)}
-                >
-                  {item.name}
-                </button>
-              ))}
-            </View>
-
-            {error ? (
-              <View className="feed-state">
-                <Text className="feed-state__title">社区内容暂时没有加载出来</Text>
-                <Text className="feed-state__copy">{error}</Text>
-                <button type="button" className="secondary-button" onClick={bootstrap}>
-                  <RotateCcw size={16} />
-                  重试
-                </button>
-              </View>
-            ) : loading && !community ? (
-              <View className="feed-state feed-state--loading">
-                <LoaderCircle className="spin" size={24} />
-                <Text className="feed-state__copy">正在加载社区</Text>
-              </View>
+          <main className="feed-main">
+            {feed.error && !community ? (
+              <PageState
+                kind="error"
+                title={feed.error.unavailable ? "社区不存在或已停用" : "社区内容暂时没有加载出来"}
+                message={feed.error.unavailable ? undefined : feed.error.message}
+                retry={!feed.error.unavailable ? () => {
+                  const { communityId, sectionId: targetSection } = selection.current;
+                  if (communityId !== null) void feed.loadCommunity(communityId, targetSection);
+                } : undefined}
+                action={{
+                  label: "返回社区广场",
+                  run: () => {
+                    if (firstCommunity && firstCommunity.id !== feed.selectedId) selectCommunity(firstCommunity.id);
+                    else void Taro.reLaunch({ url: HOME_PATH });
+                  },
+                }}
+              />
+            ) : feed.loading || (!community && !directory.result && !directory.error) ? (
+              <PageState kind="loading" message="正在加载社区" />
             ) : community ? (
               <>
-                <View className="community-hero">
-                  <View className="community-hero__copy">
-                    <Text className="community-hero__eyebrow">COMMUNITY</Text>
-                    <Text className="community-hero__title">{community.name}</Text>
-                    <Text className="community-hero__description">
-                      {community.description}
-                    </Text>
-                    <View className="community-hero__stats">
-                      <View className="community-stat">
-                        <Users size={15} />
-                        <Text>{community.memberCount} 位成员</Text>
-                      </View>
-                      <View className="community-stat">
-                        <Hash size={15} />
-                        <Text>{community.postCount} 篇帖子</Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <View className="community-hero__actions">
-                    {canManageCards ? (
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={openCardEditor}
-                      >
-                        <Settings2 size={16} />
-                        管理卡片
+                {feed.error ? (
+                  <div className="feed-inline-error" role="alert">
+                    {feed.error.message}
+                    <button type="button" className="secondary-button" onClick={() => void feed.loadCommunity(community.id, sectionId, true)}>
+                      重试社区详情
+                    </button>
+                  </div>
+                ) : null}
+                <div className={`community-hero card-page--${accent}`}>
+                  {theme?.backgroundFileId ? <CommunityBackground key={theme.backgroundFileId} fileId={theme.backgroundFileId} /> : null}
+                  <div className="community-hero__copy">
+                    <h1 className="community-hero__title">{community.name}</h1>
+                    {community.description ? <p className="community-hero__description">{community.description}</p> : null}
+                    <div className="community-hero__stats">
+                      <span className="community-stat"><Users size={15} />{community.memberCount} 位成员</span>
+                      <span className="community-stat"><Hash size={15} />{community.postCount} 篇帖子</span>
+                    </div>
+                    <div className="community-policy">
+                      <span>{community.joinApprovalRequired ? "加入需审核" : "可直接加入"}</span>
+                      <span>{community.memberPostingOnly ? "仅成员可发帖" : "登录后可发帖"}</span>
+                    </div>
+                  </div>
+                  <div className="community-hero__actions">
+                    <CommunityMembership
+                      signedIn={Boolean(user)}
+                      requiresApproval={community.joinApprovalRequired}
+                      viewer={membership.viewer}
+                      pending={membership.pending}
+                      error={membership.error}
+                      actionError={membership.actionError}
+                      retry={() => void membership.load()}
+                      join={() => void membership.change("join")}
+                      leave={() => void membership.change("leave")}
+                    />
+                  </div>
+                  <div className="community-hero__tools">
+                    {driveAvailable ? <button type="button" className="secondary-button" onClick={() =>
+                      void Taro.navigateTo({ url: `/pages/community-files/index?communityId=${community.id}` })}><HardDrive size={15} aria-hidden="true" />社区云盘</button> : null}
+                    {channelsAvailable ? <button type="button" className="secondary-button" onClick={() =>
+                      void Taro.navigateTo({ url: `/pages/channels/index?communityId=${community.id}` })}><MessagesSquare size={15} aria-hidden="true" />社区频道</button> : null}
+                    {customizationAvailable ? <button type="button" className="secondary-button" onClick={() =>
+                      void Taro.navigateTo({ url: `/pages/customization/index?communityId=${community.id}` })}><Trophy size={15} aria-hidden="true" />社区排行榜</button> : null}
+                    {managementAvailable && canManageCards ? (
+                      <button type="button" className="secondary-button" onClick={() =>
+                        void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${community.id}` })}>
+                        <Settings2 size={15} aria-hidden="true" />社区管理
                       </button>
                     ) : null}
-                    {isMember || user?.role === "ADMIN" ? (
-                      <View className="community-membership">
-                        <Check size={15} />
-                        已加入
-                      </View>
-                    ) : isPending ? (
-                      <button type="button" className="secondary-button" disabled>
-                        <Clock3 size={16} />
-                        审核中
-                      </button>
-                    ) : (
+                    {canManageCards ? (
                       <button
-                        type="button"
-                        className="primary-button"
-                        onClick={joinCommunity}
-                        disabled={joining}
+                        type="button" className="secondary-button"
+                        onClick={() => void Taro.navigateTo({ url: `/pages/card-editor/index?communityId=${community.id}&pageKey=${pageKey}` })}
                       >
-                        {joining ? <LoaderCircle className="spin" size={16} /> : null}
-                        {joining ? "处理中" : "加入社区"}
+                        <LayoutGrid size={15} aria-hidden="true" />管理卡片
                       </button>
-                    )}
-                  </View>
-                </View>
+                    ) : null}
+                    {(pageKey === "announcements" || feed.announcementsAvailable) && <button type="button"
+                      className="secondary-button" onClick={() => void Taro.navigateTo({
+                        url: `/pages/feed/index?communityId=${community.id}&pageKey=${pageKey === "home" ? "announcements" : "home"}`,
+                      })}>{pageKey === "home" ? "社区公告页" : "社区首页"}</button>}
+                  </div>
+                </div>
 
-                {cardPage ? (
+                {feed.cardPage ? (
                   <CommunityCardRenderer
-                    schema={cardPage.schema}
+                    key={`${community.id}:${feed.cardPage.versionNo}`}
+                    schema={feed.cardPage.schema}
                     memberCount={community.memberCount}
                     postCount={community.postCount}
                     onAction={handleCardAction}
+                    dataContext={__MOCK_MODE__ ? { communityId: community.id, pageKey: feed.cardPage.pageKey,
+                      versionNo: feed.cardPage.versionNo,
+                      memberView: canManageCards || membership.viewer?.membership?.status === "APPROVED" } : undefined}
+                    onPostDetail={(id) => void Taro.navigateTo({ url: `/pages/post-detail/index?id=${id}` })}
+                    actionAvailable={(action) => {
+                      if (action === "publish-post") return !feed.sectionUnavailable &&
+                        Boolean(community.sections.length) && (!user || canPost);
+                      if (action === "join-community") return !user || (Boolean(membership.viewer) &&
+                        membership.viewer?.membership?.status !== "APPROVED" &&
+                        membership.viewer?.membership?.status !== "PENDING" &&
+                        membership.viewer?.joinRequest?.status !== "PENDING");
+                      return true;
+                    }}
                   />
                 ) : null}
 
-                <View className="section-filter">
-                  <button
-                    type="button"
-                    className={`section-filter__item ${
-                      activeSectionId === null ? "section-filter__item--active" : ""
-                    }`}
-                    onClick={() => selectSection(null)}
-                  >
+                <nav className="section-filter" aria-label="社区分区">
+                  <button type="button" className="section-filter__item" aria-current={sectionId === null ? "true" : undefined}
+                    onClick={() => feed.selectSection(null)}>
                     全部
                   </button>
                   {community.sections.map((section) => (
-                    <button
-                      type="button"
-                      key={section.id}
-                      className={`section-filter__item ${
-                        activeSectionId === section.id
-                          ? "section-filter__item--active"
-                          : ""
-                      }`}
-                      onClick={() => selectSection(section.id)}
-                    >
+                    <button type="button" key={section.id} className="section-filter__item"
+                      aria-current={sectionId === section.id ? "true" : undefined} onClick={() => feed.selectSection(section.id)}>
                       {section.name}
                     </button>
                   ))}
-                </View>
+                </nav>
 
-                <View className="compose-prompt" onClick={openPublish}>
-                  <View className="compose-prompt__icon">
-                    <PenLine size={18} />
-                  </View>
-                  <Text className="compose-prompt__text">
-                    {!user
-                      ? "登录后参与社区讨论"
-                      : canPost
-                        ? `${user.displayName}，在 ${community.name} 写点什么？`
-                        : "加入社区后即可发布帖子"}
-                  </Text>
-                  <Text className="compose-prompt__action">
-                    {canPost ? "发帖" : "了解权限"}
-                  </Text>
-                </View>
-
-                <View id="community-posts" />
-                {listLoading ? (
-                  <View className="feed-state feed-state--loading">
-                    <LoaderCircle className="spin" size={22} />
-                    <Text className="feed-state__copy">正在加载帖子</Text>
-                  </View>
-                ) : posts.length ? (
-                  <>
-                    <View className="post-list">
-                      {posts.map((post) => (
-                        <PostCard key={post.id} post={post} onOpen={openPost} />
-                      ))}
-                    </View>
-                    <View
-                      className={`post-list-footer ${
-                        postError ? "post-list-footer--error" : ""
-                      }`}
-                    >
-                      {loadingMore ? (
-                        <>
-                          <LoaderCircle className="spin" size={18} />
-                          <Text>正在加载更多帖子</Text>
-                        </>
-                      ) : postError ? (
-                        <>
-                          <Text className="post-list-footer__copy">{postError}</Text>
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={() => void loadMorePosts()}
-                          >
-                            <RotateCcw size={15} />
-                            重试
-                          </button>
-                        </>
-                      ) : hasMorePosts ? (
-                        <button
-                          type="button"
-                          className="secondary-button post-list-footer__more"
-                          onClick={() => void loadMorePosts()}
-                        >
-                          加载更多
-                        </button>
-                      ) : (
-                        <Text>已经到底，共 {postTotal} 篇帖子</Text>
-                      )}
-                    </View>
-                  </>
-                ) : postError ? (
-                  <View className="feed-state">
-                    <Text className="feed-state__title">帖子暂时没有加载出来</Text>
-                    <Text className="feed-state__copy">{postError}</Text>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => void loadFirstPostPage(activeSectionIdRef.current)}
-                    >
-                      <RotateCcw size={16} />
-                      重试
-                    </button>
-                  </View>
+                {feed.sectionUnavailable ? (
+                  <PageState kind="error" title="分区不存在或已停用"
+                    action={{ label: "返回社区主页", run: () => feed.selectSection(null) }} />
                 ) : (
-                  <View className="feed-state">
-                    <Text className="feed-state__title">这个分区还没有帖子</Text>
-                    <Text className="feed-state__copy">
-                      换一个分区看看，或者留下第一篇内容。
-                    </Text>
-                    <button type="button" className="primary-button" onClick={openPublish}>
-                      <PenLine size={16} />
-                      发布帖子
-                    </button>
-                  </View>
+                  <>
+                    {currentSection ? (
+                      <section className="section-overview" aria-label="分区介绍和发帖规则">
+                        <h2>{community.name} / {currentSection.name}</h2>
+                        {currentSection.description ? <p>{currentSection.description}</p> : null}
+                        {currentSection.postingRules?.guidelines.length ? (
+                          <ul>{currentSection.postingRules.guidelines.map((rule, index) => <li key={index}>{rule}</li>)}</ul>
+                        ) : null}
+                      </section>
+                    ) : null}
+                    {community.sections.length ? (
+                      <button type="button" className="compose-prompt" onClick={openPublish}>
+                        <span className="compose-prompt__icon"><PenLine size={18} aria-hidden="true" /></span>
+                        <span className="compose-prompt__text">
+                          {!user ? "登录后参与社区讨论" : canPost ? "发布帖子" : "加入社区后即可发布帖子"}
+                        </span>
+                      </button>
+                    ) : null}
+                    <section id="community-posts" aria-label="帖子列表">
+                      {feed.listLoading ? (
+                        <PageState kind="loading" message="正在加载帖子" />
+                      ) : feed.posts.length ? (
+                        <>
+                          <div className="post-list">
+                            {feed.posts.map((post) => <PostCard key={post.id} post={post} onOpen={openPost} active={visible} />)}
+                          </div>
+                          <div className={`post-list-footer ${feed.postError ? "post-list-footer--error" : ""}`}>
+                            {feed.loadingMore ? (
+                              <span role="status"><LoaderCircle className="spin" size={18} />正在加载更多帖子</span>
+                            ) : feed.postError ? (
+                              <>
+                                <span className="post-list-footer__copy" role="alert">{feed.postError}</span>
+                                <button type="button" className="secondary-button"
+                                  onClick={feed.refreshFailed ? feed.retryPosts : () => void feed.loadMore()}>
+                                  <RotateCcw size={15} />重试
+                                </button>
+                              </>
+                            ) : feed.hasMorePosts ? (
+                              <button type="button" className="secondary-button post-list-footer__more" onClick={() => void feed.loadMore()}>
+                                加载更多
+                              </button>
+                            ) : <span>已经到底，共 {feed.postTotal} 篇帖子</span>}
+                          </div>
+                        </>
+                      ) : feed.postError ? (
+                        <PageState kind="error" title="帖子暂时没有加载出来" message={feed.postError} retry={feed.retryPosts} />
+                      ) : (
+                        <PageState kind="empty" title={sectionId === null ? "这个社区还没有帖子" : "这个分区还没有帖子"}
+                          action={canPost && community.sections.length ? { label: "发布首帖", run: openPublish } : undefined} />
+                      )}
+                    </section>
+                  </>
                 )}
               </>
+            ) : directory.result ? (
+              <PageState kind="empty" title="还没有可浏览的社区" />
             ) : (
-              <View className="feed-state">
-                <Text className="feed-state__title">还没有可浏览的社区</Text>
-                <Text className="feed-state__copy">
-                  运行种子数据后，这里会出现用于联调的社区和帖子。
-                </Text>
-              </View>
+              <PageState kind="error" title="暂时无法读取社区列表" />
             )}
-          </View>
-        </View>
-      </View>
-    </View>
+          </main>
+        </div>
+      </div>
+    </PageFrame>
   );
 }

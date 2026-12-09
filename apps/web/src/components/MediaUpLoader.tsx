@@ -1,89 +1,84 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Taro from "@tarojs/taro";
 import { Image, Video, View, Text } from "@tarojs/components";
-import { useAuthStore } from "@/store/auth"; 
 
-interface MediaUploaderProps {
-  onChange: (files: { url: string; type: "image" | "video" }[]) => void;
-  maxCount?: number;
+type MediaPreview = {
+  url: string;
+  type: "image" | "video";
+};
+
+const MAX_COUNT = 9;
+
+function getPreviewType(fileType: string | undefined): MediaPreview["type"] | undefined {
+  if (fileType === "image" || fileType?.startsWith("image/")) return "image";
+  if (fileType === "video" || fileType?.startsWith("video/")) return "video";
 }
 
-export default function MediaUpLoader({ onChange, maxCount = 9 }: MediaUploaderProps) {
-  const [files, setFiles] = useState<{ url: string; type: "image" | "video" }[]>([]);
-  const { token } = useAuthStore();
+function releasePreview(url: string) {
+  if (url.startsWith("blob:")) {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export default function MediaUpLoader() {
+  const [files, setFiles] = useState<MediaPreview[]>([]);
+  const [choosing, setChoosing] = useState(false);
+  const activeUrls = useRef(new Set<string>());
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    const urls = activeUrls.current;
+    return () => {
+      mounted.current = false;
+      urls.forEach(releasePreview);
+      urls.clear();
+    };
+  }, []);
 
   const handleChoose = async () => {
-    if (files.length >= maxCount) {
-      Taro.showToast({ title: `最多只能上传 ${maxCount} 个文件`, icon: "none" });
-      return;
-    }
+    const remaining = MAX_COUNT - files.length;
+    if (choosing || remaining <= 0) return;
+    setChoosing(true);
 
     try {
-      const res = await Taro.chooseMedia({
-        count: maxCount - files.length,
+      const { tempFiles } = await Taro.chooseMedia({
+        count: remaining,
         mediaType: ["image", "video"],
         sourceType: ["album", "camera"],
       });
-
-      Taro.showLoading({ title: "处理中...", mask: true });
-      
-      const uploadedFiles = [...files];
-
-      for (const file of res.tempFiles) {
-        try {
-            // 尝试上传到后端
-            const uploadRes = await Taro.uploadFile({
-              url: "http://127.0.0.1:3000/api/v1/uploads", // ⚠️ 待博汉确认
-              filePath: file.tempFilePath,
-              name: "file", 
-              header: {
-                Authorization: `Bearer ${token}`,
-              },
-            });
-
-            if (uploadRes.statusCode === 200 || uploadRes.statusCode === 201) {
-              const data = JSON.parse(uploadRes.data);
-              const fileUrl = data.url || data.data?.url || file.tempFilePath; 
-              
-              uploadedFiles.push({
-                url: fileUrl.startsWith("http") || fileUrl.startsWith("blob") ? fileUrl : `http://127.0.0.1:3000${fileUrl}`,
-                type: file.fileType as "image" | "video",
-              });
-            } else {
-              throw new Error("后端返回状态码不是 200");
-            }
-        } catch (uploadErr) {
-             // 🚨 容错降级：如果后端接口没通，先用本地路径顶替，保证页面能看！
-             console.warn("后端上传失败，使用本地预览:", uploadErr);
-             uploadedFiles.push({
-                url: file.tempFilePath,
-                type: file.fileType as "image" | "video",
-             });
+      const selected: MediaPreview[] = [];
+      for (const file of tempFiles) {
+        const url = file.tempFilePath;
+        const type = getPreviewType(file.fileType);
+        if (!mounted.current || selected.length >= remaining || !type) {
+          releasePreview(url);
+          continue;
         }
+        activeUrls.current.add(url);
+        selected.push({ url, type });
       }
-
-      setFiles(uploadedFiles);
-      onChange(uploadedFiles);
-      Taro.hideLoading();
-      Taro.showToast({ title: "添加成功", icon: "success" });
-      
-    } catch (e) {
-      Taro.hideLoading();
-      console.log("用户取消选择或发生错误", e);
+      if (mounted.current && selected.length > 0) {
+        setFiles((previous) => [...previous, ...selected]);
+      }
+    } catch {
+      // Canceling the system picker leaves the current previews in place.
+    } finally {
+      if (mounted.current) setChoosing(false);
     }
   };
 
-  const removeFile = (index: number) => {
-    const updatedFiles = files.filter((_, i) => i !== index);
-    setFiles(updatedFiles);
-    onChange(updatedFiles);
+  const removeFile = (url: string) => {
+    activeUrls.current.delete(url);
+    releasePreview(url);
+    setFiles((previous) => previous.filter((file) => file.url !== url));
   };
 
   return (
     <View style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "10px" }}>
-      {files.map((file, index) => (
+      {files.map((file) => (
         <View
-          key={index}
+          key={file.url}
           style={{
             position: "relative",
             width: "80px",
@@ -100,7 +95,7 @@ export default function MediaUpLoader({ onChange, maxCount = 9 }: MediaUploaderP
             <Video src={file.url} style={{ width: "100%", height: "100%" }} controls={false} />
           )}
           <View
-            onClick={() => removeFile(index)}
+            onClick={() => removeFile(file.url)}
             style={{
               position: "absolute",
               top: 0,
@@ -121,7 +116,7 @@ export default function MediaUpLoader({ onChange, maxCount = 9 }: MediaUploaderP
         </View>
       ))}
 
-      {files.length < maxCount && (
+      {files.length < MAX_COUNT && (
         <View
           onClick={handleChoose}
           style={{
@@ -138,7 +133,7 @@ export default function MediaUpLoader({ onChange, maxCount = 9 }: MediaUploaderP
           }}
         >
           <Text style={{ fontSize: "24px", lineHeight: "24px" }}>+</Text>
-          <Text style={{ fontSize: "12px", marginTop: "4px" }}>添加附件</Text>
+          <Text style={{ fontSize: "12px", marginTop: "4px" }}>{choosing ? "选择中" : "选择文件"}</Text>
         </View>
       )}
     </View>

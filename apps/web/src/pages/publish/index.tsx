@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import { Input, Picker, Text, Textarea, View } from "@tarojs/components";
 import {
@@ -8,23 +8,39 @@ import {
   Send,
   ShieldAlert,
 } from "lucide-react";
-import { request } from "@/services/request";
+import { communitiesApi, listAllCommunities, postsApi, postExtensionsApi, postExtensionsAvailable } from "@/services/api";
+import { backOrHome, canPostInCommunity, useSignedInRoute } from "@/services/navigation";
+import { PageFrame } from "@/components/PageFrame";
+import { PageState } from "@/components/PageState";
+import { TagChoices } from "@/components/PostTags";
+import { SessionState } from "@/components/SessionState";
+import { isSpecialType, specialPosts, specialTypes } from "@/components/special-posts/registry";
+import type { SpecialDraft } from "@/components/special-posts/DraftFields";
+import "@/components/special-posts/special-posts.css";
+import { AttachmentEditor } from "@/components/media/AttachmentEditor";
+import { DriveFilePicker } from "@/components/media/DriveFile";
+import { useUploads } from "@/components/media/useUploads";
+import { uploadsAvailable } from "@/services/media";
 import { useAuthStore } from "@/store/auth";
-// ⚠️ 这里引入你刚才新建的组件，注意文件名大小写！
-import MediaUpLoader from "@/components/MediaUpLoader"; 
+import { postRestriction } from "@/utils/posts";
+import type { PostTag, PostTagOptions, SpecialPostType } from "@perfectly/contracts";
+import MediaUpLoader from "@/components/MediaUpLoader";
 import type {
   CommunityDetail,
   CommunitySummary,
-  CommunityViewerState,
-  PageResult,
-  Post,
 } from "@/types";
 import "./index.css";
 
 export default function PublishPage() {
   const router = useRouter();
+  const signedIn = useSignedInRoute("/pages/publish/index", router.params);
+  const userId = useAuthStore((state) => state.user?.id);
+  return signedIn ? <PublishEditor key={userId} router={router} /> : <SessionState allowSwitch />;
+}
+
+function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   const editingId = Number(router.params.id || 0);
-  const isEditing = Number.isFinite(editingId) && editingId > 0;
+  const isEditing = router.params.id !== undefined;
   const { token, user } = useAuthStore();
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
@@ -32,106 +48,159 @@ export default function PublishPage() {
   const [sectionId, setSectionId] = useState(Number(router.params.sectionId || 0));
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  
-  // 👇 1. 新增附件状态
-  const [attachments, setAttachments] = useState<{ url: string; type: "image" | "video" }[]>([]);
-
-  const [canPost, setCanPost] = useState(true);
+  const [postType, setPostType] = useState<"NORMAL" | SpecialPostType>("NORMAL");
+  const [editingType, setEditingType] = useState("NORMAL");
+  const [typeDrafts, setTypeDrafts] = useState<Partial<Record<SpecialPostType, SpecialDraft>>>({});
+  const [canPost, setCanPost] = useState(false);
+  const [permissionError, setPermissionError] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!token || !user) {
-      Taro.redirectTo({ url: "/pages/login/index" });
-    }
-  }, [token, user]);
+  const [loadError, setLoadError] = useState("");
+  const [tagOptions, setTagOptions] = useState<PostTagOptions | null>(null);
+  const [originalTags, setOriginalTags] = useState<PostTag[]>([]);
+  const [tagIds, setTagIds] = useState<number[]>([]);
+  const uploads = useUploads("POST");
+  const submittingRef = useRef(false);
+  const loadVersion = useRef(0);
 
   useEffect(() => {
     void initialize();
-  }, []);
+    return () => { loadVersion.current += 1; };
+  }, [token, editingId, router.params.communityId, router.params.sectionId]);
 
   const initialize = async () => {
+    const version = ++loadVersion.current;
     setLoading(true);
+    setCanPost(false);
+    setPermissionError("");
     setError("");
+    setLoadError("");
     try {
-      const result = await request<PageResult<CommunitySummary>>({
-        path: "/communities?page=1&pageSize=20",
-      });
-      setCommunities(result.items);
-
       if (isEditing) {
-        const post = await request<Post>({ path: `/posts/${editingId}` });
+        if (!Number.isSafeInteger(editingId) || editingId < 1) {
+          setLoadError("帖子不存在。");
+          return;
+        }
+        const post = postExtensionsAvailable ? await postExtensionsApi.ownDetail(editingId) : await postsApi.get(editingId);
+        if (version !== loadVersion.current) return;
+        const restriction = postRestriction(post);
+        if (post.author.id !== user?.id || restriction) {
+          setLoadError(restriction || "只能编辑自己发布的帖子。");
+          return;
+        }
+        await loadCommunity(post.community.id, post.section.id, version, true);
+        if (version !== loadVersion.current) return;
         setTitle(post.title || "");
         setBody(post.body);
-        setCommunityId(post.community.id);
-        setSectionId(post.section.id);
-        // 如果你后端返回了附件，可以在这里回显：setAttachments(post.attachments || []);
-        await loadCommunity(post.community.id, post.section.id, true);
+        setEditingType(post.postType);
+        setOriginalTags(post.tags ?? []);
+        setTagIds(post.tags?.map(({ id }) => id) ?? []);
+        if (uploadsAvailable) uploads.initialize(post.attachments);
       } else {
-        const targetId =
-          result.items.find((item) => item.id === communityId)?.id ??
-          result.items[0]?.id;
+        const requestedCommunity = Number(router.params.communityId ?? 0);
+        if (router.params.communityId !== undefined && (!Number.isSafeInteger(requestedCommunity) || requestedCommunity < 1)) {
+          setLoadError("社区不存在或已停用。");
+          return;
+        }
+        const items = await listAllCommunities();
+        if (version !== loadVersion.current) return;
+        setCommunities(items);
+        const targetId = requestedCommunity || items[0]?.id;
         if (targetId) {
-          await loadCommunity(targetId, sectionId, false);
+          await loadCommunity(targetId, Number(router.params.sectionId || 0), version);
+        } else {
+          setLoadError("目前没有可发帖的社区。");
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "发帖页面加载失败");
+      if (version === loadVersion.current) setLoadError(err instanceof Error ? err.message : "发帖页面加载失败");
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   };
 
   const loadCommunity = async (
     nextCommunityId: number,
     preferredSectionId: number,
-    editing: boolean,
+    version: number,
+    editing = false,
   ) => {
-    const detail = await request<CommunityDetail>({
-      path: `/communities/${nextCommunityId}`,
-    });
-    const membershipState = token
-      ? await request<CommunityViewerState>({
-          path: `/communities/${nextCommunityId}/me`,
-          auth: true,
-        }).catch(() => null)
-      : null;
-    const nextSectionId =
-      detail.sections.find((section) => section.id === preferredSectionId)?.id ??
-      detail.sections[0]?.id ??
-      0;
+    const [detail, tags] = await Promise.all([
+      communitiesApi.get(nextCommunityId),
+      postExtensionsAvailable ? postExtensionsApi.tags(nextCommunityId) : null,
+    ]);
+    const selectedSection = detail.sections.find((section) => section.id === preferredSectionId);
+    const nextSectionId = preferredSectionId && editing ? preferredSectionId
+      : preferredSectionId ? selectedSection?.id ?? 0
+      : detail.sections[0]?.id ?? 0;
+    let allowed = editing || canPostInCommunity(user, detail, null);
+    let permissionMessage = "";
+    if (!allowed || postExtensionsAvailable) {
+      try {
+        const viewer = await communitiesApi.viewer(nextCommunityId);
+        allowed = !viewer.membership?.postingRestricted && (editing || canPostInCommunity(user, detail, viewer));
+        if (!allowed) permissionMessage = viewer.membership?.postingRestricted ? "你在此社区已被限制发帖"
+          : "这个社区只允许成员发帖，请先回到社区首页加入。";
+      } catch (err) {
+        allowed = false;
+        permissionMessage = err instanceof Error ? err.message : "暂时无法确认成员权限";
+      }
+    }
 
+    if (version !== loadVersion.current) return;
     setCommunity(detail);
+    setCommunities((current) => current.some(({ id }) => id === detail.id) ? current : [...current, detail]);
     setCommunityId(detail.id);
     setSectionId(nextSectionId);
-    setCanPost(
-      editing ||
-        user?.role === "ADMIN" ||
-        !detail.memberPostingOnly ||
-        membershipState?.membership?.status === "APPROVED",
-    );
+    setCanPost(allowed);
+    setPermissionError(permissionMessage);
+    setTagOptions(tags);
+    if (!nextSectionId) {
+      setError(preferredSectionId ? "分区不存在或已停用，请选择可用分区。" : "这个社区还没有可用分区。");
+    }
   };
 
   const changeCommunity = async (index: number) => {
-    if (isEditing) return;
+    if (isEditing || submittingRef.current) return;
     const next = communities[index];
-    if (!next) return;
+    if (!next || next.id === communityId) return;
+    const version = ++loadVersion.current;
     setLoading(true);
     setError("");
     try {
-      await loadCommunity(next.id, 0, false);
+      await loadCommunity(next.id, 0, version);
+      if (version === loadVersion.current) {
+        setTagIds([]);
+        if (next.id !== communityId) uploads.clearDriveReferences();
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "社区切换失败");
+      if (version === loadVersion.current) setError(err instanceof Error ? err.message : "社区切换失败");
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   };
 
   const publish = async () => {
-    // 👇 2. 修改校验：正文为空且没有附件时才拦截
-    if (!body.trim() && attachments.length === 0) {
-      setError("写点正文或上传附件再发布吧");
+    if (token !== useAuthStore.getState().token || submittingRef.current || loading || uploads.uploading || loadError) return;
+    if (uploads.items.some(({ phase }) => phase === "FAILED" || phase === "CANCELLED")) {
+      setError("请重试上传或移除未上传的附件");
+      return;
+    }
+    if (!isEditing && !selectedType) {
+      setError("此分区当前没有可发布的帖子类型");
+      return;
+    }
+    if (!title.trim() && activeSection?.postingRules?.requiresTitle) {
+      setError("此分区要求填写标题");
+      return;
+    }
+    if (!body.trim() && activeSection?.postingRules?.requiresBody) {
+      setError("此分区要求填写正文");
+      return;
+    }
+    if (!body.trim() && !(uploadsAvailable && uploads.hasReadyAttachment)) {
+      setError(uploadsAvailable ? "请填写正文或添加至少一个已就绪的附件，视频需等待处理完成" : "写点正文再发布吧");
       return;
     }
     if (!communityId || !sectionId) {
@@ -139,44 +208,41 @@ export default function PublishPage() {
       return;
     }
     if (!canPost) {
-      setError("加入社区后才能发布帖子");
+      setError(permissionError || "加入社区后才能发布帖子");
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setError("");
     try {
-      const post = await request<Post>({
-        path: isEditing ? `/posts/${editingId}` : "/posts",
-        method: isEditing ? "PATCH" : "POST",
-        auth: true,
-        data: isEditing
-          ? {
-              title: title.trim() || undefined,
-              body: body.trim(),
-              attachments, // 👈 3. 编辑时提交附件
-            }
-          : {
-              communityId,
-              sectionId,
-              title: title.trim() || undefined,
-              body: body.trim(),
-              attachments, // 👈 4. 发布时提交附件
-            },
-      });
-      Taro.showToast({ title: isEditing ? "帖子已更新" : "帖子已发布", icon: "none" });
-      Taro.redirectTo({ url: `/pages/post-detail/index?id=${post.id}` });
+      const special = registration && draft ? registration.serialize(draft) : undefined;
+      const content = {
+        title: isEditing ? title.trim() : title.trim() || undefined,
+        body: body.replace(/\r\n?/g, "\n").trim(),
+        ...(uploadsAvailable ? { attachments: uploads.references } : {}),
+        ...(postExtensionsAvailable ? { tagIds } : {}),
+      };
+      const post = isEditing
+        ? await postsApi.update(editingId, content)
+        : await postsApi.create({ ...content, communityId, sectionId, ...special });
+      if (token !== useAuthStore.getState().token) return;
+      const pending = post.status === "PENDING";
+      const own = post.status !== "PUBLISHED" || post.moderation?.fallback;
+      void Taro.showToast({ title: pending ? "帖子已提交审核" : post.status === "REJECTED" ? "帖子未通过审核"
+        : isEditing ? "帖子已更新" : "帖子已发布", icon: "none" });
+      const openDetail = () => Taro.redirectTo({ url: `/pages/post-detail/index?id=${post.id}${own ? "&mine=1" : ""}` });
+      if (isEditing && router.params.returnToDetail === "1" && !own) {
+        Taro.navigateBack({ fail: openDetail });
+      } else {
+        openDetail();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "发布失败，请稍后重试");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
-  };
-
-  const goBack = () => {
-    Taro.navigateBack({
-      fail: () => Taro.reLaunch({ url: "/pages/feed/index" }),
-    });
   };
 
   const communityIndex = Math.max(
@@ -187,12 +253,26 @@ export default function PublishPage() {
     0,
     community?.sections.findIndex((item) => item.id === sectionId) ?? 0,
   );
-  const activeSection = community?.sections[sectionIndex];
+  const activeSection = community?.sections.find(({ id }) => id === sectionId);
+  const allowed = activeSection?.postingRules?.allowedTypes;
+  const types: Array<"NORMAL" | SpecialPostType> = postExtensionsAvailable ? ["NORMAL", ...specialTypes] : ["NORMAL"];
+  const available = types.filter((type) => !allowed || allowed.includes(type));
+  const selectedType = available.includes(postType) ? postType : available[0];
+  const selectedSpecial = postExtensionsAvailable && !isEditing && selectedType && isSpecialType(selectedType) ? selectedType : undefined;
+  const registration = selectedSpecial ? specialPosts[selectedSpecial] : undefined;
+  const draft = selectedSpecial ? typeDrafts[selectedSpecial] ?? registration?.empty() : undefined;
+  const Editor = registration?.Editor;
+  const disabled = submitting || loading || Boolean(loadError) || !canPost || !sectionId || uploads.uploading || (!isEditing && !selectedType);
+  const tagChoices = tagOptions ? [
+    ...tagOptions.items, ...originalTags.filter(({ id }) =>
+      tagIds.includes(id) && !tagOptions.items.some((tag) => tag.id === id),
+    ).map((tag) => ({ ...tag, status: "DISABLED" as const })),
+  ] : [];
 
   return (
-    <View className="page-frame publish-page">
+    <PageFrame className="publish-page">
       <View className="publish-topbar">
-        <button type="button" className="icon-button" onClick={goBack} aria-label="返回">
+        <button type="button" className="icon-button" onClick={backOrHome} aria-label="返回">
           <ArrowLeft size={18} />
         </button>
         <Text className="publish-topbar__title">
@@ -202,7 +282,7 @@ export default function PublishPage() {
           type="button"
           className="primary-button"
           onClick={publish}
-          disabled={submitting || loading || !canPost}
+          disabled={disabled}
         >
           {submitting ? <LoaderCircle className="spin" size={16} /> : <Send size={16} />}
           {submitting ? "保存中" : isEditing ? "保存" : "发布"}
@@ -212,9 +292,6 @@ export default function PublishPage() {
       <View className="publish-layout">
         <View className="publish-editor">
           <View className="publish-editor__meta">
-            <Text className="publish-editor__eyebrow">
-              {isEditing ? "EDIT POST" : "NEW POST"}
-            </Text>
             <Text className="publish-editor__author">{user?.displayName || "你"}</Text>
           </View>
 
@@ -223,6 +300,8 @@ export default function PublishPage() {
               <LoaderCircle className="spin" size={22} />
               <Text>正在准备发帖信息</Text>
             </View>
+          ) : loadError ? (
+            <PageState kind="error" title="无法打开编辑器" message={loadError} retry={() => void initialize()} />
           ) : (
             <>
               <View className="publish-selects">
@@ -232,7 +311,7 @@ export default function PublishPage() {
                     mode="selector"
                     range={communities.map((item) => item.name)}
                     value={communityIndex}
-                    disabled={isEditing}
+                    disabled={isEditing || submitting}
                     onChange={(event) => void changeCommunity(Number(event.detail.value))}
                   >
                     <View className="select-control">
@@ -248,12 +327,13 @@ export default function PublishPage() {
                     mode="selector"
                     range={community?.sections.map((item) => item.name) ?? []}
                     value={sectionIndex}
-                    disabled={isEditing || !community?.sections.length}
-                    onChange={(event) =>
+                    disabled={isEditing || submitting || !community?.sections.length}
+                    onChange={(event) => {
                       setSectionId(
                         community?.sections[Number(event.detail.value)]?.id ?? 0,
-                      )
-                    }
+                      );
+                      setError("");
+                    }}
                   >
                     <View className="select-control">
                       <Text>{activeSection?.name || "选择分区"}</Text>
@@ -263,18 +343,53 @@ export default function PublishPage() {
                 </View>
               </View>
 
-              {!canPost ? (
+              {permissionError ? (
                 <View className="publish-permission">
                   <ShieldAlert size={17} />
-                  <Text>这个社区只允许成员发帖，请先回到社区首页加入。</Text>
+                  <Text>{permissionError}</Text>
                 </View>
               ) : null}
+              {community ? (
+                <section className="publish-rules" aria-label="发帖规则">
+                  <strong>发帖规则</strong>
+                  <ul>
+                    <li>{community.memberPostingOnly ? "仅社区成员可发帖。" : "登录后可发帖。"}</li>
+                    {activeSection?.postingRules?.guidelines.map((rule) => <li key={rule}>{rule}</li>)}
+                    {activeSection?.postingRules?.requiresBody ? <li>此分区要求填写正文。</li> : null}
+                    {activeSection?.postingRules?.requiresTitle ? <li>此分区要求填写标题。</li> : null}
+                    {!isEditing && !available.length ? <li>此分区当前没有可发布的帖子类型。</li> : null}
+                    {activeSection?.postingRules?.reviewRequired ? <li>提交后须审核通过才会公开。</li> : null}
+                  </ul>
+                </section>
+              ) : null}
+
+              {postExtensionsAvailable && activeSection && !isEditing ? (
+                <label className="publish-field field-label">帖子类型
+                  <select className="text-input" value={selectedType ?? ""} disabled={submitting || !available.length}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      if (next === "NORMAL" || isSpecialType(next)) setPostType(next);
+                      setError("");
+                    }}>
+                    {!available.length ? <option value="">无可用类型</option> : null}
+                    {available.map((type) => <option key={type} value={type}>
+                      {type === "NORMAL" ? "普通帖子" : specialPosts[type].label}
+                    </option>)}
+                  </select>
+                </label>
+              ) : null}
+              {postExtensionsAvailable && isEditing && isSpecialType(editingType) ? (
+                <p className="field-label">{specialPosts[editingType].label} · 类型配置已随原帖保存</p>
+              ) : null}
+              {Editor && draft && selectedSpecial ? <Editor value={draft} disabled={submitting || !canPost}
+                update={(patch) => setTypeDrafts((current) => ({ ...current, [selectedSpecial]: { ...draft, ...patch } }))} /> : null}
 
               <View className="publish-field">
                 <Text className="field-label">标题（可选）</Text>
                 <Input
                   className="text-input publish-title"
                   value={title}
+                  disabled={submitting}
                   maxlength={100}
                   placeholder="给帖子一个清楚的标题"
                   onInput={(event) => setTitle(event.detail.value)}
@@ -289,31 +404,54 @@ export default function PublishPage() {
                 <Textarea
                   className="text-area publish-textarea"
                   value={body}
+                  disabled={submitting}
                   maxlength={20000}
                   placeholder="写下你想分享的内容、问题或见闻。"
                   onInput={(event) => setBody(event.detail.value)}
                 />
               </View>
 
-              {/* 👇 5. 在正文下方引入多媒体组件 */}
-              <View className="publish-field">
-                <Text className="field-label">附件（图片/视频）</Text>
-                <MediaUpLoader onChange={(files) => setAttachments(files)} />
-              </View>
-
-              {error ? <Text className="form-error">{error}</Text> : null}
+              {tagOptions ? (
+                <fieldset className="publish-tags" disabled={submitting || !canPost}>
+                  <legend className="field-label">标签（{tagIds.length} / {tagOptions.maxTagsPerPost}）</legend>
+                  <TagChoices options={tagChoices} selected={tagIds} limit={tagOptions.maxTagsPerPost} onChange={setTagIds} />
+                </fieldset>
+              ) : null}
+              {uploadsAvailable ? (
+                <section className="publish-media" aria-label="附件与媒体">
+                  <AttachmentEditor
+                    uploads={uploads}
+                    disabled={submitting || !canPost}
+                    enableVoice
+                    enableDoodle
+                  />
+                  {communityId ? (
+                    <DriveFilePicker
+                      key={communityId}
+                      communityId={communityId}
+                      disabled={submitting || !canPost || loading}
+                      onSelect={uploads.addReference}
+                    />
+                  ) : null}
+                </section>
+              ) : (
+                <View className="publish-field">
+                  <Text className="field-label">图片 / 视频预览</Text>
+                  <MediaUpLoader />
+                  <Text className="field-label">预览仅在当前页面，附件随帖发布待接入。</Text>
+                </View>
+              )}
+              {error ? <View className="form-error" role="alert">{error}</View> : null}
 
               <View className="publish-footer">
                 <Text className="publish-footer__hint">
-                  {isEditing
-                    ? "修改后会立即更新"
-                    : `发布到 ${community?.name || "社区"} · ${activeSection?.name || "分区"}`}
+                  {activeSection?.postingRules?.reviewRequired ? "提交后等待审核" : activeSection?.name}
                 </Text>
                 <button
                   type="button"
                   className="primary-button"
                   onClick={publish}
-                  disabled={submitting || loading || !canPost}
+                  disabled={disabled}
                 >
                   {submitting ? "保存中" : isEditing ? "保存修改" : "发布帖子"}
                 </button>
@@ -322,6 +460,6 @@ export default function PublishPage() {
           )}
         </View>
       </View>
-    </View>
+    </PageFrame>
   );
 }

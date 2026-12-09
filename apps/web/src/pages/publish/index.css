@@ -6,7 +6,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: min(900px, calc(100% - 40px));
+  width: min(780px, calc(100% - 40px));
   min-height: 72px;
   margin: 0 auto;
 }
@@ -38,17 +38,31 @@
   border-bottom: 1px solid #edf0ee;
 }
 
-.publish-editor__eyebrow {
-  color: #1f6b57;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 2.4px;
-}
-
 .publish-editor__author {
   color: #57645d;
   font-size: 13px;
   font-weight: 700;
+}
+
+.publish-rules {
+  margin-bottom: 22px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--green);
+  background: var(--green-soft);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.publish-rules ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.publish-tags {
+  min-width: 0;
+  margin: 0 0 22px;
+  padding: 0;
+  border: 0;
 }
 
 .publish-field {
@@ -134,6 +148,28 @@
   box-shadow: none;
 }
 
+.publish-media {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin-bottom: 8px;
+  padding: 18px;
+  border: 1px solid #e3e9e6;
+  border-radius: 8px;
+  background: #f8faf9;
+}
+
+.publish-media:not(:has(*)) {
+  display: none;
+}
+
+.publish-media .doodle-editor {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
 .publish-footer {
   display: flex;
   align-items: center;
@@ -159,9 +195,13 @@
     margin-top: 0;
   }
 
+  .publish-media {
+    padding: 14px;
+  }
+
   .publish-editor {
     min-height: calc(100vh - 62px);
-    padding: 24px 18px;
+    padding: 24px 18px 88px;
     border-left: 0;
     border-right: 0;
     border-radius: 0;

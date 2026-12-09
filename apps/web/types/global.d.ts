@@ -25,3 +25,4 @@ declare const defineAppConfig: (config: {
 
 declare const definePageConfig: (config: Record<string, unknown>) => Record<string, unknown>;
 declare const __API_BASE__: string;
+declare const __MOCK_MODE__: boolean;
