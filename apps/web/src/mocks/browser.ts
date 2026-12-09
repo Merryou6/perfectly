@@ -1,0 +1,92 @@
+import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
+import { clearStoredSession } from "../services/session-storage";
+import type { Transport } from "../services/transport";
+import { createFixtures, type MockAccount, type MockState } from "./fixtures";
+import { hashMockPassword } from "./password-hash";
+import { browserMedia } from "./media-storage";
+import { resetVoiceRemovals } from "./voice-signaling";
+import { createMockTransport, type MockScenario } from "./transport";
+import { createRequest } from "../services/transport";
+import type { AuthSession, ChannelMessageAck } from "@perfectly/contracts";
+
+const stateKey = "perfectly_mock_data_v1";
+const mediaScopeKey = "perfectly_mock_media_scope";
+const mediaScope = sessionStorage.getItem(mediaScopeKey) ?? bytesToHex(randomBytes(16));
+type StoredMockState = Omit<MockState, "accounts"> & {
+  accounts: Array<MockAccount | { user: MockAccount["user"]; password: string }>;
+};
+
+async function readMockState(): Promise<MockState | undefined> {
+  const stored = sessionStorage.getItem(stateKey);
+  if (!stored) return;
+  const state = JSON.parse(stored) as StoredMockState;
+  let migrated = false;
+  const accounts = await Promise.all(state.accounts.map(async (account) => {
+    if (!("password" in account)) return account;
+    migrated = true;
+    const { user, password } = account;
+    return { user, passwordHash: await hashMockPassword(password) };
+  }));
+  const fallback = createFixtures();
+  const currentState = {
+    ...state, accounts,
+    channels: state.channels ?? fallback.channels,
+    channelMessages: state.channelMessages ?? fallback.channelMessages,
+    customFields: state.customFields ?? fallback.customFields,
+    customFieldValues: state.customFieldValues ?? fallback.customFieldValues,
+    communityProfileFields: state.communityProfileFields ?? fallback.communityProfileFields,
+    leaderboards: state.leaderboards ?? fallback.leaderboards,
+  };
+  if (migrated) sessionStorage.setItem(stateKey, JSON.stringify(currentState));
+  return currentState;
+}
+
+const ready = readMockState().then((initialState) => createMockTransport({
+  initialState,
+  media: browserMedia(mediaScope),
+  onWrite: (state) => {
+    sessionStorage.setItem(stateKey, JSON.stringify(state));
+    if (state.files) sessionStorage.setItem(mediaScopeKey, mediaScope);
+  },
+  onUnhandled: (error) => console.error(error.message),
+}));
+
+export const sendMock: Transport = async (options) => (await ready).send(options);
+
+export const mockControls = {
+  async enqueue(scenario: MockScenario) {
+    (await ready).enqueue(scenario);
+  },
+  async reset() {
+    await (await ready).reset();
+    sessionStorage.removeItem(stateKey);
+    sessionStorage.removeItem(mediaScopeKey);
+    resetVoiceRemovals();
+    clearStoredSession();
+    window.location.replace("/");
+  },
+  async channelPeerMessage(channelId: number, username: "demo" | "momo", body: string) {
+    const mock = await ready;
+    let token = "";
+    const call = createRequest(mock.send, { getToken: () => token, invalidate: () => { token = ""; } });
+    token = (await call<AuthSession>({
+      path: "/auth/login", method: "POST", data: { username, password: "demo12345" },
+    })).token;
+    try {
+      return await call<ChannelMessageAck>({
+        path: `/channels/${channelId}/messages`, method: "POST", auth: true,
+        data: { clientRequestId: bytesToHex(randomBytes(16)), body, attachments: [] },
+      });
+    } finally {
+      await call({ path: "/auth/logout", method: "POST", auth: true });
+    }
+  },
+};
+
+declare global {
+  interface Window {
+    perfectlyMock?: typeof mockControls;
+  }
+}
+
+window.perfectlyMock = mockControls;

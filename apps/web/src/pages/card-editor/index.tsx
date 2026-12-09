@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import { Input, Picker, Text, Textarea, View } from "@tarojs/components";
 import {
@@ -9,14 +9,25 @@ import {
   History,
   LoaderCircle,
   Plus,
-  RotateCcw,
   Save,
   Send,
   Trash2,
 } from "lucide-react";
 import { CommunityCardRenderer } from "@/components/CommunityCardRenderer";
-import { request } from "@/services/request";
+import { cardsApi, communitiesApi } from "@/services/api";
+import { cardDataApi } from "@/services/card-data";
+import { confirmAction, useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
+import { PageFrame } from "@/components/PageFrame";
+import { PageState } from "@/components/PageState";
+import { SessionState } from "@/components/SessionState";
+import { schemaIssues } from "@/utils/community-cards";
+import type { CardGenerationAudit, CardIssue, CardResources, CommunityPageVersionDetail } from "@perfectly/contracts";
+import { cardPageLabels } from "@/utils/card-schema-diff";
+import { CardBindingFields, defaultBinding } from "./CardBindingFields";
+import { CardGenerationPanel, GenerationAudit } from "./CardGenerationPanel";
+import { ThemeBackgroundField } from "./ThemeBackgroundField";
+import { VersionChanges } from "./VersionChanges";
 import type {
   CommunityCard,
   CommunityCardAction,
@@ -29,8 +40,8 @@ import type {
 import { fullDate } from "@/utils/date";
 import "./index.css";
 
-const CARD_TYPES: CommunityCardType[] = ["hero", "notice", "stats", "action"];
-const CARD_TYPE_NAMES = ["主视觉", "公告", "数据统计", "动作"];
+const CARD_TYPES: CommunityCardType[] = ["hero", "notice", "stats", "action", ...(__MOCK_MODE__ ? ["data" as const] : [])];
+const CARD_TYPE_NAMES = ["主视觉", "公告", "数据统计", "动作", ...(__MOCK_MODE__ ? ["数据卡"] : [])];
 const ACTIONS: CommunityCardAction[] = [
   "publish-post",
   "join-community",
@@ -43,8 +54,20 @@ const ACCENT_NAMES = ["松林绿", "海岸蓝", "暖琥珀"];
 export default function CardEditorPage() {
   const router = useRouter();
   const communityId = Number(router.params.communityId || 0);
-  const pageKey = router.params.pageKey || "home";
-  const { token, user } = useAuthStore();
+  const [selectedPage, setSelectedPage] = useState<string>();
+  const pageKey = selectedPage ?? router.params.pageKey ?? "home";
+  const signedIn = useSignedInRoute("/pages/card-editor/index", { ...router.params, pageKey });
+  const token = useAuthStore((state) => state.token);
+  return signedIn ? <CardEditor key={`${communityId}:${pageKey}:${token}`} communityId={communityId}
+    pageKey={pageKey} token={token} onPageChange={setSelectedPage} /> : <SessionState allowSwitch />;
+}
+
+function CardEditor({ communityId, pageKey, token, onPageChange }: {
+  communityId: number;
+  pageKey: string;
+  token: string;
+  onPageChange: (pageKey: string) => void;
+}) {
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
   const [pageState, setPageState] = useState<CommunityPageDraftState | null>(null);
   const [schema, setSchema] = useState<CommunityPageSchema | null>(null);
@@ -52,16 +75,37 @@ export default function CardEditorPage() {
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState("");
+  const [issues, setIssues] = useState<CardIssue[]>([]);
+  const [resources, setResources] = useState<CardResources>();
+  const [resourceError, setResourceError] = useState("");
+  const [viewport, setViewport] = useState(0);
+  const [memberPreview, setMemberPreview] = useState(false);
+  const [changeSummary, setChangeSummary] = useState("");
+  const [generation, setGeneration] = useState<CardGenerationAudit>();
+  const [preview, setPreview] = useState<{ schema: CommunityPageSchema; baseline: CommunityPageSchema }>();
+  const [versionDetail, setVersionDetail] = useState<CommunityPageVersionDetail | null>(null);
+  const [versionPending, setVersionPending] = useState(false);
+  const [versionError, setVersionError] = useState("");
+  const operation = useRef(false);
+  const loadSequence = useRef(0);
+
+  async function loadResources(sequence = loadSequence.current) {
+    setResourceError("");
+    try {
+      const result = await cardDataApi.resources(communityId, pageKey);
+      if (loadSequence.current === sequence) setResources(result);
+    } catch (err) {
+      if (loadSequence.current === sequence) setResourceError(err instanceof Error ? err.message : "无法读取数据资源");
+    }
+  }
 
   useEffect(() => {
-    if (!token || !user) {
-      Taro.redirectTo({ url: "/pages/login/index" });
-      return;
-    }
     void loadEditor();
-  }, [communityId, token, user]);
+    return () => { ++loadSequence.current; };
+  }, [communityId, pageKey]);
 
   const loadEditor = async () => {
+    const sequence = ++loadSequence.current;
     if (!communityId) {
       setError("社区参数缺失");
       setLoading(false);
@@ -69,98 +113,139 @@ export default function CardEditorPage() {
     }
     setLoading(true);
     setError("");
+    setIssues([]);
+    setResources(undefined);
+    setCommunity(null);
+    setSchema(null);
+    setPageState(null);
+    setVersionDetail(null);
     try {
       const [communityDetail, draftState] = await Promise.all([
-        request<CommunityDetail>({ path: `/communities/${communityId}` }),
-        request<CommunityPageDraftState>({
-          path: `/communities/${communityId}/pages/${pageKey}/draft`,
-          auth: true,
-        }),
+        communitiesApi.get(communityId),
+        cardsApi.draft(communityId, pageKey),
       ]);
+      if (loadSequence.current !== sequence) return;
       setCommunity(communityDetail);
       setPageState(draftState);
       setSchema(draftState.draftSchema);
+      setGeneration(draftState.draftGeneration);
+      if (__MOCK_MODE__) void loadResources(sequence);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "卡片编辑器加载失败");
+      if (loadSequence.current === sequence) setError(err instanceof Error ? err.message : "卡片编辑器加载失败");
     } finally {
-      setLoading(false);
+      if (loadSequence.current === sequence) setLoading(false);
     }
   };
 
+  async function validate(current: CommunityPageSchema) {
+    const local = schemaIssues(current);
+    const next = local.length || !__MOCK_MODE__ ? local : await cardDataApi.validate(communityId, pageKey, current);
+    setIssues(next);
+    return next.length === 0;
+  }
+
+  const sameSession = () => token === useAuthStore.getState().token;
+
   const saveDraft = async () => {
-    if (!schema) return;
+    if (!schema || operation.current) return;
+    operation.current = true;
     setSaving(true);
     setError("");
     try {
-      const result = await request<CommunityPageDraftState>({
-        path: `/communities/${communityId}/pages/${pageKey}/draft`,
-        method: "PUT",
-        auth: true,
-        data: { schema },
-      });
+      if (!await validate(schema) || !sameSession()) return;
+      const result = await cardsApi.save(communityId, pageKey, { schema, generationId: generation?.id });
+      if (!sameSession()) return;
       setPageState(result);
       setSchema(result.draftSchema);
       Taro.showToast({ title: "草稿已保存", icon: "none" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "草稿保存失败");
     } finally {
+      operation.current = false;
       setSaving(false);
     }
   };
 
   const publish = async () => {
-    if (!schema) return;
+    if (!schema || operation.current) return;
+    operation.current = true;
     setPublishing(true);
     setError("");
     try {
-      const result = await request<CommunityPageDraftState>({
-        path: `/communities/${communityId}/pages/${pageKey}/publish`,
-        method: "POST",
-        auth: true,
-        data: { schema, changeSummary: "手动编辑并发布社区卡片" },
+      if (!await validate(schema) || !sameSession()) return;
+      const confirmed = await confirmAction({
+        title: "确认发布新版本",
+        content: "发布成功后，访客将看到当前预览中的配置。",
+        confirmText: "确认发布",
       });
+      if (!confirmed || !sameSession()) return;
+      const result = await cardsApi.publish(communityId, pageKey, {
+        schema, generationId: generation?.id, changeSummary: changeSummary.trim() || "手动编辑并发布社区卡片",
+      });
+      if (!sameSession()) return;
       setPageState(result);
       setSchema(result.draftSchema);
+      setVersionDetail(null);
+      setGeneration(result.draftGeneration);
+      setChangeSummary("");
       Taro.showToast({ title: "新版本已发布", icon: "none" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "发布失败");
     } finally {
+      operation.current = false;
       setPublishing(false);
     }
   };
 
   const rollback = async (versionId: number, versionNo: number) => {
-    const confirmed = await Taro.showModal({
-      title: `回滚到 v${versionNo}`,
-      content: "系统会复制该版本并生成一个新的发布版本，历史记录不会删除。",
-      confirmText: "回滚",
-    });
-    if (!confirmed.confirm) return;
-
+    if (operation.current) return;
+    operation.current = true;
     setPublishing(true);
     setError("");
     try {
-      const result = await request<CommunityPageDraftState>({
-        path: `/communities/${communityId}/pages/${pageKey}/rollback`,
-        method: "POST",
-        auth: true,
-        data: { versionId, changeSummary: `回滚到版本 ${versionNo}` },
+      const confirmed = await confirmAction({
+        title: `回滚到 v${versionNo}`,
+        content: "系统会复制该版本并生成一个新的发布版本，历史记录不会删除。",
+        confirmText: "回滚",
       });
+      if (!confirmed || !sameSession()) return;
+      const result = await cardsApi.rollback(communityId, pageKey, { versionId, changeSummary: `回滚到版本 ${versionNo}` });
+      if (!sameSession()) return;
       setPageState(result);
       setSchema(result.draftSchema);
+      setVersionDetail(null);
+      setGeneration(result.draftGeneration);
       Taro.showToast({ title: "已生成新的回滚版本", icon: "none" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "回滚失败");
     } finally {
+      operation.current = false;
       setPublishing(false);
     }
   };
 
+  async function compareVersion(id: number) {
+    const sequence = loadSequence.current;
+    setVersionPending(true);
+    setVersionError("");
+    setVersionDetail(null);
+    try {
+      const detail = await cardsApi.version(communityId, pageKey, id);
+      if (sequence === loadSequence.current) setVersionDetail(detail);
+    } catch (err) {
+      if (sequence === loadSequence.current) setVersionError(err instanceof Error ? err.message : "版本差异未能加载");
+    } finally {
+      if (sequence === loadSequence.current) setVersionPending(false);
+    }
+  }
+
   const updateCard = (index: number, patch: Partial<CommunityCard>) => {
+    setIssues([]);
     setSchema((current) =>
       current
         ? {
             ...current,
+            version: patch.type === "data" || patch.span !== undefined ? 2 : current.version,
             cards: current.cards.map((card, cardIndex) =>
               cardIndex === index ? { ...card, ...patch } : card,
             ),
@@ -172,6 +257,8 @@ export default function CardEditorPage() {
   const changeCardType = (index: number, type: CommunityCardType) => {
     updateCard(index, {
       type,
+      binding: type === "data" ? schema?.cards[index].binding ?? defaultBinding("posts") : undefined,
+      interaction: type === "data" ? schema?.cards[index].interaction : undefined,
       action:
         type === "action"
           ? schema?.cards[index].action ?? "publish-post"
@@ -184,6 +271,7 @@ export default function CardEditorPage() {
       if (!current || current.cards.length >= 8) return current;
       return {
         ...current,
+        version: type === "data" ? 2 : current.version,
         cards: [...current.cards, createCard(type)],
       };
     });
@@ -228,9 +316,11 @@ export default function CardEditorPage() {
   };
 
   const accentIndex = schema ? ACCENTS.indexOf(schema.theme.accent) : 0;
+  const previewSchema = preview && preview.baseline === schema ? preview.schema : null;
+  const supportedPage = Object.prototype.hasOwnProperty.call(cardPageLabels, pageKey);
 
   return (
-    <View className="page-frame card-editor-page">
+    <PageFrame className="card-editor-page">
       <View className="card-editor-topbar">
         <button type="button" className="icon-button" onClick={goBack} aria-label="返回">
           <ArrowLeft size={18} />
@@ -243,11 +333,18 @@ export default function CardEditorPage() {
           </Text>
         </View>
         <View className="card-editor-topbar__actions">
+          {__MOCK_MODE__ && <label className="field-label">目标页面
+            <select className="text-input" value={pageKey} disabled={saving || publishing}
+              onChange={(event) => onPageChange(event.target.value)}>
+              {!supportedPage && <option value={pageKey}>{pageKey}</option>}
+              {Object.entries(cardPageLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>}
           <button
             type="button"
             className="secondary-button"
             onClick={saveDraft}
-            disabled={loading || saving || !schema}
+            disabled={loading || saving || publishing || !schema || Boolean(previewSchema)}
           >
             {saving ? <LoaderCircle className="spin" size={16} /> : <Save size={16} />}
             {saving ? "保存中" : "保存草稿"}
@@ -256,7 +353,7 @@ export default function CardEditorPage() {
             type="button"
             className="primary-button"
             onClick={publish}
-            disabled={loading || publishing || !schema}
+            disabled={loading || saving || publishing || !schema || Boolean(previewSchema)}
           >
             {publishing ? <LoaderCircle className="spin" size={16} /> : <Send size={16} />}
             {publishing ? "发布中" : "发布"}
@@ -265,22 +362,27 @@ export default function CardEditorPage() {
       </View>
 
       {loading ? (
-        <View className="card-editor-state">
-          <LoaderCircle className="spin" size={24} />
-          <Text>正在准备卡片编辑器</Text>
-        </View>
+        <PageState kind="loading" message="正在准备卡片编辑器" />
       ) : error && !schema ? (
-        <View className="card-editor-state">
-          <Text className="card-editor-state__title">编辑器没有打开</Text>
-          <Text className="card-editor-state__copy">{error}</Text>
-          <button type="button" className="secondary-button" onClick={loadEditor}>
-            <RotateCcw size={16} />
-            重试
-          </button>
-        </View>
+        <PageState kind="error" title="编辑器没有打开" message={error} retry={loadEditor} />
       ) : schema && community ? (
         <View className="card-editor-layout">
-          <View className="card-editor-panel">
+          <fieldset className="card-editor-panel editor-fields" disabled={saving || publishing}>
+            {__MOCK_MODE__ && supportedPage && <CardGenerationPanel communityId={communityId} pageKey={pageKey}
+              schema={schema} publishedId={pageState?.versions[0]?.id ?? null} acceptedId={generation?.id}
+              locked={saving || publishing}
+              onPreview={(draft, baseline) => setPreview(draft ? { schema: draft, baseline } : undefined)}
+              onAccept={(draft) => {
+                setGeneration(draft.audit);
+                setChangeSummary(draft.audit.summary.slice(0, 255));
+                setIssues([]);
+                setSchema(draft.schema);
+              }} />}
+            {generation && <details className="editor-version-diff">
+              <summary>已接受的生成记录</summary>
+              <GenerationAudit audit={generation} />
+              <button type="button" className="text-button" onClick={() => setGeneration(undefined)}>解除生成记录关联</button>
+            </details>}
             <View className="card-editor-section">
               <View className="card-editor-section__heading">
                 <View>
@@ -297,6 +399,7 @@ export default function CardEditorPage() {
                   setSchema({
                     ...schema,
                     theme: {
+                      ...schema.theme,
                       accent: ACCENTS[Number(event.detail.value)] ?? "forest",
                     },
                   })
@@ -307,6 +410,31 @@ export default function CardEditorPage() {
                   <ArrowDown size={15} />
                 </View>
               </Picker>
+              {__MOCK_MODE__ ? (
+                <>
+                  <label className="editor-field field-label">卡片样式
+                    <select className="text-input" value={schema.theme.cardStyle ?? "outlined"} onChange={(event) => {
+                      const cardStyle = event.target.value === "tinted" ? "tinted" : "outlined";
+                      setSchema({ ...schema, theme: { ...schema.theme, cardStyle } });
+                    }}>
+                      <option value="outlined">白底描边</option>
+                      <option value="tinted">主题浅色</option>
+                    </select>
+                  </label>
+                  <ThemeBackgroundField key={community.id} communityId={community.id} selected={schema.theme.backgroundFileId}
+                    onSelect={(backgroundFileId) => setSchema({ ...schema, theme: { ...schema.theme, backgroundFileId } })} />
+                  <button type="button" className="secondary-button"
+                    onClick={() => setSchema({ ...schema, theme: { accent: "forest" } })}>恢复默认主题</button>
+                  <label className="editor-field field-label">页面布局
+                    <select className="text-input" value={schema.layout ?? "grid"}
+                      onChange={(event) => setSchema({ ...schema, version: 2, layout: event.target.value === "stack" ? "stack" : "grid" })}>
+                      <option value="grid">响应式网格</option><option value="stack">单列</option>
+                    </select>
+                  </label>
+                  {resourceError && <p role="status">{resourceError} <button type="button"
+                    className="text-button" onClick={() => void loadResources()}>重试读取资源</button></p>}
+                </>
+              ) : null}
             </View>
 
             <View className="card-editor-section">
@@ -321,7 +449,7 @@ export default function CardEditorPage() {
 
               <View className="editor-card-list">
                 {schema.cards.map((card, index) => (
-                  <View className="editor-card" key={card.id}>
+                  <View className="editor-card" key={card.id} id={`editor-card-${index}`}>
                     <View className="editor-card__header">
                       <View className="editor-card__number">{index + 1}</View>
                       <Picker
@@ -423,6 +551,24 @@ export default function CardEditorPage() {
                         </Picker>
                       </View>
                     ) : null}
+                    {__MOCK_MODE__ ? (
+                      <>
+                      <label className="editor-field field-label">卡片宽度
+                        <select className="text-input" value={card.span ?? "cell"}
+                          onChange={(event) => updateCard(index, { span: event.target.value === "full" ? "full" : "cell" })}>
+                          <option value="cell">随布局</option><option value="full">整行</option>
+                        </select>
+                      </label>
+                      {card.type === "data" && <CardBindingFields card={card} communityId={communityId} resources={resources}
+                        update={(patch) => updateCard(index, patch)} />}
+                      <label className="editor-field">
+                        <input type="checkbox" checked={card.enabled !== false}
+                          onChange={(event) => updateCard(index, { enabled: event.target.checked })} /> 显示此卡片
+                      </label>
+                      </>
+                    ) : null}
+                    {issues.filter(({ path }) => path.startsWith(`cards.${index}.`)).map(({ path, message }) =>
+                      <p key={path} className="form-error" role="alert">{path} · {message}</p>)}
                   </View>
                 ))}
               </View>
@@ -444,29 +590,52 @@ export default function CardEditorPage() {
               ) : null}
             </View>
 
-            {error ? <Text className="form-error">{error}</Text> : null}
-          </View>
+            <label className="editor-field field-label">发布说明
+              <input className="text-input" value={changeSummary} maxLength={255}
+                onChange={(event) => setChangeSummary(event.target.value)} />
+            </label>
+            {error ? <p className="form-error" role="alert">{error}</p> : null}
+            {issues.length > 0 && <div role="alert" className="form-error">
+              <strong>请修正卡片配置</strong>
+              <ul>{issues.map(({ path, message }, index) => <li key={`${path}:${index}`}>
+                {path} · {message}
+              </li>)}</ul>
+            </div>}
+          </fieldset>
 
           <View className="card-editor-preview">
             <View className="card-editor-preview__heading">
               <View>
                 <Text className="card-editor-section__eyebrow">PREVIEW</Text>
-                <Text className="card-editor-section__title">发布效果预览</Text>
+                <Text className="card-editor-section__title">{previewSchema ? "生成草稿预览" : "发布效果预览"}</Text>
               </View>
               <View className="editor-preview-badge">
                 <Eye size={14} />
-                访客视图
+                {memberPreview ? "成员视图" : "访客视图"}
               </View>
             </View>
-            <View className="card-preview-frame">
+            <div className="editor-preview-controls" aria-label="预览宽度">
+              {[[0, "自适应"], [375, "手机"], [768, "平板"], [1440, "桌面"]].map(([width, label]) => (
+                <button key={width} type="button" className="secondary-button" aria-pressed={width === viewport}
+                  onClick={() => setViewport(Number(width))}>{label}</button>
+              ))}
+              {__MOCK_MODE__ && (previewSchema ?? schema).version === 2 && <label>
+                <input type="checkbox" checked={memberPreview} onChange={(event) => setMemberPreview(event.target.checked)} />
+                预览成员视图
+              </label>}
+            </div>
+            <div className="card-preview-scroll" tabIndex={viewport ? 0 : undefined}>
+            <div className="card-preview-frame" style={viewport ? { width: viewport } : undefined}>
               <CommunityCardRenderer
-                schema={schema}
+                schema={previewSchema ?? schema}
                 memberCount={community.memberCount}
                 postCount={community.postCount}
                 onAction={onPreviewAction}
+                dataContext={__MOCK_MODE__ ? { communityId, pageKey, memberView: memberPreview } : undefined}
                 preview
               />
-            </View>
+            </div>
+            </div>
 
             <View className="editor-history">
               <View className="editor-history__heading">
@@ -491,16 +660,22 @@ export default function CardEditorPage() {
                             {version.changeSummary || "未填写变更说明"}
                           </Text>
                         </View>
+                        <div className="editor-preview-controls">
+                        {__MOCK_MODE__ ? (
+                          <button type="button" className="text-button" disabled={versionPending || saving || publishing}
+                            onClick={() => void compareVersion(version.id)} aria-label={`查看 v${version.versionNo} 差异`}>查看差异</button>
+                        ) : null}
                         {!isCurrent ? (
                           <button
                             type="button"
                             className="text-button"
                             onClick={() => void rollback(version.id, version.versionNo)}
-                            disabled={publishing}
+                            disabled={saving || publishing}
                           >
                             回滚
                           </button>
                         ) : null}
+                        </div>
                       </View>
                     );
                   })}
@@ -508,16 +683,20 @@ export default function CardEditorPage() {
               ) : (
                 <Text className="editor-history__empty">发布后会在这里生成第一个版本。</Text>
               )}
+              {versionPending ? <p role="status">正在读取版本</p> : null}
+              {versionError ? <p role="alert" className="form-error">{versionError}</p> : null}
+              {versionDetail ? <VersionChanges detail={versionDetail} /> : null}
             </View>
           </View>
         </View>
       ) : null}
-    </View>
+    </PageFrame>
   );
 }
 
 function createCard(type: CommunityCardType): CommunityCard {
-  const id = `card-${Date.now().toString(36)}`;
+  const id = `card-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  if (type === "data") return { id, type, title: "帖子数据", body: "", action: null, binding: defaultBinding("posts") };
   if (type === "hero") {
     return {
       id,

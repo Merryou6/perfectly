@@ -11,6 +11,10 @@ import type {
   CommunityCardAction,
   CommunityPageSchema,
 } from "@/types";
+import { Component, type ReactNode, useState } from "react";
+import { useMediaResource } from "@/components/media/useMediaResource";
+import { cardAccents, isRenderableCard } from "@/utils/community-cards";
+import { CommunityCardData, type CardDataContext } from "./CommunityCardData";
 import "./CommunityCardRenderer.css";
 
 interface CommunityCardRendererProps {
@@ -19,6 +23,31 @@ interface CommunityCardRendererProps {
   postCount: number;
   onAction: (action: CommunityCardAction) => void;
   preview?: boolean;
+  actionAvailable?: (action: CommunityCardAction) => boolean;
+  dataContext?: CardDataContext;
+  onPostDetail?: (postId: number) => void;
+}
+
+export function CommunityBackground({ fileId }: { fileId: number }) {
+  const resource = useMediaResource(fileId, "original", true);
+  const [brokenUrl, setBrokenUrl] = useState<string>();
+  if (!resource?.url || resource.url === brokenUrl) return null;
+  return <img className="community-theme__background" alt="" aria-hidden="true" src={resource.url}
+    onError={() => setBrokenUrl(resource.url)} />;
+}
+
+const unavailableCard = <div className="page-card" role="status">此卡片暂不可用</div>;
+
+class CardBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? unavailableCard : this.props.children;
+  }
 }
 
 export function CommunityCardRenderer({
@@ -27,18 +56,41 @@ export function CommunityCardRenderer({
   postCount,
   onAction,
   preview = false,
+  actionAvailable,
+  dataContext,
+  onPostDetail,
 }: CommunityCardRendererProps) {
+  if ((schema?.version !== 1 && schema?.version !== 2) || !Array.isArray(schema.cards)) return unavailableCard;
+  const accent = cardAccents.includes(schema.theme?.accent) ? schema.theme.accent : "forest";
+  const background = schema.theme?.backgroundFileId;
+  const seen = new Set<string>();
   return (
     <View
-      className={`card-page card-page--${schema.theme.accent} ${
-        preview ? "card-page--preview" : ""
-      }`}
+      className={`card-page card-page--${accent}${preview ? " card-page--preview" : ""}${schema.theme?.cardStyle === "tinted" ? " card-page--tinted" : ""}${schema.layout === "stack" ? " card-page--stack" : ""}`}
     >
-      {schema.cards.map((card) => (
+      {preview && background ? <CommunityBackground key={background} fileId={background} /> : null}
+      {schema.cards.slice(0, 8).map((card, index) => {
+        if (card?.enabled === false) return null;
+        const valid = isRenderableCard(card, schema.version) && !seen.has(card.id);
+        if (valid) seen.add(card.id);
+        if (valid && card.type === "data" && card.binding && dataContext) {
+          if (card.binding.audience === "members" && !dataContext.memberView) return null;
+          return <div className={`card-data-slot${card.span === "full" ? " page-card--full" : ""}`} key={card.id}>
+            <CardBoundary key={JSON.stringify(card)}>
+              <CommunityCardData cardId={card.id} title={card.title} description={card.body} binding={card.binding}
+                action={card.interaction} context={dataContext}
+                joinAvailable={actionAvailable?.("join-community") ?? true}
+                onAction={(action, postId) => {
+                  if (action === "post-detail" && postId !== undefined) onPostDetail?.(postId);
+                  if (action === "browse-posts" || action === "join-community") onAction(action);
+                }} />
+            </CardBoundary>
+          </div>;
+        }
+        return <CardBoundary key={`${card?.id ?? "invalid"}:${index}`}>{valid ? (
         <View
-          key={card.id}
           className={`page-card page-card--${card.type} ${
-            card.type === "hero" ? "page-card--wide" : ""
+            card.type === "hero" ? "page-card--wide" : card.span === "full" ? "page-card--full" : ""
           }`}
         >
           <View className="page-card__heading">
@@ -63,14 +115,16 @@ export function CommunityCardRenderer({
             <button
               type="button"
               className="page-card__action"
-              onClick={() => onAction(card.action as CommunityCardAction)}
+              disabled={actionAvailable ? !actionAvailable(card.action) : undefined}
+              onClick={() => { if (card.action) onAction(card.action); }}
             >
               查看
               <ArrowUpRight size={15} />
             </button>
           ) : null}
         </View>
-      ))}
+        ) : unavailableCard}</CardBoundary>;
+      })}
     </View>
   );
 }

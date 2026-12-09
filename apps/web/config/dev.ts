@@ -8,9 +8,9 @@ export default {
   h5: {
     devServer: {
       host: "0.0.0.0",
-      port: 10086,
+      port: Number(process.env.PERFECTLY_WEB_PORT || 10086),
       allowedHosts: "all",
-      proxy: {
+      proxy: process.env.TARO_APP_DATA_MODE === "mock" ? {} : {
         "/api/v1": {
           target: "http://127.0.0.1:3000",
           changeOrigin: true,

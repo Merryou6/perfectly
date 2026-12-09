@@ -1,0 +1,53 @@
+import { useEffect, useRef, useState } from "react";
+import type { FileSummary } from "@perfectly/contracts";
+import { mediaApi } from "@/services/media";
+
+interface Props { disabled?: boolean; onFile: (file: File, doodle: NonNullable<FileSummary["doodle"]>) => void; }
+
+export function DoodleEditor({ disabled, onFile }: Props) {
+  const [reusable, setReusable] = useState(false);
+  const [originalId, setOriginalId] = useState<number>();
+  const [choices, setChoices] = useState<FileSummary[]>();
+  const reading = useRef<AbortController>();
+  useEffect(() => () => reading.current?.abort(), []);
+  async function loadOriginal(id?: number) {
+    reading.current?.abort();
+    const controller = new AbortController();
+    reading.current = controller;
+    setError("");
+    try {
+      if (!id) {
+        const list = await mediaApi.reusableDoodles(controller.signal);
+        if (!controller.signal.aborted) setChoices(list);
+        return;
+      }
+      const blob = await mediaApi.content(id, "original", controller.signal);
+      const picture = await createImageBitmap(blob);
+      try {
+        if (controller.signal.aborted) return;
+        const context = canvas.current?.getContext("2d");
+        if (!context) return;
+        history.current = [];
+        context.drawImage(picture, 0, 0, 720, 360);
+        setOriginalId(id);
+        setPreview("");
+      } finally { picture.close(); }
+    } catch (err) { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "涂鸦读取失败"); }
+  }
+  const canvas = useRef<HTMLCanvasElement>(null); const drawing = useRef(false); const history = useRef<ImageData[]>([]); const [color, setColor] = useState("#183b2b"); const [eraser, setEraser] = useState(false); const [preview, setPreview] = useState(""); const [error, setError] = useState("");
+  useEffect(() => { const context = canvas.current?.getContext("2d"); if (context) { context.fillStyle = "#ffffff"; context.fillRect(0, 0, 720, 360); context.lineCap = "round"; context.lineWidth = 4; } }, []);
+  const point = (event: React.PointerEvent<HTMLCanvasElement>) => { const element = canvas.current!; const rect = element.getBoundingClientRect(); return { x: (event.clientX - rect.left) * element.width / rect.width, y: (event.clientY - rect.top) * element.height / rect.height }; };
+  const start = (event: React.PointerEvent<HTMLCanvasElement>) => { if (disabled) return; drawing.current = true; canvas.current?.setPointerCapture(event.pointerId); const context = canvas.current?.getContext("2d"); if (context) { history.current.push(context.getImageData(0, 0, 720, 360)); const { x, y } = point(event); context.strokeStyle = eraser ? "#ffffff" : color; context.lineWidth = eraser ? 18 : 4; context.beginPath(); context.moveTo(x, y); } };
+  const move = (event: React.PointerEvent<HTMLCanvasElement>) => { if (!drawing.current) return; const context = canvas.current?.getContext("2d"); if (context) { const { x, y } = point(event); context.lineTo(x, y); context.stroke(); } };
+  const clear = () => { const context = canvas.current?.getContext("2d"); if (context) { history.current.push(context.getImageData(0, 0, 720, 360)); context.fillStyle = "#ffffff"; context.fillRect(0, 0, 720, 360); } };
+  const undo = () => { const context = canvas.current?.getContext("2d"); const previous = history.current.pop(); if (context && previous) context.putImageData(previous, 0, 0); };
+  const save = () => { const image = canvas.current?.toDataURL("image/png"); if (image) setPreview(image); canvas.current?.toBlob((blob) => { if (blob) onFile(new File([blob], `涂鸦-${Date.now()}.png`, { type: "image/png" }), { reusable, originalId }); else setError("涂鸦导出失败"); }, "image/png"); };
+  return <div className="doodle-editor">
+    <button type="button" className="secondary-button" disabled={disabled} onClick={() => void loadOriginal()}>查找可复用涂鸦</button>
+    {choices && (choices.length ? <label>复制公开作品<select className="text-input" disabled={disabled}
+      value={originalId ?? ""} onChange={(event) => void loadOriginal(Number(event.target.value))}>
+      <option disabled value="">选择原作</option>
+      {choices.map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}</select></label> : <p role="status">暂无可复用的公开涂鸦</p>)}
+    <label><input type="checkbox" checked={reusable} disabled={disabled} onChange={(event) => setReusable(event.target.checked)} />允许他人复制这幅涂鸦</label>
+    <canvas ref={canvas} width={720} height={360} aria-label="涂鸦画布" onPointerDown={start} onPointerMove={move} onPointerUp={() => { drawing.current = false; }} onPointerCancel={() => { drawing.current = false; }} /><div className="doodle-actions"><label>画笔颜色<input type="color" value={color} disabled={disabled || eraser} onChange={(event) => setColor(event.target.value)} /></label><button type="button" className="secondary-button" disabled={disabled} aria-pressed={eraser} onClick={() => setEraser((value) => !value)}>{eraser ? "使用画笔" : "橡皮擦"}</button><button type="button" className="secondary-button" disabled={disabled} onClick={undo}>撤销</button><button type="button" className="secondary-button" disabled={disabled} onClick={clear}>清空</button><button type="button" className="secondary-button" disabled={disabled} onClick={save}>预览并保存涂鸦</button></div>{preview ? <img className="doodle-preview" src={preview} alt="涂鸦预览" /> : null}{error ? <p className="form-error" role="alert">{error}</p> : null}</div>;
+}
