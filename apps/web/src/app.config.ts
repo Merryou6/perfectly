@@ -9,6 +9,8 @@ export default defineAppConfig({
     "pages/publish/index",
     "pages/post-detail/index",
     "pages/card-editor/index",
+    "pages/admin/moderation/index",
+    "pages/admin/moderation/detail",
     "pages/community-admin/index",
     "pages/platform-admin/index",
     "pages/social/index",
