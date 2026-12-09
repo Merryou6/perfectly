@@ -24,6 +24,7 @@ import { uploadsAvailable } from "@/services/media";
 import { useAuthStore } from "@/store/auth";
 import { postRestriction } from "@/utils/posts";
 import type { PostTag, PostTagOptions, SpecialPostType } from "@perfectly/contracts";
+import MediaUpLoader from "@/components/MediaUpLoader";
 import type {
   CommunityDetail,
   CommunitySummary,
@@ -416,11 +417,30 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                   <TagChoices options={tagChoices} selected={tagIds} limit={tagOptions.maxTagsPerPost} onChange={setTagIds} />
                 </fieldset>
               ) : null}
-              <section className="publish-media" aria-label="附件与媒体">
-                <AttachmentEditor uploads={uploads} disabled={submitting || !canPost} enableVoice enableDoodle />
-                {communityId ? <DriveFilePicker key={communityId} communityId={communityId}
-                  disabled={submitting || !canPost || loading} onSelect={uploads.addReference} /> : null}
-              </section>
+              {uploadsAvailable ? (
+                <section className="publish-media" aria-label="附件与媒体">
+                  <AttachmentEditor
+                    uploads={uploads}
+                    disabled={submitting || !canPost}
+                    enableVoice
+                    enableDoodle
+                  />
+                  {communityId ? (
+                    <DriveFilePicker
+                      key={communityId}
+                      communityId={communityId}
+                      disabled={submitting || !canPost || loading}
+                      onSelect={uploads.addReference}
+                    />
+                  ) : null}
+                </section>
+              ) : (
+                <View className="publish-field">
+                  <Text className="field-label">图片 / 视频预览</Text>
+                  <MediaUpLoader />
+                  <Text className="field-label">预览仅在当前页面，附件随帖发布待接入。</Text>
+                </View>
+              )}
               {error ? <View className="form-error" role="alert">{error}</View> : null}
 
               <View className="publish-footer">
