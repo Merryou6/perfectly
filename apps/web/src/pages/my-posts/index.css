@@ -1,0 +1,142 @@
+.my-posts-page {
+  min-height: 100vh;
+  background: #f4f7f5;
+  padding-bottom: 40px;
+}
+
+/* 顶部导航栏，复刻 publish 的顶栏风格 */
+.my-posts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(900px, calc(100% - 40px));
+  min-height: 72px;
+  margin: 0 auto;
+}
+
+.my-posts-title {
+  color: #17211d;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+/* 列表容器 */
+.my-posts-list {
+  width: min(780px, calc(100% - 40px));
+  margin: 24px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 单个帖子卡片 */
+.my-post-card {
+  padding: 24px 28px;
+  border: 1px solid #dce3df;
+  border-radius: 8px;
+  background: #ffffff;
+  transition: border-color 0.2s ease;
+}
+
+.my-post-card:hover {
+  border-color: #9db8ae;
+}
+
+/* 卡片内容区 */
+.my-post-content {
+  margin-bottom: 16px;
+}
+
+.my-post-title {
+  display: block;
+  color: #17211d;
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+
+.my-post-body {
+  display: block;
+  color: #64716a;
+  font-size: 14px;
+  line-height: 1.6;
+  /* 如果正文太长，最多显示 3 行，超出显示省略号 */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 操作按钮区域 */
+.my-post-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #edf0ee;
+}
+
+/* 按钮通用样式，参考了 auth-input-wrap 的边框和圆角 */
+.action-btn {
+  padding: 6px 18px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid #cfd8d3;
+  background: #ffffff;
+  color: #26342d;
+  transition: all 0.2s ease;
+}
+
+/* 编辑按钮：悬浮时变成品牌绿 */
+.edit-btn:hover {
+  background: #f4f7f5;
+  border-color: #1f6b57;
+  color: #1f6b57;
+}
+
+/* 删除按钮：使用警告色（类似 publish 里的 permission 警告框颜色） */
+.delete-btn {
+  border-color: #f5c2c2;
+  background: #fdf2f2;
+  color: #d32f2f;
+}
+
+.delete-btn:hover {
+  background: #fde0e0;
+  border-color: #d32f2f;
+}
+
+/* 空状态和加载状态 */
+.my-posts-loading,
+.my-posts-empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 200px;
+  color: #8a948f;
+  font-size: 14px;
+}
+
+/* 移动端适配：宽度占满，减小内边距 */
+@media (max-width: 640px) {
+  .my-posts-header {
+    width: calc(100% - 28px);
+    min-height: 62px;
+  }
+  
+  .my-posts-list {
+    width: 100%;
+    margin-top: 12px;
+    gap: 12px;
+  }
+
+  .my-post-card {
+    padding: 18px;
+    border-left: 0;
+    border-right: 0;
+    border-radius: 0;
+  }
+}

@@ -7,6 +7,7 @@ export default defineAppConfig({
     "pages/card-editor/index",
     "pages/admin/moderation/index",
     "pages/admin/moderation/detail",
+    "pages/my-posts/index",
   ],
   window: {
     navigationBarBackgroundColor: "#F4F7F5",
