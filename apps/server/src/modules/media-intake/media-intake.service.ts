@@ -16,6 +16,7 @@ export class MediaIntakeService implements OnApplicationBootstrap, OnModuleDestr
   private timer?: NodeJS.Timeout;
   private closed = false;
   private nextSweep = 0;
+  private nextDraftSweep = 0;
 
   constructor(private readonly files: FileService, private readonly moderation: ModerationService) {}
 
@@ -33,7 +34,7 @@ export class MediaIntakeService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   async upload(user: AuthUser, communityId: number, shared: boolean, upload: Parameters<FileService["stage"]>[3],
-    options: { doodle: boolean; reusable: boolean; reviewType: FileReviewType }) {
+    options: { doodle: boolean; reusable: boolean; originalId?: string; reviewType: FileReviewType }) {
     const job = await this.files.stage(user, communityId, shared, upload, options);
     if (job.lease) return this.files.completeUpload(job.file, job.lease, this.review, true);
     this.wake();
@@ -51,6 +52,10 @@ export class MediaIntakeService implements OnApplicationBootstrap, OnModuleDestr
     if (Date.now() >= this.nextSweep) {
       await this.files.expireAbandonedStaging();
       this.nextSweep = Date.now() + 20_000;
+    }
+    if (Date.now() >= this.nextDraftSweep) {
+      this.nextDraftSweep = Date.now() + 60_000;
+      await this.files.expireDraftUploads().catch((error: unknown) => this.logFailure(error));
     }
     while (!this.closed && this.running.size < CONCURRENT_JOBS) {
       const job = await this.files.claim();

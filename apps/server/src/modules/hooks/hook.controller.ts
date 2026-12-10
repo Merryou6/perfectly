@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
-import { Allow, IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { Allow, IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from "class-validator";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -7,6 +7,11 @@ import { hookEvents, type HookEvent } from "./hook-program";
 import { HookService } from "./hook.service";
 
 class HookDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  version?: number;
+
   @IsOptional()
   @IsString()
   @MaxLength(40)
@@ -22,6 +27,17 @@ class HookDto {
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
+}
+
+class PreviewDto {
+  @IsIn(hookEvents)
+  event: HookEvent;
+
+  @Allow()
+  program: unknown;
+
+  @Allow()
+  context?: unknown;
 }
 
 class TestDto {
@@ -72,6 +88,12 @@ export class HookController {
     return this.hooks.generate(user, id, dto.event, dto.prompt);
   }
 
+  @Post("communities/:id/hooks/preview")
+  @UseGuards(JwtAuthGuard)
+  preview(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Body() dto: PreviewDto) {
+    return this.hooks.preview(user, id, dto.event, dto.program, dto.context);
+  }
+
   @Patch("hooks/:id")
   @UseGuards(JwtAuthGuard)
   update(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Body() dto: HookDto) {
@@ -80,8 +102,9 @@ export class HookController {
 
   @Delete("hooks/:id")
   @UseGuards(JwtAuthGuard)
-  delete(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number) {
-    return this.hooks.remove(user, id);
+  delete(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number,
+    @Query("version", new ParseIntPipe({ optional: true })) version?: number) {
+    return this.hooks.remove(user, id, version);
   }
 
   @Post("hooks/:id/validate")

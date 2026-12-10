@@ -1,4 +1,6 @@
-import { Allow, ArrayMaxSize, IsArray, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from "class-validator";
+import { Type } from "class-transformer";
+import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
+import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from "class-validator";
 
 export class CommentDto {
   @IsOptional()
@@ -33,6 +35,10 @@ export class ParticipationDto {
   @IsString()
   @MaxLength(2000)
   comment?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  includeComment?: boolean;
 }
 
 export class ResolveSpecialDto {
@@ -45,4 +51,12 @@ export class ResolveSpecialDto {
   @IsInt()
   @Min(1)
   commentId?: number;
+}
+
+export class DiscussionQueryDto extends PaginationQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  parentId?: number;
 }

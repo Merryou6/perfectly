@@ -1,0 +1,3 @@
+ALTER TABLE `event_hook`
+  ADD COLUMN `version` INTEGER NOT NULL DEFAULT 1,
+  ADD COLUMN `deleted_at` DATETIME(3) NULL;

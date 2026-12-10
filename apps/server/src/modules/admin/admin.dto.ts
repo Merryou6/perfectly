@@ -4,6 +4,16 @@ import { DateQueryDto, SearchQueryDto } from "../../common/dto/search-query.dto"
 
 export class UserQueryDto extends SearchQueryDto {
   @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  username?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  displayName?: string;
+
+  @IsOptional()
   @IsIn(["ACTIVE", "DISABLED", "DELETED"])
   status?: "ACTIVE" | "DISABLED" | "DELETED";
 }

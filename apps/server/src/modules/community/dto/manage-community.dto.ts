@@ -1,9 +1,16 @@
 import { Type } from "class-transformer";
 import {
-  IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString,
   Matches, MaxLength, Min, MinLength, ValidateNested,
 } from "class-validator";
+import { SearchQueryDto } from "../../../common/dto/search-query.dto";
 import { PaginationQueryDto } from "../../../common/dto/pagination-query.dto";
+
+export class ListManagedCommunitiesDto extends SearchQueryDto {
+  @IsOptional()
+  @IsIn(["NORMAL", "FROZEN", "ARCHIVED"])
+  status?: "NORMAL" | "FROZEN" | "ARCHIVED";
+}
 
 export class UpdateCommunityDto {
   @IsOptional()
@@ -28,6 +35,11 @@ export class UpdateCommunityDto {
   @IsOptional()
   @IsIn(["NORMAL", "FROZEN", "ARCHIVED"])
   status?: "NORMAL" | "FROZEN" | "ARCHIVED";
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  reason?: string;
 }
 
 export class CreateCommunityDto extends UpdateCommunityDto {
@@ -44,20 +56,41 @@ export class CreateCommunityDto extends UpdateCommunityDto {
 export class PostingRulesDto {
   @IsOptional()
   @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(6)
   @IsIn(["NORMAL", "POLL", "RATING", "LOTTERY", "QNA", "PREDICTION"], { each: true })
   allowedTypes?: string[];
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(4)
   @IsIn(["title", "body", "attachments", "tags"], { each: true })
   requiredFields?: string[];
 
   @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  @MaxLength(160, { each: true })
+  guidelines?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  reviewRequired?: boolean;
+
+  @IsOptional()
   @IsISO8601({ strict: true })
+  @Matches(/^.+T.+(?:Z|[+-]\d{2}:\d{2})$/i, { message: "规则生效时间必须包含时区" })
   effectiveAt?: string;
 }
 
 export class SectionDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  description?: string;
+
+
   @IsOptional()
   @IsString()
   @MaxLength(40)
@@ -80,8 +113,8 @@ export class SectionDto {
 
 export class JoinRequestsDto extends PaginationQueryDto {
   @IsOptional()
-  @IsIn(["PENDING", "APPROVED", "REJECTED", "CANCELLED"])
-  status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+  @IsIn(["PENDING", "APPROVED", "REJECTED", "CANCELLED", "ALL"])
+  status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "ALL";
 }
 
 export class ReviewJoinDto {

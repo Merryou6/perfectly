@@ -1,15 +1,8 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import type { CommunityStatus } from "@perfectly/contracts";
+import { postingCapability, type PostingCommunity } from "./posting-capability";
 import type { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../../modules/auth/current-user.decorator";
-
-interface PostingCommunity {
-  id: number;
-  ownerId: number;
-  memberPostingOnly: boolean;
-  status: CommunityStatus;
-}
 
 @Injectable()
 export class PermissionService {
@@ -50,28 +43,25 @@ export class PermissionService {
   }
 
   async assertCanPost(user: AuthUser, community: PostingCommunity, tx: Prisma.TransactionClient = this.prisma) {
-    if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可发布内容");
-    if (user.role === "ADMIN" || community.ownerId === user.sub) return;
-    const membership = await tx.communityMember.findUnique({
+    const privileged = user.role === "ADMIN" || community.ownerId === user.sub;
+    const membership = community.status === "NORMAL" && !privileged ? await tx.communityMember.findUnique({
       where: { communityId_userId: { communityId: community.id, userId: user.sub } },
       select: { status: true, postingRestricted: true },
-    });
-    if (membership?.postingRestricted) throw new ForbiddenException("你在该社区的发帖权限已受限");
-    if (community.memberPostingOnly && membership?.status !== "APPROVED") {
-      throw new ForbiddenException("加入社区后才能发布帖子");
-    }
+    }) : null;
+    const capability = postingCapability(user, community, membership);
+    if (!capability.allowed) throw new ForbiddenException(capability.reason);
   }
 
-  async canManageCommunity(user: AuthUser, communityId: number) {
+  async canManageCommunity(user: AuthUser, communityId: number, tx: Prisma.TransactionClient = this.prisma) {
     if (user.role === "ADMIN") return true;
 
-    const community = await this.prisma.community.findUnique({
+    const community = await tx.community.findUnique({
       where: { id: communityId },
       select: { ownerId: true },
     });
     if (community?.ownerId === user.sub) return true;
 
-    const membership = await this.prisma.communityMember.findUnique({
+    const membership = await tx.communityMember.findUnique({
       where: {
         communityId_userId: { communityId, userId: user.sub },
       },

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
 import { ArrayMaxSize, IsArray, IsBoolean, IsUUID, IsIn, IsOptional, IsString, MaxLength } from "class-validator";
-import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
+import { ChannelHistoryQueryDto } from "./channel-history.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { ChannelService } from "./channel.service";
@@ -59,6 +59,11 @@ export class ChannelController {
     return this.channels.list(user, communityId, false);
   }
 
+  @Get("channel-directory")
+  directory(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number) {
+    return this.channels.directory(user, communityId);
+  }
+
   @Get("manage/channels")
   all(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number) {
     return this.channels.list(user, communityId, true);
@@ -80,7 +85,7 @@ export class ChannelController {
   }
 
   @Get("channels/:id/messages")
-  history(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("id", ParseIntPipe) id: number, @Query() query: PaginationQueryDto) {
+  history(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("id", ParseIntPipe) id: number, @Query() query: ChannelHistoryQueryDto) {
     return this.channels.history(user, { communityId, id }, query);
   }
 

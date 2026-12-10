@@ -23,6 +23,7 @@ import {
   PublishPageSchemaDto,
   RollbackPageDto,
   SavePageSchemaDto,
+  SuggestCardActionDto,
 } from "./dto/save-page-schema.dto";
 
 @Controller("communities/:communityId/pages/:pageKey")
@@ -58,6 +59,26 @@ export class CommunityPageController {
 
   private viewer(auth?: string) {
     return auth?.startsWith("Bearer ") ? this.auth.authenticate(auth.slice(7)) : undefined;
+  }
+
+  @Get("resources")
+  @UseGuards(JwtAuthGuard)
+  resources(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("pageKey") pageKey: string) {
+    return this.pages.bindingResources(communityId, pageKey, user);
+  }
+
+  @Post("preview-data")
+  @UseGuards(JwtAuthGuard)
+  previewData(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("pageKey") pageKey: string,
+    @Body() dto: SavePageSchemaDto) {
+    return this.pages.previewData(communityId, pageKey, user, dto.schema);
+  }
+
+  @Post("action-suggestion")
+  @UseGuards(JwtAuthGuard)
+  suggestAction(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("pageKey") pageKey: string,
+    @Body() dto: SuggestCardActionDto) {
+    return this.pages.suggestAction(communityId, pageKey, user, dto.card, dto.prompt);
   }
 
   @Get("draft")

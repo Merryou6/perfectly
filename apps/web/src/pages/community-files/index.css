@@ -1,0 +1,33 @@
+.drive-list {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drive-list li {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.drive-quota {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.drive-upload > p {
+  margin: 0;
+}
+
+.drive-list li p {
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}

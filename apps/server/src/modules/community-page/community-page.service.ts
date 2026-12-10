@@ -6,10 +6,10 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type {
-  CommunityPageDraftState,
-  CommunityPageSchema,
-  PageVersionSummary,
-  PublishedCommunityPage,
+  BackendCommunityPageDraftState as CommunityPageDraftState,
+  BackendCommunityPageSchema as CommunityPageSchema,
+  BackendPageVersionSummary as PageVersionSummary,
+  BackendPublishedCommunityPage as PublishedCommunityPage,
 } from "@perfectly/contracts";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { Prisma } from "../../generated/prisma/client";
@@ -116,12 +116,23 @@ export class CommunityPageService {
           },
         },
         versions: {
+          where: { publishedAt: null },
           orderBy: { versionNo: "desc" },
           take: 12,
           select: versionSelect,
         },
       },
     });
+
+    // Draft attempts must not use up the history reserved for published releases.
+    const publishedVersions = page ? await this.prisma.communityPageVersion.findMany({
+      where: { pageId: page.id, publishedAt: { not: null } },
+      orderBy: { versionNo: "desc" },
+      take: 12,
+      select: versionSelect,
+    }) : [];
+    const versionsById = new Map([...(page?.versions ?? []), ...publishedVersions].map((version) => [version.id, version]));
+    const versions = [...versionsById.values()].sort((a, b) => b.versionNo - a.versionNo);
 
     const fallback = defaultCommunityPageSchema(community);
     const publishedSchema = page?.currentVersion?.schemaJson
@@ -145,8 +156,74 @@ export class CommunityPageService {
               publishedAt: page.currentVersion.publishedAt.toISOString(),
             }
           : null,
-      versions: page?.versions.map((version) => this.toVersionSummary(version)) ?? [],
+      versions: versions.map((version) => this.toVersionSummary(version)),
     };
+  }
+
+  async bindingResources(communityId: number, pageKey: string, user: AuthUser) {
+    await this.permissions.assertCanManageCommunity(user, communityId);
+    this.validatePageKey(pageKey);
+    const [fields, leaderboards, sections] = await Promise.all([
+      this.prisma.customField.findMany({ where: { communityId, active: true, public: true }, select: { id: true, name: true } }),
+      this.prisma.leaderboard.findMany({ where: { communityId, active: true, field: { active: true, public: true } }, select: { id: true, name: true, public: true } }),
+      this.prisma.section.findMany({ where: { communityId, status: "NORMAL" }, select: { id: true, name: true } }),
+    ]);
+    return { fields, leaderboards, sections };
+  }
+
+  async suggestAction(communityId: number, pageKey: string, user: AuthUser, input: Record<string, unknown>, rawPrompt: string) {
+    const { sections } = await this.bindingResources(communityId, pageKey, user);
+    if (input.type !== "action") throw new BadRequestException("仅动作卡片可以生成动作建议");
+    const prompt = rawPrompt.trim();
+    if (!prompt) throw new BadRequestException("请输入动作需求");
+
+    // Normalize the existing card; ignore its old action, which may be unfinished.
+    const base = validateCommunityPageSchema({ version: 1, theme: { accent: "forest" },
+      cards: [{ ...input, action: "browse-posts", actionParams: undefined }] });
+    const current = base.cards[0];
+    const posts = await this.prisma.post.findMany({ where: { communityId, status: "PUBLISHED" },
+      select: { id: true, title: true, sectionId: true }, orderBy: { id: "desc" }, take: 20 });
+    const guidance = {
+      "browse-posts": "定位到本社区帖子列表，不写入数据",
+      "publish-post": "打开本社区发帖表单；真正发布仍需用户另行确认和具备发帖权限",
+      "join-community": "发起本社区加入流程；登录和成员规则仍由服务端校验",
+      "filter-posts": "按本社区目标分区筛选；必须提供 sectionId",
+      "view-post": "打开本社区公开帖子；必须提供 postId",
+      refresh: "重新读取所绑定数据；必须已有合法绑定",
+    };
+    try {
+      const result = await this.ai.generate("CARDS",
+        "只返回 JSON {action,actionParams?,summary,unsupported?}。为指定卡片生成一个现有白名单动作，不生成页面或代码，不发布或执行动作。只引用所给资源 ID，不能满足时 action=null 并说明。actionParams 只能包含 postId 和 sectionId。不得声称授予任何权限。",
+        { purpose: "card-action", request: prompt, pageKey, card: current, actions: guidance, resources: { sections, posts } },
+      ) as { action?: unknown; actionParams?: unknown; summary?: unknown; unsupported?: unknown } | null;
+      if (typeof result?.summary !== "string" || !result.summary.trim() || result.summary.length > 255) {
+        throw new AiRequestError("INVALID_OUTPUT", "模型没有生成有效动作说明");
+      }
+      const summary = result.summary.trim();
+      const unsupported = Array.isArray(result.unsupported)
+        ? result.unsupported.filter((item): item is string => typeof item === "string").slice(0, 10).map((item) => item.slice(0, 160)) : [];
+      const model = this.ai.metadata("CARDS");
+      if (result.action === null && unsupported.length) return { status: "UNSUPPORTED", summary, unsupported, model };
+      const suggested = validateCommunityPageSchema({ ...base, cards: [{ ...current, enabled: true,
+        action: result.action, actionParams: result.actionParams }] });
+      await this.resources.validate(communityId, suggested);
+      const { action, actionParams } = suggested.cards[0];
+      if (!action) throw new AiRequestError("INVALID_OUTPUT", "模型没有生成有效动作");
+      return { status: "DRAFT", action, actionParams, summary, unsupported, model, scope: guidance[action] };
+    } catch (error) {
+      if (error instanceof AiRequestError) throw new ServiceUnavailableException(error.message);
+      throw error;
+    }
+  }
+
+  async previewData(communityId: number, pageKey: string, user: AuthUser, input: unknown) {
+    await this.permissions.assertCanManageCommunity(user, communityId);
+    this.validatePageKey(pageKey);
+    const schema = validateCommunityPageSchema(input);
+    await this.resources.validate(communityId, schema);
+    return Promise.all(schema.cards.filter((card) => card.binding && card.enabled !== false).map(async (card) => ({
+      cardId: card.id, data: await this.resources.data(communityId, card, 1, user, true),
+    })));
   }
 
   async saveDraft(
@@ -243,7 +320,7 @@ export class CommunityPageService {
     ]);
     try {
       const output = await this.ai.generate("CARDS",
-        "仅返回 JSON {schema, summary:string, unsupported:string[]}。schema 为 {version:1,theme:{accent:forest|ocean|amber},layout?:{type:stack|grid,columns:1|2|3},cards:[{id,type:hero|notice|stats|action,title,body,action,access?:public|members,binding?:{source:community|posts|members|leaderboard|custom-fields,resourceId?,sectionId?,order?,limit?,fields?,hideWhenEmpty?},actionParams?:{postId?,sectionId?}}]}。动作允许 publish-post,join-community,browse-posts,view-post,refresh,filter-posts。不要输出 HTML、CSS 或 JavaScript。超出能力时用 unsupported 说明，不虚构资源标识。",
+        "仅返回 JSON {schema, summary:string, unsupported:string[]}。schema 为 {version:1,theme:{accent:forest|ocean|amber},layout?:{type:stack|grid,columns:1|2|3},cards:[{id,type:hero|notice|stats|action,title,body,action,enabled?:boolean,access?:public|members,binding?:{source:community|posts|members|leaderboard|custom-fields,resourceId?,sectionId?,query?,order?,limit?,fields?,hideWhenEmpty?},actionParams?:{postId?,sectionId?}}]}。动作允许 publish-post,join-community,browse-posts,view-post,refresh,filter-posts。不要输出 HTML、CSS 或 JavaScript。超出能力时用 unsupported 说明，不虚构资源标识。",
         { request: prompt, pageKey, base: source, resources: { boards, fields, sections } },
       ) as { schema?: unknown; summary?: unknown; unsupported?: unknown } | null;
       if (typeof output?.summary !== "string" || !output.summary.trim() || output.summary.length > 255) {
@@ -285,7 +362,7 @@ export class CommunityPageService {
     const schema = validateCommunityPageSchema(dto.schema ?? version?.schemaJson ?? page.draftSchema ?? published
       ?? defaultCommunityPageSchema(page.community));
     await this.resources.validate(page.communityId, schema);
-    const data = await Promise.all(schema.cards.map(async (card) => ({
+    const data = await Promise.all(schema.cards.filter((card) => card.binding && card.enabled !== false).map(async (card) => ({
       cardId: card.id, data: await this.resources.data(page.communityId, card, 1, user, true),
     })));
     return { schema, data, diff: this.diff(published ? validateCommunityPageSchema(published) : null, schema) };
@@ -310,11 +387,16 @@ export class CommunityPageService {
   }
 
   async versionDetail(user: AuthUser, pageId: number, versionId: number) {
-    const page = await this.managedPage(user, pageId);
+    await this.managedPage(user, pageId);
     const version = await this.version(pageId, versionId);
     const schema = validateCommunityPageSchema(version.schemaJson);
-    const baseline = page.currentVersion?.schemaJson;
-    return { ...version, schema, diff: this.diff(baseline ? validateCommunityPageSchema(baseline) : null, schema) };
+    const previous = await this.prisma.communityPageVersion.findFirst({
+      where: { pageId, versionNo: { lt: version.versionNo }, publishedAt: { not: null } },
+      orderBy: { versionNo: "desc" }, select: { versionNo: true, schemaJson: true },
+    });
+    const baseline = previous ? validateCommunityPageSchema(previous.schemaJson) : null;
+    return { ...version, schema, previous: previous && baseline ? { versionNo: previous.versionNo, schema: baseline } : null,
+      diff: this.diff(baseline, schema) };
   }
 
   async publishVersion(user: AuthUser, pageId: number, dto: PublishVersionDto) {

@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from "react";
+import type { ContentAttachment, PageResult, UploadedFile } from "@perfectly/contracts";
+import { request } from "@/services/request";
+import { getSessionToken } from "@/services/session-storage";
+import { mediaUrl } from "@/services/live-post-contract";
+import { DoodleEditor } from "./DoodleEditor";
+import { VoiceRecorder } from "./VoiceRecorder";
+import "./media.css";
+
+const maxBytes = 64 * 1024 * 1024;
+const accept = ".png,.jpg,.jpeg,.gif,.webp,.mp4,.mov,.m4v,.m4a,.webm,.mp3,.wav,.ogg,.opus";
+const validExtension = /\.(png|jpe?g|gif|webp|mp4|mov|m4v|m4a|webm|mp3|wav|ogg|opus)$/i;
+
+function processingPause(signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) { reject(signal.reason); return; }
+    const abort = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, 1500);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+export function useLivePostMedia(communityId: number, purpose: "POST" | "COMMENT" | "CLOUD" | "CHANNEL" = "POST") {
+  const [files, setFiles] = useState<ContentAttachment[]>([]);
+  const [phase, setPhase] = useState<"upload" | "process" | null>(null);
+  const [error, setError] = useState("");
+  const operation = useRef<AbortController>();
+  const clear = () => {
+    operation.current?.abort();
+    operation.current = undefined;
+    setFiles([]);
+    setPhase(null);
+    setError("");
+  };
+  useEffect(() => () => {
+    operation.current?.abort();
+    operation.current = undefined;
+  }, []);
+
+  const upload = async (inputs: File[], doodle?: { reusable: boolean; originalId?: string }) => {
+    if (!communityId || operation.current || !inputs.length) return;
+    const maxFiles = purpose === "COMMENT" || purpose === "CHANNEL" ? 20 : 100;
+    if (files.length + inputs.length > maxFiles) { setError(`最多 ${maxFiles} 个附件`); return; }
+    const invalid = inputs.find((file) => !file.size || file.size > maxBytes || !(validExtension.test(file.name) || ((purpose === "CLOUD" || purpose === "CHANNEL") && /\.(pdf|zip)$/i.test(file.name))));
+    if (invalid) { setError(`${invalid.name}：请选择支持的非空图片、音频或视频（不超过 64 MB）`); return; }
+    const controller = new AbortController();
+    const { signal } = controller;
+    operation.current = controller;
+    const token = getSessionToken();
+    const checkSession = () => {
+      if (!token || getSessionToken() !== token) throw new Error("登录状态已变化，请重新选择附件");
+    };
+    setError("");
+    const failures: string[] = [];
+    try {
+      for (const input of inputs) {
+        if (signal.aborted) break;
+        try {
+          checkSession();
+          setPhase("upload");
+          const data = new FormData();
+          data.set("file", input);
+          data.set("purpose", purpose);
+          data.set("communityId", String(communityId));
+          if (doodle) {
+            data.set("doodle", "true");
+            data.set("reusable", String(doodle.reusable));
+            if (doodle.originalId) data.set("originalId", doodle.originalId);
+          }
+          let file = await request<UploadedFile>({ path: "/files", method: "POST", data, auth: true, signal });
+          const deadline = Date.now() + 120000;
+          while (file.status === "PROCESSING" && Date.now() < deadline) {
+            setPhase("process");
+            await processingPause(signal);
+            checkSession();
+            file = await request<UploadedFile>({ path: `/files/${encodeURIComponent(file.id)}`, auth: true, signal });
+          }
+          checkSession();
+          if (file.status !== "READY") throw new Error(file.error || "处理未完成，请重试");
+          if (!["PUBLISHED", "PENDING"].includes(file.reviewStatus)) throw new Error("文件未通过审核");
+          if (!signal.aborted) setFiles((current) => [...current, file]);
+        } catch (err) {
+          if (!signal.aborted) failures.push(`${input.name}：${err instanceof Error ? err.message : "上传失败"}`);
+        }
+      }
+      if (!signal.aborted) setError(failures.join("；"));
+    } finally {
+      if (operation.current === controller) { operation.current = undefined; setPhase(null); }
+    }
+  };
+  return { files, setFiles, phase, error, upload, clear, communityId, cloud: purpose === "CLOUD", channel: purpose === "CHANNEL", remove: (id: string) => setFiles((current) => current.filter((file) => file.id !== id)) };
+}
+
+export function LiveAttachment({ file }: { file: ContentAttachment }) {
+  const [playbackError, setPlaybackError] = useState(false);
+  const src = mediaUrl(__API_BASE__, file);
+  if (!src) return <p className="muted">{file.name} · 暂不可查看</p>;
+  if (file.kind === "IMAGE") return <img className="live-post-attachment" src={src} alt={file.name} loading="lazy" />;
+  if (file.kind === "VIDEO") return <video className="live-post-attachment" src={src} aria-label={file.name} controls playsInline preload="metadata" />;
+  if (file.kind === "AUDIO") return <>
+    <audio className="live-post-attachment" src={src} aria-label={file.name} controls preload="metadata"
+      onError={() => setPlaybackError(true)} onLoadedMetadata={() => setPlaybackError(false)} />
+    {playbackError ? <p className="muted" role="status">无法播放此语音，可尝试<a href={src} download={file.name}>下载原文件</a>。</p> : null}
+  </>;
+  return <a href={src}>{file.name}</a>;
+}
+
+export function LiveAttachmentEditor({ media, disabled, enableTools = false }: {
+  media: ReturnType<typeof useLivePostMedia>; disabled: boolean; enableTools?: boolean;
+}) {
+  const toolsDisabled = disabled || media.phase !== null;
+  return <section className="attachment-editor" aria-label="附件与媒体">
+    <label className="attachment-picker">{media.cloud ? "上传云盘文件" : "添加图片、音频或视频"}
+      <input type="file" aria-label={media.cloud ? "上传云盘文件" : "添加附件"} multiple accept={media.cloud || media.channel ? `${accept},.pdf,.zip` : accept} disabled={disabled || media.phase !== null}
+        onChange={(event) => {
+          const inputs = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          void media.upload(inputs);
+        }} />
+    </label>
+    {enableTools && <div key={media.communityId} className="live-media-tools">
+      <VoiceRecorder disabled={toolsDisabled} onFile={(file) => { if (!toolsDisabled) void media.upload([file]); }} />
+      <details><summary>创建或复用涂鸦</summary><DoodleEditor<string> disabled={toolsDisabled}
+        source={{
+          list: (signal) => request<PageResult<UploadedFile>>({ path: `/files/reusable-doodles?communityId=${media.communityId}&pageSize=50`, signal }).then(({ items }) => items),
+          content: async (id, signal) => {
+            const response = await fetch(`${__API_BASE__}/files/${encodeURIComponent(id)}/content`, { signal });
+            if (!response.ok) throw new Error("该涂鸦已不可用");
+            return response.blob();
+          },
+        }}
+        onFile={(file, doodle) => { if (!toolsDisabled) void media.upload([file], doodle); }} /></details>
+    </div>}
+    <p className="account-field-hint">{media.cloud ? "每个文件最多 64 MB。处理与审核通过后在云盘公开。" : media.channel ? "每个文件最多 64 MB。上传并处理完成后可随消息发送。" : "每个文件最多 64 MB，音频最长 5 分钟。处理完成后可随帖发布。"}</p>
+    {media.phase ? <p role="status">{media.phase === "upload" ? "正在上传…" : "正在处理媒体…"}</p> : null}
+    {media.error ? <p className="form-error" role="alert">{media.error}</p> : null}
+    {media.files.length ? <ol className="attachment-items">
+      {media.files.map((file) => <li className="attachment-item" key={file.id}>
+        <div className="attachment-item__heading"><strong>{file.name}</strong>
+          {media.cloud ? <small>{(file as UploadedFile).reviewStatus === "PENDING" ? "待审核" : "上传成功"}</small>
+            : <button type="button" className="secondary-button" disabled={disabled || media.phase !== null}
+              onClick={() => media.remove(file.id)} aria-label={`移除 ${file.name}`}>移除</button>}
+        </div>
+      </li>)}
+    </ol> : null}
+  </section>;
+}

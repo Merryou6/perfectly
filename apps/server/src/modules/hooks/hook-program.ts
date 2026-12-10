@@ -3,7 +3,22 @@ import { BadRequestException } from "@nestjs/common";
 export const hookEvents = ["USER_ONLINE", "BEFORE_POST_VIEW", "AFTER_POST_VIEW", "AFTER_POST_PUBLISH", "AFTER_COMMENT"] as const;
 export type HookEvent = typeof hookEvents[number];
 
-const communityFields = ["community.id", "community.name", "event.time", "actor.id", "actor.role"] as const;
+const communityFields = ["community.id", "community.name", "community.status", "community.memberPostingOnly",
+  "event.time", "actor.id", "actor.role", "actor.signedIn", "actor.communityRole"] as const;
+
+export function contextFieldType(field: string): "number" | "boolean" | "string" {
+  if (field.endsWith(".id") || field.endsWith("Id")) return "number";
+  if (field === "actor.signedIn" || field === "community.memberPostingOnly") return "boolean";
+  return "string";
+}
+
+export const hookEventDescription: Record<HookEvent, string> = {
+  USER_ONLINE: "用户登录时，在其已加入的社区触发。",
+  BEFORE_POST_VIEW: "返回公开帖子详情前触发；拒绝仅影响详情接口，不会隐藏列表、搜索结果或已公开的关联内容。",
+  AFTER_POST_VIEW: "成功读取公开帖子详情后触发，包括访客浏览。",
+  AFTER_POST_PUBLISH: "帖子首次通过审核并公开时触发。",
+  AFTER_COMMENT: "评论首次公开时触发。",
+};
 const postFields = ["post.id", "post.authorId", "post.type"] as const;
 const commentFields = ["comment.id", "comment.authorId"] as const;
 export const contextFields = {
@@ -40,6 +55,8 @@ export function validateProgram(event: HookEvent, input: unknown): HookProgram {
     }
     if (value !== null && typeof value !== "boolean" && !(typeof value === "number" && Number.isFinite(value))
       && !(typeof value === "string" && value.length <= 255)) throw new BadRequestException("条件值必须是基础类型");
+    const expected = contextFieldType(field);
+    if (value !== null && typeof value !== expected) throw new BadRequestException(`条件字段 ${field} 需要 ${expected} 类型`);
     if ((op === "gt" || op === "lt") && typeof value !== "number") throw new BadRequestException("数值比较需使用数字");
     if (op === "contains" && typeof value !== "string") throw new BadRequestException("包含比较需使用文本");
     return { field, op, value };

@@ -82,3 +82,48 @@ test("已删除帖子无法查询、修改或再次删除", async () => {
   });
   assert.equal(post.updateMany.mock.callCount(), 0);
 });
+
+function editable({ restricted = false, rules = {}, status = "PUBLISHED", priorPublication = false } = {}) {
+  const authorData = { id: author.sub };
+  const record = { id: postId, authorId: author.sub, author: authorData, communityId, sectionId: 5, status, postType: "POLL",
+    title: "原标题", body: "原正文", updatedAt: new Date(), tags: [], attachments: [], _count: { comments: 0 },
+    special: { config: { topic: "活动主题", options: [{ id: 1, label: "方案" }] }, _count: { entries: 0 }, closedAt: null } };
+  const tx = {
+    post: { findUnique: async () => record, findUniqueOrThrow: async () => ({ ...record, status: "PUBLISHED" }), updateMany: mock.fn(() => ({ count: 1 })) },
+    section: { findFirst: async () => ({ postingRules: rules }) },
+    community: { findUnique: async () => ({ id: communityId, ownerId: 24, status: "NORMAL" }) },
+    communityMember: { findUnique: async () => ({ postingRestricted: restricted }) },
+  };
+  const prisma = { ...tx, $transaction: async (fn: (client: typeof tx) => unknown) => await fn(tx) } as unknown as PrismaService;
+  const moderation = {
+    evaluate: mock.fn(async (_ref: unknown, _input: unknown) => ({ verdict: "PASS" })),
+    forSection: ({ verdict }: { verdict: string }) => ({ verdict }),
+    contentStatus: () => "PUBLISHED",
+    isFirstPublication: mock.fn(async () => !priorPublication),
+    record: mock.fn(async () => {}),
+    dispatchPublication: mock.fn(),
+  };
+  const files = { attachable: async () => [] } as unknown as FileService;
+  const service = new PostsService(prisma, new PermissionService(prisma), files, moderation as unknown as ModerationService, {} as HookService);
+  return { service, moderation, tx };
+}
+
+test("编辑时重查发帖权限与分区必填规则", async () => {
+  const restricted = editable({ restricted: true });
+  await assert.rejects(restricted.service.update(author, postId, { body: "修改正文" }), ForbiddenException);
+  const requiresTitle = editable({ rules: { requiredFields: ["title"] } });
+  await assert.rejects(requiresTitle.service.update(author, postId, { title: "", body: "修改正文" }), /该分区要求填写标题/);
+  assert.equal(requiresTitle.tx.post.updateMany.mock.callCount(), 0);
+});
+
+test("首次获审通过的帖子编辑触发发布事件，已发过的帖子不重复触发", async () => {
+  const first = editable({ status: "PENDING" });
+  await first.service.update(author, postId, { body: "修改正文" });
+  assert.equal(first.moderation.dispatchPublication.mock.callCount(), 1);
+  assert.deepEqual(first.moderation.evaluate.mock.calls[0].arguments[1], {
+    title: "原标题", body: "修改正文", attachments: [], activityText: ["活动主题", "方案"],
+  });
+  const already = editable({ status: "PENDING", priorPublication: true });
+  await already.service.update(author, postId, { body: "再修改正文" });
+  assert.equal(already.moderation.dispatchPublication.mock.callCount(), 0);
+});

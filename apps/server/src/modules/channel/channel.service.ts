@@ -4,12 +4,13 @@ import { JwtService } from "@nestjs/jwt";
 import { EventEmitter } from "node:events";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { pagination } from "../../common/query";
-import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
+import type { ChannelHistoryQueryDto } from "./channel-history.dto";
 import { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 import { attachmentData, FileService } from "../file/file.service";
 import { ModerationService } from "../moderation/moderation.service";
+import { issueVoiceIce } from "./voice-ice";
 
 const author = { select: { id: true, username: true, displayName: true, avatarUrl: true } };
 const messageInclude = {
@@ -57,6 +58,15 @@ export class ChannelService {
     });
   }
 
+  canManage(user: AuthUser, communityId: number) {
+    return this.permissions.canManageCommunity(user, communityId);
+  }
+
+  async directory(user: AuthUser, communityId: number) {
+    const canManage = await this.canManage(user, communityId);
+    return { items: await this.list(user, communityId, canManage), canManage };
+  }
+
   async save(user: AuthUser, communityId: number, dto: ChannelInput, id?: number) {
     await this.permissions.assertCanManageCommunity(user, communityId);
     const name = dto.name?.trim();
@@ -97,14 +107,16 @@ export class ChannelService {
       token: this.jwt.sign({ ...user, channelId: key.id, communityId: key.communityId }, { audience: "channel", expiresIn: "45s" }),
       path: `/ws/communities/${key.communityId}/channels/${key.id}`,
       expiresIn: 45, kind: channel.kind,
-      iceServers: this.config.get<string>("WEBRTC_ICE_URLS", "").split(",").map((url) => url.trim())
-        .filter((url) => /^(?:stun|stuns|turn|turns):/.test(url)).map((urls) => ({
-          urls, ...(/^turns?:/.test(urls) ? {
-            username: this.config.get<string>("WEBRTC_TURN_USERNAME"),
-            credential: this.config.get<string>("WEBRTC_TURN_CREDENTIAL"),
-          } : {}),
-        })),
     };
+  }
+
+  voiceIce(user: AuthUser, key: ChannelKey) {
+    return issueVoiceIce(
+      this.config.get<string>("WEBRTC_ICE_URLS", ""),
+      this.config.get<string>("WEBRTC_TURN_SECRET"),
+      this.config.get<string>("WEBRTC_TURN_TTL_SECONDS"),
+      { userId: user.sub, roomId: key.id },
+    );
   }
 
   async authenticate(token: string, key: ChannelKey) {
@@ -122,16 +134,25 @@ export class ChannelService {
     return { sub: user.sub, sessionId: user.sessionId, ...session.user };
   }
 
-  async history(user: AuthUser, key: ChannelKey, query: PaginationQueryDto) {
+  async history(user: AuthUser, key: ChannelKey, query: ChannelHistoryQueryDto) {
     const channel = await this.access(user, key);
     if (channel.kind === "VOICE") throw new BadRequestException("语音频道没有文字消息");
+    const { beforeId } = query;
+    if (beforeId !== undefined && query.page !== undefined) throw new BadRequestException("不能同时指定历史页码与游标");
     const { page, pageSize, skip } = pagination(query);
     const where = { channelId: key.id, status: "PUBLISHED" as const };
-    const [items, total] = await this.prisma.$transaction([
-      this.prisma.channelMessage.findMany({ where, orderBy: { id: "desc" }, include: messageInclude, skip, take: pageSize }),
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.channelMessage.findMany({
+        // A strict ID boundary works even if moderation hides the cursor message itself.
+        where: beforeId === undefined ? where : { ...where, id: { lt: beforeId } },
+        orderBy: { id: "desc" }, include: messageInclude,
+        skip: beforeId === undefined ? skip : undefined, take: pageSize + 1,
+      }),
       this.prisma.channelMessage.count({ where }),
     ]);
-    return { items: items.map((message) => describeMessage(message, key)), total, page, pageSize };
+    const items = rows.slice(0, pageSize);
+    return { items: items.map((message) => describeMessage(message, key)), total, page, pageSize,
+      nextBeforeId: rows.length > pageSize ? items[items.length - 1].id : null };
   }
 
   async send(user: AuthUser, key: ChannelKey, input: MessageInput, editId?: number) {

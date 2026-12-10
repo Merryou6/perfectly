@@ -1,94 +1,163 @@
-import { useEffect, useState } from "react";
-import Taro, { useRouter } from "@tarojs/taro";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
-import { ArrowLeft, LoaderCircle, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
-import { request } from "@/services/request";
+import { LiveAttachment } from "@/components/media/LivePostMedia";
+import { MediaAttachment } from "@/components/media/MediaAttachment";
+import { postsApi, postExtensionsApi, interactionsAvailable } from "@/services/api";
+import { backOrHome, confirmAction, openPublicProfile, useSignedInRoute } from "@/services/navigation";
+import { socialAvailable } from "@/services/social";
+import { customizationAvailable } from "@/services/customization";
+import { ApiError } from "@/services/transport";
+import { PageFrame } from "@/components/PageFrame";
+import { PageState } from "@/components/PageState";
+import { PostTags } from "@/components/PostTags";
+import { SessionState } from "@/components/SessionState";
 import { useAuthStore } from "@/store/auth";
 import type { Post } from "@/types";
 import { fullDate } from "@/utils/date";
+import { postRestriction } from "@/utils/posts";
+import { PostInteractions } from "./PostInteractions";
 import "./index.css";
 
 export default function PostDetailPage() {
-  const router = useRouter();
-  const id = Number(router.params.id);
-  const { user } = useAuthStore();
+  const { params } = useRouter();
+  const token = useAuthStore((state) => state.token);
+  const id = Number(params.id);
+  return params.mine === "1"
+    ? <OwnPostDetail key={`${id}:${token}`} id={id} params={params} />
+    : <PostDetail key={`${id}:${token}`} id={id} token={token} showComments={params.comments === "1"} />;
+}
+
+function OwnPostDetail({ id, params }: { id: number; params: ReturnType<typeof useRouter>["params"] }) {
+  const signedIn = useSignedInRoute("/pages/post-detail/index", params);
+  const token = useAuthStore((state) => state.token);
+  return signedIn ? <PostDetail id={id} token={token} own /> : <SessionState allowSwitch />;
+}
+
+function PostDetail({ id, token, own = false, showComments = false }: {
+  id: number; token: string; own?: boolean; showComments?: boolean;
+}) {
+  const { user, loading: restoringSession } = useAuthStore();
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [visible, setVisible] = useState(true);
+  const request = useRef<AbortController>();
+  const deletion = useRef<AbortController>();
+  const sameSession = () => token === useAuthStore.getState().token;
+  const current = (controller: AbortController) => !controller.signal.aborted && sameSession();
 
   const loadPost = async () => {
-    if (!Number.isFinite(id)) {
+    request.current?.abort();
+    if (!sameSession()) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setPost(null);
+    if (!Number.isSafeInteger(id) || id < 1) {
       setError("帖子不存在");
+      setUnavailable(true);
       setLoading(false);
       return;
     }
     setLoading(true);
     setError("");
+    setUnavailable(false);
+    setDenied(false);
     try {
-      const result = await request<Post>({ path: `/posts/${id}` });
+      const result = own ? await postExtensionsApi.ownDetail(id, controller.signal) : await postsApi.get(id, controller.signal);
+      if (!current(controller)) return;
+      if (!own && result.status !== "PUBLISHED") {
+        setPost(null);
+        setUnavailable(true);
+        setError("帖子当前不可访问");
+        return;
+      }
       setPost(result);
     } catch (err) {
+      if (!current(controller)) return;
+      setPost(null);
+      setUnavailable(err instanceof ApiError && err.statusCode === 404);
+      setDenied(err instanceof ApiError && err.statusCode === 403);
       setError(err instanceof Error ? err.message : "帖子加载失败");
     } finally {
-      setLoading(false);
+      if (current(controller)) setLoading(false);
+      if (request.current === controller) request.current = undefined;
     }
   };
 
+  useDidShow(() => setVisible(true));
+  useDidHide(() => {
+    setVisible(false);
+    setPost(null);
+    setLoading(true);
+    request.current?.abort();
+    deletion.current?.abort();
+  });
+  useLayoutEffect(() => () => {
+    request.current?.abort();
+    deletion.current?.abort();
+  }, []);
   useEffect(() => {
-    void loadPost();
-  }, [id]);
+    if (visible && !restoringSession) void loadPost();
+    return () => { request.current?.abort(); };
+  }, [visible, restoringSession, id, own, token]);
 
-  const goBack = () => {
-    Taro.navigateBack({
-      fail: () => Taro.reLaunch({ url: "/pages/feed/index" }),
-    });
-  };
+  const owner = Boolean(post && user?.id === post.author.id);
+  const restriction = post ? postRestriction(post) : "";
+  const canEdit = visible && !restoringSession && owner && !restriction && !loading && !error;
 
   const removePost = async () => {
-    if (!post) return;
-    const result = await Taro.showModal({
-      title: "删除帖子",
-      content: "删除后无法恢复，确定继续吗？",
-      confirmText: "删除",
-      confirmColor: "#B94D31",
-    });
-    if (!result.confirm) return;
-
+    if (!post || !canEdit || deletion.current || !sameSession()) return;
+    const controller = new AbortController();
+    deletion.current = controller;
     setDeleting(true);
+    setDeleteError("");
     try {
-      await request<null>({
-        path: `/posts/${post.id}`,
-        method: "DELETE",
-        auth: true,
+      const confirmed = await confirmAction({
+        title: "删除帖子",
+        content: "删除后无法恢复，确定继续吗？",
+        confirmText: "删除",
+        confirmColor: "#B94D31",
       });
+      if (!confirmed || !current(controller)) return;
+      await postsApi.remove(post.id, controller.signal);
+      if (!current(controller)) return;
+      setPost(null);
+      setUnavailable(true);
+      setError("帖子已删除");
       Taro.showToast({ title: "帖子已删除", icon: "none" });
-      Taro.redirectTo({ url: "/pages/feed/index" });
+      backOrHome();
     } catch (err) {
-      Taro.showToast({
-        title: err instanceof Error ? err.message : "删除失败",
-        icon: "none",
-      });
+      if (current(controller)) setDeleteError(err instanceof Error ? err.message : "删除失败");
     } finally {
-      setDeleting(false);
+      if (deletion.current === controller) {
+        deletion.current = undefined;
+        if (sameSession()) setDeleting(false);
+      }
     }
   };
 
   return (
-    <View className="page-frame detail-page">
+    <PageFrame className="detail-page">
       <View className="detail-topbar">
-        <button type="button" className="icon-button" onClick={goBack} aria-label="返回">
+        <button type="button" className="icon-button" onClick={backOrHome} aria-label="返回">
           <ArrowLeft size={18} />
         </button>
         <Text className="detail-topbar__title">帖子详情</Text>
-        {post && user?.id === post.author.id ? (
+        {post && canEdit ? (
           <View className="detail-actions">
             <button
               type="button"
               className="icon-button"
-              onClick={() => Taro.navigateTo({ url: `/pages/publish/index?id=${post.id}` })}
+              onClick={() => Taro.navigateTo({ url: `/pages/publish/index?id=${post.id}&returnToDetail=1` })}
               aria-label="编辑帖子"
+              disabled={deleting}
             >
               <Pencil size={17} />
             </button>
@@ -108,47 +177,59 @@ export default function PostDetailPage() {
       </View>
 
       <View className="detail-layout">
-        {loading ? (
-          <View className="detail-state">
-            <LoaderCircle className="spin" size={24} />
-            <Text>正在打开这篇帖子</Text>
-          </View>
+        {loading || restoringSession || !visible ? (
+          <PageState kind="loading" message="正在打开这篇帖子" />
         ) : error || !post ? (
-          <View className="detail-state">
-            <Text className="detail-state__title">没有找到这篇帖子</Text>
-            <Text className="detail-state__copy">{error || "它可能已经被删除"}</Text>
-            <button type="button" className="secondary-button" onClick={loadPost}>
-              <RotateCcw size={16} />
-              重试
-            </button>
-          </View>
+          <PageState kind="error" title={denied ? "帖子访问被拒绝" : unavailable ? "帖子不可访问" : "帖子暂时没有加载出来"}
+            message={error} retry={unavailable ? undefined : loadPost}
+            action={{ label: "返回浏览", run: backOrHome }} />
         ) : (
           <View className="detail-article">
             <View className="detail-author">
-              <Avatar name={post.author.displayName} size="large" />
+              <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="large" />
               <View className="detail-author__copy">
-                <Text className="detail-author__name">{post.author.displayName}</Text>
-                <Text className="detail-author__meta">@{post.author.username}</Text>
+                {socialAvailable && user ? (
+                  <button type="button" className="text-button detail-author__name" onClick={() => openPublicProfile(post.author.id)}>
+                    {post.author.displayName}
+                  </button>
+                ) : <Text className="detail-author__name">{post.author.displayName}</Text>}
+                <Text className="detail-author__meta">@{post.author.username}
+                  <Text className="detail-date">{fullDate(post.createdAt)}</Text>
+                </Text>
               </View>
+              {customizationAvailable ? <button type="button" className="secondary-button detail-author__card" onClick={() =>
+                void Taro.navigateTo({ url: `/pages/customization/index?communityId=${post.community.id}&userId=${post.author.id}` })}>社区资料卡片</button> : null}
             </View>
 
-            <Text className="detail-date">{fullDate(post.createdAt)}</Text>
             <View className="detail-context">
               <Text className="detail-context__community">{post.community.name}</Text>
               <Text className="detail-context__divider">/</Text>
-              <Text>{post.section.name}</Text>
+              <Text>{post.section.name}{post.section.status === "ARCHIVED" ? "（已归档）" : ""}</Text>
             </View>
-            {post.title ? <Text className="detail-title">{post.title}</Text> : null}
-            <Text className="detail-content">{post.body}</Text>
-
-            <View className="detail-end">
-              <View className="detail-end__line" />
-              <Text>END OF POST</Text>
-              <View className="detail-end__line" />
-            </View>
+            {post.title ? <h1 className="detail-title">{post.title}</h1> : null}
+            {owner && restriction ? <p className="detail-restriction">{restriction}</p> : null}
+            {own && post.moderation ? <p className="detail-restriction">{post.moderation.reason}</p> : null}
+            {post.tags?.length ? <div className="detail-tags"><PostTags tags={post.tags} /></div> : null}
+            {deleteError ? <p className="form-error" role="alert">{deleteError}</p> : null}
+            {post.body ? <Text className="detail-content">{post.body}</Text> : null}
+            {post.liveAttachments?.length ? (
+              <section className="post-attachments" aria-label="帖子附件">
+                {post.liveAttachments.map((file) => <LiveAttachment key={file.id} file={file} />)}
+              </section>
+            ) : null}
+            {post.attachments?.length ? (
+              <section className="post-attachments" aria-label="帖子附件">
+                {post.attachments.map(({ fileId, altText, file }) =>
+                  <MediaAttachment key={fileId} file={file} altText={altText} active={visible} />,
+                )}
+              </section>
+            ) : null}
+            {interactionsAvailable && visible && post.status === "PUBLISHED" && !restoringSession ? (
+              <PostInteractions key={`${post.id}:${token}`} post={post} showComments={showComments} />
+            ) : null}
           </View>
         )}
       </View>
-    </View>
+    </PageFrame>
   );
 }

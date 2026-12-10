@@ -1,13 +1,29 @@
+import type { SectionPostingRules } from "./management";
+import type { ContentModerationNotice } from "./moderation";
+import type { SpecialPostConfig, SpecialPostInput } from "./special-posts";
+import type { CardBinding, CardGenerationAudit, CardInteraction } from "./community-cards";
+export type * from "./management";
+export type * from "./moderation";
+export type * from "./social";
+export type * from "./special-posts";
+export type * from "./drive";
+export type * from "./channel";
+export type * from "./customization";
+export type * from "./community-cards";
+export type * from "./event-hooks";
+export type * from "./statistics";
+
 export type UserRole = "USER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "DISABLED" | "DELETED";
 export type CommunityStatus = "NORMAL" | "FROZEN" | "ARCHIVED";
 export type CommunityMemberRole = "ADMIN" | "MEMBER";
 export type CommunityMemberStatus = "PENDING" | "APPROVED" | "REJECTED" | "LEFT";
+export type SectionStatus = "NORMAL" | "ARCHIVED";
 export type JoinRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
-export type PostStatus = "PENDING" | "PUBLISHED" | "HIDDEN" | "DELETED";
+export type PostStatus = "PENDING" | "PUBLISHED" | "HIDDEN" | "DELETED" | "REJECTED";
 export type PageVersionStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type CommunityPageAccent = "forest" | "ocean" | "amber";
-export type CommunityCardType = "hero" | "notice" | "stats" | "action";
+export type CommunityCardType = "hero" | "notice" | "stats" | "action" | "data";
 export type CommunityCardAction =
   | "publish-post"
   | "join-community"
@@ -40,6 +56,7 @@ export interface UserSummary {
   username: string;
   displayName: string;
   avatarUrl: string | null;
+  avatarFileId?: number | null;
 }
 
 export interface User extends UserSummary {
@@ -56,9 +73,19 @@ export interface AuthSession {
   user: User;
 }
 
+export interface LoginInput {
+  username: string;
+  password: string;
+}
+
+export interface RegisterInput extends LoginInput {
+  displayName?: string;
+}
+
 export interface UpdateProfileInput {
   displayName?: string;
   avatarUrl?: string | null;
+  avatarFileId?: number | null;
 }
 
 export interface ChangePasswordInput {
@@ -71,6 +98,8 @@ export interface SectionSummary {
   communityId: number;
   name: string;
   sortOrder: number;
+  description?: string | null;
+  postingRules?: SectionPostingRules | null;
 }
 
 export interface CommunitySummary {
@@ -95,20 +124,33 @@ export interface ViewerMembership {
   id: number;
   role: CommunityMemberRole;
   status: CommunityMemberStatus;
+  exitReason?: "VOLUNTARY" | "REMOVED";
+  postingRestricted?: boolean;
 }
 
 export interface ViewerJoinRequest {
   id: number;
   status: JoinRequestStatus;
   createdAt: string;
+  reason?: string | null;
+  resolution?: { reason: string | null; reviewedAt: string };
 }
+
+export type CommunityPostingCapability = { allowed: true } | { allowed: false; reason: string };
 
 export interface CommunityViewerState {
   membership: ViewerMembership | null;
   joinRequest: ViewerJoinRequest | null;
+  posting?: CommunityPostingCapability;
+  leave?: { allowed: boolean; reason?: string };
 }
 
 export interface JoinCommunityResult extends CommunityViewerState {}
+export interface LeaveCommunityResult extends CommunityViewerState {}
+
+export interface JoinCommunityInput {
+  reason?: string;
+}
 
 export interface PostAuthor extends UserSummary {}
 
@@ -121,6 +163,126 @@ export interface PostCommunityRef {
 export interface PostSectionRef {
   id: number;
   name: string;
+  status?: SectionStatus;
+}
+
+export interface PostInteractionSummary {
+  commentCount?: number;
+  rating?: RatingSummary;
+}
+
+export interface RatingSummary {
+  count: number;
+  average: number | null;
+}
+
+export interface PostRatingState extends RatingSummary {
+  minScore: number;
+  maxScore: number;
+  allowUpdate: boolean;
+  myScore: number | null;
+  submit: InteractionPermission;
+}
+
+export interface SubmitPostRatingInput {
+  score: number;
+}
+
+export interface InteractionPermission {
+  allowed: boolean;
+  reason?: string;
+  signInRequired?: boolean;
+}
+
+export interface PostInteractionState {
+  commentCount: number;
+  comments: { maxBodyLength: number; create: InteractionPermission };
+  rating: PostRatingState | null;
+}
+
+export type CommentStatus = "PUBLISHED" | "PENDING" | "HIDDEN" | "DELETED" | "REJECTED";
+
+export interface CommentAttachment extends PostAttachment {}
+
+export interface Comment {
+  id: number;
+  postId: number;
+  parentId: number | null;
+  author: UserSummary | null;
+  body: string | null;
+  attachments: CommentAttachment[];
+  liveAttachments?: ContentAttachment[];
+  accepted?: boolean;
+  status: CommentStatus;
+  createdAt: string;
+  updatedAt: string;
+  replyCount: number;
+  actions: { reply: boolean; edit: boolean; remove: boolean };
+  moderation?: ContentModerationNotice;
+}
+
+export interface ListCommentsQuery extends PaginationQuery {
+  parentId?: number;
+}
+
+export interface CreateCommentInput {
+  parentId: number | null;
+  body: string | null;
+  attachments: PostAttachmentInput[];
+}
+
+export type UpdateCommentInput = Pick<CreateCommentInput, "body" | "attachments">;
+
+export interface CommentWriteResult {
+  comment: Comment | null;
+  commentCount: number;
+}
+
+export type UploadPurpose = "POST" | "AVATAR" | "COMMENT" | "COMMUNITY_BACKGROUND" | "DRIVE" | "CHANNEL";
+export type FileKind = "IMAGE" | "VIDEO" | "AUDIO" | "FILE";
+export type FileAvailability = "AVAILABLE" | "QUARANTINED" | "DELETED";
+export type VideoProcessingStatus = "PENDING" | "PROCESSING" | "READY" | "FAILED";
+
+export interface UploadPolicy {
+  formats: Array<{ kind: FileKind; mimeTypes: string[]; maxBytes?: number; maxDurationSeconds?: number }>;
+}
+
+export interface FileSummary {
+  id: number;
+  name: string;
+  mimeType: string;
+  kind: FileKind;
+  size: number;
+  availability: FileAvailability;
+  source?: "DRIVE";
+  driveCommunityId?: number;
+  durationSeconds?: number;
+  doodle?: { reusable: boolean; originalId?: number };
+  video?: { status: VideoProcessingStatus; hasPoster?: boolean; error?: string };
+}
+
+export interface UploadResult {
+  file: FileSummary;
+}
+
+export interface PostAttachmentInput {
+  fileId: number;
+  altText?: string;
+}
+
+export interface PostAttachment extends PostAttachmentInput {
+  file: FileSummary;
+}
+
+export interface PostTag {
+  id: number;
+  name: string;
+  status: "ACTIVE" | "DISABLED";
+}
+
+export interface PostTagOptions {
+  items: PostTag[];
+  maxTagsPerPost: number;
 }
 
 export interface Post {
@@ -128,54 +290,48 @@ export interface Post {
   title: string | null;
   body: string;
   postType: string;
+  typeConfig?: SpecialPostConfig["typeConfig"];
   status: PostStatus;
   createdAt: string;
   updatedAt: string;
   author: PostAuthor;
   community: PostCommunityRef;
   section: PostSectionRef;
-  commentsEnabled?: boolean;
-  ratingEnabled?: boolean;
-  commentCount?: number;
-  rating?: { average: number | null; count: number };
-  tags?: Tag[];
-  attachments?: ContentAttachment[];
-  special?: SpecialPost | null;
+  interactionSummary?: PostInteractionSummary | null;
+  liveAttachments?: ContentAttachment[];
+  attachments?: PostAttachment[];
+  tags?: PostTag[];
+  locked?: boolean;
+  moderation?: ContentModerationNotice;
 }
 
-export interface CreatePostInput {
+interface CreatePostFields {
   communityId: number;
   sectionId: number;
   title?: string;
-  body?: string;
+  body: string;
+  attachments?: PostAttachmentInput[];
   tagIds?: number[];
-  fileIds?: string[];
-  commentsEnabled?: boolean;
-  ratingEnabled?: boolean;
-  postType?: PostType;
-  special?: SpecialConfigInput;
 }
+
+export type CreatePostInput = CreatePostFields & (
+  { postType?: "NORMAL"; typeConfig?: never } | SpecialPostInput
+);
 
 export interface UpdatePostInput {
   title?: string | null;
   body?: string;
+  attachments?: PostAttachmentInput[];
   tagIds?: number[];
-  fileIds?: string[];
-  commentsEnabled?: boolean;
-  ratingEnabled?: boolean;
-  special?: SpecialConfigInput;
 }
 
-export type CommunityCardDataSource = "community" | "posts" | "members" | "leaderboard" | "custom-fields";
-
-export interface CommunityCardBinding {
-  source: CommunityCardDataSource;
-  resourceId?: number;
+export interface ListPostsQuery extends PaginationQuery {
+  communityId?: number;
   sectionId?: number;
-  order?: "newest" | "oldest";
-  limit?: number;
-  fields?: string[];
-  hideWhenEmpty?: boolean;
+  keyword?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  tagIds?: number[];
 }
 
 export interface CommunityCard {
@@ -184,18 +340,37 @@ export interface CommunityCard {
   title: string;
   body: string;
   action: CommunityCardAction | null;
-  access?: "public" | "members";
-  binding?: CommunityCardBinding;
-  actionParams?: { postId?: number; sectionId?: number };
+  enabled?: boolean;
+  span?: "cell" | "full";
+  binding?: CardBinding;
+  interaction?: CardInteraction;
+}
+
+export interface CommunityPageTheme {
+  accent: CommunityPageAccent;
+  backgroundFileId?: number;
+  cardStyle?: "outlined" | "tinted";
 }
 
 export interface CommunityPageSchema {
-  version: 1;
-  theme: {
-    accent: CommunityPageAccent;
-  };
+  version: 1 | 2;
+  layout?: "grid" | "stack";
+  theme: CommunityPageTheme;
   cards: CommunityCard[];
-  layout?: { type: "stack" | "grid"; columns: 1 | 2 | 3 };
+}
+
+export interface SavePageDraftInput {
+  schema: CommunityPageSchema;
+  generationId?: number;
+}
+
+export interface PublishPageInput extends SavePageDraftInput {
+  changeSummary?: string;
+}
+
+export interface RollbackPageInput {
+  versionId: number;
+  changeSummary?: string;
 }
 
 export interface PageVersionSummary {
@@ -207,6 +382,7 @@ export interface PageVersionSummary {
   model?: { provider: string; name: string } | null;
   publishedAt: string | null;
   createdAt: string;
+  generation?: CardGenerationAudit;
 }
 
 export interface PublishedCommunityPage {
@@ -223,6 +399,13 @@ export interface CommunityPageDraftState {
   draftSchema: CommunityPageSchema;
   published: PublishedCommunityPage | null;
   versions: PageVersionSummary[];
+  draftGeneration?: CardGenerationAudit;
+}
+
+export interface CommunityPageVersionDetail {
+  version: PageVersionSummary;
+  schema: CommunityPageSchema;
+  previous: { versionNo: number; schema: CommunityPageSchema } | null;
 }
 
 
@@ -272,7 +455,7 @@ export interface SpecialPost {
   result: unknown;
 }
 
-export interface Comment {
+export interface BackendComment {
   id: number;
   postId: number;
   authorId: number;
@@ -297,4 +480,66 @@ export interface UploadedFile extends ContentAttachment {
   error: string | null;
   createdAt: string;
   downloadUrl: string;
+}
+
+// Backend card data and frontend mock editor use different wire shapes.
+export type CommunityCardDataSource = "community" | "posts" | "members" | "leaderboard" | "custom-fields";
+
+export interface CommunityCardBinding {
+  source: CommunityCardDataSource;
+  query?: string;
+  resourceId?: number;
+  sectionId?: number;
+  order?: "newest" | "oldest";
+  limit?: number;
+  fields?: string[];
+  hideWhenEmpty?: boolean;
+}
+
+export interface BackendCommunityCard {
+  id: string;
+  type: CommunityCardType;
+  title: string;
+  body: string;
+  action: CommunityCardAction | null;
+  access?: "public" | "members";
+  enabled?: boolean;
+  binding?: CommunityCardBinding;
+  actionParams?: { postId?: number; sectionId?: number };
+}
+
+export interface BackendCommunityPageSchema {
+  version: 1;
+  theme: {
+    accent: CommunityPageAccent;
+  };
+  cards: BackendCommunityCard[];
+  layout?: { type: "stack" | "grid"; columns: 1 | 2 | 3 };
+}
+
+export interface BackendPageVersionSummary {
+  id: number;
+  versionNo: number;
+  status: PageVersionStatus;
+  changeSummary: string | null;
+  createdBy: Pick<UserSummary, "id" | "displayName">;
+  model?: { provider: string; name: string } | null;
+  publishedAt: string | null;
+  createdAt: string;
+}
+
+export interface BackendPublishedCommunityPage {
+  pageId: number;
+  pageKey: string;
+  versionNo: number;
+  schema: BackendCommunityPageSchema;
+  publishedAt: string;
+}
+
+export interface BackendCommunityPageDraftState {
+  pageId: number | null;
+  pageKey: string;
+  draftSchema: BackendCommunityPageSchema;
+  published: BackendPublishedCommunityPage | null;
+  versions: BackendPageVersionSummary[];
 }

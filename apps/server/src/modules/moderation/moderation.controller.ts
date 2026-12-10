@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { Type } from "class-transformer";
 import { IsInt, Min } from "class-validator";
+import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { ModerationPolicyDto, ModerationQueryDto, ReviewDto, SensitiveWordDto, TargetDto } from "./moderation.dto";
@@ -51,6 +52,11 @@ export class ModerationController {
   @Get("communities/:id/moderation")
   getPolicy(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number) {
     return this.service.getPolicy(user, id);
+  }
+
+  @Get("communities/:id/moderation/blocked")
+  blocked(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Query() query: PaginationQueryDto) {
+    return this.service.blocked(user, id, query);
   }
 
   @Put("communities/:id/moderation")

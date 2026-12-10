@@ -1,11 +1,13 @@
 import { Body, Controller, Post, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Transform, Type } from "class-transformer";
-import { IsBoolean, IsIn, IsInt, IsOptional, Min } from "class-validator";
+import { IsBoolean, IsIn, IsInt, IsOptional, IsUUID, Min } from "class-validator";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { MAX_UPLOAD_BYTES } from "../file/file.service";
 import { MediaIntakeService } from "./media-intake.service";
+import { diskUploadStorage } from "./receive-upload";
+import { UploadAdmissionInterceptor } from "./upload-admission.interceptor";
 
 const booleanField = ({ value }: { value: unknown }) => value === "true" ? true : value === "false" ? false : value;
 
@@ -31,8 +33,12 @@ class UploadDto {
   reusable?: boolean;
 
   @IsOptional()
-  @IsIn(["POST", "COMMENT", "CLOUD"])
-  purpose?: "POST" | "COMMENT" | "CLOUD";
+  @IsUUID()
+  originalId?: string;
+
+  @IsOptional()
+  @IsIn(["POST", "COMMENT", "CLOUD", "CHANNEL"])
+  purpose?: "POST" | "COMMENT" | "CLOUD" | "CHANNEL";
 }
 
 @Controller("files")
@@ -41,7 +47,10 @@ export class MediaIntakeController {
 
   @Post()
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 5 } }))
+  @UseInterceptors(UploadAdmissionInterceptor, FileInterceptor("file", {
+    storage: diskUploadStorage,
+    limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 6, parts: 8, fieldSize: 256, fieldNameSize: 32 },
+  }))
   upload(
     @CurrentUser() user: AuthUser, @Body() dto: UploadDto,
     @UploadedFile() upload: Parameters<MediaIntakeService["upload"]>[3],
@@ -49,6 +58,7 @@ export class MediaIntakeController {
     return this.media.upload(user, dto.communityId, dto.shared ?? dto.purpose === "CLOUD", upload, {
       doodle: dto.doodle ?? false,
       reusable: dto.reusable ?? false,
+      originalId: dto.originalId,
       reviewType: dto.purpose === "COMMENT" ? "COMMENT_ATTACHMENT" : "FILE",
     });
   }

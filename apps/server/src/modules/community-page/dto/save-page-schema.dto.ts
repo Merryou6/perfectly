@@ -44,6 +44,15 @@ export class GeneratePageDto {
   baseVersionId?: number;
 }
 
+export class SuggestCardActionDto {
+  @IsString()
+  @MaxLength(500)
+  prompt: string;
+
+  @IsObject()
+  card: Record<string, unknown>;
+}
+
 export class PreviewPageDto {
   @IsOptional()
   @Type(() => Number)

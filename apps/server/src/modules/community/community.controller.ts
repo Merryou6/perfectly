@@ -29,7 +29,7 @@ export class CommunityController {
     @CurrentUser() user: AuthUser,
     @Param("id", ParseIntPipe) id: number,
   ) {
-    return this.communities.getViewerState(id, user.sub);
+    return this.communities.getViewerState(id, user);
   }
 
   @Get(":id")

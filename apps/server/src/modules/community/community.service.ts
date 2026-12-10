@@ -4,13 +4,15 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type {
-  CommunityDetail,
+
   CommunitySummary,
   CommunityViewerState,
   JoinCommunityResult,
 } from "@perfectly/contracts";
+import { postingCapability } from "../../common/permissions/posting-capability";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
+import { activePostingRules } from "./posting-rules";
 import { lockCommunity } from "./community-management.service";
 import { JoinCommunityDto } from "./dto/join-community.dto";
 import { ListCommunitiesDto } from "./dto/list-communities.dto";
@@ -32,6 +34,8 @@ const communitySelect = {
     },
   },
 } as const;
+
+const viewerMembershipSelect = { id: true, role: true, status: true, postingRestricted: true } as const;
 
 type CommunityRow = {
   id: number;
@@ -92,7 +96,7 @@ export class CommunityService {
     };
   }
 
-  async get(id: number): Promise<CommunityDetail> {
+  async get(id: number) {
     const community = await this.prisma.community.findFirst({
       where: { id },
       select: {
@@ -105,6 +109,8 @@ export class CommunityService {
             communityId: true,
             name: true,
             sortOrder: true,
+            description: true,
+            postingRules: true,
           },
         },
       },
@@ -115,19 +121,21 @@ export class CommunityService {
 
     return {
       ...toSummary(community),
-      sections: community.sections,
+      sections: community.sections.map(({ postingRules, ...section }) => ({ ...section, postingRules: activePostingRules(postingRules) })),
     };
   }
 
   async getViewerState(
     communityId: number,
-    userId: number,
+    user: AuthUser,
   ): Promise<CommunityViewerState> {
-    if (!(await this.prisma.community.count({ where: { id: communityId } }))) throw new NotFoundException("社区不存在");
-    const [membership, joinRequest] = await this.prisma.$transaction([
+    const userId = user.sub;
+    const [community, membership, joinRequest] = await this.prisma.$transaction([
+      this.prisma.community.findUnique({ where: { id: communityId },
+        select: { id: true, ownerId: true, memberPostingOnly: true, status: true } }),
       this.prisma.communityMember.findUnique({
         where: { communityId_userId: { communityId, userId } },
-        select: { id: true, role: true, status: true },
+        select: viewerMembershipSelect,
       }),
       this.prisma.communityJoinRequest.findFirst({
         where: { communityId, userId, status: "PENDING" },
@@ -136,8 +144,10 @@ export class CommunityService {
       }),
     ]);
 
+    if (!community) throw new NotFoundException("社区不存在");
     return {
       membership,
+      posting: postingCapability(user, community, membership),
       joinRequest: joinRequest
         ? {
             id: joinRequest.id,
@@ -159,9 +169,9 @@ export class CommunityService {
       if (community.status !== "NORMAL") throw new BadRequestException("社区当前不接受加入申请");
       const userId = user.sub;
       const where = { communityId_userId: { communityId, userId } };
-      const select = { id: true, role: true, status: true } as const;
+      const select = viewerMembershipSelect;
       const existing = await tx.communityMember.findUnique({ where, select });
-      if (existing?.status === "APPROVED") return { membership: existing, joinRequest: null };
+      if (existing?.status === "APPROVED") return { membership: existing, posting: postingCapability(user, community, existing), joinRequest: null };
 
       const approved = user.role === "ADMIN" || community.ownerId === userId || !community.joinApprovalRequired;
       const status = approved ? "APPROVED" : "PENDING";
@@ -174,12 +184,13 @@ export class CommunityService {
       const pending = { communityId, userId, status: "PENDING" as const };
       if (approved) {
         await tx.communityJoinRequest.updateMany({ where: pending, data: { status: "CANCELLED" } });
-        return { membership, joinRequest: null };
+        return { membership, posting: postingCapability(user, community, membership), joinRequest: null };
       }
       const request = await tx.communityJoinRequest.findFirst({ where: pending, orderBy: { id: "desc" } })
         ?? await tx.communityJoinRequest.create({ data: { ...pending, reason: dto.reason?.trim() || null } });
       return {
         membership,
+        posting: postingCapability(user, community, membership),
         joinRequest: { id: request.id, status: request.status, createdAt: request.createdAt.toISOString() },
       };
     });

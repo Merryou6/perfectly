@@ -1,12 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { Prisma } from "../../generated/prisma/client";
+import type { SearchQueryDto } from "../../common/dto/search-query.dto";
 import { pagination } from "../../common/query";
 import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { PrismaService } from "../../prisma/prisma.service";
 import { activePostingRules } from "./posting-rules";
 import type { AuthUser } from "../auth/current-user.decorator";
-import type { CreateCommunityDto, JoinRequestsDto, MemberDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
+import type { CreateCommunityDto, JoinRequestsDto, ListManagedCommunitiesDto, MemberDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
 
 const userSummary = { id: true, username: true, displayName: true, avatarUrl: true } as const;
 
@@ -19,10 +20,74 @@ export async function lockCommunity(tx: Prisma.TransactionClient, id: number) {
 export class CommunityManagementService {
   constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionService) {}
 
+  async manageable(user: AuthUser, query: ListManagedCommunitiesDto) {
+    const { page, pageSize, skip } = pagination(query);
+    const keyword = query.keyword?.trim();
+    const where: Prisma.CommunityWhereInput = {
+      status: query.status,
+      AND: [
+        ...(user.role === "ADMIN" ? [] : [{ OR: [
+          { ownerId: user.sub },
+          { members: { some: { userId: user.sub, role: "ADMIN" as const, status: "APPROVED" as const } } },
+        ] }]),
+        ...(keyword ? [{ OR: [{ name: { contains: keyword } }, { slug: { contains: keyword } }] }] : []),
+      ],
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.community.findMany({ where, skip, take: pageSize, orderBy: { id: "asc" }, include: {
+        _count: { select: { members: { where: { status: "APPROVED" } }, posts: { where: { status: "PUBLISHED" } } } },
+      } }),
+      this.prisma.community.count({ where }),
+    ]);
+    return { items: items.map(({ _count, ...community }) => ({ ...community, memberCount: _count.members, postCount: _count.posts })), total, page, pageSize };
+  }
+
+  async managedDetail(user: AuthUser, id: number) {
+    await this.permissions.assertCanManageCommunity(user, id);
+    const row = await this.prisma.community.findUnique({
+      where: { id }, include: {
+        sections: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
+        owner: { select: { ...userSummary, status: true } },
+        members: { where: { role: "ADMIN", status: "APPROVED" }, select: { user: { select: { ...userSummary, status: true } } } },
+        _count: { select: { members: { where: { status: "APPROVED" } }, posts: { where: { status: "PUBLISHED" } } } },
+      },
+    });
+    if (!row) throw new NotFoundException("社区不存在");
+    const { _count, members, owner, ...community } = row;
+    const administrators = [
+      { ...owner, owner: true },
+      ...members.filter(({ user }) => user.id !== owner.id).map(({ user }) => ({ ...user, owner: false })),
+    ];
+    return { ...community, memberCount: _count.members, postCount: _count.posts, administrators };
+  }
+
+  async records(user: AuthUser, query: PaginationQueryDto, communityId?: number) {
+    if (communityId === undefined) this.permissions.assertPlatformAdmin(user);
+    else await this.permissions.assertCanManageCommunity(user, communityId);
+    const { page, pageSize, skip } = pagination(query);
+    const where = { communityId };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.auditLog.findMany({ where, skip, take: pageSize, orderBy: { id: "desc" } }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    const actors = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(rows.map(({ actorId }) => actorId))] } },
+      select: { id: true, displayName: true },
+    });
+    const byId = new Map(actors.map((actor) => [actor.id, actor]));
+    return { items: rows.map((row) => ({
+      id: row.id, action: row.action, target: row.targetId == null ? "—" : "#" + row.targetId,
+      actor: byId.get(row.actorId) ?? { id: row.actorId, displayName: "用户 #" + row.actorId },
+      reason: row.details && typeof row.details === "object" && "reason" in row.details && typeof row.details.reason === "string" ? row.details.reason : null,
+      createdAt: row.createdAt,
+    })), page, pageSize, total };
+  }
+
   async create(user: AuthUser, dto: CreateCommunityDto) {
     this.permissions.assertPlatformAdmin(user);
     const name = dto.name?.trim();
     if (!name) throw new BadRequestException("社区名称不能为空");
+    const { reason: _reason, ...fields } = dto;
     const ownerId = dto.ownerId ?? user.sub;
     const owner = await this.prisma.user.findFirst({ where: { id: ownerId, status: "ACTIVE" } });
     if (!owner) throw new BadRequestException("社区所有者不存在或不可用");
@@ -30,7 +95,7 @@ export class CommunityManagementService {
       return await this.prisma.$transaction(async (tx) => {
         const community = await tx.community.create({
           data: {
-            ...dto, name, ownerId, description: dto.description?.trim() ?? "",
+            ...fields, name, ownerId, description: dto.description?.trim() ?? "",
             sections: { create: { name: "综合讨论" } },
             members: { create: { userId: ownerId, role: "ADMIN", status: "APPROVED", joinedAt: new Date() } },
           },
@@ -50,12 +115,13 @@ export class CommunityManagementService {
   async update(user: AuthUser, id: number, dto: UpdateCommunityDto) {
     await this.permissions.assertCanManageCommunity(user, id);
     if (dto.name !== undefined && !dto.name?.trim()) throw new BadRequestException("社区名称不能为空");
+    const { reason, ...fields } = dto;
     return this.prisma.$transaction(async (tx) => {
       await lockCommunity(tx, id);
       const community = await tx.community.update({
-        where: { id }, data: { ...dto, name: dto.name?.trim(), description: dto.description?.trim() },
+        where: { id }, data: { ...fields, name: dto.name?.trim(), description: dto.description?.trim() },
       });
-      await tx.auditLog.create({ data: { actorId: user.sub, communityId: id, action: "UPDATE_COMMUNITY", details: { ...dto } } });
+      await tx.auditLog.create({ data: { actorId: user.sub, communityId: id, action: "UPDATE_COMMUNITY", details: { ...fields, reason: reason?.trim() ?? null } } });
       return community;
     });
   }
@@ -78,22 +144,24 @@ export class CommunityManagementService {
     await this.permissions.assertCanManageCommunity(user, communityId);
     const name = dto.name?.trim();
     if ((!section || dto.name !== undefined) && !name) throw new BadRequestException("分区名称不能为空");
-    let postingRules: Prisma.InputJsonValue | typeof Prisma.DbNull | undefined;
-    if (dto.postingRules === null) postingRules = Prisma.DbNull;
-    if (dto.postingRules) {
-      const { allowedTypes, requiredFields, effectiveAt } = dto.postingRules;
-      postingRules = {
-        allowedTypes: allowedTypes ?? ["NORMAL"],
-        requiredFields: requiredFields ?? [],
-        effectiveAt: effectiveAt ?? null,
-        ...(effectiveAt && Date.parse(effectiveAt) > Date.now() ? {
-          previous: activePostingRules(section?.postingRules ?? null) as Prisma.InputJsonObject | null,
-        } : {}),
-      };
-    }
     return this.prisma.$transaction(async (tx) => {
       await lockCommunity(tx, communityId);
-      const data = { name, sortOrder: dto.sortOrder, status: dto.status, postingRules };
+      const latest = section ? await tx.section.findUniqueOrThrow({ where: { id: section.id } }) : null;
+      let postingRules: Prisma.InputJsonValue | typeof Prisma.DbNull | undefined;
+      if (dto.postingRules === null) postingRules = Prisma.DbNull;
+      if (dto.postingRules) {
+        const { allowedTypes, requiredFields, effectiveAt, guidelines, reviewRequired } = dto.postingRules;
+        const previous = activePostingRules(latest?.postingRules ?? null);
+        postingRules = {
+          allowedTypes: [...new Set(allowedTypes ?? ["NORMAL"])],
+          requiredFields: [...new Set(requiredFields ?? [])],
+          guidelines: [...new Set((guidelines ?? []).map((item) => item.trim()).filter(Boolean))],
+          reviewRequired: reviewRequired ?? false,
+          effectiveAt: effectiveAt ?? null,
+          ...(effectiveAt && Date.parse(effectiveAt) > Date.now() ? { previous } : {}),
+        };
+      }
+      const data = { name, description: dto.description?.trim(), sortOrder: dto.sortOrder, status: dto.status, postingRules };
       const result = section
         ? await tx.section.update({ where: { id: section.id }, data })
         : await tx.section.create({ data: { ...data, name: name!, communityId } });
@@ -107,7 +175,7 @@ export class CommunityManagementService {
   async joinRequests(user: AuthUser, id: number, query: JoinRequestsDto) {
     await this.permissions.assertCanManageCommunity(user, id);
     const { page, pageSize, skip } = pagination(query);
-    const where = { communityId: id, status: query.status ?? "PENDING" as const };
+    const where = { communityId: id, status: query.status === "ALL" ? undefined : query.status ?? "PENDING" as const };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.communityJoinRequest.findMany({
         where, skip, take: pageSize, orderBy: { id: "desc" }, include: { user: { select: userSummary } },
@@ -138,6 +206,7 @@ export class CommunityManagementService {
         where: { communityId: id, userId: request.userId, id: { not: requestId }, status: "PENDING" },
         data: { status: "CANCELLED" },
       });
+      await tx.auditLog.create({ data: { actorId: user.sub, communityId: id, targetId: request.userId, action: "REVIEW_JOIN_REQUEST", details: { status: dto.status, reason: dto.reason?.trim() ?? null } } });
       await tx.notification.create({
         data: {
           userId: request.userId, kind: "JOIN_REVIEW",
@@ -149,18 +218,24 @@ export class CommunityManagementService {
     });
   }
 
-  async members(user: AuthUser | undefined, id: number, query: PaginationQueryDto) {
+  async members(user: AuthUser | undefined, id: number, query: SearchQueryDto) {
     if (user) await this.permissions.assertCanManageCommunity(user, id);
     const { page, pageSize, skip } = pagination(query);
-    const where = { communityId: id, status: "APPROVED" as const };
+    const keyword = user ? query.keyword?.trim() : undefined;
+    const where: Prisma.CommunityMemberWhereInput = { communityId: id, status: "APPROVED",
+      user: keyword ? { OR: [{ username: { contains: keyword } }, { displayName: { contains: keyword } }] } : undefined,
+    };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.communityMember.findMany({
         where, skip, take: pageSize, orderBy: { id: "asc" }, include: { user: { select: userSummary } },
       }),
       this.prisma.communityMember.count({ where }),
     ]);
+    const community = user ? await this.prisma.community.findUnique({ where: { id }, select: { ownerId: true } }) : null;
     return {
-      items: user ? items : items.map(({ user, role, joinedAt }) => ({ user, role, joinedAt })),
+      items: user ? items.map((member) => ({ ...member,
+        manageable: member.user.id !== community?.ownerId && (user.role === "ADMIN" || member.role !== "ADMIN"),
+      })) : items.map(({ user, role, joinedAt }) => ({ user, role, joinedAt })),
       total, page, pageSize,
     };
   }
@@ -187,6 +262,7 @@ export class CommunityManagementService {
         where: { communityId_userId: { communityId: id, userId } },
         create: { communityId: id, userId, ...data, joinedAt: new Date() },
         update: { ...data, ...(dto.status === "LEFT" ? { role: "MEMBER" } : {}) },
+        include: { user: { select: userSummary } },
       });
       if (dto.status === "APPROVED") {
         await tx.communityJoinRequest.updateMany({
@@ -197,7 +273,7 @@ export class CommunityManagementService {
       await tx.auditLog.create({
         data: { actorId: user.sub, communityId: id, targetId: userId, action: "UPDATE_MEMBER", details: { ...data, reason: reason ?? null } },
       });
-      return result;
+      return { ...result, manageable: result.status === "APPROVED" && (user.role === "ADMIN" || result.role !== "ADMIN") };
     });
   }
 }

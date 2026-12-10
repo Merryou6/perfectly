@@ -23,6 +23,8 @@ export class AdminService {
     const keyword = query.keyword?.trim();
     const where = {
       status: query.status, createdAt: dateRange(query.from, query.to),
+      username: query.username?.trim() ? { contains: query.username.trim() } : undefined,
+      displayName: query.displayName?.trim() ? { contains: query.displayName.trim() } : undefined,
       OR: keyword ? [{ username: { contains: keyword } }, { displayName: { contains: keyword } }] : undefined,
     };
     const [items, total] = await this.prisma.$transaction([
@@ -125,7 +127,7 @@ export class AdminService {
       from: start, to: end, timezone: "Asia/Shanghai",
       metricDefinitions: { users: scope === undefined ? "平台未注销账号" : "社区已批准且有效成员", activeUsers: "范围内登录、发帖或评论的去重用户", posts: "当前公开帖子", comments: "当前公开帖子的可见评论" },
       totals: { users: typeof people === "number" ? people : people.length, newUsers: newUsers.size, activeUsers: activeUsers.size, posts: posts.length, comments: comments.length },
-      trends: [...days].map(([date, value]) => ({ ...value, date, newUsers: value.newUsers.size, activeUsers: value.activeUsers.size })),
+      trends: [...days].map(([date, value]) => ({ date, newUsers: value.newUsers.size, activeUsers: value.activeUsers.size, posts: value.posts, comments: value.comments })),
       communities: communities.map((community) => {
         const sections = community.sections.map((section) => ({ ...section, ...(bySection.get(section.id) ?? { posts: 0, comments: 0 }) }));
         return { ...community, sections, posts: sections.reduce((sum, row) => sum + row.posts, 0), comments: sections.reduce((sum, row) => sum + row.comments, 0) };

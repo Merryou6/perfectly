@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, UseGuards } from "@nestjs/common";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
-import { FieldDto, FieldValueDto, LeaderboardDto, ProfileCardDto, ThemeDto } from "./customization.dto";
+import { BatchFieldValueDto, FieldDto, FieldValueDto, LeaderboardDto, ProfileCardDto, ThemeDto } from "./customization.dto";
 import { CustomizationService } from "./customization.service";
 
 @Controller("communities/:communityId")
@@ -68,6 +68,14 @@ export class CustomizationController {
   @Get("profiles/:userId/fields")
   @UseGuards(JwtAuthGuard)
   profileFields(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("userId", ParseIntPipe) userId: number) {
+    return this.service.profile(communityId, userId, user);
+  }
+
+  @Put("profiles/:userId/fields")
+  @UseGuards(JwtAuthGuard)
+  async setFields(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number,
+    @Param("userId", ParseIntPipe) userId: number, @Body() dto: BatchFieldValueDto) {
+    await this.service.setValues(user, communityId, userId, dto.values);
     return this.service.profile(communityId, userId, user);
   }
 

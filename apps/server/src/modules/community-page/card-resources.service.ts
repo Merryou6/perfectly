@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import type { CommunityCard, CommunityPageSchema } from "@perfectly/contracts";
+import type { BackendCommunityCard as CommunityCard, BackendCommunityPageSchema as CommunityPageSchema } from "@perfectly/contracts";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
@@ -15,15 +15,16 @@ export class CardResourcesService {
   ) {}
 
   async visibleSchema(communityId: number, schema: CommunityPageSchema, user?: AuthUser) {
-    if (!schema.cards.some(({ access }) => access === "members")) return schema;
-    if (user && await this.isMember(user, communityId)) return schema;
-    return { ...schema, cards: schema.cards.filter(({ access }) => access !== "members") };
+    const enabled = schema.cards.filter((card) => card.enabled !== false);
+    if (!enabled.some(({ access }) => access === "members") || (user && await this.isMember(user, communityId))) return { ...schema, cards: enabled };
+    return { ...schema, cards: enabled.filter(({ access }) => access !== "members") };
   }
 
   async validate(communityId: number, schema: CommunityPageSchema) {
     const sections = new Set<number>();
     const posts = new Set<number>();
     for (const card of schema.cards) {
+      if (card.enabled === false) continue;
       if (card.binding?.sectionId) sections.add(card.binding.sectionId);
       if (card.actionParams?.sectionId) sections.add(card.actionParams.sectionId);
       if (card.actionParams?.postId) posts.add(card.actionParams.postId);
@@ -49,9 +50,9 @@ export class CardResourcesService {
   }
 
   async data(communityId: number, card: CommunityCard, page: number, user?: AuthUser, preview = false) {
-    if (!preview && card.access === "members" && (!user || !(await this.isMember(user, communityId)))) throw new NotFoundException("卡片不存在");
+    if (!preview && (card.enabled === false || (card.access === "members" && (!user || !(await this.isMember(user, communityId)))))) throw new NotFoundException("卡片不存在");
     if (!card.binding) return { items: [], page, hidden: false };
-    const { source, resourceId, sectionId, limit = 10, order, fields, hideWhenEmpty } = card.binding;
+    const { source, resourceId, sectionId, query, limit = 10, order, fields, hideWhenEmpty } = card.binding;
     const take = limit;
     const skip = (page - 1) * limit;
     const direction = order === "oldest" ? "asc" as const : "desc" as const;
@@ -68,7 +69,7 @@ export class CardResourcesService {
       }
       case "posts":
         rows = await this.prisma.post.findMany({
-          where: { communityId, sectionId, status: "PUBLISHED" },
+          where: { communityId, sectionId, status: "PUBLISHED", ...(query ? { OR: [{ title: { contains: query } }, { body: { contains: query } }] } : {}) },
           select: { id: true, title: true, body: true, createdAt: true, author: { select: publicProfile }, section: { select: { id: true, name: true } } },
           orderBy: [{ createdAt: direction }, { id: direction }], skip, take,
         });
@@ -101,7 +102,7 @@ export class CardResourcesService {
   }
 
   async action(communityId: number, card: CommunityCard, user?: AuthUser) {
-    if (card.access === "members" && (!user || !(await this.isMember(user, communityId)))) throw new NotFoundException("卡片不存在");
+    if (card.enabled === false || (card.access === "members" && (!user || !(await this.isMember(user, communityId))))) throw new NotFoundException("卡片不存在");
     const community = await this.prisma.community.findUnique({ where: { id: communityId } });
     if (!community || !card.action) throw new NotFoundException("卡片动作不存在");
     const { postId, sectionId } = card.actionParams ?? {};

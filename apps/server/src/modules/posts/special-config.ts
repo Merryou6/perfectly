@@ -41,26 +41,46 @@ export function parseSpecial(type: string, input: unknown) {
   const startsAt = time(props.startsAt, type === "PREDICTION");
   const endsAt = time(props.endsAt, type === "LOTTERY" || type === "PREDICTION");
   if (endsAt && (endsAt <= new Date() || (startsAt && endsAt <= startsAt))) throw new BadRequestException("结束时间必须晚于当前时间及开始时间");
+  const allowChange = typeof props.allowChange === "boolean" ? props.allowChange : undefined;
+  const resultsVisibility = props.resultsVisibility === "AFTER_CLOSE" || props.resultsVisibility === "AFTER_PARTICIPATION"
+    ? props.resultsVisibility : undefined;
   switch (type) {
     case "POLL": {
       const entries = options(props.options, 2);
       const maxChoices = integer(props.maxChoices ?? 1, "最多选择数量", 1, entries.length);
-      return { startsAt, endsAt, config: { type, topic: text(props.topic, "投票主题"), options: entries, maxChoices, resultsAfterClose: props.resultsAfterClose === true } };
+      return { startsAt, endsAt, config: { type, topic: text(props.topic, "投票主题"), options: entries, maxChoices, resultsAfterClose: props.resultsAfterClose === true, ...(allowChange === undefined ? {} : { allowChange }), ...(resultsVisibility ? { resultsVisibility } : {}) } };
     }
     case "RATING": {
       const min = integer(props.min ?? 1, "最低分", 0, 99);
       const max = integer(props.max ?? 5, "最高分", min + 1, 100);
       return { startsAt, endsAt, config: { type, topic: text(props.topic, "打分主题"), options: options(props.options, 1), min, max,
-        description: props.description ? text(props.description, "打分说明", 500) : "" } };
+        description: props.description ? text(props.description, "打分说明", 500) : "", ...(allowChange === undefined ? {} : { allowChange }) } };
     }
-    case "LOTTERY":
-      return { startsAt, endsAt, config: { type, prize: text(props.prize, "奖品", 255), winnerCount: integer(props.winnerCount, "中奖人数", 1, 100),
-        memberOnly: props.memberOnly === true } };
+    case "LOTTERY": {
+      const winnerCount = integer(props.winnerCount, "中奖人数", 1, 100);
+      const minParticipants = props.minParticipants === undefined ? undefined : integer(props.minParticipants, "最低参与人数", winnerCount, 1000000);
+      return { startsAt, endsAt, config: { type, prize: text(props.prize, "奖品", 255), winnerCount,
+        ...(props.topic ? { topic: text(props.topic, "抽奖主题") } : {}),
+        memberOnly: props.memberOnly === true, ...(minParticipants === undefined ? {} : { minParticipants }),
+        ...(props.eligibility ? { eligibility: text(props.eligibility, "参与资格说明", 240) } : {}) } };
+    }
     case "PREDICTION":
-      return { startsAt, endsAt, config: { type, topic: text(props.topic, "竞猜问题"), options: options(props.options, 2) } };
+      return { startsAt, endsAt, config: { type, topic: text(props.topic, "竞猜问题"), options: options(props.options, 2),
+        ...(allowChange === undefined ? {} : { allowChange }), ...(resultsVisibility ? { resultsVisibility } : {}) } };
     case "QNA":
-      return { startsAt, endsAt, config: { type } };
+      return { startsAt, endsAt, config: { type, ...(props.topic ? { topic: text(props.topic, "问答主题") } : {}),
+        ...(allowChange === undefined ? {} : { allowChange }) } };
     default:
       throw new BadRequestException("不支持的帖子类型");
   }
+}
+
+/** Only text fields visible to readers; skip timestamps, IDs, and rule flags. */
+export function specialModerationText(config: unknown): string[] {
+  if (!config || typeof config !== "object" || Array.isArray(config)) return [];
+  const value = config as Record<string, unknown>;
+  const labels = Array.isArray(value.options) ? value.options.map((option: unknown) =>
+    option && typeof option === "object" && "label" in option ? option.label : null) : [];
+  return [value.topic, value.description, value.prize, value.eligibility, ...labels]
+    .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
 }

@@ -68,6 +68,41 @@
   gap: 9px;
 }
 
+.app-header__notices {
+  position: relative;
+}
+
+.app-header__unread {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  min-width: 16px;
+  padding: 2px;
+  border-radius: 10px;
+  background: #8f3f29;
+  color: #fff;
+  font-size: 10px;
+  line-height: 12px;
+  text-align: center;
+}
+
+.app-header__profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.app-header__profile:hover {
+  background: var(--green-soft);
+}
+
 .app-header__username {
   max-width: 120px;
   overflow: hidden;
@@ -79,6 +114,11 @@
 }
 
 @media (max-width: 640px) {
+  .app-header__actions,
+  .app-header__user {
+    gap: 5px;
+  }
+
   .app-header__inner {
     width: calc(100% - 28px);
     min-height: 62px;

@@ -1,14 +1,39 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { SearchQueryDto } from "../../common/dto/search-query.dto";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { CommunityManagementService } from "./community-management.service";
 import { CommunityService } from "./community.service";
-import { CreateCommunityDto, JoinRequestsDto, MemberDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
+import { CreateCommunityDto, JoinRequestsDto, ListManagedCommunitiesDto, MemberDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
 
 @Controller()
 export class CommunityManagementController {
   constructor(private readonly management: CommunityManagementService, private readonly communities: CommunityService) {}
+
+  @Get("management/communities")
+  @UseGuards(JwtAuthGuard)
+  manageable(@CurrentUser() user: AuthUser, @Query() query: ListManagedCommunitiesDto) {
+    return this.management.manageable(user, query);
+  }
+
+  @Get("management/communities/:id")
+  @UseGuards(JwtAuthGuard)
+  managedDetail(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number) {
+    return this.management.managedDetail(user, id);
+  }
+
+  @Get("management/communities/:id/records")
+  @UseGuards(JwtAuthGuard)
+  records(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Query() query: PaginationQueryDto) {
+    return this.management.records(user, query, id);
+  }
+
+  @Get("management/platform/records")
+  @UseGuards(JwtAuthGuard)
+  platformRecords(@CurrentUser() user: AuthUser, @Query() query: PaginationQueryDto) {
+    return this.management.records(user, query);
+  }
 
   @Post("communities")
   @UseGuards(JwtAuthGuard)
@@ -70,7 +95,7 @@ export class CommunityManagementController {
 
   @Get("communities/:id/manage/members")
   @UseGuards(JwtAuthGuard)
-  manageMembers(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Query() query: PaginationQueryDto) {
+  manageMembers(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Query() query: SearchQueryDto) {
     return this.management.members(user, id, query);
   }
 

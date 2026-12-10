@@ -176,6 +176,7 @@ model Section {
   id           Int       @id @default(autoincrement())
   communityId  Int       @map("community_id")
   name         String    @db.VarChar(40)
+  description  String    @default("") @db.VarChar(255)
   sortOrder    Int       @default(0) @map("sort_order")
   postingRules Json?     @map("posting_rules")
   status       String    @default("NORMAL") @db.VarChar(16)
@@ -346,6 +347,7 @@ model DriveFile {
   reviewType      ModerationTargetType?      @map("review_type")
   processingLease String?                    @map("processing_lease") @db.VarChar(36)
   leaseExpiresAt  DateTime?                  @map("lease_expires_at")
+  draftExpiresAt  DateTime?                  @map("draft_expires_at")
   createdAt       DateTime                   @default(now()) @map("created_at")
   community       Community                  @relation(fields: [communityId], references: [id], onDelete: Cascade)
   uploader        User                       @relation(fields: [uploaderId], references: [id])
@@ -355,7 +357,9 @@ model DriveFile {
 
   @@index([communityId, shared, status, createdAt])
   @@index([uploaderId])
+  @@index([copiedFromId])
   @@index([status, leaseExpiresAt, createdAt])
+  @@index([status, draftExpiresAt])
   @@map("drive_file")
 }
 
@@ -471,6 +475,7 @@ model AiReviewResult {
   rationale      String               @db.VarChar(1000)
   provider       String               @db.VarChar(64)
   modelName      String               @map("model_name") @db.VarChar(128)
+  modelVersion   String?             @map("model_version") @db.VarChar(128)
   latencyMs      Int                  @map("latency_ms")
   status         AiReviewStatus
   failureReason  String?              @map("failure_reason") @db.VarChar(255)
@@ -486,6 +491,7 @@ model AiReviewResult {
 model ModerationPolicy {
   communityId Int       @id @map("community_id")
   aiEnabled   Boolean   @default(true) @map("ai_enabled")
+  lowRisk     String    @default("PASS") @map("low_risk") @db.VarChar(16)
   mediumRisk  String    @default("PENDING") @map("medium_risk") @db.VarChar(16)
   onFailure   String    @default("PASS") @map("on_failure") @db.VarChar(16)
   community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
@@ -680,6 +686,8 @@ model EventHook {
   name        String         @db.VarChar(40)
   event       String         @db.VarChar(40)
   program     Json
+  version     Int            @default(1)
+  deletedAt   DateTime?      @map("deleted_at")
   enabled     Boolean        @default(false)
   createdAt   DateTime       @default(now()) @map("created_at")
   community   Community      @relation(fields: [communityId], references: [id], onDelete: Cascade)

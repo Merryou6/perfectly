@@ -2,7 +2,7 @@
 
 多媒体贴吧社区系统依据《软件架构文档 V0.6》和《用户故事文档 V1.3》开发。后端使用 NestJS、Prisma 和 MySQL，接口见 [API V1](docs/api.md)。
 
-后端覆盖账号、社区与成员、帖子与检索、评论与评分、媒体与云盘、AI 与人工审核、特殊帖子、好友通知、实时频道、社区卡片与主题、自定义字段、事件回调、排行榜和平台统计。Taro H5 已有基础页面，扩展功能由前端按接口接入。
+后端覆盖账号、社区与成员、帖子与检索、评论与评分、媒体与云盘、AI 与人工审核、特殊帖子、好友通知、实时频道、社区卡片与主题、自定义字段、事件回调、排行榜和平台统计。Taro H5 含用户端、社区管理端和平台管理端。真实 H5 的接口接入与实测范围见 [联调状态](docs/integration-status.md)；模拟模式仍可独立运行。
 
 ## 目录
 
@@ -17,6 +17,24 @@ docs/foundation.md          模块边界与三人联调约定
 ## 本地启动
 
 推荐 Node.js 22 LTS，仓库已提供 `.nvmrc`。依赖安装和脚本执行统一使用 `pnpm`。
+
+### Mac（Docker Desktop）
+
+若未安装本地 MySQL，可以独立启动一个只监听本机的测试库：
+
+```bash
+cp .env.example .env  # 仅首次；已经自行配置 .env 时不要覆盖
+docker run --name perfectly-local-mysql -p 127.0.0.1:3307:3306 \
+  -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -e MYSQL_DATABASE=perfectly -d mysql:8.4
+docker exec perfectly-local-mysql mysqladmin ping --protocol=tcp -h 127.0.0.1 -uroot
+pnpm install --frozen-lockfile
+pnpm db:generate
+pnpm --filter @perfectly/server db:deploy
+pnpm db:seed
+pnpm dev
+```
+
+MySQL 首次初始化需要等待；若 ping 尚未返回 `mysqld is alive`，等几秒再试。已有该容器时用 `docker start perfectly-local-mysql`，不需要重复创建或重复写入演示数据。使用录音或视频须在运行后端的电脑安装 FFmpeg（Mac 可用 `brew install ffmpeg`）。
 
 ### Bash 环境
 
@@ -44,7 +62,7 @@ Copy-Item .env.example .env
 docker run --name perfectly-mysql `
   -e MYSQL_ALLOW_EMPTY_PASSWORD=yes `
   -e MYSQL_DATABASE=perfectly `
-  -p 3307:3306 `
+  -p 127.0.0.1:3307:3306 `
   -d mysql:8.4
 ```
 
@@ -75,7 +93,13 @@ pnpm dev
 - API: `http://127.0.0.1:3000/api/v1`
 - Health: `http://127.0.0.1:3000/api/v1/health`
 
-H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` 请求会由 H5 开发服务器代理到 NestJS，因此通过 `localhost`、`127.0.0.1` 或 Taro 输出的本机地址访问时都能正常加载数据。生产环境部署时，需要把 `TARO_APP_API_BASE` 改为实际 API 地址，并在后端 `WEB_ORIGIN` 中填写允许访问的 Web 来源；多个来源以逗号分隔。
+H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` 请求及 `/ws` 升级会由 H5 开发服务器代理到 NestJS，因此通过 `localhost`、`127.0.0.1` 或 Taro 输出的本机地址访问时都能正常加载数据。正式构建默认请求同源 `/api/v1`；跨设备语音需 HTTPS，跨网络还应配置并验证 TURN。前后端分域部署时，在构建前设置 `TARO_APP_API_BASE`，并在后端 `WEB_ORIGIN` 中填写允许的 Web 来源，多个来源以逗号分隔。
+
+### 使用 Docker Compose（可选）
+
+`docker compose up -d db` 默认只把 MySQL 暴露到 `127.0.0.1:3307`。使用前在本地 `.env` 中分别设置 `MYSQL_ROOT_PASSWORD`、`MYSQL_PASSWORD`，并将 `DATABASE_URL` 改为 `mysql://perfectly:<URL 编码后的 MYSQL_PASSWORD>@127.0.0.1:3307/perfectly`。可用 `MYSQL_PORT` 更改本机端口；不要与上面的独立测试容器同时占用 3307。如果已有 Compose 数据卷，修改变量不会更新已有 MySQL 密码。保留数据卷，先用原凭据进入 MySQL 轮换密码，再同步修改 `.env` 和应用连接串。
+
+公网部署不要照搬本地演示配置：将数据库留在私有网络，不发布数据库端口，不导入演示账号，并单独配置生产数据库、JWT 和 TURN 密钥。只对外提供 HTTPS 站点和按需配置的 TURN 服务。
 
 演示账号密码均为 `demo12345`：
 
@@ -88,19 +112,51 @@ H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` �
 
 ## 后端扩展配置
 
-- 视频依赖本机 `ffmpeg` 和 `ffprobe`。可通过 `FFMPEG_PATH` 和 `FFPROBE_PATH` 指定可执行文件。文件默认写入仓库的 `.local/uploads`，将 `UPLOAD_DIR` 设为持久化目录可以覆盖该位置。
+- 视频依赖本机 `ffmpeg` 和 `ffprobe`。可通过 `FFMPEG_PATH` 和 `FFPROBE_PATH` 指定可执行文件。文件默认写入仓库的 `.local/uploads`，将 `UPLOAD_DIR` 设为持久化目录可以覆盖该位置。启用弃稿清理前请读[媒体接收与临时上传保留](docs/upload-retention.md)；未配置时不自动删除弃稿。
 - `AI_BASE_URL` 指向兼容 Chat Completions 的 API 基地址，通常以 `/v1` 结尾。用 `AI_API_KEY` 配置凭据，用 `AI_MODEL` 指定默认模型，或分别用 `AI_MODERATION_MODEL`、`AI_CARDS_MODEL`、`AI_HOOKS_MODEL` 覆盖。未配置时审核执行词库降级，AI 草稿生成返回服务不可用。兼容图片输入且允许发送审核媒体时，可设 `AI_VISION_ENABLED=true` 发送小图片或视频首帧。语音可配置 `AI_TRANSCRIPTION_MODEL`，服务需兼容 `/audio/transcriptions`，转写文本进入词库和 AI 审核。
-- 语音使用 WebRTC。通过 `WEBRTC_ICE_URLS` 提供逗号分隔的 STUN/TURN 地址。需要 TURN 鉴权时设置 `WEBRTC_TURN_USERNAME` 和 `WEBRTC_TURN_CREDENTIAL`。反向代理需转发 `/ws` 的 WebSocket Upgrade 和 API 上传请求。
+- 语音使用 WebRTC。通过 `WEBRTC_ICE_URLS` 提供逗号分隔的 STUN/TURN 地址。配置 TURN 时，API 的 `WEBRTC_TURN_SECRET` 与 coturn 的 `static-auth-secret` 使用同一个至少 32 字节的高熵密钥，并在 coturn 启用 `use-auth-secret`。账号在获准加入语音后短期签发，默认 900 秒；部署者可用 `WEBRTC_TURN_TTL_SECONDS` 设为 60–3600 秒。升级时移除旧的 `WEBRTC_TURN_USERNAME` / `WEBRTC_TURN_CREDENTIAL`；若未配置有效密钥，API 不返回 TURN，仅保留已配置的 STUN 和直连。密钥不要写入前端、仓库或日志。参见 [coturn 官方 TURN REST 文档](https://github.com/coturn/coturn/blob/master/README.turnserver)。反向代理需转发 `/ws` 的 WebSocket Upgrade 和 API 上传请求。
+- 官方 H5 支持禁言成员旁听并关闭其发言能力。当前语音为端到端 WebRTC，TURN 只转发数据，不是具备发言授权的媒体服务。若上线要求在传输层强制「可听不可发」，应先部署具备服务端轨道授权的媒体服务；当前配置不作此保证。
 - 生产构建后，可通过 `pnpm --filter @perfectly/server start` 启动后端。新环境先执行 `pnpm db:generate`，并使用 `pnpm --filter @perfectly/server db:deploy` 执行迁移。
 
-## 常用检查
+## 前端模拟与验证
+
+用户端、社区管理端和平台管理端的模拟演示、51 条故事回归索引、正式 H5 部署步骤和真实联调待办见[前端交付记录](docs/frontend-delivery.md)。
+
+运行 `pnpm dev:web:mock`，打开 `http://localhost:10086`。页面显示“模拟模式”，可直接使用模拟账号浏览、加入社区、发帖和管理卡片。账号、角色、场景注入和数据重置方法见 [前端接口就绪表](docs/frontend-api-readiness.md)。
+
+打开模拟帖子“城市漫游记录 25”可浏览评论、回复、上传评论图片和提交普通评分，写入结果在当前标签页刷新后可读回。真实模式的评论、回复和评分也已走真实接口；请使用本地数据库或隔离测试服验证。
+
+用 `momo` 登录后，可从城市漫游进入“社区管理”，操作成员、分区、标签及审核。用 `admin` 登录后，可从首页进入“平台管理”，处理平台账号、社区和审核。这里描述的是模拟模式入口；使用真实模式登录后，可通过相同入口对有权限的数据操作。
+
+`pnpm dev:web` 默认接真实 API。生产构建只使用真实传输。模拟会话与数据存在当前标签页，在真实模式下使用独立的登录存储。
+
+安装依赖后，首次运行浏览器测试前执行：
 
 ```bash
-pnpm typecheck
-pnpm build
-pnpm --filter @perfectly/web build
-pnpm --filter @perfectly/server build
+pnpm --filter @perfectly/web exec playwright install chromium
 ```
+
+Linux 环境缺少 Chromium 系统依赖时可以使用 `playwright install --with-deps chromium`。之后运行 `pnpm test:web` 执行传输与模拟业务的单元测试，运行 `pnpm test:web:e2e` 自动在 `10186` 端口启动模拟 H5 并执行浏览器测试。
+
+### 已接入真实接口的新增前端行为
+
+- 搜索支持关键词、分区、标签和日期；真实模式使用后端的 `tags`、`from`、`to` 参数。
+- 发帖和编辑支持附件。先上传到社区，再将已处理的文件 ID 随帖提交。媒体审核与转码状态分开，未公开的附件不会被页面请求播放。
+- 真实模式使用独立的 API 契约，不会用模拟响应冒充成功。包含语音、回调、主题、卡片绑定的局部验收结果见[联调状态](docs/integration-status.md)。历史模拟格式见[前端模拟契约](docs/frontend-mock-contract.md)。
+
+## 仓库验证
+
+按本地启动步骤安装依赖并准备 `.env`。只运行验证时，`.env.example` 中的占位连接串即可用于生成 Prisma 客户端。
+
+```bash
+pnpm db:generate
+pnpm typecheck
+pnpm test:web
+pnpm build
+pnpm test:web:e2e
+```
+
+需要单独构建时，可运行 `pnpm --filter @perfectly/web build` 或 `pnpm --filter @perfectly/server build`。
 
 停止 Bash 环境中的本地数据库：
 
@@ -113,3 +169,26 @@ pnpm --filter @perfectly/server build
 ```powershell
 docker stop perfectly-mysql
 ```
+
+### H5 真实传输契约检查
+
+先构建 H5，再执行 `pnpm --filter @perfectly/web test:e2e:live-contract`。这组浏览器测试以真实模式打开构建产物，拦截并验证 HTTP 请求，覆盖会话切换、发帖权限、媒体、搜索与评论；不启动数据库，不替代实际 API 联调。现有 Chromium 可通过 `PERFECTLY_E2E_EXECUTABLE` 指定。
+
+### V1.3 实库回归
+
+用独立的本机演示库（例如 `perfectly_test_release`，不要用生产库）启动 API。套件开始前会通过 API 健康检查确认：`NODE_ENV=test`、`PERFECTLY_DISPOSABLE_DB=yes`，且 `DATABASE_URL` 连接本机、数据库名称以 `perfectly_test_` 开头。还需把 `http://127.0.0.1:10187` 加入后端 `WEB_ORIGIN`。构建 H5，然后在另一个终端启动同源的本机验收页面：
+
+```bash
+pnpm --filter @perfectly/web build
+node scripts/serve-local-release.cjs
+```
+
+验收代理默认从 `10187` 转发 API 与 WebSocket 到本机 `3000`，可用 `PERFECTLY_RELEASE_PORT` 和 `PERFECTLY_API_PORT` 指定端口。它只监听环回地址，不代替正式 HTTPS 反向代理。首次运行先按上文安装 Playwright Chromium，在新终端执行：
+
+```bash
+PERFECTLY_LIVE_DISPOSABLE=yes PERFECTLY_LIVE_BASE=http://127.0.0.1:10187 node scripts/verify-v1.3.cjs
+```
+
+需要单独复测 WebKit 时，给 `foundation-release.cjs` 设置 `PERFECTLY_BROWSER_ENGINE=webkit`；语音中继验收给 `channels-live.cjs` 设置 `PERFECTLY_FORCE_RELAY=1`，并先配置独立的 coturn 测试实例。普通本地演示不需要设置验收环境标记。
+
+[51 条用户故事的验收索引](docs/v1.3-acceptance.md)列出用例以及生产环境仍需验证的边界。

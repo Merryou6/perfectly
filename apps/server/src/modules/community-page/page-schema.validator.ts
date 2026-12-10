@@ -1,10 +1,10 @@
 import { BadRequestException } from "@nestjs/common";
 import type {
-  CommunityCard,
+  BackendCommunityCard as CommunityCard,
   CommunityCardAction,
   CommunityCardBinding,
   CommunityCardType,
-  CommunityPageSchema,
+  BackendCommunityPageSchema as CommunityPageSchema,
 } from "@perfectly/contracts";
 
 const CARD_TYPES: CommunityCardType[] = ["hero", "notice", "stats", "action"];
@@ -74,8 +74,10 @@ function binding(value: unknown, field: string): CommunityCardBinding | undefine
     !value.fields.every((entry) => typeof entry === "string" && BINDING_FIELDS[source].includes(entry)))) {
     throw new BadRequestException(`${field} 包含未开放的字段`);
   }
+  const query = value.query === undefined ? undefined : text(value.query, `${field}.query`, 80) || undefined;
+  if (query && source !== "posts") throw new BadRequestException(`${field} 的数据源不支持关键词筛选`);
   if (value.hideWhenEmpty !== undefined && typeof value.hideWhenEmpty !== "boolean") throw new BadRequestException(`${field} 的展示条件不合法`);
-  return { source, resourceId, sectionId, limit, order: value.order, fields: value.fields as string[] | undefined, hideWhenEmpty: value.hideWhenEmpty };
+  return { source, resourceId, sectionId, limit, query, order: value.order, fields: value.fields as string[] | undefined, hideWhenEmpty: value.hideWhenEmpty };
 }
 
 export function validateCommunityPageSchema(
@@ -120,6 +122,7 @@ export function validateCommunityPageSchema(
     if (raw.access !== undefined && raw.access !== "public" && raw.access !== "members") {
       throw new BadRequestException(`第 ${index + 1} 张卡片访问范围不合法`);
     }
+    if (raw.enabled !== undefined && typeof raw.enabled !== "boolean") throw new BadRequestException(`第 ${index + 1} 张卡片的启停状态不合法`);
     const params = raw.actionParams;
     if (params !== undefined && !isRecord(params)) throw new BadRequestException("卡片动作参数必须为对象");
     const postId = positiveId(params?.postId, "actionParams.postId");
@@ -135,6 +138,7 @@ export function validateCommunityPageSchema(
       body: text(raw.body, `第 ${index + 1} 张卡片正文`, 240),
       action: type === "action" ? action : null,
       ...(raw.access ? { access: raw.access } : {}),
+      ...(raw.enabled === false ? { enabled: false } : {}),
       ...(dataBinding ? { binding: dataBinding } : {}),
       ...(type === "action" && params ? { actionParams: { postId, sectionId } } : {}),
     };

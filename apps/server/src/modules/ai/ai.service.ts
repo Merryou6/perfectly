@@ -45,7 +45,7 @@ export class AiService {
     }
   }
 
-  async generate(purpose: "MODERATION" | "CARDS" | "HOOKS", instructions: string, data: unknown, imageDataUrl?: string) {
+  async generate(purpose: "MODERATION" | "CARDS" | "HOOKS", instructions: string, data: unknown, imageDataUrl?: string, reportVersion?: (version: string) => void) {
     const base = this.config.get<string>("AI_BASE_URL");
     const key = this.config.get<string>("AI_API_KEY");
     const { modelName } = this.metadata(purpose);
@@ -69,6 +69,8 @@ export class AiService {
       });
       if (!response.ok) throw new AiRequestError("ERROR", `模型服务返回 HTTP ${response.status}`);
       const body = await response.json().catch(() => null);
+      const providedVersion = body?.model_version ?? (body?.model !== modelName ? body?.model : undefined);
+      if (typeof providedVersion === "string" && providedVersion.trim()) reportVersion?.(providedVersion.trim().slice(0, 128));
       const content: unknown = body?.choices?.[0]?.message?.content;
       if (typeof content !== "string" || content.length > 50_000) {
         throw new AiRequestError("INVALID_OUTPUT", "模型未返回有效的 JSON 响应");

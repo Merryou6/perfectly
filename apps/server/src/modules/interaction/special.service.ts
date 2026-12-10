@@ -8,12 +8,12 @@ import { InteractionService, lockPost } from "./interaction.service";
 import type { ParticipationDto, ResolveSpecialDto } from "./interaction.dto";
 
 type Option = { id: number; label: string };
-type Config =
+type Config = ({ allowChange?: boolean; resultsVisibility?: "AFTER_CLOSE" | "AFTER_PARTICIPATION" }) & (
   | { type: "POLL"; options: Option[]; maxChoices: number; resultsAfterClose: boolean }
   | { type: "RATING"; options: Option[]; min: number; max: number }
-  | { type: "LOTTERY"; memberOnly: boolean; winnerCount: number }
+  | { type: "LOTTERY"; memberOnly: boolean; winnerCount: number; minParticipants?: number }
   | { type: "PREDICTION"; options: Option[] }
-  | { type: "QNA" };
+  | { type: "QNA" });
 
 function lifecycle(state: { startsAt: Date | null; endsAt: Date | null; closedAt: Date | null; cancelled: boolean }) {
   const now = new Date();
@@ -31,13 +31,21 @@ export class SpecialService {
   ) {}
 
   async details(id: number, user?: AuthUser) {
-    const { state } = await this.load(this.prisma, id);
+    const { post, state } = await this.load(this.prisma, id);
     const config = state.config as Config;
     const status = lifecycle(state);
     const own = user ? await this.prisma.specialParticipation.findUnique({
       where: { postId_userId: { postId: id, userId: user.sub } }, select: { value: true },
     }) : null;
-    const statsAllowed = config.type !== "POLL" || !config.resultsAfterClose || status === "CLOSED";
+    const visibility = config.resultsVisibility ?? (config.type === "POLL" && config.resultsAfterClose ? "AFTER_CLOSE" : undefined);
+    const statsAllowed = visibility === "AFTER_CLOSE" ? status === "CLOSED"
+      : visibility === "AFTER_PARTICIPATION" ? Boolean(own) || status === "CLOSED" : true;
+    const manages = user ? user.sub === post.authorId || (config.type !== "QNA" && await this.permissions.canManageCommunity(user, post.communityId)) : false;
+    const membership = user && config.type === "LOTTERY" && config.memberOnly && user.role !== "ADMIN" && user.sub !== post.community.ownerId
+      ? await this.prisma.communityMember.findUnique({ where: { communityId_userId: { communityId: post.communityId, userId: user.sub } }, select: {status:true} })
+      : null;
+    const membershipRequired = Boolean(user && config.type === "LOTTERY" && config.memberOnly && user.role !== "ADMIN"
+      && user.sub !== post.community.ownerId && membership?.status !== "APPROVED");
     const entries = statsAllowed ? await this.prisma.specialParticipation.findMany({ where: { postId: id }, select: { value: true } }) : [];
     let statistics: unknown = statsAllowed ? { participants: entries.length } : null;
     if (statsAllowed && (config.type === "POLL" || config.type === "PREDICTION")) {
@@ -58,7 +66,19 @@ export class SpecialService {
       const exists = await this.prisma.comment.count({ where: { id: result.commentId, postId: id, status: "PUBLISHED", parentId: null } });
       if (!exists) result = null;
     }
-    return { ...state, status, result, statistics, myEntry: own?.value ?? null };
+    const winners = config.type === "LOTTERY" && result && !Array.isArray(result) && typeof result === "object"
+      && Array.isArray(result.winners) ? result.winners.filter((item): item is number => typeof item === "number") : [];
+    const winnerProfiles = winners.length ? await this.prisma.user.findMany({
+      where: { id: { in: winners }, status: "ACTIVE" }, select: { id: true, displayName: true },
+    }) : [];
+    return { ...state, status, result, statistics, serverTime: new Date(), resultsVisibility: visibility ?? "ALWAYS",
+      commentsEnabled: post.commentsEnabled, membershipRequired, winnerProfiles, myEntry: own?.value ?? null,
+      canParticipate: Boolean(user && status === "OPEN" && config.type !== "QNA" && !membershipRequired
+        && post.community.status === "NORMAL" && post.section.status === "NORMAL" && !(own && (config.type === "LOTTERY" || (config.allowChange === false && config.type !== "RATING")))),
+      canResolve: Boolean(manages && !state.cancelled && (config.type === "QNA" ? post.commentsEnabled : !state.closedAt
+        && (config.type === "LOTTERY" || config.type === "PREDICTION" ? status === "CLOSED" : status !== "SCHEDULED"))),
+      canCancel: Boolean(manages && config.type !== "QNA" && !state.cancelled && !state.closedAt),
+    };
   }
 
   async participate(user: AuthUser, id: number, dto: ParticipationDto) {
@@ -68,8 +88,8 @@ export class SpecialService {
     if (config.type === "QNA") throw new BadRequestException("请通过评论接口回答问题");
     const { value, summary } = this.participation(config, dto.value);
     const commentText = dto.comment?.trim();
-    if (commentText && !["POLL", "RATING"].includes(config.type)) throw new BadRequestException("此活动类型不支持随参与提交评论");
-    const prepared = commentText ? await this.comments.prepare(user, post, { body: `${commentText}\n${summary}` }) : null;
+    if ((dto.includeComment || commentText) && !["POLL", "RATING"].includes(config.type)) throw new BadRequestException("此活动类型不支持随参与提交评论");
+    const prepared = (dto.includeComment || commentText) ? await this.comments.prepare(user, post, { body: commentText ? `${commentText}\n${summary}` : summary }) : null;
     const entry = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, id);
       const current = await this.load(tx, id);
@@ -85,6 +105,12 @@ export class SpecialService {
       const where = { postId_userId: { postId: id, userId: user.sub } };
       const previous = await tx.specialParticipation.findUnique({ where });
       if (previous && config.type === "LOTTERY") return { participation: previous, comment: null };
+      if (previous && config.allowChange === false) {
+        if (config.type !== "RATING") throw new ConflictException("此活动不允许修改已提交的选择");
+        if (Object.keys(value as object).some((item) => Object.hasOwn(previous.value as object, item))) {
+          throw new ConflictException("此活动不允许修改已提交的对象分数");
+        }
+      }
       const merged = config.type === "RATING" && previous ? { ...previous.value as object, ...value as object } : value;
       const participation = await tx.specialParticipation.upsert({
         where, create: { postId: id, userId: user.sub, value: merged }, update: { value: merged },
@@ -114,6 +140,11 @@ export class SpecialService {
       }
       if (config.type === "QNA") {
         if (!post.commentsEnabled) throw new ConflictException("帖子评论已关闭");
+        const previous = state.result as { commentId?: number } | null;
+        if (config.allowChange === false && previous?.commentId && previous.commentId !== dto.commentId
+          && await tx.comment.count({ where: { id: previous.commentId, postId: id, status: "PUBLISHED", parentId: null } })) {
+          throw new ConflictException("此问答不允许更换已采纳的回答");
+        }
         const answer = await tx.comment.findFirst({ where: { id: dto.commentId ?? 0, postId: id, parentId: null, status: "PUBLISHED", authorId: { not: post.authorId } } });
         if (!answer) throw new BadRequestException("请选择本帖下可见的回答");
         await tx.specialPost.update({ where: { postId: id }, data: { result: { commentId: answer.id } } });
@@ -131,16 +162,17 @@ export class SpecialService {
       if (config.type === "LOTTERY") {
         const entries = await tx.specialParticipation.findMany({ where: { postId: id }, orderBy: { userId: "asc" }, select: { userId: true } });
         const pool = entries.map(({ userId }) => userId);
-        const winnerCount = Math.min(config.winnerCount, pool.length);
+        const insufficient = config.minParticipants !== undefined && pool.length < config.minParticipants;
+        const winnerCount = insufficient ? 0 : Math.min(config.winnerCount, pool.length);
         for (let index = 0; index < winnerCount; index++) {
           const selected = randomInt(index, pool.length);
           [pool[index], pool[selected]] = [pool[selected], pool[index]];
         }
         const winners = pool.slice(0, winnerCount);
-        result = { winners, participantCount: entries.length, drawnBy: user.sub, algorithm: "fisher-yates-crypto" };
+        result = { winners, participantCount: entries.length, ...(insufficient ? { insufficient: true } : {}), drawnBy: user.sub, algorithm: "fisher-yates-crypto" };
         if (entries.length) await tx.notification.createMany({
           data: entries.map(({ userId }) => ({
-            userId, kind: "LOTTERY_RESULT", message: winners.includes(userId) ? "你已中奖" : "抽奖已开奖，你未中奖",
+            userId, kind: "LOTTERY_RESULT", message: insufficient ? "未达到最低参与人数，本次抽奖未产生中奖者" : winners.includes(userId) ? "你已中奖" : "抽奖已开奖，你未中奖",
             data: { postId: id, won: winners.includes(userId) },
           })),
         });

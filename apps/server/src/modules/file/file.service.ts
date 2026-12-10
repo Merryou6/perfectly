@@ -1,34 +1,42 @@
+import { normalizeUploadName } from "./upload-name";
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable, Logger,
-  NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger,
+  NotFoundException, ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, mkdir, open, readFile, rm, stat } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { pagination } from "../../common/query";
 import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
-import type { DriveFile, PostStatus, Prisma } from "../../generated/prisma/client";
+import { Prisma, type DriveFile, type PostStatus } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 
 const run = promisify(execFile);
 const FILE_ROUTE = "/api/v1/files";
 export const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
+const MAX_AUDIO_SECONDS = 300;
 const publicComment: Prisma.CommentWhereInput = {
   status: "PUBLISHED",
   OR: [{ parentId: null }, { parent: { status: "PUBLISHED" } }],
   post: { status: "PUBLISHED" },
 };
 
+const visibleFile: Prisma.DriveFileWhereInput[] = [
+  { shared: true }, { posts: { some: { post: { status: "PUBLISHED" } } } },
+  { comments: { some: { comment: publicComment } } },
+];
+
 interface Upload {
   originalname: string;
   mimetype: string;
-  buffer: Buffer;
+  path: string;
   size: number;
 }
 
@@ -39,6 +47,14 @@ type UploadReview = (file: DriveFile, evidence: MediaEvidence) =>
 
 const LEASE_MS = 4 * 60_000;
 const STAGING_TIMEOUT_MS = 3 * 60_000;
+const DAY_MS = 86_400_000;
+const MAX_PROCESSING_PER_ACCOUNT = 3;
+const MAX_PROCESSING = 12;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+function draftStorageKey(id: string, key: string | null) {
+  return key && uuid.test(id) && key.startsWith(`${id}-`) && uuid.test(key.slice(id.length + 1)) ? key : null;
+}
 
 const formats = [
   { extensions: [".png"], mimes: ["image/png"], kind: "IMAGE", matches: (b: Buffer) => b.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) },
@@ -46,6 +62,7 @@ const formats = [
   { extensions: [".gif"], mimes: ["image/gif"], kind: "IMAGE", matches: (b: Buffer) => /^GIF8[79]a/.test(b.toString("ascii", 0, 6)) },
   { extensions: [".webp"], mimes: ["image/webp"], kind: "IMAGE", matches: (b: Buffer) => b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP" },
   { extensions: [".mp4", ".mov", ".m4v"], mimes: ["video/mp4", "video/quicktime", "video/x-m4v"], kind: "VIDEO", matches: (b: Buffer) => b.toString("ascii", 4, 8) === "ftyp" },
+  { extensions: [".mp4", ".m4a"], mimes: ["audio/mp4", "audio/x-m4a"], kind: "AUDIO", matches: (b: Buffer) => b.toString("ascii", 4, 8) === "ftyp" },
   { extensions: [".webm"], mimes: ["video/webm", "audio/webm"], kind: "VIDEO", matches: (b: Buffer) => b.subarray(0, 4).equals(Buffer.from("1a45dfa3", "hex")) },
   { extensions: [".mp3"], mimes: ["audio/mpeg"], kind: "AUDIO", matches: (b: Buffer) => b.toString("ascii", 0, 3) === "ID3" || (b[0] === 255 && (b[1] & 224) === 224) },
   { extensions: [".ogg", ".opus"], mimes: ["audio/ogg", "application/ogg"], kind: "AUDIO", matches: (b: Buffer) => b.toString("ascii", 0, 4) === "OggS" },
@@ -67,6 +84,7 @@ export function attachmentData(file: DriveFile, previewUrl?: string) {
 @Injectable()
 export class FileService {
   private readonly directory: string;
+  private readonly retentionMs?: number;
   private readonly logger = new Logger(FileService.name);
 
   constructor(
@@ -74,38 +92,63 @@ export class FileService {
     private readonly config: ConfigService, private readonly jwt: JwtService,
   ) {
     this.directory = resolve(config.get("UPLOAD_DIR", "../../.local/uploads"));
+    const days = config.get<string>("UPLOAD_DRAFT_RETENTION_DAYS");
+    if (days && days !== "0") {
+      if (!/^\d+$/.test(days) || Number(days) < 7 || Number(days) > 365) {
+        throw new Error("UPLOAD_DRAFT_RETENTION_DAYS must be 0 (disabled) or an integer from 7 to 365");
+      }
+      this.retentionMs = Number(days) * DAY_MS;
+    }
   }
 
   async stage(user: AuthUser, communityId: number, shared: boolean, upload: Upload | undefined,
-    options: { doodle: boolean; reusable: boolean; reviewType: FileReviewType }) {
-    const { doodle, reusable, reviewType } = options;
-    if (!upload?.buffer.length || upload.size > MAX_UPLOAD_BYTES) {
+    options: { doodle: boolean; reusable: boolean; originalId?: string; reviewType: FileReviewType }) {
+    const { doodle, reusable, originalId, reviewType } = options;
+    if (!upload || upload.size <= 0 || upload.size > MAX_UPLOAD_BYTES) {
       throw new BadRequestException("请上传非空文件，单文件最大 64 MiB");
     }
     const community = await this.prisma.community.findUnique({ where: { id: communityId } });
     if (!community) throw new NotFoundException("社区不存在");
     if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可上传文件");
     if (shared) await this.permissions.assertCanAccessSharedFiles(user, communityId);
-    const name = upload.originalname.split(/[\\/]/).pop()?.replace(/[\x00-\x1f\x7f]/g, "") ?? "";
+    const name = normalizeUploadName(upload.originalname);
     if (!name || name.length > 255) throw new BadRequestException("文件名长度不合法");
     const extension = extname(name).toLowerCase();
+    const handle = await open(upload.path, "r");
+    const header = Buffer.alloc(16);
+    const { bytesRead } = await handle.read(header, 0, header.length, 0).finally(() => handle.close());
     const format = formats.find((entry) =>
       (entry.extensions as readonly string[]).includes(extension)
-      && (entry.mimes as readonly string[]).includes(upload.mimetype) && entry.matches(upload.buffer),
+      && (entry.mimes as readonly string[]).includes(upload.mimetype) && entry.matches(header.subarray(0, bytesRead)),
     );
     if (!format) throw new BadRequestException("文件类型不受支持，或扩展名、MIME 与文件内容不一致");
-    if ((doodle && format.kind !== "IMAGE") || (reusable && !doodle)) throw new BadRequestException("只有图片涂鸦支持复用");
+    if ((doodle && format.kind !== "IMAGE") || ((reusable || originalId) && !doodle)) throw new BadRequestException("只有图片涂鸦支持复用");
+    if (originalId && !await this.prisma.driveFile.findFirst({ where: {
+      id: originalId, communityId, status: "READY", reviewStatus: "PUBLISHED", doodle: true, reusable: true, OR: visibleFile,
+    }, select: { id: true } })) throw new NotFoundException("原作不存在或未开放复用");
     const media = format.kind === "VIDEO" || format.kind === "AUDIO";
     const id = randomUUID();
     const input = `${this.path(id)}.input`;
     let staged: DriveFile | undefined;
     try {
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
-      staged = await this.prisma.driveFile.create({
-        data: { id, communityId, uploaderId: user.sub, name, mimeType: upload.mimetype,
-          kind: format.kind, size: upload.size, status: "PROCESSING", reviewStatus: "PENDING", shared, doodle, reusable },
+      staged = await this.prisma.$transaction(async (tx) => {
+        // Serialize intake across different API instances for this account.
+        // Multiple accounts may reserve a slot simultaneously; the worker
+        // remains capped independently of this backlog check.
+        await tx.$queryRaw`SELECT id FROM user WHERE id = ${user.sub} FOR UPDATE`;
+        if (await tx.driveFile.count({ where: { uploaderId: user.sub, status: "PROCESSING" } }) >= MAX_PROCESSING_PER_ACCOUNT) {
+          throw new HttpException("已有多个文件正在处理，请稍后重试", HttpStatus.TOO_MANY_REQUESTS);
+        }
+        if (await tx.driveFile.count({ where: { status: "PROCESSING" } }) >= MAX_PROCESSING) {
+          throw new ServiceUnavailableException("媒体处理队列暂时繁忙，请稍后重试");
+        }
+        return tx.driveFile.create({
+          data: { id, communityId, uploaderId: user.sub, name, mimeType: upload.mimetype,
+            kind: format.kind, size: upload.size, status: "PROCESSING", reviewStatus: "PENDING", shared, doodle, reusable, copiedFromId: originalId },
+        });
       });
-      await writeFile(input, upload.buffer, { mode: 0o600, flag: "wx" });
+      await copyFile(upload.path, input, constants.COPYFILE_EXCL);
       const lease = media ? undefined : randomUUID();
       const file = await this.prisma.driveFile.update({
         where: { id, status: "PROCESSING" },
@@ -114,7 +157,7 @@ export class FileService {
       return { file, lease };
     } catch (error) {
       if (staged) await this.fail(id, null, "接收文件失败，请重新上传");
-      await rm(input, { force: true });
+      await this.cleanup(input);
       throw error;
     }
   }
@@ -181,6 +224,7 @@ export class FileService {
             duration = Number(time) / 1_000_000;
             if (!Number.isFinite(duration) || duration <= 0) throw new Error("Audio duration is unavailable");
           }
+          if (duration > MAX_AUDIO_SECONDS) throw new BadRequestException("语音文件最长 5 分钟");
           await copyFile(input, path);
         }
       } else {
@@ -204,7 +248,9 @@ export class FileService {
         const completed = await tx.driveFile.update({
           where: { id, status: "PROCESSING", processingLease: lease },
           data: { status: "READY", reviewStatus: result.status, storageKey, size, kind, mimeType, duration,
-            processingLease: null, leaseExpiresAt: null },
+            processingLease: null, leaseExpiresAt: null,
+            draftExpiresAt: this.retentionMs && !staged.shared && result.status === "PUBLISHED"
+              ? new Date(Date.now() + this.retentionMs) : null },
         });
         await result.record(tx);
         return completed;
@@ -236,6 +282,58 @@ export class FileService {
     }
   }
 
+  async expireDraftUploads(now = new Date()) {
+    if (!this.retentionMs) return;
+    const expired = { lte: now };
+    const unattached: Prisma.DriveFileWhereInput = {
+      status: "READY", reviewStatus: "PUBLISHED", shared: false, draftExpiresAt: expired,
+      posts: { none: {} }, comments: { none: {} }, messages: { none: {} },
+    };
+    const candidates = await this.prisma.driveFile.findMany({
+      where: { OR: [unattached, { status: "DELETED", draftExpiresAt: expired }] },
+      take: 15, orderBy: [{ draftExpiresAt: "asc" }, { id: "asc" }], select: { id: true },
+    });
+    for (const { id } of candidates) {
+      const key = await this.prisma.$transaction(async (tx) => {
+        // Every attachment write of a new reference locks this same file row.
+        // A successful attach transaction clears expiry before releasing it.
+        await tx.$queryRaw`SELECT id FROM drive_file WHERE id = ${id} FOR UPDATE`;
+        const file = await tx.driveFile.findFirst({
+          where: { id, OR: [unattached, { status: "DELETED", draftExpiresAt: expired }] },
+          select: { id: true, status: true, storageKey: true, communityId: true, moderationId: true },
+        });
+        if (!file) return;
+        const storageKey = draftStorageKey(id, file.storageKey);
+        if (file.status === "READY") {
+          // Cloud/theme backgrounds must be shared; these checks also protect
+          // legacy pointers and doodle provenance if the model evolves.
+          const community = await tx.community.findUnique({ where: { id: file.communityId }, select: { theme: true } });
+          const theme = community?.theme as { backgroundFileId?: string } | null;
+          const hasCopy = await tx.driveFile.findFirst({ where: { copiedFromId: id }, select: { id: true } });
+          const target = await tx.moderationTarget.findFirst({
+            where: { targetId: file.moderationId, targetType: { in: ["FILE", "COMMENT_ATTACHMENT"] } },
+            select: { id: true, status: true, source: true, latestAiId: true },
+          });
+          if (theme?.backgroundFileId === id || hasCopy || target?.status !== "PASS" || target.source === "MANUAL" || !storageKey) {
+            await tx.driveFile.update({ where: { id }, data: { draftExpiresAt: null } });
+            return;
+          }
+          await tx.driveFile.update({ where: { id }, data: { status: "DELETED", reviewStatus: "DELETED" } });
+          await tx.moderationTarget.update({ where: { id: target.id }, data: { status: "DELETE", source: "RULE" } });
+          await tx.moderationRecord.create({ data: { moderationId: target.id, result: "DELETE", source: "RULE",
+            reason: "未引用的临时上传保留期已满", aiReviewResultId: target.latestAiId } });
+        }
+        return storageKey;
+      }, { isolationLevel: "Serializable" });
+
+      // Keep the deadline on a tombstone until unlink succeeds. On process
+      // exit or an I/O failure a later sweep retries without repeating audit.
+      if (key && await this.cleanup(this.path(key))) {
+        await this.prisma.driveFile.updateMany({ where: { id, status: "DELETED", draftExpiresAt: expired }, data: { draftExpiresAt: null } });
+      }
+    }
+  }
+
   private fail(id: string, lease: string | null, error: string) {
     return this.prisma.driveFile.updateMany({
       where: { id, status: "PROCESSING", processingLease: lease },
@@ -244,8 +342,9 @@ export class FileService {
   }
 
   private async cleanup(path: string) {
-    await rm(path, { force: true }).catch((error: unknown) => {
+    return rm(path, { force: true }).then(() => true, (error: unknown) => {
       this.logger.warn(error instanceof Error ? error.message : "媒体临时文件清理失败");
+      return false;
     });
   }
 
@@ -260,6 +359,22 @@ export class FileService {
     }
     if (added.some((file) => (file.reviewStatus !== "PUBLISHED" || !file.shared) && file.uploaderId !== uploaderId)) {
       throw new ForbiddenException("不能引用其他用户的未公开附件");
+    }
+    if (tx !== this.prisma && added.length) {
+      const newIds = added.map(({ id }) => id);
+      // Locking reads see the current state even if an earlier non-locking
+      // query initialized a MySQL REPEATABLE READ snapshot.
+      const current = await tx.$queryRaw<Array<{
+        id: string; status: string; review_status: string; shared: number | boolean; uploader_id: number;
+      }>>(Prisma.sql`SELECT id, status, review_status, shared, uploader_id FROM drive_file
+        WHERE id IN (${Prisma.join(newIds)}) AND community_id = ${communityId} ORDER BY id FOR UPDATE`);
+      if (current.length !== added.length || current.some((file) => file.status !== "READY" || !["PUBLISHED", "PENDING"].includes(file.review_status))) {
+        throw new BadRequestException("附件未就绪或不可引用");
+      }
+      if (current.some((file) => (file.review_status !== "PUBLISHED" || !file.shared) && file.uploader_id !== uploaderId)) {
+        throw new ForbiddenException("不能引用其他用户的未公开附件");
+      }
+      await tx.driveFile.updateMany({ where: { id: { in: newIds }, draftExpiresAt: { not: null } }, data: { draftExpiresAt: null } });
     }
     return ids.map((id) => map.get(id)!);
   }
@@ -286,7 +401,8 @@ export class FileService {
     if (file.uploaderId !== user.sub) await this.permissions.assertCanManageCommunity(user, file.communityId);
     if (file.status === "PROCESSING") throw new ConflictException("文件正在处理中");
     await this.prisma.$transaction(async (tx) => {
-      const removed = await tx.driveFile.updateMany({ where: { id, status: { not: "DELETED" } }, data: { status: "DELETED", reviewStatus: "DELETED" } });
+      const removed = await tx.driveFile.updateMany({ where: { id, status: { not: "DELETED" } },
+        data: { status: "DELETED", reviewStatus: "DELETED", draftExpiresAt: null } });
       if (!removed.count) throw new NotFoundException("文件不存在");
       const target = await tx.moderationTarget.findFirst({ where: { targetId: file.moderationId, targetType: { in: ["FILE", "COMMENT_ATTACHMENT"] } } });
       if (target) {
@@ -337,11 +453,7 @@ export class FileService {
 
   async publicContent(id: string, ticket?: string) {
     let file = await this.prisma.driveFile.findFirst({
-      where: { id, status: "READY", reviewStatus: "PUBLISHED", OR: [
-        { shared: true },
-        { posts: { some: { post: { status: "PUBLISHED" } } } },
-        { comments: { some: { comment: publicComment } } },
-      ] },
+      where: { id, status: "READY", reviewStatus: "PUBLISHED", OR: visibleFile },
     });
     if (!file && ticket) {
       const claims = await this.jwt.verifyAsync<{ fileId: string; sessionId: string }>(ticket, { audience: "file-preview" })
@@ -359,6 +471,18 @@ export class FileService {
     }
     if (!file) throw new NotFoundException("文件不存在或不可公开访问");
     return { file, path: this.storagePath(file) };
+  }
+
+  async reusableDoodles(communityId: number, query: PaginationQueryDto) {
+    const { page, pageSize, skip } = pagination(query);
+    const where: Prisma.DriveFileWhereInput = {
+      communityId, status: "READY", reviewStatus: "PUBLISHED", doodle: true, reusable: true, OR: visibleFile,
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.driveFile.findMany({ where, skip, take: pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }),
+      this.prisma.driveFile.count({ where }),
+    ]);
+    return { items: items.map((file) => this.describe(file)), total, page, pageSize };
   }
 
   async duplicateDoodle(user: AuthUser, id: string) {

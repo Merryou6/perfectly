@@ -7,12 +7,13 @@ import type { AuthUser } from "../auth/current-user.decorator";
 import { ChannelService } from "./channel.service";
 
 type Key = { communityId: number; id: number };
-type Peer = { id: string; socket: WebSocket; user: AuthUser; key: Key; mic: boolean; busy: boolean; lastAt: number; alive: boolean };
+type Peer = { id: string; socket: WebSocket; user: AuthUser; key: Key; kind: string; canWrite: boolean; mic: boolean; voice: boolean; iceExpiresAt?: number; queue: Promise<void>; waiting: number; burst: number; burstAt: number; lastMessage: number; alive: boolean };
 
 @Injectable()
 export class RealtimeGateway implements OnModuleDestroy {
   private readonly server = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false });
   private readonly rooms = new Map<number, Map<string, Peer>>();
+  private readonly voiceRemovals = new Map<string, number>();
   private readonly logger = new Logger(RealtimeGateway.name);
   private timer?: NodeJS.Timeout;
 
@@ -46,7 +47,7 @@ export class RealtimeGateway implements OnModuleDestroy {
           socket.end("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
           return;
         }
-        if (!socket.destroyed) this.server.handleUpgrade(request, socket, head, (ws) => this.connect(ws, user, key, channel.kind));
+        if (!socket.destroyed) this.server.handleUpgrade(request, socket, head, (ws) => this.connect(ws, user, key, channel.kind, !channel.muted && channel.community.status === "NORMAL"));
       }).catch(() => socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"));
     });
     this.channels.events.on("message", (key: Key, event: unknown) => {
@@ -62,12 +63,12 @@ export class RealtimeGateway implements OnModuleDestroy {
     this.server.close();
   }
 
-  private connect(socket: WebSocket, user: AuthUser, key: Key, kind: string) {
-    const peer: Peer = { id: randomUUID(), socket, user, key, mic: false, busy: false, lastAt: 0, alive: true };
+  private connect(socket: WebSocket, user: AuthUser, key: Key, kind: string, canWrite: boolean) {
+    const peer: Peer = { id: randomUUID(), socket, user, key, kind, canWrite, mic: false, voice: false, queue: Promise.resolve(), waiting: 0, burst: 0, burstAt: Date.now(), lastMessage: 0, alive: true };
     const room = this.rooms.get(key.id) ?? new Map<string, Peer>();
     this.rooms.set(key.id, room);
     room.set(peer.id, peer);
-    this.send(peer, { type: "ready", peerId: peer.id, kind, peers: [...room.values()].filter((other) => other !== peer).map((other) => this.presence(other)) });
+    this.send(peer, { type: "ready", peerId: peer.id, userId: user.sub, kind, canWrite, peers: [...room.values()].filter((other) => other !== peer).map((other) => this.presence(other)) });
     void this.broadcast(key.id, { type: "peer.joined", peer: this.presence(peer) }, peer.id);
     socket.on("pong", () => { peer.alive = true; });
     socket.on("error", () => socket.terminate());
@@ -77,15 +78,20 @@ export class RealtimeGateway implements OnModuleDestroy {
       else void this.broadcast(key.id, { type: "peer.left", peerId: peer.id });
     });
     socket.on("message", (value, isBinary) => {
-      if (isBinary || peer.busy || Date.now() - peer.lastAt < 120) {
-        this.send(peer, { type: "error", message: "请求过于频繁或格式不正确" });
+      const now = Date.now();
+      if (now - peer.burstAt >= 1000) { peer.burst = 0; peer.burstAt = now; }
+      // ICE candidates arrive in short bursts. Preserve signal order without allowing an unbounded queue.
+      if (isBinary || ++peer.burst > 200 || peer.waiting >= 100) {
+        socket.close(4408, "Too many messages");
         return;
       }
-      peer.busy = true;
-      peer.lastAt = Date.now();
-      void this.receive(peer, value.toString()).catch((error) => {
+      const raw = value.toString();
+      peer.waiting++;
+      peer.queue = peer.queue.then(async () => {
+        if (socket.readyState === WebSocket.OPEN) await this.receive(peer, raw);
+      }).catch((error) => {
         this.send(peer, { type: "error", message: error instanceof HttpException ? error.message : "无法处理请求" });
-      }).finally(() => { peer.busy = false; });
+      }).finally(() => { peer.waiting--; });
     });
   }
 
@@ -94,25 +100,79 @@ export class RealtimeGateway implements OnModuleDestroy {
     if (!current) return;
     const data = JSON.parse(raw) as { type?: string; body?: unknown; fileIds?: unknown; enabled?: boolean; to?: string; signal?: unknown } | null;
     if (data?.type === "message.send") {
+      if (Date.now() - peer.lastMessage < 400) {
+        this.send(peer, { type: "error", message: "消息发送过于频繁" });
+        return;
+      }
+      peer.lastMessage = Date.now();
       const message = await this.channels.send(peer.user, peer.key, { body: data.body, fileIds: data.fileIds });
       this.send(peer, { type: "message.ack", id: message.id, status: message.status });
       return;
     }
-    if (current.kind !== "TEXT" && !current.muted && current.community.status === "NORMAL") {
-      if (data?.type === "mic" && typeof data.enabled === "boolean") {
+    if (current.kind !== "TEXT") {
+      if (data?.type === "voice.remove" && typeof data.to === "string" && await this.channels.canManage(peer.user, peer.key.communityId)) {
+        const target = this.rooms.get(peer.key.id)?.get(data.to);
+        if (target?.voice && target.user.sub !== peer.user.sub) {
+          const key = this.voiceAccountKey(target);
+          this.voiceRemovals.set(key, Date.now() + 30 * 60_000);
+          const removed = [...this.rooms.get(peer.key.id)?.values() ?? []].filter((item) => item.voice && this.voiceAccountKey(item) === key);
+          for (const item of removed) {
+            item.voice = false; item.mic = false; item.iceExpiresAt = undefined;
+            this.send(item, { type: "voice.state", enabled: false, removed: true });
+            await this.broadcast(item.key.id, { type: "peer.voice", peer: this.presence(item) }, item.id);
+          }
+          this.send(peer, { type: "voice.removed", peerId: target.id });
+          return;
+        }
+      }
+      if (data?.type === "voice" && typeof data.enabled === "boolean") {
+        if (data.enabled && (this.voiceRemovals.get(this.voiceAccountKey(peer)) ?? 0) > Date.now()) {
+          this.send(peer, { type: "voice.state", enabled: false, removed: true });
+          return;
+        }
+        const ice = data.enabled ? this.channels.voiceIce(peer.user, peer.key) : undefined;
+        peer.voice = data.enabled;
+        peer.iceExpiresAt = ice?.expiresAt;
+        if (!peer.voice) peer.mic = false;
+        this.send(peer, { type: "voice.state", enabled: peer.voice, ...(ice ? { iceServers: ice.servers } : {}) });
+        await this.broadcast(peer.key.id, { type: "peer.voice", peer: this.presence(peer) }, peer.id);
+        return;
+      }
+      if (peer.voice && data?.type === "mic" && typeof data.enabled === "boolean"
+          && (!data.enabled || (!current.muted && current.community.status === "NORMAL"))) {
         peer.mic = data.enabled;
         await this.broadcast(peer.key.id, { type: "peer.mic", peer: this.presence(peer) });
         return;
       }
-      if (data?.type === "signal" && typeof data.to === "string" && data.signal && typeof data.signal === "object") {
+      if (peer.voice && data?.type === "signal" && typeof data.to === "string" && data.signal && typeof data.signal === "object") {
+        const signal = this.voiceSignal(data.signal);
+        if (!signal) { this.send(peer, { type: "error", message: "无效的语音信令" }); return; }
         const to = this.rooms.get(peer.key.id)?.get(data.to);
-        if (to && to !== peer && await this.refresh(to)) {
-          this.send(to, { type: "signal", from: peer.id, signal: data.signal });
+        if (to?.voice && to !== peer && await this.refresh(to) && to.socket.readyState === WebSocket.OPEN) {
+          this.send(to, { type: "signal", from: peer.id, signal });
           return;
         }
       }
     }
     this.send(peer, { type: "error", message: "该频道不支持此操作或目标已离开" });
+  }
+
+  private voiceSignal(signal: object) {
+    const data = signal as { description?: { type?: string; sdp?: string }; candidate?: { candidate?: string; sdpMid?: string; sdpMLineIndex?: number; usernameFragment?: string } };
+    const offer = data.description;
+    if (offer && (offer.type === "offer" || offer.type === "answer") && typeof offer.sdp === "string" && offer.sdp.length <= 16_384) {
+      const media = offer.sdp.split(/\r?\n/).filter((line) => line.startsWith("m="));
+      if (media.length === 1 && media[0].startsWith("m=audio ")) return { description: { type: offer.type, sdp: offer.sdp } };
+    }
+    const ice = data.candidate;
+    if (ice && typeof ice.candidate === "string" && ice.candidate.length <= 2048) return {
+      candidate: { candidate: ice.candidate,
+        ...(typeof ice.sdpMid === "string" && ice.sdpMid.length <= 64 ? { sdpMid: ice.sdpMid } : {}),
+        ...(ice.sdpMLineIndex === 0 ? { sdpMLineIndex: ice.sdpMLineIndex } : {}),
+        ...(typeof ice.usernameFragment === "string" && ice.usernameFragment.length <= 256 ? { usernameFragment: ice.usernameFragment } : {}),
+      },
+    };
+    return null;
   }
 
   private async broadcast(id: number, message: unknown, except?: string) {
@@ -121,10 +181,20 @@ export class RealtimeGateway implements OnModuleDestroy {
     }));
   }
 
+  private voiceAccountKey(peer: Peer) {
+    return `${peer.key.id}:${peer.user.sub}`;
+  }
+
   private async heartbeat() {
+    for (const [key, expiresAt] of this.voiceRemovals) if (expiresAt <= Date.now()) this.voiceRemovals.delete(key);
     await Promise.all([...this.rooms.values()].flatMap((room) => [...room.values()]).map(async (peer) => {
       if (!peer.alive) { peer.socket.terminate(); return; }
       if (await this.refresh(peer)) {
+        if (peer.voice && peer.iceExpiresAt && peer.iceExpiresAt - Date.now() <= 25_000) {
+          const ice = this.channels.voiceIce(peer.user, peer.key);
+          peer.iceExpiresAt = ice.expiresAt;
+          this.send(peer, { type: "voice.ice", iceServers: ice.servers });
+        }
         peer.alive = false;
         if (peer.socket.readyState === WebSocket.OPEN) peer.socket.ping();
       }
@@ -135,9 +205,14 @@ export class RealtimeGateway implements OnModuleDestroy {
     try {
       peer.user = await this.channels.sessionUser(peer.user);
       const channel = await this.channels.access(peer.user, peer.key);
-      if (peer.mic && (channel.muted || channel.kind === "TEXT" || channel.community.status !== "NORMAL")) {
+      const canWrite = !channel.muted && channel.community.status === "NORMAL";
+      if (channel.kind !== peer.kind || (peer.mic && !canWrite)) {
         peer.socket.close(4403, "Voice permission changed");
         return null;
+      }
+      if (peer.canWrite !== canWrite) {
+        peer.canWrite = canWrite;
+        this.send(peer, { type: "permissions", canWrite });
       }
       return channel;
     } catch {
@@ -147,7 +222,7 @@ export class RealtimeGateway implements OnModuleDestroy {
   }
 
   private presence(peer: Peer) {
-    return { peerId: peer.id, userId: peer.user.sub, username: peer.user.username, mic: peer.mic };
+    return { peerId: peer.id, userId: peer.user.sub, username: peer.user.username, mic: peer.mic, voice: peer.voice };
   }
 
   private send(peer: Peer, data: unknown) {

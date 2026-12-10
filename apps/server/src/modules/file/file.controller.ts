@@ -26,6 +26,11 @@ export class FileController {
     return this.files.list(query.communityId, query);
   }
 
+  @Get("reusable-doodles")
+  reusableDoodles(@Query() query: ListFilesDto) {
+    return this.files.reusableDoodles(query.communityId, query);
+  }
+
   @Get(":id")
   @UseGuards(JwtAuthGuard)
   inspect(@CurrentUser() user: AuthUser, @Param("id", new ParseUUIDPipe()) id: string) {

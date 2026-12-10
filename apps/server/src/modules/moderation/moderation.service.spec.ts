@@ -3,6 +3,7 @@ import { mock, test } from "node:test";
 import type { PermissionService } from "../../common/permissions/permission.service";
 import type { PrismaService } from "../../prisma/prisma.service";
 import { AiRequestError, type AiService } from "../ai/ai.service";
+import type { HookService } from "../hooks/hook.service";
 import type { FileService } from "../file/file.service";
 import { ModerationService } from "./moderation.service";
 
@@ -23,7 +24,7 @@ function setup(transcript: () => string, words = [rule]) {
     metadata: () => ({ provider: "test", modelName: "test-review" }),
     transcribe,
     generate,
-  } as unknown as AiService, {} as FileService);
+  } as unknown as AiService, {} as FileService, {} as HookService);
   return { service, transcribe, generate };
 }
 
@@ -49,4 +50,30 @@ test("文本已命中规则时跳过外部语音转写", async () => {
   const decision = await service.evaluate(ref, { title: "需要复核.wav", audio });
   assert.equal(decision.verdict, "PENDING");
   assert.equal(transcribe.mock.callCount(), 0);
+});
+
+test("活动文案同时进入文本规则和 AI 审核输入", async () => {
+  const { service, generate } = setup(() => "");
+  const post = { ...ref, targetType: "POST" } as const;
+  assert.equal((await service.evaluate(post, { body: "正常正文", activityText: ["需要复核"] })).verdict, "PENDING");
+  assert.equal(generate.mock.callCount(), 0);
+  await service.evaluate(post, { body: "正常正文", activityText: ["活动选项"] });
+  assert.deepEqual((generate.mock.calls[0].arguments as unknown[])[2], { type: "POST", body: "正常正文", activityText: ["活动选项"], transcript: undefined });
+});
+
+test("拦截历史展示 REVISE 并兼容未记录 action 的旧条目", async () => {
+  const actorId = 3;
+  const createdAt = new Date();
+  const prisma = {
+    $transaction: async (queries: Promise<unknown>[]) => Promise.all(queries),
+    auditLog: {
+      findMany: async () => [{ id: 2, actorId, createdAt, details: { action: "REVISE" } }, { id: 1, actorId, createdAt, details: {} }],
+      count: async () => 2,
+    },
+    user: { findMany: async () => [] },
+  } as unknown as PrismaService;
+  const permissions = { assertCanManageCommunity: async () => {} } as unknown as PermissionService;
+  const service = new ModerationService(prisma, permissions, {} as AiService, {} as FileService, {} as HookService);
+  const history = await service.blocked({ sub: actorId, role: "USER", username: "test", sessionId: "test" }, 7, {});
+  assert.deepEqual(history.items.map((item) => item.verdict), ["REVISE", "BLOCK"]);
 });

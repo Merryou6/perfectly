@@ -1,0 +1,35 @@
+.post-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.post-tag {
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.post-tag--choice {
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.post-tag--choice[aria-pressed="true"] {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green);
+  font-weight: 700;
+}
+
+.post-tags-hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}

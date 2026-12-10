@@ -8,7 +8,10 @@ import type { AuthUser } from "../auth/current-user.decorator";
 import { attachmentData, FileService } from "../file/file.service";
 import { HookService } from "../hooks/hook.service";
 import { ModerationService } from "../moderation/moderation.service";
-import type { CommentDto } from "./interaction.dto";
+import { lockPost } from "../posts/post-lock";
+import type { CommentDto, DiscussionQueryDto } from "./interaction.dto";
+
+export { lockPost } from "../posts/post-lock";
 
 export const authorSelect = { id: true, username: true, displayName: true, avatarUrl: true } as const;
 const commentInclude = {
@@ -25,11 +28,6 @@ function publicComment(comment: Prisma.CommentGetPayload<{ include: typeof comme
   return { ...data, accepted: comment.id === acceptedId, attachments: attachments.map(({ file }) => attachmentData(file)) };
 }
 
-export async function lockPost(tx: Prisma.TransactionClient, id: number) {
-  const rows = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM post WHERE id = ${id} FOR UPDATE`;
-  if (!rows.length) throw new NotFoundException("帖子不存在");
-}
-
 @Injectable()
 export class InteractionService {
   constructor(
@@ -37,6 +35,80 @@ export class InteractionService {
     private readonly files: FileService, private readonly moderation: ModerationService,
     private readonly hooks: HookService,
   ) {}
+
+  private async context(postId: number, user?: AuthUser) {
+    const post = await this.prisma.post.findFirst({
+      where: { id: postId, status: "PUBLISHED" },
+      include: { special: { select: { result: true } }, community: true, section: true },
+    });
+    if (!post) throw new NotFoundException("帖子不存在或不可见");
+    const active = post.community.status === "NORMAL" && post.section.status === "NORMAL";
+    const membership = user ? await this.prisma.communityMember.findUnique({
+      where: { communityId_userId: { communityId: post.communityId, userId: user.sub } },
+      select: { muted: true },
+    }) : null;
+    const comments = !post.commentsEnabled || !active ? { allowed: false, reason: "该帖子当前不接受评论" }
+      : !user ? { allowed: false, signInRequired: true }
+      : membership?.muted ? { allowed: false, reason: "你在该社区已被禁言" }
+      : { allowed: true };
+    const rating = !active ? { allowed: false, reason: "该帖子当前不接受评分" }
+      : !user ? { allowed: false, signInRequired: true } : { allowed: true };
+    return { post, comments, rating };
+  }
+
+  async state(postId: number, user?: AuthUser) {
+    const { post, comments, rating } = await this.context(postId, user);
+    const [commentCount, stats, mine] = await Promise.all([
+      this.prisma.comment.count({ where: { postId, ...visibility } }),
+      post.ratingEnabled ? this.prisma.postRating.aggregate({ where: { postId }, _avg: { score: true }, _count: { _all: true } }) : null,
+      post.ratingEnabled && user ? this.prisma.postRating.findUnique({ where: { postId_userId: { postId, userId: user.sub } } }) : null,
+    ]);
+    return { commentCount, comments: { maxBodyLength: 4000, create: comments }, rating: stats ? {
+      average: stats._avg.score, count: stats._count._all, minScore: 1, maxScore: 5, allowUpdate: true, myScore: mine?.score ?? null, submit: rating,
+    } : null };
+  }
+
+  async discussion(postId: number, query: DiscussionQueryDto, user?: AuthUser) {
+    const { post, comments } = await this.context(postId, user);
+    const { page, pageSize, skip } = pagination(query);
+    const where = { postId, ...visibility, parentId: query.parentId ?? null };
+    const [items, total, canManage] = await Promise.all([
+      this.prisma.comment.findMany({ where, skip, take: pageSize, orderBy: { id: "asc" },
+        include: { ...commentInclude, _count: { select: { replies: { where: { status: "PUBLISHED" } } } } } }),
+      this.prisma.comment.count({ where }),
+      user ? this.permissions.canManageCommunity(user, post.communityId) : false,
+    ]);
+    const acceptedId = post.postType === "QNA" ? (post.special?.result as { commentId?: number } | null)?.commentId : undefined;
+    return { items: items.map(({ _count, ...comment }) => {
+      const own = user?.sub === comment.authorId;
+      const { attachments, ...data } = publicComment(comment, acceptedId);
+      return { ...data, attachments: [], liveAttachments: attachments, replyCount: _count.replies,
+        actions: { reply: comments.allowed && comment.parentId === null, edit: own && comments.allowed, remove: own || canManage } };
+    }), total, page, pageSize };
+  }
+
+  async writeResult(postId: number, comment: ReturnType<typeof publicComment> | null) {
+    const commentCount = await this.prisma.comment.count({ where: { postId, ...visibility } });
+    return { comment: comment ? { ...comment, attachments: [], liveAttachments: comment.attachments, replyCount: 0,
+      actions: { reply: false, edit: false, remove: false } } : null, commentCount };
+  }
+
+  async mine(user: AuthUser, query: PaginationQueryDto) {
+    const { page, pageSize, skip } = pagination(query);
+    const where = { authorId: user.sub };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.comment.findMany({ where, skip, take: pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true, postId: true, body: true, status: true, createdAt: true,
+          post: { select: { title: true, status: true, authorId: true } } } }),
+      this.prisma.comment.count({ where }),
+    ]);
+    const reasons: Record<string, string> = { PENDING: "等待审核", HIDDEN: "已隐藏", DELETED: "已删除", PUBLISHED: "已发布" };
+    return { items: items.map(({ post, status, body, ...comment }) => ({
+      ...comment, body: status === "DELETED" ? null : body,
+      postTitle: post.status === "PUBLISHED" || post.authorId === user.sub ? post.title : null,
+      publicPost: post.status === "PUBLISHED", moderation: { result: status, reason: reasons[status] ?? status },
+    })), total, page, pageSize };
+  }
 
   async comments(postId: number, query: PaginationQueryDto) {
     const post = await this.prisma.post.findFirst({
@@ -94,12 +166,7 @@ export class InteractionService {
       include: commentInclude,
     });
     await this.moderation.record(tx, { ...ref, targetId: comment.id }, decision);
-    const recipient = parent?.authorId ?? post.authorId;
-    if (comment.status === "PUBLISHED" && recipient !== user.sub) {
-      await tx.notification.create({
-        data: { userId: recipient, kind: "NEW_COMMENT", message: parent ? "有人回复了你的评论" : "你的帖子有新评论", data: { postId: post.id, commentId: comment.id } },
-      });
-    }
+    if (comment.status === "PUBLISHED") await this.moderation.notifyCommentPublished(tx, post, comment, parent);
     return publicComment(comment);
   }
 
@@ -118,10 +185,10 @@ export class InteractionService {
     const files = await this.files.attachable(this.prisma, fileIds, comment.post.communityId, user.sub, oldFiles);
     const ref = { authorId: user.sub, targetType: "COMMENT" as const, targetId: id, communityId: comment.post.communityId, sectionId: comment.post.sectionId };
     const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name) });
-    return this.prisma.$transaction(async (tx) => {
+    const { updated, firstPublication } = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, comment.postId);
       await this.assertCanComment(tx, user, comment.postId);
-      if (comment.parentId) await this.assertParent(tx, comment.postId, comment.parentId);
+      const parent = comment.parentId ? await this.assertParent(tx, comment.postId, comment.parentId) : null;
       await this.files.attachable(tx, fileIds, comment.post.communityId, user.sub, oldFiles);
       const changed = await tx.comment.updateMany({
         where: { id, updatedAt: comment.updatedAt, status: comment.status },
@@ -132,10 +199,15 @@ export class InteractionService {
         await tx.commentAttachment.deleteMany({ where: { commentId: id } });
         await tx.commentAttachment.createMany({ data: fileIds.map((fileId, displayOrder) => ({ commentId: id, fileId, displayOrder })) });
       }
+      const firstPublication = comment.status === "PENDING" && decision.verdict === "PASS"
+        && await this.moderation.isFirstPublication(tx, ref);
       await this.moderation.record(tx, ref, decision);
       const current = await tx.comment.findUniqueOrThrow({ where: { id }, include: commentInclude });
-      return publicComment(current);
+      if (firstPublication) await this.moderation.notifyCommentPublished(tx, comment.post, current, parent);
+      return { updated: publicComment(current), firstPublication };
     }, { isolationLevel: "Serializable" });
+    if (firstPublication) this.commentPublished(user, comment.post, updated);
+    return updated;
   }
 
   async remove(user: AuthUser, id: number) {
@@ -145,13 +217,14 @@ export class InteractionService {
     if (comment.authorId !== user.sub) {
       await this.permissions.assertCanManageCommunity(user, communityId);
       await this.moderation.review(user, id, { targetType: "COMMENT", verdict: "DELETE", reason: "管理员通过评论接口删除" });
-      return null;
+      return comment.postId;
     }
     return this.prisma.$transaction(async (tx) => {
+      await lockPost(tx, comment.postId);
       const changed = await tx.comment.updateMany({ where: { id, status: { not: "DELETED" } }, data: { status: "DELETED" } });
       if (!changed.count) throw new NotFoundException("评论不存在或已删除");
       await this.moderation.ownerDeleted(tx, { targetId: id, targetType: "COMMENT", authorId: user.sub, communityId, sectionId }, user);
-      return null;
+      return comment.postId;
     });
   }
 

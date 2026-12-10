@@ -1,17 +1,26 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { lockApprovedCommunityMember } from "../../common/permissions/community-member-lock";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { pagination } from "../../common/query";
 import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
-import type { EventHook, Prisma } from "../../generated/prisma/client";
+import { Prisma, type CustomField, type EventHook } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AiRequestError, AiService } from "../ai/ai.service";
 import { AuthSessionEvents } from "../auth/auth-session.events";
+import { lockCommunity } from "../community/community-management.service";
 import { validateCustomFieldValue } from "../customization/customization.service";
 import type { AuthUser } from "../auth/current-user.decorator";
-import { contextFields, hookEvents, runProgram, validateProgram, type HookAction, type HookEvent } from "./hook-program";
+import { contextFields, contextFieldType, hookEventDescription, hookEvents, runProgram, validateProgram, type HookAction, type HookEvent } from "./hook-program";
 
-type EventData = { actor?: AuthUser; post?: { id: number; authorId: number; postType: string }; comment?: { id: number; authorId: number } };
-type HookInput = { name?: string; event?: HookEvent; program?: unknown; enabled?: boolean };
+type EventData = { actor?: Pick<AuthUser, "sub" | "role">; post?: { id: number; authorId: number; postType: string }; comment?: { id: number; authorId: number } };
+type HookInput = { name?: string; event?: HookEvent; program?: unknown; enabled?: boolean; version?: number };
+type LockedField = { field: CustomField; value: number };
+
+function failureInfo(error: unknown) {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) return { error: "数据库未能完成回调操作", code: error.code };
+  if (error instanceof BadRequestException || error instanceof ConflictException) return { error: error.message };
+  return { error: "回调执行失败" };
+}
 
 @Injectable()
 export class HookService {
@@ -24,7 +33,8 @@ export class HookService {
 
   events() {
     return hookEvents.map((event) => ({
-      event, fields: contextFields[event],
+      event, description: hookEventDescription[event], fields: contextFields[event],
+      fieldTypes: Object.fromEntries(contextFields[event].map((field) => [field, contextFieldType(field)])),
       actions: event === "BEFORE_POST_VIEW" ? ["DENY"] : ["ANNOUNCE", "INCREMENT"],
     }));
   }
@@ -36,6 +46,8 @@ export class HookService {
 
   async save(user: AuthUser, dto: HookInput, scope: { id: number } | { communityId: number }) {
     const existing = "id" in scope ? await this.managed(user, scope.id) : null;
+    if (existing?.deletedAt) throw new NotFoundException("回调已删除");
+    if (existing && dto.version !== undefined && existing.version !== dto.version) throw new ConflictException("回调已更新，请重新加载");
     const communityId = existing?.communityId ?? ("communityId" in scope ? scope.communityId : 0);
     await this.permissions.assertCanManageCommunity(user, communityId);
     const event = dto.event ?? existing?.event as HookEvent | undefined;
@@ -47,19 +59,37 @@ export class HookService {
     if (dto.enabled && (!existing || changed)) throw new BadRequestException("请先保存规则，再单独启用回调");
     return this.prisma.$transaction(async (tx) => {
       const enabled = changed ? false : dto.enabled ?? existing?.enabled ?? false;
+      if (enabled) {
+        await lockCommunity(tx, communityId);
+        const peers = await tx.eventHook.count({ where: { communityId, event, enabled: true, deletedAt: null, ...(existing ? { id: { not: existing.id } } : {}) } });
+        if (peers >= 8) throw new ConflictException("同一事件最多启用 8 个回调");
+      }
       const data = { name, event, program, enabled };
-      const result = existing
-        ? await tx.eventHook.update({ where: { id: existing.id }, data })
-        : await tx.eventHook.create({ data: { ...data, communityId } });
+      let result: EventHook;
+      if (existing) {
+        const updated = await tx.eventHook.updateMany({
+          where: { id: existing.id, version: existing.version, deletedAt: null }, data: { ...data, version: { increment: 1 } },
+        });
+        if (!updated.count) throw new ConflictException("回调已更新，请重新加载");
+        result = await tx.eventHook.findUniqueOrThrow({ where: { id: existing.id } });
+      } else {
+        result = await tx.eventHook.create({ data: { ...data, communityId } });
+      }
       await tx.auditLog.create({ data: { actorId: user.sub, communityId, targetId: result.id, action: "SAVE_EVENT_HOOK", details: { enabled } } });
       return result;
     });
   }
 
-  async remove(user: AuthUser, id: number) {
+  async remove(user: AuthUser, id: number, version?: number) {
     const hook = await this.managed(user, id);
+    if (hook.deletedAt) throw new NotFoundException("回调已删除");
+    if (hook.enabled) throw new ConflictException("请停用回调后再删除");
+    if (version !== undefined && hook.version !== version) throw new ConflictException("回调已更新，请重新加载");
     return this.prisma.$transaction(async (tx) => {
-      await tx.eventHook.delete({ where: { id } });
+      const archived = await tx.eventHook.updateMany({
+        where: { id, version: hook.version, enabled: false, deletedAt: null }, data: { deletedAt: new Date(), version: { increment: 1 } },
+      });
+      if (!archived.count) throw new ConflictException("回调已更新，请重新加载");
       await tx.auditLog.create({ data: { actorId: user.sub, communityId: hook.communityId, targetId: id, action: "DELETE_EVENT_HOOK", details: { name: hook.name } } });
       return null;
     });
@@ -67,6 +97,7 @@ export class HookService {
 
   async validate(user: AuthUser, id: number, input: unknown) {
     const hook = await this.managed(user, id);
+    if (hook.deletedAt) throw new NotFoundException("回调已删除");
     const event = hook.event as HookEvent;
     const program = validateProgram(event, input ?? hook.program);
     await this.validateFields(hook.communityId, program.actions);
@@ -75,25 +106,39 @@ export class HookService {
 
   async test(user: AuthUser, id: number, input: unknown) {
     const hook = await this.managed(user, id);
-    const event = hook.event as HookEvent;
+    if (hook.deletedAt) throw new NotFoundException("回调已删除");
+    const info = await this.preview(user, hook.communityId, hook.event as HookEvent, hook.program, input);
+    await this.prisma.eventHookRun.create({ data: { hookId: id, hookName: hook.name, test: true, success: true, info } });
+    return info;
+  }
+
+  async preview(user: AuthUser, communityId: number, event: HookEvent, inputProgram: unknown, input: unknown) {
+    await this.permissions.assertCanManageCommunity(user, communityId);
     if (input !== undefined && (input === null || typeof input !== "object" || Array.isArray(input))) throw new BadRequestException("样例事件必须是对象");
     const context: Record<string, string | number | boolean | null> = {};
     for (const [key, value] of Object.entries(input ?? {})) {
       if (!(contextFields[event] as readonly string[]).includes(key) || (value !== null && !["string", "number", "boolean"].includes(typeof value))) {
         throw new BadRequestException("样例事件包含不受支持的字段或值");
       }
-      const expected = key.endsWith(".id") || key.endsWith("Id") ? "number" : "string";
+      const expected = contextFieldType(key);
       if (value !== null && (typeof value !== expected || (typeof value === "string" && value.length > 255))) {
         throw new BadRequestException(`样例字段 ${key} 类型或长度不合法`);
       }
       context[key] = value as string | number | boolean | null;
     }
-    const program = validateProgram(event, hook.program);
-    await this.validateFields(hook.communityId, program.actions);
-    const actions = runProgram(program, { "community.id": hook.communityId, "event.time": new Date().toISOString(), ...context });
-    const info = { matched: actions.length > 0, actions };
-    await this.prisma.eventHookRun.create({ data: { hookId: id, hookName: hook.name, test: true, success: true, info } });
-    return info;
+    const program = validateProgram(event, inputProgram);
+    await this.validateFields(communityId, program.actions);
+    const community = await this.prisma.community.findUniqueOrThrow({
+      where: { id: communityId }, select: { name: true, status: true, memberPostingOnly: true },
+    });
+    const actorSignedIn = context["actor.signedIn"] ?? typeof context["actor.id"] === "number";
+    const matching = runProgram(program, {
+      "community.name": community.name, "community.status": community.status, "community.memberPostingOnly": community.memberPostingOnly,
+      "event.time": new Date().toISOString(), ...context, "community.id": communityId, "actor.signedIn": actorSignedIn,
+    });
+    const actions = matching.filter((action) => action.type !== "INCREMENT" || (actorSignedIn === true && typeof context["actor.id"] === "number"));
+    return { matched: matching.length > 0, actions,
+      notes: matching.length !== actions.length ? ["访客没有可更新的个人字段，已跳过增量操作。"] : [] };
   }
 
   async runs(user: AuthUser, id: number, query: PaginationQueryDto) {
@@ -145,7 +190,7 @@ export class HookService {
   async online(user: AuthUser) {
     try {
       const memberships = await this.prisma.communityMember.findMany({
-        where: { userId: user.sub, status: "APPROVED", community: { hooks: { some: { event: "USER_ONLINE", enabled: true } } } },
+        where: { userId: user.sub, status: "APPROVED", community: { hooks: { some: { event: "USER_ONLINE", enabled: true, deletedAt: null } } } },
         select: { communityId: true }, take: 50,
       });
       for (const { communityId } of memberships) await this.dispatch(communityId, "USER_ONLINE", { actor: user });
@@ -155,17 +200,26 @@ export class HookService {
   }
 
   async dispatch(communityId: number, event: HookEvent, data: EventData = {}) {
-    if (this.activeDispatches >= 32) return null;
-    this.activeDispatches++;
+    const controlsAccess = event === "BEFORE_POST_VIEW";
+    // Best-effort side effects and access decisions cannot share a drop-on-overload queue.
+    if (!controlsAccess && this.activeDispatches >= 32) return null;
+    if (!controlsAccess) this.activeDispatches++;
     try {
       const community = await this.prisma.community.findUnique({
         where: { id: communityId },
-        select: { name: true, hooks: { where: { event, enabled: true }, take: 8, orderBy: { id: "asc" } } },
+        select: { name: true, status: true, memberPostingOnly: true, ownerId: true, hooks: { where: { event, enabled: true, deletedAt: null }, take: 8, orderBy: { id: "asc" } } },
       });
-      if (!community) return null;
+      if (!community?.hooks.length) return null;
+      const membership = data.actor && data.actor.sub !== community.ownerId
+        ? await this.prisma.communityMember.findUnique({
+          where: { communityId_userId: { communityId, userId: data.actor.sub } }, select: { status: true, role: true },
+        }) : null;
+      const communityRole = data.actor?.sub === community.ownerId ? "OWNER" : membership?.status === "APPROVED" ? membership.role : null;
       const context = Object.freeze({
         "community.id": communityId, "community.name": community.name, "event.time": new Date().toISOString(),
+        "community.status": community.status, "community.memberPostingOnly": community.memberPostingOnly,
         "actor.id": data.actor?.sub ?? null, "actor.role": data.actor?.role ?? null,
+        "actor.signedIn": Boolean(data.actor), "actor.communityRole": communityRole,
         "post.id": data.post?.id ?? null, "post.authorId": data.post?.authorId ?? null, "post.type": data.post?.postType ?? null,
         "comment.id": data.comment?.id ?? null, "comment.authorId": data.comment?.authorId ?? null,
       });
@@ -175,58 +229,92 @@ export class HookService {
           if (!actions.length) continue;
           const deny = actions.find((action) => action.type === "DENY");
           if (deny?.type === "DENY") {
-            await this.prisma.eventHookRun.create({
-              data: { hookId: hook.id, hookName: hook.name, success: true, info: { result: "DENY", postId: data.post?.id ?? null } },
-            });
+            try {
+              await this.prisma.eventHookRun.create({
+                data: { hookId: hook.id, hookName: hook.name, success: true, info: { result: "DENY", postId: data.post?.id ?? null } },
+              });
+            } catch (error) {
+              this.logger.warn({ message: "回调日志写入失败", hookId: hook.id, ...failureInfo(error) });
+            }
             return deny.text;
           }
-          if (data.actor) await this.apply(hook, actions, data.actor.sub);
+          const executable = data.actor ? actions : actions.filter((action) => action.type === "ANNOUNCE");
+          if (executable.length) await this.apply(hook, executable, data.actor?.sub ?? null);
         } catch (error) {
-          const message = error instanceof Error ? error.message.slice(0, 255) : "回调执行失败";
+          const info = failureInfo(error);
           await this.prisma.eventHookRun.create({
-            data: { hookId: hook.id, hookName: hook.name, success: false, info: { error: message } },
-          }).catch((logError) => this.logger.warn(logError instanceof Error ? logError.message : "回调日志写入失败"));
+            data: { hookId: hook.id, hookName: hook.name, success: false, info },
+          }).catch((logError) => this.logger.warn({ message: "回调日志写入失败", hookId: hook.id, ...failureInfo(logError) }));
+          if (controlsAccess) throw error;
         }
       }
     } catch (error) {
-      this.logger.warn(error instanceof Error ? error.message : "回调调度失败");
+      this.logger.warn({ message: "回调调度失败", communityId, event, ...failureInfo(error) });
+      if (controlsAccess) throw new ServiceUnavailableException("暂时无法验证帖子查看权限");
     } finally {
-      this.activeDispatches--;
+      if (!controlsAccess) this.activeDispatches--;
     }
     return null;
   }
 
-  private async apply(hook: EventHook, actions: HookAction[], actorId: number) {
+  private async apply(hook: EventHook, actions: HookAction[], actorId: number | null) {
     await this.prisma.$transaction(async (tx) => {
+      // Announcements write a community foreign key. Lock that parent first,
+      // consistently with community management, without blocking other hooks.
+      if (actions.some(({ type }) => type === "ANNOUNCE")) {
+        await tx.$queryRaw`SELECT id FROM community WHERE id = ${hook.communityId} LOCK IN SHARE MODE`;
+      }
       await tx.$queryRaw`SELECT id FROM event_hook WHERE id = ${hook.id} FOR UPDATE`;
-      const current = await tx.eventHook.findFirst({ where: { id: hook.id, enabled: true } });
-      if (!current || JSON.stringify(current.program) !== JSON.stringify(hook.program)) return;
+      const current = await tx.eventHook.findFirst({ where: { id: hook.id, enabled: true, deletedAt: null } });
+      if (!current || current.version !== hook.version) return;
       const recent = await tx.eventHookRun.findFirst({
         where: { hookId: hook.id, test: false, success: true, createdAt: { gte: new Date(Date.now() - 5000) } }, select: { id: true },
       });
       if (recent) return;
+      const values = actorId === null ? new Map<string, LockedField>() :
+        await this.lockIncrementValues(tx, hook.communityId, actorId, actions);
       for (const action of actions) {
         if (action.type === "ANNOUNCE") {
           await tx.communityAnnouncement.create({ data: { communityId: hook.communityId, text: action.text } });
         }
-        if (action.type === "INCREMENT") await this.increment(tx, hook.communityId, actorId, action);
+        if (action.type === "INCREMENT" && actorId !== null) {
+          const entry = values.get(action.fieldKey);
+          if (entry) {
+            const value = entry.value + action.amount;
+            validateCustomFieldValue(entry.field.kind, entry.field.constraints, value);
+            const fieldId = entry.field.id;
+            const data = { value, numericValue: value };
+            await tx.customFieldValue.upsert({
+              where: { fieldId_userId: { fieldId, userId: actorId } },
+              create: { fieldId, userId: actorId, ...data }, update: data,
+            });
+            entry.value = value;
+          }
+        }
       }
       await tx.eventHookRun.create({
         data: { hookId: hook.id, hookName: hook.name, success: true, info: { actorId, actions: actions.map(({ type }) => type) } },
       });
-    }, { maxWait: 500, timeout: 1500 });
+    }, { isolationLevel: "ReadCommitted", maxWait: 500, timeout: 1500 });
   }
 
-  private async increment(tx: Prisma.TransactionClient, communityId: number, userId: number, action: Extract<HookAction, { type: "INCREMENT" }>) {
-    const field = await tx.customField.findFirst({ where: { communityId, key: action.fieldKey, kind: "NUMBER", active: true, memberEditable: true } });
-    if (!field) throw new BadRequestException("回调未获准修改该字段");
-    const approved = await tx.communityMember.count({ where: { communityId, userId, status: "APPROVED" } });
-    if (!approved) return;
-    const where = { fieldId_userId: { fieldId: field.id, userId } };
-    const current = await tx.customFieldValue.findUnique({ where });
-    const value = (current?.numericValue ?? (typeof field.defaultValue === "number" ? field.defaultValue : 0)) + action.amount;
-    validateCustomFieldValue(field.kind, field.constraints, value);
-    await tx.customFieldValue.upsert({ where, create: { fieldId: field.id, userId, value, numericValue: value }, update: { value, numericValue: value } });
+  private async lockIncrementValues(tx: Prisma.TransactionClient, communityId: number, userId: number, actions: HookAction[]) {
+    const keys = [...new Set(actions.flatMap((action) => action.type === "INCREMENT" ? [action.fieldKey] : []))];
+    const values = new Map<string, LockedField>();
+    if (!keys.length || !(await lockApprovedCommunityMember(tx, communityId, userId))) return values;
+    const fields = await tx.customField.findMany({
+      where: { communityId, key: { in: keys }, kind: "NUMBER", active: true, memberEditable: true }, orderBy: { id: "asc" },
+    });
+    if (fields.length !== keys.length) throw new BadRequestException("回调未获准修改该字段");
+    const rows = await tx.customFieldValue.findMany({
+      where: { userId, fieldId: { in: fields.map(({ id }) => id) } }, select: { fieldId: true, numericValue: true },
+    });
+    const byId = new Map(rows.map((row) => [row.fieldId, row.numericValue]));
+    for (const field of fields) {
+      const initial = typeof field.defaultValue === "number" ? field.defaultValue : 0;
+      values.set(field.key, { field, value: byId.get(field.id) ?? initial });
+    }
+    return values;
   }
 
   private async validateFields(communityId: number, actions: HookAction[]) {

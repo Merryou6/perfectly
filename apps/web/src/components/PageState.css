@@ -1,0 +1,28 @@
+.page-state {
+  display: flex;
+  min-height: 180px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  text-align: center;
+}
+
+.page-state--loading {
+  color: var(--green);
+}
+
+.page-state__title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.page-state__copy {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}

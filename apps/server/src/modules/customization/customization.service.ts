@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { lockApprovedCommunityMember } from "../../common/permissions/community-member-lock";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -52,7 +53,8 @@ export class CustomizationService {
   }
 
   async profile(communityId: number, userId: number, reader?: AuthUser) {
-    if (reader && reader.sub !== userId) await this.permissions.assertCanManageCommunity(reader, communityId);
+    const admin = reader ? await this.permissions.canManageCommunity(reader, communityId) : false;
+    if (reader && reader.sub !== userId && !admin) throw new ForbiddenException("没有权限访问此成员的字段");
     const member = await this.prisma.communityMember.findFirst({
       where: { communityId, userId, status: "APPROVED", user: { status: "ACTIVE" } }, select: { user: { select: profile } },
     });
@@ -64,24 +66,42 @@ export class CustomizationService {
       where, include: { values: { where: { userId }, select: { value: true } } }, orderBy: { id: "asc" },
     });
     if (visible) fields.sort((a, b) => visible.indexOf(a.id) - visible.indexOf(b.id));
-    return { ...member, fields: fields.map(({ values, ...field }) => ({ ...field, value: values[0]?.value ?? field.defaultValue })) };
+    return { ...member, fields: fields.map(({ values, ...field }) => ({
+      ...field, value: values[0]?.value ?? field.defaultValue,
+      ...(reader ? { canEdit: admin || field.memberEditable } : {}),
+    })) };
   }
 
   async setValue(user: AuthUser, communityId: number, userId: number, fieldId: number, value: unknown) {
+    const [result] = await this.setValues(user, communityId, userId, [{ fieldId, value }]);
+    return result;
+  }
+
+  async setValues(user: AuthUser, communityId: number, userId: number, values: Array<{ fieldId: number; value: unknown }>) {
     const admin = await this.permissions.canManageCommunity(user, communityId);
-    const field = await this.prisma.customField.findFirst({ where: { id: fieldId, communityId, active: true } });
-    if (!field) throw new NotFoundException("字段不存在或未启用");
-    if (!admin && (user.sub !== userId || !field.memberEditable)) throw new ForbiddenException("没有权限修改此字段");
-    const member = await this.prisma.communityMember.count({ where: { communityId, userId, status: "APPROVED", user: { status: "ACTIVE" } } });
-    if (!member) throw new NotFoundException("社区成员不存在");
-    if (value !== null) validateCustomFieldValue(field.kind, field.constraints, value);
-    const where = { fieldId_userId: { fieldId, userId } };
-    if (value === null) {
-      await this.prisma.customFieldValue.deleteMany({ where: { fieldId, userId } });
-      return null;
-    }
-    const data = { value: value as Prisma.InputJsonValue, numericValue: typeof value === "number" ? value : null };
-    return this.prisma.customFieldValue.upsert({ where, create: { fieldId, userId, ...data }, update: data });
+    if (!admin && user.sub !== userId) throw new ForbiddenException("没有权限修改此成员的字段");
+    if (new Set(values.map(({ fieldId }) => fieldId)).size !== values.length) throw new BadRequestException("字段不能重复");
+    return this.prisma.$transaction(async (tx) => {
+      if (!(await lockApprovedCommunityMember(tx, communityId, userId)) ||
+        !(await tx.user.count({ where: { id: userId, status: "ACTIVE" } }))) throw new NotFoundException("社区成员不存在");
+      const fields = await tx.customField.findMany({ where: { id: { in: values.map(({ fieldId }) => fieldId) }, communityId, active: true } });
+      const byId = new Map(fields.map((field) => [field.id, field]));
+      const result = [];
+      for (const { fieldId, value } of values) {
+        const field = byId.get(fieldId);
+        if (!field) throw new NotFoundException("字段不存在或未启用");
+        if (!admin && !field.memberEditable) throw new ForbiddenException("没有权限修改此字段");
+        if (value === null) {
+          await tx.customFieldValue.deleteMany({ where: { fieldId, userId } });
+          result.push(null);
+        } else {
+          validateCustomFieldValue(field.kind, field.constraints, value);
+          const data = { value: value as Prisma.InputJsonValue, numericValue: typeof value === "number" ? value : null };
+          result.push(await tx.customFieldValue.upsert({ where: { fieldId_userId: { fieldId, userId } }, create: { fieldId, userId, ...data }, update: data }));
+        }
+      }
+      return result;
+    }, { isolationLevel: "ReadCommitted" });
   }
 
   async profileCard(communityId: number) {
@@ -139,7 +159,7 @@ export class CustomizationService {
       orderBy: [{ numericValue: board.direction === "ASC" ? "asc" : "desc" }, { userId: "asc" }],
       take: board.limit,
     });
-    return { ...board, items: ranks.map(({ numericValue, user }, index) => ({ rank: index + 1, user, value: numericValue })) };
+    return { ...board, calculatedAt: new Date().toISOString(), items: ranks.map(({ numericValue, user }, index) => ({ rank: index + 1, user, value: numericValue })) };
   }
 
   async saveBoard(user: AuthUser, communityId: number, dto: LeaderboardDto, id?: number) {
@@ -207,12 +227,21 @@ export class CustomizationService {
 }
 
 
-type FieldConstraints = { min?: number; max?: number; maxLength?: number };
+type FieldConstraints = { min?: number; max?: number; maxLength?: number; earliest?: string; latest?: string };
 
 function fieldConstraints(kind: string, input: unknown): FieldConstraints {
   if (input === undefined || input === null) return {};
   if (typeof input !== "object" || Array.isArray(input)) throw new BadRequestException("字段限制不合法");
-  const { min, max, maxLength } = input as Record<string, unknown>;
+  const { min, max, maxLength, earliest, latest } = input as Record<string, unknown>;
+  if (kind === "DATE") {
+    if (min !== undefined || max !== undefined || maxLength !== undefined ||
+      (earliest !== undefined && !validDate(earliest)) || (latest !== undefined && !validDate(latest)) ||
+      (typeof earliest === "string" && typeof latest === "string" && earliest > latest)) {
+      throw new BadRequestException("日期字段范围不合法");
+    }
+    return { ...(validDate(earliest) ? { earliest } : {}), ...(validDate(latest) ? { latest } : {}) };
+  }
+  if (earliest !== undefined || latest !== undefined) throw new BadRequestException("日期限制只适用于日期字段");
   if (kind === "NUMBER") {
     if (maxLength !== undefined
       || (min !== undefined && (typeof min !== "number" || !Number.isFinite(min) || Math.abs(min) > 1e9))
@@ -227,6 +256,12 @@ function fieldConstraints(kind: string, input: unknown): FieldConstraints {
   return maxLength === undefined ? {} : { maxLength: maxLength as number };
 }
 
+function validDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+}
+
 function validFieldValue(kind: string, limits: FieldConstraints, value: unknown) {
   let valid = false;
   if (kind === "NUMBER") {
@@ -235,9 +270,8 @@ function validFieldValue(kind: string, limits: FieldConstraints, value: unknown)
     valid = typeof value === "string" && value.length <= (limits.maxLength ?? 500);
   } else if (kind === "BOOLEAN") {
     valid = typeof value === "boolean";
-  } else if (kind === "DATE" && typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const date = new Date(`${value}T00:00:00Z`);
-    valid = Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+  } else if (kind === "DATE" && validDate(value)) {
+    valid = (!limits.earliest || value >= limits.earliest) && (!limits.latest || value <= limits.latest);
   }
   if (!valid) throw new BadRequestException("字段值超出定义的类型或范围");
 }

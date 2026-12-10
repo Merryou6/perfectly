@@ -11,7 +11,7 @@ import { ModerationService } from "../moderation/moderation.service";
 import { CreatePostDto } from "./dto/create-post.dto";
 import { ListPostsDto } from "./dto/list-posts.dto";
 import { UpdatePostDto } from "./dto/update-post.dto";
-import { parseSpecial } from "./special-config";
+import { parseSpecial, specialModerationText } from "./special-config";
 
 const visibleComments: Prisma.CommentWhereInput = {
   status: "PUBLISHED",
@@ -118,7 +118,8 @@ export class PostsService {
     await this.validateTags(this.prisma, tagIds);
     const files = await this.files.attachable(this.prisma, fileIds, dto.communityId, authorId);
     const ref = { authorId, communityId: dto.communityId, sectionId: dto.sectionId, targetType: "POST" as const };
-    const decision = await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name) });
+    const decision = await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name),
+      activityText: specialModerationText(special?.config) });
     const result = await this.prisma.$transaction(async (tx) => {
       const currentSection = await tx.section.findFirst({
         where: { id: dto.sectionId, communityId: dto.communityId, status: "NORMAL", community: { status: "NORMAL" } },
@@ -126,13 +127,14 @@ export class PostsService {
       });
       if (!currentSection) throw new ConflictException("社区或分区状态已变化");
       await this.permissions.assertCanPost(user, currentSection.community, tx);
-      this.checkRules(currentSection.postingRules, postType, { title, body, attachments: fileIds.length, tags: tagIds.length });
+      const activeRules = this.checkRules(currentSection.postingRules, postType, { title, body, attachments: fileIds.length, tags: tagIds.length });
+      const effectiveDecision = this.moderation.forSection(decision, activeRules?.reviewRequired === true);
       await this.validateTags(tx, tagIds);
       await this.files.attachable(tx, fileIds, dto.communityId, authorId);
       const post = await tx.post.create({
         data: {
           authorId, title, body, postType, communityId: dto.communityId, sectionId: dto.sectionId,
-          status: this.moderation.contentStatus(decision),
+          status: this.moderation.contentStatus(effectiveDecision),
           commentsEnabled: dto.commentsEnabled ?? undefined, ratingEnabled: dto.ratingEnabled ?? undefined,
           tags: { create: tagIds.map((tagId) => ({ tagId })) },
           attachments: { create: fileIds.map((fileId, displayOrder) => ({ fileId, displayOrder })) },
@@ -140,7 +142,7 @@ export class PostsService {
         },
         select: postSelect,
       });
-      await this.moderation.record(tx, { ...ref, targetId: post.id }, decision);
+      await this.moderation.record(tx, { ...ref, targetId: post.id }, effectiveDecision);
       return serializePost(post);
     }, { isolationLevel: "Serializable" });
     if (result.status === "PUBLISHED") {
@@ -161,12 +163,8 @@ export class PostsService {
       },
     });
     if (!post || post.status === "DELETED") throw new NotFoundException("帖子不存在或已删除");
-    if (post.authorId !== user.sub && !(await this.permissions.canManageCommunity(user, post.communityId))) {
-      throw new ForbiddenException("只能修改自己发布的帖子");
-    }
-    if (post.status === "HIDDEN" && post.authorId === user.sub && !(await this.permissions.canManageCommunity(user, post.communityId))) {
-      throw new ForbiddenException("已隐藏的帖子需要由管理员处理");
-    }
+    await this.assertCanEdit(user, post, this.prisma);
+    const currentSection = await this.postingSection(user, post.communityId, post.sectionId);
     const title = dto.title === undefined ? post.title : dto.title?.trim() || null;
     const body = dto.body === undefined ? post.body ?? "" : dto.body.trim();
     const previousFiles = (post.attachments ?? []).map(({ fileId }) => fileId);
@@ -179,18 +177,25 @@ export class PostsService {
       throw new ConflictException("已有参与记录或已结束的活动不能修改规则");
     }
     const special = dto.special === undefined ? null : parseSpecial(post.postType, dto.special);
+    const payload = { title, body, attachments: fileIds.length, tags: tagIds.length };
+    this.checkRules(currentSection.postingRules, post.postType, payload);
     const ref = { targetType: "POST" as const, targetId: id, authorId: post.authorId, communityId: post.communityId, sectionId: post.sectionId };
     const files = await this.files.attachable(this.prisma, fileIds, post.communityId, user.sub, previousFiles);
     await this.validateTags(this.prisma, tagIds, previousTags);
     const contentChanged = dto.title !== undefined || dto.body !== undefined || dto.fileIds !== undefined || dto.special !== undefined;
-    const decision = contentChanged ? await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name) }) : null;
-    return this.prisma.$transaction(async (tx) => {
+    const decision = contentChanged ? await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name),
+      activityText: specialModerationText((special ?? post.special)?.config) }) : null;
+    const { updated, firstPublication } = await this.prisma.$transaction(async (tx) => {
+      await this.assertCanEdit(user, post, tx);
+      const section = await this.postingSection(user, post.communityId, post.sectionId, tx);
+      const rules = this.checkRules(section.postingRules, post.postType, payload);
       await this.files.attachable(tx, fileIds, post.communityId, user.sub, previousFiles);
       await this.validateTags(tx, tagIds, previousTags);
+      const effectiveDecision = decision && this.moderation.forSection(decision, rules?.reviewRequired === true);
       const changed = await tx.post.updateMany({
         where: { id, updatedAt: post.updatedAt, status: post.status },
         data: { title, body, commentsEnabled: dto.commentsEnabled ?? undefined, ratingEnabled: dto.ratingEnabled ?? undefined,
-          status: decision && post.status !== "HIDDEN" ? this.moderation.contentStatus(decision) : undefined },
+          status: effectiveDecision && post.status !== "HIDDEN" ? this.moderation.contentStatus(effectiveDecision) : undefined },
       });
       if (!changed.count) throw new ConflictException("帖子已修改，请刷新后再试");
       if (dto.tagIds !== undefined) {
@@ -206,10 +211,14 @@ export class PostsService {
         if (state?._count.entries || state?.closedAt) throw new ConflictException("已有参与记录或已结束的活动不能修改规则");
         await tx.specialPost.update({ where: { postId: id }, data: special });
       }
-      if (decision) await this.moderation.record(tx, ref, post.status === "HIDDEN" ? { ...decision, verdict: "HIDE" } : decision);
+      const firstPublication = post.status === "PENDING" && effectiveDecision?.verdict === "PASS"
+        && await this.moderation.isFirstPublication(tx, ref);
+      if (effectiveDecision) await this.moderation.record(tx, ref, post.status === "HIDDEN" ? { ...effectiveDecision, verdict: "HIDE" } : effectiveDecision);
       const updated = await tx.post.findUniqueOrThrow({ where: { id }, select: postSelect });
-      return serializePost(updated);
+      return { updated: serializePost(updated), firstPublication };
     }, { isolationLevel: "Serializable" });
+    if (firstPublication) this.moderation.dispatchPublication(ref);
+    return updated;
   }
 
   async remove(user: AuthUser, id: number) {
@@ -227,11 +236,18 @@ export class PostsService {
     });
   }
 
-  private async postingSection(user: AuthUser, communityId: number, sectionId: number) {
-    const community = await this.prisma.community.findUnique({ where: { id: communityId } });
+  private async assertCanEdit(user: AuthUser, post: { authorId: number; status: string; communityId: number }, tx: Prisma.TransactionClient) {
+    if (post.authorId === user.sub && post.status !== "HIDDEN") return;
+    if (!(await this.permissions.canManageCommunity(user, post.communityId, tx))) {
+      throw new ForbiddenException(post.authorId === user.sub ? "已隐藏的帖子需要由管理员处理" : "只能修改自己发布的帖子");
+    }
+  }
+
+  private async postingSection(user: AuthUser, communityId: number, sectionId: number, tx: Prisma.TransactionClient = this.prisma) {
+    const community = await tx.community.findUnique({ where: { id: communityId } });
     if (!community) throw new NotFoundException("社区不存在");
-    await this.permissions.assertCanPost(user, community);
-    const section = await this.prisma.section.findFirst({ where: { id: sectionId, communityId, status: "NORMAL" } });
+    await this.permissions.assertCanPost(user, community, tx);
+    const section = await tx.section.findFirst({ where: { id: sectionId, communityId, status: "NORMAL" } });
     if (!section) throw new BadRequestException("分区不属于当前社区或不可用");
     return section;
   }
@@ -258,5 +274,6 @@ export class PostsService {
         throw new BadRequestException(`该分区要求填写${labels[field as keyof typeof labels]}`);
       }
     }
+    return rules;
   }
 }

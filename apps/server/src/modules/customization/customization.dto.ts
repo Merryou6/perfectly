@@ -1,4 +1,5 @@
-import { Allow, ArrayMaxSize, IsArray, IsObject, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
+import { Type } from "class-transformer";
+import { Allow, ArrayMaxSize, IsArray, IsObject, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested, IsDefined } from "class-validator";
 
 export class FieldDto {
   @Allow()
@@ -43,8 +44,22 @@ export class ProfileCardDto {
 }
 
 export class FieldValueDto {
-  @Allow()
+  @ValidateIf((_, value) => value !== null)
+  @IsDefined()
   value: unknown;
+}
+
+export class BatchFieldValueItemDto extends FieldValueDto {
+  @IsInt()
+  @Min(1)
+  fieldId: number;
+}
+export class BatchFieldValueDto {
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => BatchFieldValueItemDto)
+  values: BatchFieldValueItemDto[];
 }
 
 export class LeaderboardDto {

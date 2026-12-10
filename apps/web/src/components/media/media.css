@@ -1,0 +1,218 @@
+.attachment-editor,
+.attachment-items,
+.post-attachments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.attachment-editor {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.attachment-picker {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.attachment-picker {
+  color: #46524b;
+  font-size: 13px;
+}
+
+.attachment-picker input {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: 1px dashed #b9c7c0;
+  border-radius: 8px;
+  color: var(--muted);
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.attachment-editor > p,
+.media-status p {
+  margin: 0;
+}
+
+.attachment-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.attachment-item__heading,
+.attachment-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.attachment-item__heading {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+
+.attachment-item progress {
+  width: 100%;
+  accent-color: var(--green);
+}
+
+.attachment-item .text-input {
+  display: block;
+  margin-top: 6px;
+}
+
+.media-status {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.attachment-image-button {
+  display: grid;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: var(--canvas);
+  cursor: zoom-in;
+}
+
+.attachment-image-button img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+}
+
+.attachment-video {
+  display: block;
+  width: 100%;
+  max-height: min(70vh, 520px);
+  border-radius: 8px;
+  background: #17211d;
+}
+
+.attachment-audio {
+  display: block;
+  width: min(100%, 480px);
+}
+
+.voice-recorder,
+.doodle-editor,
+.doodle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.doodle-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 10px;
+}
+
+.doodle-editor > select,
+.doodle-editor > label:has(select) {
+  width: 100%;
+}
+
+.doodle-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #46524b;
+  font-size: 13px;
+}
+
+.doodle-actions input[type="color"] {
+  width: 40px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.doodle-editor canvas {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  touch-action: none;
+  background: #fff;
+}
+
+.doodle-preview {
+  display: block;
+  width: min(100%, 360px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.media-dialog {
+  max-width: min(100% - 24px, 960px);
+  max-height: 90vh;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.media-dialog::backdrop {
+  background: rgba(15, 23, 19, 0.78);
+}
+
+.media-dialog img {
+  display: block;
+  max-width: 100%;
+  max-height: 72vh;
+  margin-top: 10px;
+  object-fit: contain;
+}
+
+.live-post-attachment {
+  display: block;
+  max-width: 100%;
+  max-height: 32rem;
+  border-radius: 0.75rem;
+}
+
+.live-media-tools {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.live-media-tools summary {
+  cursor: pointer;
+  margin-bottom: 0.5rem;
+}

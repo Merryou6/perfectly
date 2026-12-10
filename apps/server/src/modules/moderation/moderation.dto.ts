@@ -15,9 +15,19 @@ export class ReviewDto extends TargetDto {
   @MinLength(1)
   @MaxLength(255)
   reason: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  revision?: string;
 }
 
 export class ModerationQueryDto extends ScopedSearchQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  author?: string;
+
   @IsOptional()
   @IsIn([...Object.values(ModerationTargetType), "ALL"])
   targetType?: ModerationTargetType | "ALL";
@@ -31,6 +41,10 @@ export class ModerationPolicyDto {
   @IsOptional()
   @IsBoolean()
   aiEnabled?: boolean;
+
+  @IsOptional()
+  @IsIn(["PASS", "PENDING"])
+  lowRisk?: "PASS" | "PENDING";
 
   @IsOptional()
   @IsIn(["PASS", "PENDING"])
@@ -49,8 +63,8 @@ export class SensitiveWordDto {
   word?: string;
 
   @IsOptional()
-  @IsIn(["BLOCK", "PENDING"])
-  action?: "BLOCK" | "PENDING";
+  @IsIn(["BLOCK", "REVISE", "PENDING"])
+  action?: "BLOCK" | "REVISE" | "PENDING";
 
   @IsOptional()
   @IsBoolean()
