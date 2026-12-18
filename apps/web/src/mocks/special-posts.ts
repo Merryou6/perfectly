@@ -88,7 +88,9 @@ export function parseSpecialPost(data: CreatePostInput): SpecialPostConfig | und
   }
   if (data.postType === "LOTTERY") {
     const { prize, winnerCount, eligibility, minParticipants } = data.typeConfig;
-    checkFields(data.typeConfig, [...baseFields, "prize", "winnerCount", "eligibility", "minParticipants"]);
+    const keys = [...baseFields, "prize", "winnerCount", "eligibility", "minParticipants"];
+    if ("memberOnly" in data.typeConfig) keys.push("memberOnly");
+    checkFields(data.typeConfig, keys);
     if (!Number.isInteger(winnerCount) || winnerCount < 1 || winnerCount > 100) throw new MockError(400, "中奖人数需要是正整数");
     const minimum = minParticipants === undefined ? winnerCount : minParticipants;
     if (!Number.isInteger(minimum) || minimum < winnerCount) throw new MockError(400, "参与人数条件无效");
