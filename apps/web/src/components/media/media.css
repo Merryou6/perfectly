@@ -1,3 +1,6 @@
+/* =====================================================================
+   Media & Attachment Editor — Neutral paper + Apple grouped wells
+   ===================================================================== */
 .attachment-editor,
 .attachment-items,
 .post-attachments {
@@ -12,39 +15,54 @@
   overflow-wrap: anywhere;
 }
 
-.attachment-picker {
-  display: grid;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-}
-
-.attachment-picker {
-  color: #46524b;
-  font-size: 13px;
-}
-
-.attachment-picker input {
-  display: block;
-  width: 100%;
-  padding: 8px;
-  border: 1px dashed #b9c7c0;
-  border-radius: 8px;
-  color: var(--muted);
-  background: #ffffff;
-  font-size: 13px;
-  font-weight: 400;
-}
-
 .attachment-editor > p,
 .media-status p {
   margin: 0;
 }
 
+/* File picker well (native <input type=file> is clipped by app.css) */
+.attachment-picker-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--r-group);
+  background: var(--bg-inset);
+}
+
+.attachment-picker {
+  flex: none;
+  max-width: 100%;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+}
+
+.attachment-picker:hover {
+  background: var(--bg-hover);
+}
+
+.attachment-picker svg {
+  flex: none;
+  color: var(--label-2);
+}
+
+.attachment-hint {
+  flex: 1;
+  min-width: 160px;
+  margin: 0;
+  color: var(--label-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* Attachment items list */
 .attachment-items {
   margin: 0;
   padding: 0;
   list-style: none;
+  gap: 10px;
 }
 
 .attachment-item {
@@ -52,9 +70,10 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--r-group);
+  background: var(--bg-inset);
 }
 
 .attachment-item__heading,
@@ -67,29 +86,157 @@
 
 .attachment-item__heading {
   justify-content: space-between;
+  gap: 6px 12px;
   overflow-wrap: anywhere;
 }
 
+.attachment-item__name {
+  min-width: 0;
+  color: var(--label);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.attachment-item__status {
+  color: var(--label-2);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.attachment-item__status[data-phase="FAILED"] {
+  color: var(--red);
+}
+
+.attachment-item__status[data-phase="UPLOADED"] {
+  color: var(--label-2);
+}
+
+.attachment-progress,
 .attachment-item progress {
   width: 100%;
-  accent-color: var(--green);
+  height: 4px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  overflow: hidden;
+  accent-color: var(--accent);
+  background: var(--fill);
 }
 
-.attachment-item .text-input {
+.attachment-progress::-webkit-progress-bar,
+.attachment-item progress::-webkit-progress-bar {
+  background: var(--fill);
+  border-radius: var(--r-ctl);
+}
+
+.attachment-progress::-webkit-progress-value,
+.attachment-item progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: var(--r-ctl);
+}
+
+.attachment-preview {
+  min-width: 0;
+}
+
+.attachment-note {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.attachment-alt-label {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  color: var(--label-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.attachment-item .text-input,
+.attachment-alt-input {
   display: block;
-  margin-top: 6px;
+  width: 100%;
+  height: 36px;
+  margin-top: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+  color: var(--label);
+  font-size: 13.5px;
 }
 
+.attachment-actions {
+  gap: 6px;
+}
+
+.attachment-action-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+}
+
+.attachment-action-btn:hover:not(:disabled) {
+  background: var(--fill-2);
+}
+
+.attachment-action-btn--remove:hover:not(:disabled) {
+  background: var(--red-tint);
+  color: var(--red);
+  box-shadow: none;
+}
+
+/* Status & Drive download card */
 .media-status {
   margin: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--muted);
-  font-size: 14px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--bg-inset);
+  color: var(--label-2);
+  font-size: 13.5px;
   overflow-wrap: anywhere;
 }
 
+.drive-file-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--label);
+}
+
+.drive-file-card__meta {
+  min-width: 0;
+}
+
+.drive-file-card__meta strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.drive-file-card__meta p {
+  color: var(--label-2);
+  font-size: 12.5px;
+}
+
+.drive-file-card__btn {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+}
+
+/* Image, Video, Audio previews */
 .attachment-image-button {
   display: grid;
   width: fit-content;
@@ -98,8 +245,8 @@
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 8px;
-  background: var(--canvas);
+  border-radius: 14px;
+  background: var(--bg-inset);
   cursor: zoom-in;
 }
 
@@ -123,8 +270,8 @@
   display: block;
   width: 100%;
   max-height: min(70vh, 520px);
-  border-radius: 8px;
-  background: #17211d;
+  border-radius: 14px;
+  background: #000000;
 }
 
 .attachment-video--compact {
@@ -136,75 +283,364 @@
   width: min(100%, 480px);
 }
 
-.voice-recorder,
-.doodle-editor,
-.doodle-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+/* =====================================================================
+   Voice Recorder (collapsible tool panel)
+   ===================================================================== */
+.voice-recorder {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  animation: lg-rise 0.32s var(--ease);
 }
 
+.voice-recorder__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.voice-recorder__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.voice-recorder__title svg {
+  color: var(--label-2);
+}
+
+.voice-recorder__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--r-group);
+  background: var(--bg-inset);
+}
+
+.voice-recorder__btn {
+  min-height: 38px;
+  padding: 0 16px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+  font-weight: 600;
+}
+
+.voice-recorder__btn.is-recording {
+  background: var(--red-tint);
+  color: var(--red);
+  box-shadow: none;
+}
+
+.voice-recorder__stop {
+  min-height: 38px;
+  padding: 0 16px;
+  background: var(--label);
+  color: var(--bg-elevated);
+}
+
+.voice-recorder__stop:hover:not(:disabled) {
+  background: var(--label-body);
+}
+
+.voice-recorder__cancel {
+  min-height: 38px;
+  padding: 0 14px;
+}
+
+/* =====================================================================
+   Doodle Editor (matches i4-publish-doodle.png)
+   ===================================================================== */
 .doodle-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  justify-items: start;
   gap: 10px;
+  min-width: 0;
+  width: 100%;
+  animation: lg-rise 0.32s var(--ease);
 }
 
 .doodle-hint {
   margin: 0;
 }
 
-.doodle-editor > select,
-.doodle-editor > label:has(select) {
-  width: 100%;
+.doodle-editor__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 2px;
 }
 
-.doodle-actions label {
+.doodle-editor__title {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: #46524b;
+  gap: 6px;
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.doodle-editor__title svg {
+  color: var(--label-2);
+}
+
+.doodle-editor__reuse-btn {
+  color: var(--accent-text);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.doodle-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: var(--r-group);
+  background: var(--bg-inset);
+}
+
+.doodle-choice-field {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  color: var(--label-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.doodle-choice-select {
+  height: 38px;
+  background-color: var(--bg-elevated);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+}
+
+.doodle-empty {
+  margin: 0;
+  color: var(--label-2);
   font-size: 13px;
 }
 
-.doodle-actions input[type="color"] {
-  width: 40px;
-  height: 32px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+.doodle-canvas-wrap {
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 2 / 1;
+  border-radius: 14px;
   background: #ffffff;
+  box-shadow: inset 0 0 0 0.5px var(--sep-strong);
+  overflow: hidden;
+  touch-action: none;
 }
 
 .doodle-editor canvas {
   display: block;
   width: 100%;
-  max-width: 720px;
-  height: auto;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  max-width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
   touch-action: none;
-  background: #fff;
+  background: #ffffff;
+  cursor: crosshair;
+}
+
+.doodle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.doodle-color {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--r-ctl);
+  color: var(--label-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.doodle-color:hover {
+  background: var(--fill);
+}
+
+.doodle-color:has(input:focus-visible) {
+  outline: 2.5px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.doodle-color__swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 0 0 2px var(--bg-elevated);
+  flex: none;
+}
+
+.doodle-color input[type="color"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.doodle-tool-btn {
+  min-height: 32px;
+  padding: 0 11px;
+  background: transparent;
+  color: var(--label-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.doodle-tool-btn:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--label);
+}
+
+.doodle-tool-btn[aria-pressed="true"] {
+  background: var(--label);
+  color: var(--bg-elevated);
+}
+
+.doodle-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--sep);
+}
+
+.doodle-reusable {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--label);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.doodle-save-btn {
+  min-height: 34px;
+  padding: 0 16px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.doodle-save-btn:hover:not(:disabled) {
+  background: var(--accent-tint-2);
 }
 
 .doodle-preview {
   display: block;
   width: min(100%, 360px);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 0.5px var(--sep-strong);
+  background: #ffffff;
 }
 
+/* =====================================================================
+   Community Drive Picker
+   ===================================================================== */
+.drive-picker {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.drive-picker__header {
+  display: flex;
+  align-items: center;
+}
+
+.drive-picker__trigger {
+  min-height: 38px;
+  padding: 0 16px;
+  background: var(--bg-inset);
+  color: var(--label);
+  font-weight: 600;
+}
+
+.drive-picker__trigger[aria-expanded="true"] {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.drive-picker__panel {
+  padding: 6px 14px;
+  border-radius: var(--r-group);
+  background: var(--bg-inset);
+  animation: lg-rise 0.3s var(--ease);
+}
+
+.drive-picker__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drive-picker__item + .drive-picker__item {
+  border-top: 0.5px solid var(--sep);
+}
+
+.drive-picker__link {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.drive-picker__empty {
+  margin: 0;
+  padding: 10px 0;
+  color: var(--label-2);
+  font-size: 13px;
+}
+
+/* =====================================================================
+   Media zoom dialog & live attachments
+   ===================================================================== */
 .media-dialog {
   max-width: min(100vw - 24px, 960px);
   max-height: 90vh;
   max-height: 90dvh;
   margin: auto;
-  padding: 12px;
+  padding: 16px;
   border: 0;
-  border-radius: 8px;
-  background: var(--paper);
+  border-radius: var(--r-group);
+  background: var(--bg-elevated);
+  box-shadow: var(--float-shadow);
 }
 
 .media-dialog--interactive {
@@ -214,7 +650,7 @@
 }
 
 .media-dialog::backdrop {
-  background: rgba(15, 23, 19, 0.78);
+  background: rgba(0, 0, 0, 0.72);
 }
 
 .media-dialog__body {
@@ -250,7 +686,8 @@
   display: block;
   max-width: 100%;
   max-height: 72vh;
-  margin-top: 10px;
+  margin-top: 12px;
+  border-radius: 12px;
   object-fit: contain;
 }
 
@@ -262,15 +699,39 @@
   display: block;
   max-width: 100%;
   max-height: 32rem;
-  border-radius: 0.75rem;
+  border-radius: 14px;
 }
 
 .live-media-tools {
   display: grid;
-  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
 }
 
 .live-media-tools summary {
   cursor: pointer;
-  margin-bottom: 0.5rem;
+  margin-bottom: 8px;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .attachment-picker-row {
+    padding: 12px;
+  }
+
+  .attachment-hint {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .doodle-footer {
+    align-items: stretch;
+  }
+
+  .doodle-save-btn {
+    width: 100%;
+  }
 }

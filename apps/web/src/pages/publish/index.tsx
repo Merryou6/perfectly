@@ -3,11 +3,14 @@ import { useEffect, useRef, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import { Input, Picker, Text, Textarea, View } from "@tarojs/components";
 import {
-  ArrowLeft,
-  ChevronDown,
+  ChevronsUpDown,
+  HardDrive,
   LoaderCircle,
+  Mic,
+  PenTool,
   Send,
   ShieldAlert,
+  X,
 } from "lucide-react";
 import { communitiesApi, listAllCommunities, postsApi, postExtensionsApi } from "@/services/api";
 import { backOrHome, useSignedInRoute } from "@/services/navigation";
@@ -22,6 +25,7 @@ import { AttachmentEditor } from "@/components/media/AttachmentEditor";
 import { DriveFilePicker } from "@/components/media/DriveFile";
 import { useUploads } from "@/components/media/useUploads";
 import { uploadsAvailable } from "@/services/media";
+import { driveAvailable } from "@/services/drive";
 import { useAuthStore } from "@/store/auth";
 import { communityPosting } from "@/utils/community-posting";
 import { ApiError } from "@/services/transport";
@@ -63,6 +67,9 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   const [tagOptions, setTagOptions] = useState<PostTagOptions | null>(null);
   const [originalTags, setOriginalTags] = useState<PostTag[]>([]);
   const [tagIds, setTagIds] = useState<number[]>([]);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [doodleOpen, setDoodleOpen] = useState(false);
+  const [driveOpen, setDriveOpen] = useState(false);
   const uploads = useUploads("POST");
   const liveMedia = useLivePostMedia(communityId);
   const submittingRef = useRef(false);
@@ -301,197 +308,283 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
     ).map((tag) => ({ ...tag, status: "DISABLED" as const })),
   ] : [];
 
+  const showMediaTools = uploadsAvailable ? uploads.visible : true;
+  const showDriveTool = communityId > 0 && (!uploadsAvailable || driveAvailable);
+
   return (
     <PageFrame className="publish-page">
       <View className="publish-topbar">
-        <button type="button" className="icon-button" onClick={backOrHome} aria-label="返回">
-          <ArrowLeft size={18} />
+        <button type="button" className="icon-button lg-glass publish-topbar__close" onClick={backOrHome} aria-label="返回">
+          <X size={18} aria-hidden="true" />
         </button>
-        <Text className="publish-topbar__title">
-          {isEditing ? "编辑帖子" : "发布帖子"}
-        </Text>
+        <View className="publish-topbar__heading">
+          <Text className="publish-topbar__title">
+            {isEditing ? "编辑帖子" : "发布帖子"}
+          </Text>
+          {activeSection?.name ? (
+            <Text className="publish-topbar__subtitle">{activeSection.name}</Text>
+          ) : null}
+        </View>
         <button
           type="button"
-          className="primary-button"
+          className="primary-button publish-topbar__submit"
           onClick={publish}
           disabled={disabled}
         >
-          {submitting ? <LoaderCircle className="spin" size={16} /> : <Send size={16} />}
+          {submitting ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
           {submitting ? "保存中" : isEditing ? "保存" : "发布"}
         </button>
       </View>
 
       <View className="publish-layout">
         <View className="publish-editor">
-          <View className="publish-editor__meta">
-            <Text className="publish-editor__author">{user?.displayName || "你"}</Text>
-          </View>
-
           {loading ? (
-            <View className="publish-loading">
-              <LoaderCircle className="spin" size={22} />
+            <View className="publish-loading publish-editor__span">
+              <LoaderCircle className="spin" size={22} aria-hidden="true" />
               <Text>正在准备发帖信息</Text>
             </View>
           ) : loadError ? (
-            <PageState kind="error" title="无法打开编辑器" message={loadError} retry={() => void initialize()} />
+            <View className="publish-editor__span">
+              <PageState kind="error" title="无法打开编辑器" message={loadError} retry={() => void initialize()} />
+            </View>
           ) : (
             <>
-              <View className="publish-selects">
-                <View className="publish-field">
-                  <Text className="field-label">社区</Text>
-                  <Picker
-                    mode="selector"
-                    range={communities.map((item) => item.name)}
-                    value={communityIndex}
-                    disabled={isEditing || submitting}
-                    onChange={(event) => void changeCommunity(Number(event.detail.value))}
-                  >
-                    <View className="select-control">
-                      <Text>{community?.name || "选择社区"}</Text>
-                      <ChevronDown size={16} />
+              <View className="publish-main">
+                <View className="publish-sheet">
+                  <View className="publish-selects">
+                    <Text className="publish-dest-prefix">发布到</Text>
+                    <View className="publish-dest-field">
+                      <Text className="field-label publish-sr-only">社区</Text>
+                      <Picker
+                        mode="selector"
+                        range={communities.map((item) => item.name)}
+                        value={communityIndex}
+                        disabled={isEditing || submitting}
+                        onChange={(event) => void changeCommunity(Number(event.detail.value))}
+                      >
+                        <View className="select-control">
+                          <Text>{community?.name || "选择社区"}</Text>
+                          <ChevronsUpDown size={14} aria-hidden="true" />
+                        </View>
+                      </Picker>
                     </View>
-                  </Picker>
-                </View>
-
-                <View className="publish-field">
-                  <Text className="field-label">分区</Text>
-                  <Picker
-                    mode="selector"
-                    range={community?.sections.map((item) => item.name) ?? []}
-                    value={sectionIndex}
-                    disabled={isEditing || submitting || !community?.sections.length}
-                    onChange={(event) => {
-                      setSectionId(
-                        community?.sections[Number(event.detail.value)]?.id ?? 0,
-                      );
-                      setError("");
-                    }}
-                  >
-                    <View className="select-control">
-                      <Text>{activeSection?.name || "选择分区"}</Text>
-                      <ChevronDown size={16} />
+                    <Text className="publish-dest-slash" aria-hidden="true">/</Text>
+                    <View className="publish-dest-field">
+                      <Text className="field-label publish-sr-only">分区</Text>
+                      <Picker
+                        mode="selector"
+                        range={community?.sections.map((item) => item.name) ?? []}
+                        value={sectionIndex}
+                        disabled={isEditing || submitting || !community?.sections.length}
+                        onChange={(event) => {
+                          setSectionId(
+                            community?.sections[Number(event.detail.value)]?.id ?? 0,
+                          );
+                          setError("");
+                        }}
+                      >
+                        <View className="select-control">
+                          <Text>{activeSection?.name || "选择分区"}</Text>
+                          <ChevronsUpDown size={14} aria-hidden="true" />
+                        </View>
+                      </Picker>
                     </View>
-                  </Picker>
-                </View>
-              </View>
+                  </View>
 
-              {permissionError ? (
-                <View className="publish-permission">
-                  <ShieldAlert size={17} />
-                  <Text>{permissionError}</Text>
-                  <button type="button" className="text-button" onClick={() => void retryPermissions()}>重新检查权限</button>
-                </View>
-              ) : null}
-              {community ? (
-                <section className="publish-rules" aria-label="发帖规则">
-                  <strong>发帖规则</strong>
-                  <ul>
-                    <li>{community.memberPostingOnly ? "仅社区成员可发帖。" : "登录后可发帖。"}</li>
-                    {activeSection?.postingRules?.guidelines.map((rule) => <li key={rule}>{rule}</li>)}
-                    {activeSection?.postingRules?.requiresBody ? <li>此分区要求填写正文。</li> : null}
-                    {activeSection?.postingRules?.requiresTitle ? <li>此分区要求填写标题。</li> : null}
-                    {requiresAttachments ? <li>此分区要求添加至少一个已就绪的附件。</li> : null}
-                    {requiresTags ? <li>此分区要求选择至少一个标签。</li> : null}
-                    {!isEditing && !available.length ? <li>此分区当前没有可发布的帖子类型。</li> : null}
-                    {activeSection?.postingRules?.reviewRequired ? <li>提交后须审核通过才会公开。</li> : null}
-                  </ul>
-                </section>
-              ) : null}
-
-              {activeSection && !isEditing ? (
-                <label className="publish-field field-label">帖子类型
-                  <select className="text-input" value={selectedType ?? ""} disabled={submitting || !available.length}
-                    onChange={(event) => {
-                      const next = event.target.value;
-                      if (next === "NORMAL" || isSpecialType(next)) setPostType(next);
-                      setError("");
-                    }}>
-                    {!available.length ? <option value="">无可用类型</option> : null}
-                    {available.map((type) => <option key={type} value={type}>
-                      {type === "NORMAL" ? "普通帖子" : specialPosts[type].label}
-                    </option>)}
-                  </select>
-                </label>
-              ) : null}
-              {isEditing && isSpecialType(editingType) ? (
-                <p className="field-label">{specialPosts[editingType].label} · 类型配置已随原帖保存</p>
-              ) : null}
-              {Editor && draft && selectedSpecial ? <Editor value={draft} disabled={submitting || !canPost}
-                update={(patch) => setTypeDrafts((current) => ({ ...current, [selectedSpecial]: { ...draft, ...patch } }))} /> : null}
-
-              <View className="publish-field">
-                <Text className="field-label">标题（可选）</Text>
-                <Input
-                  className="text-input publish-title"
-                  value={title}
-                  disabled={submitting}
-                  maxlength={100}
-                  placeholder="给帖子一个清楚的标题"
-                  onInput={(event) => setTitle(event.detail.value)}
-                />
-              </View>
-
-              <View className="publish-field publish-field--content">
-                <View className="publish-label-row">
-                  <Text className="field-label">正文</Text>
-                  <Text className="publish-count">{body.length} / 20000</Text>
-                </View>
-                <Textarea
-                  className="text-area publish-textarea"
-                  value={body}
-                  disabled={submitting}
-                  maxlength={20000}
-                  placeholder="写下你想分享的内容、问题或见闻。"
-                  onInput={(event) => setBody(event.detail.value)}
-                />
-              </View>
-
-              {tagOptions ? (
-                <fieldset className="publish-tags" disabled={submitting || !canPost}>
-                  <legend className="field-label">标签{requiresTags ? "（必填）" : ""}（{tagIds.length} / {tagOptions.maxTagsPerPost}）</legend>
-                  <TagChoices options={tagChoices} selected={tagIds} limit={tagOptions.maxTagsPerPost} onChange={setTagIds} />
-                </fieldset>
-              ) : null}
-              {uploadsAvailable ? (
-                <section className="publish-media" aria-label="附件与媒体">
-                  <AttachmentEditor
-                    uploads={uploads}
-                    disabled={submitting || !canPost}
-                    enableVoice
-                    enableDoodle
-                  />
-                  {communityId ? (
-                    <DriveFilePicker
-                      key={communityId}
-                      communityId={communityId}
-                      disabled={submitting || !canPost || loading}
-                      onSelect={uploads.addReference}
-                    />
+                  {permissionError ? (
+                    <View className="publish-permission">
+                      <ShieldAlert size={17} aria-hidden="true" />
+                      <Text className="publish-permission__text">{permissionError}</Text>
+                      <button type="button" className="text-button publish-permission__retry" onClick={() => void retryPermissions()}>重新检查权限</button>
+                    </View>
                   ) : null}
-                </section>
-              ) : (
-                <>
-                  <LiveAttachmentEditor enableTools media={liveMedia} disabled={loading || submitting || !canPost || !communityId || !sectionId} />
-                  {communityId > 0 ? <LiveDrivePicker key={communityId} communityId={communityId}
-                    disabled={loading || submitting || !canPost || !sectionId || Boolean(liveMedia.phase)}
-                    onSelect={(file) => liveMedia.setFiles((current) => current.some(({ id }) => id === file.id) ? current : [...current, file])} /> : null}
-                </>
-              )}
-              {error ? <View className="form-error" role="alert">{error}</View> : null}
 
-              <View className="publish-footer">
-                <Text className="publish-footer__hint">
-                  {activeSection?.postingRules?.reviewRequired ? "提交后等待审核" : activeSection?.name}
-                </Text>
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={publish}
-                  disabled={disabled}
-                >
-                  {submitting ? "保存中" : isEditing ? "保存修改" : "发布帖子"}
-                </button>
+                  <View className="publish-field publish-field--title">
+                    <Text className="field-label publish-sr-only">标题（可选）</Text>
+                    <Input
+                      className="text-input publish-title"
+                      value={title}
+                      disabled={submitting}
+                      maxlength={100}
+                      placeholder="给帖子一个清楚的标题"
+                      onInput={(event) => setTitle(event.detail.value)}
+                    />
+                    <Text className="publish-count publish-count--title">{title.length} / 100</Text>
+                  </View>
+
+                  <View className="publish-field publish-field--content">
+                    <Text className="field-label publish-sr-only">正文</Text>
+                    <Textarea
+                      className="text-area publish-textarea"
+                      value={body}
+                      disabled={submitting}
+                      maxlength={20000}
+                      placeholder="写下你想分享的内容、问题或见闻。"
+                      onInput={(event) => setBody(event.detail.value)}
+                    />
+                    <View className="publish-label-row publish-body-meta">
+                      <Text className="publish-count">{body.length} / 20000</Text>
+                    </View>
+                  </View>
+
+                  {activeSection && !isEditing ? (
+                    <View className="publish-type-row">
+                      <label className="publish-type-field">
+                        <span className="publish-type-field__label">帖子类型</span>
+                        <select className="text-input publish-type-select" value={selectedType ?? ""} disabled={submitting || !available.length}
+                          onChange={(event) => {
+                            const next = event.target.value;
+                            if (next === "NORMAL" || isSpecialType(next)) setPostType(next);
+                            setError("");
+                          }}>
+                          {!available.length ? <option value="">无可用类型</option> : null}
+                          {available.map((type) => <option key={type} value={type}>
+                            {type === "NORMAL" ? "普通帖子" : specialPosts[type].label}
+                          </option>)}
+                        </select>
+                      </label>
+                      <Text className="publish-type-hint">选择特殊类型后，会在正文下方附加设置</Text>
+                    </View>
+                  ) : null}
+                  {isEditing && isSpecialType(editingType) ? (
+                    <p className="publish-editing-type">{specialPosts[editingType].label} · 类型配置已随原帖保存</p>
+                  ) : null}
+                  {Editor && draft && selectedSpecial ? <Editor value={draft} disabled={submitting || !canPost}
+                    update={(patch) => setTypeDrafts((current) => ({ ...current, [selectedSpecial]: { ...draft, ...patch } }))} /> : null}
+
+                  {uploadsAvailable ? (
+                    <section className="publish-media" aria-label="附件与媒体">
+                      <AttachmentEditor
+                        uploads={uploads}
+                        disabled={submitting || !canPost}
+                        enableVoice
+                        enableDoodle
+                        voiceOpen={voiceOpen}
+                        doodleOpen={doodleOpen}
+                      />
+                      {driveOpen && communityId ? (
+                        <div className="publish-tool-panel">
+                          <DriveFilePicker
+                            key={communityId}
+                            communityId={communityId}
+                            disabled={submitting || !canPost || loading}
+                            onSelect={uploads.addReference}
+                          />
+                        </div>
+                      ) : null}
+                    </section>
+                  ) : (
+                    <section className="publish-media" aria-label="附件与媒体">
+                      <LiveAttachmentEditor
+                        enableTools
+                        voiceOpen={voiceOpen}
+                        doodleOpen={doodleOpen}
+                        media={liveMedia}
+                        disabled={loading || submitting || !canPost || !communityId || !sectionId}
+                      />
+                      {driveOpen && communityId > 0 ? (
+                        <div className="publish-tool-panel">
+                          <LiveDrivePicker
+                            key={communityId}
+                            communityId={communityId}
+                            disabled={loading || submitting || !canPost || !sectionId || Boolean(liveMedia.phase)}
+                            onSelect={(file) => liveMedia.setFiles((current) => current.some(({ id }) => id === file.id) ? current : [...current, file])}
+                          />
+                        </div>
+                      ) : null}
+                    </section>
+                  )}
+
+                  {error ? <View className="form-error publish-error" role="alert">{error}</View> : null}
+                </View>
+
+                <View className="publish-footer lg-glass">
+                  <View className="publish-footer__tools">
+                    {showMediaTools ? (
+                      <button
+                        type="button"
+                        className="publish-tool-btn"
+                        aria-label="录音"
+                        aria-expanded={voiceOpen}
+                        onClick={() => setVoiceOpen((open) => !open)}
+                      >
+                        <Mic size={17} aria-hidden="true" />
+                        <span className="publish-tool-btn__label">录音</span>
+                      </button>
+                    ) : null}
+                    {showMediaTools ? (
+                      <button
+                        type="button"
+                        className="publish-tool-btn"
+                        aria-label="涂鸦"
+                        aria-expanded={doodleOpen}
+                        onClick={() => setDoodleOpen((open) => !open)}
+                      >
+                        <PenTool size={17} aria-hidden="true" />
+                        <span className="publish-tool-btn__label">涂鸦</span>
+                      </button>
+                    ) : null}
+                    {showDriveTool ? (
+                      <button
+                        type="button"
+                        className="publish-tool-btn"
+                        aria-label="云盘"
+                        aria-expanded={driveOpen}
+                        onClick={() => setDriveOpen((open) => !open)}
+                      >
+                        <HardDrive size={17} aria-hidden="true" />
+                        <span className="publish-tool-btn__label">云盘</span>
+                      </button>
+                    ) : null}
+                  </View>
+                  <span className="publish-footer__sep" aria-hidden="true" />
+                  <Text className="publish-footer__hint">
+                    {activeSection?.postingRules?.reviewRequired ? "提交后等待审核" : activeSection?.name}
+                  </Text>
+                  <button
+                    type="button"
+                    className="primary-button publish-footer__submit"
+                    onClick={publish}
+                    disabled={disabled}
+                  >
+                    {submitting ? "保存中" : isEditing ? "保存修改" : "发布帖子"}
+                  </button>
+                </View>
               </View>
+
+              {(tagOptions || community) ? (
+                <View className="publish-side">
+                  {tagOptions ? (
+                    <View className="publish-side-card">
+                      <fieldset className="publish-tags" disabled={submitting || !canPost}>
+                        <legend className="publish-side-card__legend">
+                          <span className="publish-side-card__title">
+                            标签
+                            {requiresTags ? <span className="publish-req">必填</span> : null}
+                          </span>
+                          <span className="publish-side-count">{tagIds.length} / {tagOptions.maxTagsPerPost}</span>
+                        </legend>
+                        <TagChoices options={tagChoices} selected={tagIds} limit={tagOptions.maxTagsPerPost} onChange={setTagIds} />
+                      </fieldset>
+                    </View>
+                  ) : null}
+                  {community ? (
+                    <section className="publish-rules publish-side-card" aria-label="发帖规则">
+                      <strong className="publish-side-card__title">发帖规则</strong>
+                      <ul>
+                        <li>{community.memberPostingOnly ? "仅社区成员可发帖。" : "登录后可发帖。"}</li>
+                        {activeSection?.postingRules?.guidelines.map((rule) => <li key={rule}>{rule}</li>)}
+                        {activeSection?.postingRules?.requiresBody ? <li>此分区要求填写正文。</li> : null}
+                        {activeSection?.postingRules?.requiresTitle ? <li>此分区要求填写标题。</li> : null}
+                        {requiresAttachments ? <li>此分区要求添加至少一个已就绪的附件。</li> : null}
+                        {requiresTags ? <li>此分区要求选择至少一个标签。</li> : null}
+                        {!isEditing && !available.length ? <li>此分区当前没有可发布的帖子类型。</li> : null}
+                        {activeSection?.postingRules?.reviewRequired ? <li>提交后须审核通过才会公开。</li> : null}
+                      </ul>
+                    </section>
+                  ) : null}
+                </View>
+              ) : null}
             </>
           )}
         </View>

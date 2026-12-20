@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Eraser, PenTool, RotateCcw, Trash2 } from "lucide-react";
 import { mediaApi } from "@/services/media";
 
 interface DoodleChoice<Id> { id: Id; name: string; }
@@ -73,13 +74,58 @@ export function DoodleEditor<Id extends string | number>({ disabled, onFile, sou
     if (blob) current.current.onFile(new File([blob], `涂鸦-${Date.now()}.png`, { type: "image/png" }), { reusable, originalId });
     else setError("涂鸦导出失败");
   }, "image/png"); };
-  return <div className="doodle-editor">
-    <button type="button" className="secondary-button" disabled={disabled} onClick={() => void loadOriginal()}>查找可复用涂鸦</button>
-    {choices && (choices.length ? <label>复制公开作品<select className="text-input" disabled={disabled}
-      value={originalId ?? ""} onChange={(event) => { const choice = choices.find(({ id }) => String(id) === event.target.value); if (choice) void loadOriginal(choice.id); }}>
-      <option disabled value="">选择原作</option>
-      {choices.map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}</select></label> : <p className="doodle-hint" role="status">暂无可复用的公开涂鸦。仅在发布公开帖子或评论时勾选“允许他人复制这幅涂鸦”的作品会出现在这里。</p>)}
-    <label><input type="checkbox" checked={reusable} disabled={disabled} aria-describedby={reusableHintId} onChange={(event) => setReusable(event.target.checked)} />允许他人复制这幅涂鸦</label>
-    <p id={reusableHintId} className="account-field-hint doodle-hint">仅勾选后，该涂鸦随公开帖子或评论发布时才可被他人查找并复制。</p>
-    <canvas ref={canvas} width={720} height={360} aria-label="涂鸦画布" onPointerDown={start} onPointerMove={move} onPointerUp={() => { drawing.current = false; }} onPointerCancel={() => { drawing.current = false; }} /><div className="doodle-actions"><label>画笔颜色<input type="color" value={color} disabled={disabled || eraser} onChange={(event) => setColor(event.target.value)} /></label><button type="button" className="secondary-button" disabled={disabled} aria-pressed={eraser} onClick={() => setEraser((value) => !value)}>{eraser ? "使用画笔" : "橡皮擦"}</button><button type="button" className="secondary-button" disabled={disabled} onClick={undo}>撤销</button><button type="button" className="secondary-button" disabled={disabled} onClick={clear}>清空</button><button type="button" className="secondary-button" disabled={disabled} onClick={save}>预览并保存涂鸦</button></div>{preview ? <img className="doodle-preview" src={preview} alt="涂鸦预览" /> : null}{error ? <p className="form-error" role="alert">{error}</p> : null}</div>;
+  return (
+    <div className="doodle-editor">
+      <div className="doodle-editor__header">
+        <span className="doodle-editor__title">
+          <PenTool size={15} aria-hidden="true" />
+          涂鸦
+        </span>
+        <button type="button" className="text-button doodle-editor__reuse-btn" disabled={disabled} onClick={() => void loadOriginal()}>查找可复用涂鸦</button>
+      </div>
+      <div className="doodle-card">
+        {choices && (choices.length ? (
+          <label className="doodle-choice-field">复制公开作品
+            <select className="text-input doodle-choice-select" disabled={disabled}
+              value={originalId ?? ""} onChange={(event) => { const choice = choices.find(({ id }) => String(id) === event.target.value); if (choice) void loadOriginal(choice.id); }}>
+              <option disabled value="">选择原作</option>
+              {choices.map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}
+            </select>
+          </label>
+        ) : <p className="doodle-empty doodle-hint" role="status">暂无可复用的公开涂鸦。仅在发布公开帖子或评论时勾选“允许他人复制这幅涂鸦”的作品会出现在这里。</p>)}
+        <div className="doodle-canvas-wrap">
+          <canvas ref={canvas} width={720} height={360} aria-label="涂鸦画布" onPointerDown={start} onPointerMove={move} onPointerUp={() => { drawing.current = false; }} onPointerCancel={() => { drawing.current = false; }} />
+        </div>
+        <div className="doodle-actions">
+          <label className="doodle-color">
+            <span className="doodle-color__swatch" style={{ backgroundColor: color }} aria-hidden="true" />
+            <span>画笔颜色</span>
+            <input type="color" value={color} disabled={disabled || eraser} onChange={(event) => setColor(event.target.value)} />
+          </label>
+          <button type="button" className="secondary-button doodle-tool-btn" disabled={disabled} aria-pressed={eraser} onClick={() => setEraser((value) => !value)}>
+            {eraser ? <PenTool size={14} aria-hidden="true" /> : <Eraser size={14} aria-hidden="true" />}
+            {eraser ? "使用画笔" : "橡皮擦"}
+          </button>
+          <button type="button" className="secondary-button doodle-tool-btn" disabled={disabled} onClick={undo}>
+            <RotateCcw size={14} aria-hidden="true" />
+            撤销
+          </button>
+          <button type="button" className="secondary-button doodle-tool-btn" disabled={disabled} onClick={clear}>
+            <Trash2 size={14} aria-hidden="true" />
+            清空
+          </button>
+        </div>
+        <div className="doodle-footer">
+          <label className="doodle-reusable">
+            <input type="checkbox" checked={reusable} disabled={disabled} aria-describedby={reusableHintId} onChange={(event) => setReusable(event.target.checked)} />
+            <span>允许他人复制这幅涂鸦</span>
+          </label>
+          <button type="button" className="secondary-button doodle-save-btn" disabled={disabled} onClick={save}>预览并保存涂鸦</button>
+        </div>
+        <p id={reusableHintId} className="account-field-hint doodle-hint">仅勾选后，该涂鸦随公开帖子或评论发布时才可被他人查找并复制。</p>
+        {preview ? <img className="doodle-preview" src={preview} alt="涂鸦预览" /> : null}
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+      </div>
+    </div>
+  );
 }

@@ -361,7 +361,7 @@ function LiveRoom({ communityId, channel, canManage }: { communityId: number; ch
     {channel.kind !== "VOICE" ? <>
       {next ? <button type="button" className="secondary-button" disabled={loadingOlder || state !== "READY"} onClick={() => void loadOlder()}>加载更早消息</button> : null}
       <div className="channel-messages" aria-label="频道消息">
-        {items.map((row) => <article className="channel-message" key={row.id}>
+        {items.map((row) => <article className={`channel-message${row.author.id === userId ? " channel-message--own" : ""}`} key={row.id}>
           <strong>{row.author.displayName}</strong> <time dateTime={row.createdAt}>{fullDate(row.createdAt)}</time>
           <p>{row.body}</p>
           {row.attachments?.map((file) => <ChannelAttachment key={`${file.id}:${file.url}`} path={root} file={file} />)}

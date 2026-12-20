@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Download, HardDrive } from "lucide-react";
 import type { FileSummary } from "@perfectly/contracts";
 import { AdminPager, AdminRead, useAdminRead } from "@/components/management/AdminUi";
 import { driveApi, driveAvailable, downloadDriveFile } from "@/services/drive";
@@ -35,11 +36,16 @@ export function DriveFileDownload({ file, disabled = false }: { file: FileSummar
       if (!controller.signal.aborted) setPending(false);
     }
   };
-  return <div className="media-status">
-    <strong>{file.name}</strong>
-    <p>{kinds[file.kind]} · {formatFileSize(file.size)}</p>
+  return <div className="media-status drive-file-card">
+    <div className="drive-file-card__meta">
+      <strong>{file.name}</strong>
+      <p>{kinds[file.kind]} · {formatFileSize(file.size)}</p>
+    </div>
     {isReadyAttachment(file) && !unavailable
-      ? <button type="button" className="secondary-button" disabled={disabled || pending} onClick={() => void download()}>{pending ? "正在下载" : error ? "重试下载" : "下载"}</button>
+      ? <button type="button" className="secondary-button drive-file-card__btn" disabled={disabled || pending} onClick={() => void download()}>
+          <Download size={15} aria-hidden="true" />
+          {pending ? "正在下载" : error ? "重试下载" : "下载"}
+        </button>
       : <p role="status">云盘文件不可用</p>}
     {error ? <p role="alert">{error}</p> : null}
   </div>;
@@ -50,9 +56,14 @@ export function DriveFilePicker({ communityId, disabled, onSelect }: {
 }) {
   const [open, setOpen] = useState(false);
   if (!driveAvailable) return null;
-  return <div>
-    <button type="button" className="secondary-button" disabled={disabled} aria-expanded={open} onClick={() => setOpen(!open)}>从社区云盘选择</button>
-    {open ? <PickerResults communityId={communityId} disabled={disabled} onSelect={(file) => { onSelect(file); setOpen(false); }} /> : null}
+  return <div className="drive-picker">
+    <div className="drive-picker__header">
+      <button type="button" className="secondary-button drive-picker__trigger" disabled={disabled} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <HardDrive size={15} aria-hidden="true" />
+        从社区云盘选择
+      </button>
+    </div>
+    {open ? <div className="drive-picker__panel"><PickerResults communityId={communityId} disabled={disabled} onSelect={(file) => { onSelect(file); setOpen(false); }} /></div> : null}
   </div>;
 }
 
@@ -60,9 +71,9 @@ function PickerResults({ communityId, disabled, onSelect }: Parameters<typeof Dr
   const [page, setPage] = useState(1);
   const list = useAdminRead((signal) => driveApi.list(communityId, { page, reference: 1 }, signal), [communityId, page]);
   return <AdminRead result={list}>{(data) => data.items.length ? <>
-    <ul aria-label="可引用云盘文件">{data.items.map((file) => <li key={file.id}>
-      <button type="button" className="text-button" disabled={disabled} onClick={() => onSelect(file)}>引用 {file.name}</button>
+    <ul className="drive-picker__list" aria-label="可引用云盘文件">{data.items.map((file) => <li key={file.id} className="drive-picker__item">
+      <button type="button" className="text-button drive-picker__link" disabled={disabled} onClick={() => onSelect(file)}>引用 {file.name}</button>
     </li>)}</ul>
     {data.total > data.pageSize ? <AdminPager result={data} onPage={setPage} /> : null}
-  </> : <p role="status">当前社区没有可引用的文件</p>}</AdminRead>;
+  </> : <p className="drive-picker__empty" role="status">当前社区没有可引用的文件</p>}</AdminRead>;
 }

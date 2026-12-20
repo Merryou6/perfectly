@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Taro from "@tarojs/taro";
 import type { Comment, CommentWriteResult, Post, PostInteractionState } from "@perfectly/contracts";
-import { MessageSquare } from "lucide-react";
+import { ArrowUp, MessageSquare } from "lucide-react";
 import { PageState } from "@/components/PageState";
 import { isSpecialType, specialPosts } from "@/components/special-posts/registry";
 import "@/components/special-posts/special-posts.css";
@@ -166,13 +166,29 @@ function PostComments({ post, initial, attachedComment, specialRevision, onAccep
   return (
     <section className="post-comments" id="post-comments" aria-label="帖子评论">
       <div className="interaction-heading">
-        <h2><MessageSquare size={18} aria-hidden="true" />评论 <span>{count}</span></h2>
-        {create.allowed ? <button type="button" className="secondary-button" disabled={Boolean(target) || removing}
-          onClick={() => showEditor({ kind: "root" })}>写评论</button>
-          : create.signInRequired
-            ? <button type="button" className="secondary-button" onClick={openLogin}>登录后评论</button> : null}
+        <h2><MessageSquare size={19} className="comment-heading-icon" aria-hidden="true" />评论 <span className="comment-count">{count}</span></h2>
+        {create.allowed ? (
+          <div className={`comment-action-bar${target ? " comment-action-bar--inline" : ""}`}>
+            <button type="button" className="comment-compose-trigger" disabled={Boolean(target) || removing}
+              onClick={() => showEditor({ kind: "root" })}>
+              <span className="comment-compose-trigger__text">写评论</span>
+              <span className="comment-compose-trigger__icon" aria-hidden="true">
+                <ArrowUp size={18} />
+              </span>
+            </button>
+          </div>
+        ) : create.signInRequired ? (
+          <div className={`comment-action-bar${target ? " comment-action-bar--inline" : ""}`}>
+            <button type="button" className="comment-compose-trigger comment-compose-trigger--signin" onClick={openLogin}>
+              <span className="comment-compose-trigger__text">登录后评论</span>
+              <span className="comment-compose-trigger__icon" aria-hidden="true">
+                <ArrowUp size={18} />
+              </span>
+            </button>
+          </div>
+        ) : null}
       </div>
-      {!create.allowed && !create.signInRequired ? <p className="muted">{create.reason}</p> : null}
+      {!create.allowed && !create.signInRequired ? <p className="muted comment-notice">{create.reason}</p> : null}
       {target ? (
         <div ref={editor}>
           <CommentEditor postId={post.id} communityId={post.community.id} maxLength={maxBodyLength}
@@ -180,7 +196,7 @@ function PostComments({ post, initial, attachedComment, specialRevision, onAccep
             signal={(controller) => { pending.current = controller; }} />
         </div>
       ) : null}
-      {feedback ? <p role="status">{feedback}</p> : null}
+      {feedback ? <p className="interaction-feedback" role="status">{feedback}</p> : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <CommentList postId={post.id} revision={revision} expanded={expanded} disabled={Boolean(target) || removing}
         onToggle={toggle} onReply={openReply} onEdit={openEdit} onRemove={(id) => void remove(id)}

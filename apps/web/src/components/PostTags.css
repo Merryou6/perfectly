@@ -1,35 +1,68 @@
 .post-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px 12px;
 }
 
 .post-tag {
   max-width: 100%;
-  padding: 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--canvas);
-  color: var(--ink);
-  font-size: 13px;
-  line-height: 1.4;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
+.post-tag:not(.post-tag--choice)::before {
+  content: "#";
+  margin-right: 1px;
+  opacity: 0.72;
+}
+
+.post-tags:has(.post-tag--choice) {
+  gap: 8px;
+}
+
 .post-tag--choice {
-  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--fill-2);
+  color: var(--label);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.4s var(--spring);
+}
+
+.post-tag--choice:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: var(--fill);
+}
+
+.post-tag--choice:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 .post-tag--choice[aria-pressed="true"] {
-  border-color: var(--green);
-  background: var(--green-soft);
-  color: var(--green);
-  font-weight: 700;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 35%, transparent);
+  font-weight: 600;
 }
 
 .post-tags-hint {
   margin: 8px 0 0;
-  color: var(--muted);
+  color: var(--label-2);
   font-size: 13px;
 }

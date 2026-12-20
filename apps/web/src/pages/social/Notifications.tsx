@@ -71,19 +71,22 @@ export function Notifications() {
 
   return (
     <>
-      {unreadCount !== undefined ? <p className="social-unread" role="status">{unreadCount} 条未读</p> : null}
+      {unreadCount !== undefined ? <p className="social-unread" data-has-unread={unreadCount > 0 ? "true" : "false"} role="status">{unreadCount} 条未读</p> : null}
       <ListPage list={list} busy={running !== undefined} empty="还没有通知" label="站内通知">
         {(row) => (
-          <article className="social-notification" aria-busy={running === row.id}>
+          <article className={`social-notification${row.readAt ? "" : " social-notification--unread"}`} aria-busy={running === row.id}>
             <div className="social-row">
-              <div>
-                <p className="muted">{kindNames[row.kind]} · {row.readAt ? "已读" : "未读"}</p>
-                <h2>{row.title}</h2>
+              <div className="social-notification__lead">
+                {!row.readAt ? <span className="social-notification__dot" aria-hidden="true" /> : null}
+                <div>
+                  <p className="muted social-notification__meta">{kindNames[row.kind]} · {row.readAt ? "已读" : "未读"}</p>
+                  <h2>{row.title}</h2>
+                </div>
               </div>
               <time dateTime={row.createdAt}>{fullDate(row.createdAt)}</time>
             </div>
-            <p>{row.message}</p>
-            {expired.has(row.id) ? <p role="status">关联内容已失效</p> : null}
+            <p className="social-notification__body">{row.message}</p>
+            {expired.has(row.id) ? <p className="social-notification__meta" role="status">关联内容已失效</p> : null}
             {error?.id === row.id ? <p className="form-error" role="alert">{error.message}</p> : null}
             <div className="social-actions">
               {!row.readAt ? <button type="button" className="secondary-button" disabled={running !== undefined || list.loading}

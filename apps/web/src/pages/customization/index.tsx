@@ -60,13 +60,13 @@ function Rankings({ id, revision, member }: { id: number; revision: number; memb
       <h2>{leaderboard.name}</h2>
       {leaderboard.description ? <p>{leaderboard.description}</p> : null}
       <p className="muted">{periods[leaderboard.period]} · {fullDate(calculatedAt)}</p>
-      {entries.length ? <table className="ranking-table"><thead><tr><th scope="col">名次</th><th scope="col">成员</th><th scope="col">数值</th></tr></thead>
+      {entries.length ? <div className="ranking-table-wrap"><table className="ranking-table"><thead><tr><th scope="col">名次</th><th scope="col">成员</th><th scope="col">数值</th></tr></thead>
         <tbody>{entries.map((entry) => <tr key={entry.user.id}>
           <td>{entry.rank}</td><td><button type="button" className="text-button" onClick={() =>
             void Taro.navigateTo({ url: `/pages/customization/index?communityId=${id}&userId=${entry.user.id}` })}>{entry.user.displayName}</button></td>
           <td>{entry.value}</td>
         </tr>)}</tbody>
-      </table> : <p role="status">当前周期暂无有效数据</p>}
+      </table></div> : <p role="status">当前周期暂无有效数据</p>}
     </section>)}
   </> : <PageState kind="empty" title={member ? "当前没有可用排行榜" : "当前没有公开排行榜"} />}</AdminRead>;
 }

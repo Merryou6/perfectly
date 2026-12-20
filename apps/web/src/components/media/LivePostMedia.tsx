@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Paperclip } from "lucide-react";
 import type { ContentAttachment, PageResult, UploadedFile } from "@perfectly/contracts";
 import { request } from "@/services/request";
 import { getSessionToken } from "@/services/session-storage";
@@ -278,44 +279,53 @@ export function LiveAttachment({ file }: { file: ContentAttachment }) {
   return <LiveMediaPreview file={file} src={mediaUrl(__API_BASE__, file)} />;
 }
 
-export function LiveAttachmentEditor({ media, disabled, enableTools = false }: {
-  media: ReturnType<typeof useLivePostMedia>; disabled: boolean; enableTools?: boolean;
+export function LiveAttachmentEditor({ media, disabled, enableTools = false, voiceOpen, doodleOpen }: {
+  media: ReturnType<typeof useLivePostMedia>; disabled: boolean; enableTools?: boolean; voiceOpen?: boolean; doodleOpen?: boolean;
 }) {
   const toolsDisabled = disabled || media.phase !== null;
+  const showVoice = enableTools && (voiceOpen ?? true);
+  const showDoodle = enableTools && (doodleOpen ?? true);
+  const doodleEditor = (
+    <DoodleEditor<string> disabled={toolsDisabled}
+      source={{
+        list: (signal) => request<PageResult<UploadedFile>>({ path: `/files/reusable-doodles?communityId=${media.communityId}&pageSize=50`, signal }).then(({ items }) => items),
+        content: async (id, signal) => {
+          const response = await fetch(`${__API_BASE__}/files/${encodeURIComponent(id)}/content`, { signal });
+          if (!response.ok) throw new Error("该涂鸦已不可用");
+          return response.blob();
+        },
+      }}
+      onFile={(file, doodle) => { if (!toolsDisabled) void media.upload([file], doodle); }} />
+  );
   return <section className="attachment-editor" aria-label="附件与媒体">
-    <label className="attachment-picker">{media.cloud ? "上传云盘文件" : "添加图片、音频或视频"}
-      <input type="file" aria-label={media.cloud ? "上传云盘文件" : "添加附件"} multiple accept={media.cloud || media.channel ? `${accept},.pdf,.zip` : accept} disabled={disabled || media.phase !== null}
-        onChange={(event) => {
-          const inputs = Array.from(event.currentTarget.files ?? []);
-          event.currentTarget.value = "";
-          void media.upload(inputs);
-        }} />
-    </label>
-    {enableTools && <div key={media.communityId} className="live-media-tools">
-      <VoiceRecorder disabled={toolsDisabled} onFile={(file) => { if (!toolsDisabled) void media.upload([file]); }} />
-      <details><summary>创建或复用涂鸦</summary><DoodleEditor<string> disabled={toolsDisabled}
-        source={{
-          list: (signal) => request<PageResult<UploadedFile>>({ path: `/files/reusable-doodles?communityId=${media.communityId}&pageSize=50`, signal }).then(({ items }) => items),
-          content: async (id, signal) => {
-            const response = await fetch(`${__API_BASE__}/files/${encodeURIComponent(id)}/content`, { signal });
-            if (!response.ok) throw new Error("该涂鸦已不可用");
-            return response.blob();
-          },
-        }}
-        onFile={(file, doodle) => { if (!toolsDisabled) void media.upload([file], doodle); }} /></details>
-    </div>}
-    <p className="account-field-hint">{media.cloud ? "每个文件最多 64 MB。处理与审核通过后在云盘公开。" : media.channel ? "每个文件最多 64 MB。上传并处理完成后可随消息发送。" : "每个文件最多 64 MB，音频最长 5 分钟。处理完成后可随帖发布。"}</p>
-    {media.phase ? <p role="status">{media.phase === "upload" ? "正在上传…" : "正在处理媒体…"}</p> : null}
+    <div className="attachment-picker-row">
+      <label className="attachment-picker">
+        <Paperclip size={16} aria-hidden="true" />
+        <span>{media.cloud ? "上传云盘文件" : "添加图片、音频或视频"}</span>
+        <input type="file" aria-label={media.cloud ? "上传云盘文件" : "添加附件"} multiple accept={media.cloud || media.channel ? `${accept},.pdf,.zip` : accept} disabled={disabled || media.phase !== null}
+          onChange={(event) => {
+            const inputs = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = "";
+            void media.upload(inputs);
+          }} />
+      </label>
+      <p className="account-field-hint attachment-hint">{media.cloud ? "每个文件最多 64 MB。处理与审核通过后在云盘公开。" : media.channel ? "每个文件最多 64 MB。上传并处理完成后可随消息发送。" : "每个文件最多 64 MB，音频最长 5 分钟。处理完成后可随帖发布。"}</p>
+    </div>
+    {media.phase ? <p className="media-status" role="status">{media.phase === "upload" ? "正在上传…" : "正在处理媒体…"}</p> : null}
     {media.error ? <p className="form-error" role="alert">{media.error}</p> : null}
     {media.files.length ? <ol className="attachment-items">
       {media.files.map((file) => <li className="attachment-item" key={file.id}>
-        <div className="attachment-item__heading"><strong>{file.name}</strong>
-          {media.cloud ? <small>{(file as UploadedFile).reviewStatus === "PENDING" ? "待审核" : "上传成功"}</small>
-            : <button type="button" className="secondary-button" disabled={disabled || media.phase !== null}
+        <div className="attachment-item__heading"><strong className="attachment-item__name">{file.name}</strong>
+          {media.cloud ? <small className="attachment-item__status">{(file as UploadedFile).reviewStatus === "PENDING" ? "待审核" : "上传成功"}</small>
+            : <button type="button" className="secondary-button attachment-action-btn attachment-action-btn--remove" disabled={disabled || media.phase !== null}
               onClick={() => media.remove(file.id)} aria-label={`移除 ${file.name}`}>移除</button>}
         </div>
         {!media.cloud ? <LiveMediaPreview file={file} src={media.previews[file.id] ?? mediaUrl(__API_BASE__, file)} compact /> : null}
       </li>)}
     </ol> : null}
+    {enableTools && (showVoice || showDoodle) ? <div key={media.communityId} className="live-media-tools">
+      {showVoice ? <VoiceRecorder disabled={toolsDisabled} onFile={(file) => { if (!toolsDisabled) void media.upload([file]); }} /> : null}
+      {showDoodle ? (doodleOpen === undefined ? <details><summary>创建或复用涂鸦</summary>{doodleEditor}</details> : doodleEditor) : null}
+    </div> : null}
   </section>;
 }

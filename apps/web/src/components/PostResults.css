@@ -3,8 +3,10 @@
 }
 
 .post-results__count {
-  color: var(--muted);
-  font-size: 14px;
+  margin: 0 0 12px;
+  color: var(--label-2);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .post-results__list {
@@ -17,12 +19,13 @@
 
 .post-results__list > li {
   min-width: 0;
+  animation: lg-rise 0.4s var(--ease) backwards;
 }
 
 .post-list-page {
   width: min(760px, calc(100% - 32px));
   margin: 0 auto;
-  padding-bottom: 48px;
+  padding-bottom: 56px;
 }
 
 .post-list-page__header {
@@ -34,8 +37,9 @@
 
 .post-list-page__header h1 {
   margin: 0;
+  color: var(--label);
   font-size: 24px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.3;
 }
 

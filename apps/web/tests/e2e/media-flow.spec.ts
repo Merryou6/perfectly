@@ -78,6 +78,7 @@ for (const width of [375, 768, 1440]) {
       await expect(body).toHaveValue("保留正文和未上传的附件");
       const editor = await page.locator(".publish-editor").boundingBox();
       expect(editor).not.toBeNull();
+      await page.getByRole("button", { name: "涂鸦", exact: true }).click();
       for (const control of [attachment, page.getByRole("button", { name: "预览并保存涂鸦" })]) {
         const box = await control.boundingBox();
         expect(box?.x).toBeGreaterThanOrEqual(editor!.x);

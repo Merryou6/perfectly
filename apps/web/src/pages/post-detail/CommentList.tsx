@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Comment } from "@perfectly/contracts";
+import { ChevronDown } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { LiveAttachment } from "@/components/media/LivePostMedia";
 import { MediaAttachment } from "@/components/media/MediaAttachment";
@@ -80,31 +81,31 @@ export function CommentList(props: Props) {
 
   return (
     <>
-      {page > 0 && !items.length && !failure ? <p className="muted" role="status">{`还没有${label}`}</p> : null}
+      {page > 0 && !items.length && !failure ? <p className="muted comment-empty" role="status">{`还没有${label}`}</p> : null}
       <ul className={`comment-list${isReplyList ? " comment-list--replies" : ""}`} aria-label={`${label}列表`}>
         {items.map((comment) => (
-          <li key={comment.id} className="comment-list__item">
-            {comment.status === "DELETED" ? <p className="muted">原评论已删除</p> : (
+          <li key={comment.id} className={`comment-list__item${isReplyList ? " comment-list__item--reply" : ""}`}>
+            {comment.status === "DELETED" ? <p className="muted comment-deleted">原评论已删除</p> : (
               <>
                 {comment.author ? (
                   <div className="comment-author">
-                    <Avatar name={comment.author.displayName} src={comment.author.avatarUrl} fileId={comment.author.avatarFileId} />
-                    <div>
-                      {socialAvailable && viewerId ? <button type="button" className="text-button"
+                    <Avatar name={comment.author.displayName} src={comment.author.avatarUrl} fileId={comment.author.avatarFileId} size="small" />
+                    <div className="comment-author__meta">
+                      {socialAvailable && viewerId ? <button type="button" className="text-button comment-author__name"
                         onClick={() => { if (comment.author) openPublicProfile(comment.author.id); }}>{comment.author.displayName}</button>
-                        : <strong>{comment.author.displayName}</strong>}
+                        : <strong className="comment-author__name">{comment.author.displayName}</strong>}
                       <time dateTime={comment.createdAt}>{fullDate(comment.createdAt)}</time>
                     </div>
                   </div>
                 ) : null}
-                {comment.status === "PENDING" ? <p className="detail-restriction">评论待审核，仅自己可见</p> : null}
-                {comment.accepted ? <p className="detail-restriction">已采纳</p> : null}
+                {comment.status === "PENDING" ? <p className="detail-restriction comment-badge comment-badge--pending">评论待审核，仅自己可见</p> : null}
+                {comment.accepted ? <p className="detail-restriction comment-badge comment-badge--accepted">已采纳</p> : null}
                 {comment.body ? <p className="comment-body">{comment.body}</p> : null}
-                {comment.liveAttachments?.length ? <div className="post-attachments" aria-label="评论附件">
+                {comment.liveAttachments?.length ? <div className="post-attachments comment-attachments" aria-label="评论附件">
                   {comment.liveAttachments.map((file) => <LiveAttachment key={file.id} file={file} />)}
                 </div> : null}
                 {comment.attachments.length ? (
-                  <div className="post-attachments" aria-label="评论附件">
+                  <div className="post-attachments comment-attachments" aria-label="评论附件">
                     {comment.attachments.map(({ fileId, file, altText }) => (
                       <MediaAttachment key={fileId} file={file} altText={altText} active />
                     ))}
@@ -112,19 +113,20 @@ export function CommentList(props: Props) {
                 ) : null}
               </>
             )}
-            <div className="interaction-actions">
+            <div className="interaction-actions comment-ops">
               {onAccept && !isReplyList && !comment.accepted && comment.author?.id !== viewerId && comment.status === "PUBLISHED" ? (
-                <button type="button" className="text-button" disabled={disabled || loading} onClick={() => onAccept(comment)}>采纳回答</button>
+                <button type="button" className="text-button comment-action-btn" disabled={disabled || loading} onClick={() => onAccept(comment)}>采纳回答</button>
               ) : null}
-              {comment.actions.reply ? <button type="button" className="text-button" disabled={disabled || loading}
+              {comment.actions.reply ? <button type="button" className="text-button comment-action-btn" disabled={disabled || loading}
                 onClick={() => onReply(comment)}>回复</button> : null}
-              {comment.actions.edit ? <button type="button" className="text-button" disabled={disabled || loading}
+              {comment.actions.edit ? <button type="button" className="text-button comment-action-btn" disabled={disabled || loading}
                 onClick={() => onEdit(comment)}>编辑评论</button> : null}
-              {comment.actions.remove ? <button type="button" className="text-button comment-remove" disabled={disabled || loading}
+              {comment.actions.remove ? <button type="button" className="text-button comment-action-btn comment-remove" disabled={disabled || loading}
                 onClick={() => onRemove(comment.id)}>删除评论</button> : null}
               {comment.replyCount || expanded.has(comment.id) ? (
-                <button type="button" className="text-button" aria-expanded={expanded.has(comment.id)} onClick={() => onToggle(comment.id)}>
+                <button type="button" className="text-button comment-action-btn comment-toggle" aria-expanded={expanded.has(comment.id)} onClick={() => onToggle(comment.id)}>
                   {expanded.has(comment.id) ? "收起回复" : `查看 ${comment.replyCount} 条回复`}
+                  <ChevronDown size={14} className="comment-toggle__icon" aria-hidden="true" />
                 </button>
               ) : null}
             </div>
@@ -133,13 +135,17 @@ export function CommentList(props: Props) {
         ))}
       </ul>
       {failure ? (
-        <div className="interaction-actions">
+        <div className="interaction-actions comment-retry">
           <span className="form-error" role="alert">{failure.message}</span>
           <button className="secondary-button" type="button" onClick={() => void load(failure.refresh)}>{`重试${label}`}</button>
         </div>
       ) : null}
-      {loading ? <p className="muted" role="status">{`正在读取${label}`}</p> :
-        more && !failure ? <button className="secondary-button" type="button" onClick={() => void load(false)}>{`加载更多${label}`}</button> : null}
+      {loading ? <p className="muted comment-loading" role="status">{`正在读取${label}`}</p> :
+        more && !failure ? (
+          <div className="comment-more">
+            <button className="secondary-button" type="button" onClick={() => void load(false)}>{`加载更多${label}`}</button>
+          </div>
+        ) : null}
     </>
   );
 }

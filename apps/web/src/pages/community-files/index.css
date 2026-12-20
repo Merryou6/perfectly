@@ -1,33 +1,108 @@
+.drive-upload {
+  display: grid;
+  gap: 8px;
+}
+
+.drive-upload > p {
+  margin: 0;
+  color: var(--label-2);
+  font-size: 13.5px;
+}
+
+.drive-quota {
+  margin: 0;
+  color: var(--label-2);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.drive-quota__bar {
+  width: 100%;
+  max-width: 320px;
+  height: 6px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+}
+
+.drive-quota__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-ctl);
+  background: var(--accent);
+}
+
 .drive-list {
   display: grid;
-  gap: 10px;
-  margin: 12px 0 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+  margin: 14px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .drive-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #ffffff;
-  line-height: 1.6;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--r-group);
+  background: var(--bg-inset);
+  color: var(--label);
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
-.drive-quota {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.drive-upload > p {
-  margin: 0;
+.drive-list li strong {
+  color: var(--label);
+  font-size: 14.5px;
+  font-weight: 600;
 }
 
 .drive-list li p {
-  margin: 4px 0 8px;
-  color: var(--muted);
+  margin: 2px 0 0;
+  color: var(--label-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.drive-list li a {
+  align-self: flex-start;
+  color: var(--accent-text);
   font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.drive-list li a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.drive-list li .secondary-button {
+  align-self: flex-start;
+  min-height: 34px;
+  margin-top: auto;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.drive-delete-btn:hover:not(:disabled),
+.drive-delete-btn:focus-visible {
+  background: var(--red-tint);
+  color: var(--red);
+}
+
+@media (max-width: 640px) {
+  .drive-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .drive-list li .secondary-button {
+    min-height: 40px;
+  }
 }

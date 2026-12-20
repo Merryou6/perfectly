@@ -1,17 +1,97 @@
+/* =====================================================================
+   Perfectly · Design system "原生玻璃 / Liquid Glass Native"
+   内容是实色的「纸」，只有导航 / 控制层是漂浮的玻璃。光源统一在左上方。
+   ===================================================================== */
 :root {
-  --ink: #17211d;
-  --muted: #66736c;
-  --line: #dce3df;
-  --paper: #ffffff;
-  --canvas: #f4f7f5;
-  --green: #1f6b57;
-  --green-soft: #e8f2ed;
-  --coral: #c95f43;
-  --danger: #a8452d;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", Helvetica, Arial, sans-serif;
+  --font-display: "New York", "Songti SC", "STSong", "Iowan Old Style", Georgia, "Noto Serif SC", serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, "Cascadia Mono", Consolas, monospace;
+
+  /* Apple system neutrals */
+  --bg: #e9ecf2;
+  --bg-elevated: #ffffff;
+  --bg-hover: #fafafc;
+  --bg-inset: #f2f2f7;
+  --fill: rgba(118, 118, 128, 0.12);
+  --fill-2: rgba(118, 118, 128, 0.08);
+  --fill-press: rgba(118, 118, 128, 0.2);
+  --label: #1d1d1f;
+  --label-body: #2c2c2e;
+  --label-2: #636366;
+  --label-3: #8e8e93;
+  --sep: rgba(60, 60, 67, 0.13);
+  --sep-strong: rgba(60, 60, 67, 0.22);
+
+  /* the single accent */
+  --accent: #0071e3;
+  --accent-hover: #0062c4;
+  --accent-text: #0066cc;
+  --accent-tint: rgba(0, 113, 227, 0.1);
+  --accent-tint-2: rgba(0, 113, 227, 0.16);
+  --on-accent: #ffffff;
+
+  /* semantic (destructive / unread / validation only) */
+  --red: #d70015;
+  --red-tint: rgba(215, 0, 21, 0.07);
+  --warn: #9a5b00;
+  --warn-tint: rgba(255, 159, 10, 0.12);
+  --ok: #248a3d;
+
+  --av: #e5e5ea;
+  --av-ink: #48484a;
+
+  /* elevation: content uses none; floating chrome / popovers use layered shadow */
+  --float-shadow: 0 18px 40px -14px rgba(15, 23, 42, 0.22),
+    0 4px 14px -2px rgba(15, 23, 42, 0.09),
+    0 0 0 1px rgba(255, 255, 255, 0.55);
+
+  /* glass (control layer only) */
+  --g-bg: rgba(255, 255, 255, 0.34);
+  --g-bg-strong: rgba(255, 255, 255, 0.58);
+  --g-sheen: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 255, 255, 0.14) 44%,
+    rgba(255, 255, 255, 0.32) 100%
+  );
+  --g-hi: rgba(255, 255, 255, 0.98);
+  --g-lo: rgba(255, 255, 255, 0.62);
+  --g-edge: rgba(15, 23, 42, 0.08);
+  --g-tint-accent: rgba(0, 113, 227, 0.78);
+  --g-blur: blur(22px) saturate(210%) brightness(1.06);
+  --g-blur-panel: blur(36px) saturate(200%) brightness(1.05);
+
+  /* shape */
+  --r-card: 24px;
+  --r-group: 20px;
+  --r-field: 12px;
+  --r-ctl: 999px;
+
+  /* motion */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring: linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%,
+    0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
+
+  /* layout */
   --page-narrow: 880px;
-  --page-wide: 1120px;
-  --radius: 8px;
-  --shadow-sm: 0 1px 2px rgba(23, 33, 29, 0.04);
+  --page-wide: 1160px;
+  --topbar-h: 54px;
+  --sidebar-w: 244px;
+
+  /* ---- legacy aliases: existing page CSS keeps working on the new palette ---- */
+  --ink: var(--label);
+  --muted: var(--label-2);
+  --line: var(--sep-strong);
+  --paper: var(--bg-elevated);
+  --canvas: var(--bg);
+  --green: var(--accent);
+  --green-600: var(--accent-hover);
+  --green-soft: var(--accent-tint);
+  --coral: var(--red);
+  --danger: var(--red);
+  --radius: 14px;
+  --shadow-sm: none;
 }
 
 page,
@@ -20,19 +100,24 @@ body {
   width: 100%;
   min-height: 100%;
   overflow-x: hidden;
-  background: var(--canvas);
-  color: var(--ink);
+  background: var(--bg);
+  color: var(--label);
   /* Taro H5 sets the html font-size from the viewport width for rem;
      body text must not inherit that value. */
   font-size: 14px;
   line-height: 1.6;
-  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-    Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
 }
 
 * {
   box-sizing: border-box;
+}
+
+::selection {
+  background: var(--accent-tint-2);
 }
 
 button,
@@ -46,11 +131,12 @@ input[type="checkbox"],
 input[type="radio"] {
   display: inline-block;
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   margin: 0;
-  accent-color: var(--green);
+  accent-color: var(--accent);
   vertical-align: middle;
+  cursor: pointer;
 }
 
 label:has(> input[type="checkbox"]),
@@ -62,28 +148,80 @@ label:has(> input[type="radio"]) {
   line-height: 1.5;
 }
 
+/* ---- File inputs: the native control is visually hidden (still focusable,
+   still activated by its label); the label itself becomes the button. ---- */
 input[type="file"] {
   display: block;
   height: auto;
   max-width: 100%;
-  color: var(--muted);
+  color: var(--label-2);
   font-size: 13px;
 }
 
 input[type="file"]::file-selector-button {
   margin-right: 12px;
   padding: 8px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #ffffff;
-  color: var(--ink);
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  color: var(--label);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.2s;
 }
 
 input[type="file"]::file-selector-button:hover {
-  border-color: #9db8ae;
+  background: var(--fill-press);
+}
+
+label:has(> input[type="file"]) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  color: var(--label);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.45s var(--spring);
+}
+
+label:has(> input[type="file"]):hover {
+  background: var(--fill-press);
+}
+
+label:has(> input[type="file"]):active {
+  transform: scale(0.96);
+}
+
+label:has(> input[type="file"]:focus-visible) {
+  outline: 2.5px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+label:has(> input[type="file"]:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+label > input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Taro <Input>/<Textarea> render the class on a wrapper element. */
@@ -112,50 +250,193 @@ taro-textarea-core.text-area > textarea {
 }
 
 taro-input-core.text-input > input::placeholder,
-taro-textarea-core.text-area > textarea::placeholder {
-  color: #9aa49f;
+taro-textarea-core.text-area > textarea::placeholder,
+input::placeholder,
+textarea::placeholder {
+  color: var(--label-3);
   font-weight: 400;
 }
 
 select {
   font: inherit;
+  color: var(--label);
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+  cursor: pointer;
+}
+
+select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
 }
 
 button::after {
   border: 0;
 }
 
+:focus {
+  outline: none;
+}
+
+:focus-visible,
 button:focus-visible,
 [role="button"]:focus-visible {
-  outline: 3px solid rgba(31, 107, 87, 0.35);
+  outline: 2.5px solid var(--accent-text);
   outline-offset: 2px;
 }
 
+.lg-glass :focus-visible,
+.lg-glass:focus-visible {
+  outline-offset: 1px;
+}
+
 button:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
+a {
+  color: var(--accent-text);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* =====================================================================
+   Liquid Glass — control layer only (never on post content).
+   Note: backdrop-filter establishes a containing block for position:fixed
+   descendants; keep fixed controls outside .lg-glass / .lg-panel wrappers.
+   ===================================================================== */
+.lg-glass {
+  position: relative;
+  isolation: isolate;
+  background: var(--g-sheen), var(--g-bg);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+  box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow);
+}
+
+/* rim light: top-left bright bevel, bottom-right bounce, subtle inner refraction bands */
+.lg-glass::after,
+.lg-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 1.5px 1.5px 0 -0.4px var(--g-hi),
+    inset -1px -1px 0 -0.4px var(--g-lo),
+    inset 0 10px 20px -12px rgba(255, 255, 255, 0.9),
+    inset 0 -6px 14px -10px rgba(15, 23, 42, 0.08);
+}
+
+.lg-glass--tinted {
+  background:
+    linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0.06) 46%,
+      rgba(255, 255, 255, 0.16) 100%
+    ),
+    var(--g-tint-accent);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+  color: var(--on-accent);
+  box-shadow:
+    0 0 0 0.5px rgba(0, 90, 190, 0.28),
+    0 8px 22px -6px rgba(0, 113, 227, 0.42),
+    0 2px 6px rgba(0, 113, 227, 0.2);
+}
+
+.lg-glass--tinted::after {
+  box-shadow:
+    inset 1.5px 1.5px 0 -0.4px rgba(255, 255, 255, 0.72),
+    inset -1px -1px 0 -0.4px rgba(255, 255, 255, 0.32),
+    inset 0 8px 18px -10px rgba(255, 255, 255, 0.48),
+    inset 0 -6px 12px -8px rgba(0, 50, 130, 0.26);
+}
+
+.lg-panel {
+  position: relative;
+  background: var(--g-sheen), color-mix(in srgb, var(--bg-elevated) 38%, transparent);
+  -webkit-backdrop-filter: var(--g-blur-panel);
+  backdrop-filter: var(--g-blur-panel);
+  box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow);
+}
+
+.lg-scroll-edge {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 92px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--bg) 96%, transparent),
+    color-mix(in srgb, var(--bg) 82%, transparent) 50%,
+    transparent
+  );
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(#000 50%, transparent);
+  mask-image: linear-gradient(#000 50%, transparent);
+}
+
+/* =====================================================================
+   Page shell
+   ===================================================================== */
 .page-frame {
   /* flow-root keeps child margins from collapsing through the page edge */
   display: flow-root;
   min-height: 100vh;
-  background: var(--canvas);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 75% 60% at 10% 0%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(ellipse 65% 55% at 96% 100%, rgba(196, 204, 218, 0.38) 0%, rgba(196, 204, 218, 0) 64%);
+  animation: page-in 0.36s var(--ease) both;
+}
+
+/* opacity only: a transform here would trap position:fixed descendants */
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .mock-mode-banner {
   position: fixed;
-  left: 12px;
+  left: auto;
+  right: 12px;
   bottom: 12px;
   z-index: 25;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--green-soft);
-  color: var(--green);
-  font-size: 12px;
-  line-height: 1.5;
-  opacity: 0.85;
+  padding: 3px 10px;
+  border-radius: var(--r-ctl);
+  background: var(--g-bg-strong);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+  box-shadow: 0 0 0 0.5px var(--g-edge);
+  color: var(--label-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
   pointer-events: none;
 }
 
@@ -169,6 +450,20 @@ button:disabled {
   }
 }
 
+@keyframes lg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* =====================================================================
+   Buttons — capsules. Primary = accent; secondary = neutral fill.
+   ===================================================================== */
 .primary-button,
 .secondary-button,
 .icon-button,
@@ -176,111 +471,280 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
-  border-radius: 8px;
+  border-radius: var(--r-ctl);
   cursor: pointer;
   line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.45s var(--spring);
+}
+
+.primary-button:active:not(:disabled),
+.secondary-button:active:not(:disabled),
+.icon-button:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .primary-button {
-  min-height: 44px;
+  min-height: 40px;
   padding: 0 18px;
-  border: 1px solid var(--green);
-  background: var(--green);
-  color: #ffffff;
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
-.primary-button:hover {
-  background: #185744;
+.primary-button:hover:not(:disabled) {
+  background: var(--accent-hover);
 }
 
 .secondary-button {
-  min-height: 44px;
+  min-height: 40px;
   padding: 0 16px;
-  border: 1px solid var(--line);
-  background: #ffffff;
-  color: var(--ink);
+  border: 0;
+  background: var(--fill);
+  color: var(--label);
   font-size: 14px;
+  font-weight: 500;
 }
 
-.secondary-button:hover {
-  border-color: #9db8ae;
+.secondary-button:hover:not(:disabled) {
+  background: var(--fill-press);
 }
 
 .icon-button {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   padding: 0;
-  border: 1px solid var(--line);
-  background: #ffffff;
-  color: var(--ink);
+  border: 0;
+  background: var(--fill);
+  color: var(--label);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--fill-press);
 }
 
 .text-button {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--green);
+  color: var(--accent-text);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
+.text-button:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* =====================================================================
+   Fields — grouped-style wells, no borders until focus
+   ===================================================================== */
 .field-label {
   display: block;
-  margin-bottom: 8px;
-  color: #46524b;
+  margin-bottom: 6px;
+  color: var(--label-2);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .text-input,
 .text-area {
   width: 100%;
-  border: 1px solid #cfd8d3;
-  border-radius: 8px;
-  background: #ffffff;
-  color: var(--ink);
+  border: 0;
+  border-radius: var(--r-field);
+  background-color: var(--fill-2);
+  color: var(--label);
   outline: none;
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+  transition: background-color 0.2s, box-shadow 0.2s;
 }
 
 .text-input {
-  height: 46px;
+  height: 44px;
   padding: 0 14px;
+}
+
+select.text-input {
+  padding-right: 36px;
 }
 
 .text-area {
   min-height: 190px;
-  padding: 14px;
-  line-height: 1.7;
+  padding: 12px 14px;
+  line-height: 1.75;
   resize: vertical;
 }
 
+.text-input:hover,
+.text-area:hover {
+  background-color: var(--fill);
+}
+
 .text-input:focus,
-.text-area:focus {
-  border-color: var(--green);
-  box-shadow: 0 0 0 3px rgba(31, 107, 87, 0.1);
+.text-area:focus,
+.text-input:focus-within,
+.text-area:focus-within {
+  background-color: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-tint);
+}
+
+.text-input:disabled,
+.text-area:disabled {
+  opacity: 0.55;
 }
 
 .form-error {
-  padding: 10px 12px;
-  border-left: 3px solid #b94d31;
-  background: #fbefeb;
-  color: #8c3421;
+  padding: 10px 14px;
+  border-radius: var(--r-field);
+  background: var(--red-tint);
+  color: var(--red);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--label-2);
+}
+
+/* =====================================================================
+   Taro system UI (modal / toast) — visual only.
+   Do NOT override `display`, `opacity`, `transition`, or confirm/cancel `color`.
+   ===================================================================== */
+.taro__modal .taro-modal__mask {
+  background: rgba(0, 0, 0, 0.28) !important;
+}
+
+.taro__modal .taro-modal__content {
+  width: min(300px, calc(100vw - 48px)) !important;
+  border-radius: 22px !important;
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent) !important;
+  -webkit-backdrop-filter: var(--g-blur-panel);
+  backdrop-filter: var(--g-blur-panel);
+  box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.taro__modal .taro-modal__title {
+  padding: 22px 20px 4px !important;
+  color: var(--label) !important;
+  font-size: 17px !important;
+  font-weight: 600 !important;
+}
+
+.taro__modal .taro-modal__text {
+  color: var(--label-2) !important;
+  font-size: 14px !important;
+  line-height: 1.6 !important;
+}
+
+/* Re-tint Taro's built-in 0.5px pseudo-element hairlines instead of adding borders */
+.taro__modal .taro-modal__foot::after {
+  border-top-color: var(--sep) !important;
+}
+
+.taro__modal .taro-model__btn {
+  font-size: 16px !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.taro__modal .taro-model__confirm {
+  font-weight: 600 !important;
+}
+
+.taro__modal .taro-model__btn:not(:first-child)::after {
+  border-left-color: var(--sep) !important;
+}
+
+.taro__modal .taro-model__btn:active {
+  background: var(--fill-2) !important;
+}
+
+.taro__toast > div:last-child {
+  border-radius: 20px !important;
+  background: rgba(29, 29, 31, 0.88) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.28),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14) !important;
+  font-family: var(--font-sans) !important;
+}
+
+/* Text-only toast (icon: "none") becomes a capsule */
+.taro__toast > div:last-child:has(> p:first-child[style*="display: none"]),
+.taro__toast > div:last-child:has(> p:first-child[style*="display:none"]) {
+  padding: 11px 18px !important;
+  border-radius: 999px !important;
+}
+
+.taro__toast > div:last-child > p:last-child {
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.005em;
 }
 
 @media (max-width: 640px) {
   .primary-button,
   .secondary-button {
     min-height: 44px;
+  }
+
+  .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mock-mode-banner {
+    left: auto;
+    right: 12px;
+    bottom: calc(86px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .lg-glass,
+  .lg-panel,
+  .mock-mode-banner {
+    background: var(--bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .lg-glass::after,
+  .lg-panel::after {
+    box-shadow: none;
+  }
+
+  .lg-glass--tinted {
+    background: var(--accent);
+    color: var(--on-accent);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .lg-scroll-edge {
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .taro__modal .taro-modal__content {
+    background: var(--bg-elevated) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .taro__toast > div:last-child {
+    background: var(--label) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

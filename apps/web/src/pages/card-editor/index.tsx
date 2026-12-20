@@ -428,7 +428,6 @@ function CardEditor({ communityId, pageKey, token, onPageChange }: {
             <View className="card-editor-section">
               <View className="card-editor-section__heading">
                 <View>
-                  <Text className="card-editor-section__eyebrow">PAGE STYLE</Text>
                   <Text className="card-editor-section__title">页面风格</Text>
                 </View>
               </View>
@@ -495,7 +494,6 @@ function CardEditor({ communityId, pageKey, token, onPageChange }: {
             <View className="card-editor-section">
               <View className="card-editor-section__heading">
                 <View>
-                  <Text className="card-editor-section__eyebrow">CARDS</Text>
                   <Text className="card-editor-section__title">
                     页面卡片 · {schema.cards.length}/8
                   </Text>
@@ -669,7 +667,6 @@ function CardEditor({ communityId, pageKey, token, onPageChange }: {
           <View className="card-editor-preview">
             <View className="card-editor-preview__heading">
               <View>
-                <Text className="card-editor-section__eyebrow">PREVIEW</Text>
                 <Text className="card-editor-section__title">{previewSchema ? "生成草稿预览" : "发布效果预览"}</Text>
               </View>
               <View className="editor-preview-badge">
@@ -678,10 +675,12 @@ function CardEditor({ communityId, pageKey, token, onPageChange }: {
               </View>
             </View>
             <div className="editor-preview-controls" aria-label="预览宽度">
-              {[[0, "自适应"], [375, "手机"], [768, "平板"], [1440, "桌面"]].map(([width, label]) => (
-                <button key={width} type="button" className="secondary-button" aria-pressed={width === viewport}
-                  onClick={() => setViewport(Number(width))}>{label}</button>
-              ))}
+              <div className="editor-viewport-seg">
+                {[[0, "自适应"], [375, "手机"], [768, "平板"], [1440, "桌面"]].map(([width, label]) => (
+                  <button key={width} type="button" className="secondary-button" aria-pressed={width === viewport}
+                    onClick={() => setViewport(Number(width))}>{label}</button>
+                ))}
+              </div>
               {(!__MOCK_MODE__ || (previewSchema ?? schema).version === 2) && <label>
                 <input type="checkbox" checked={memberPreview} onChange={(event) => setMemberPreview(event.target.checked)} />
                 预览成员视图

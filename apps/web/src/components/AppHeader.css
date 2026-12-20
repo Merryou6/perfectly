@@ -1,142 +1,614 @@
+/* =====================================================================
+   AppHeader — Compact Liquid Glass Community Workbench
+   Desktop (>900px) & Tablet (641-900px): fixed floating glass topbar
+     (glass drawn on ::before so backdrop-filter never traps fixed descendants).
+   Mobile (<=640px): top glass pills (brand + admin/logout or login)
+     and bottom floating glass dock (search / notices / profile) + blue + FAB.
+   ===================================================================== */
 .app-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  border-bottom: 1px solid rgba(220, 227, 223, 0.9);
-  background: rgba(244, 247, 245, 0.94);
-  backdrop-filter: blur(12px);
+  display: contents;
 }
 
-.app-header__inner {
-  display: flex;
+.app-header__mob-dock,
+.app-header__tab-label,
+.app-header__publish-icon--mob {
+  display: none;
+}
+
+.app-header__topbar {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 40;
+  height: var(--topbar-h);
+  border-radius: 20px;
+}
+
+.app-header__topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--g-sheen), var(--g-bg-strong);
+  -webkit-backdrop-filter: var(--g-blur-panel);
+  backdrop-filter: var(--g-blur-panel);
+  box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow);
+  pointer-events: none;
+}
+
+.app-header__topbar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 1.5px 1.5px 0 -0.4px var(--g-hi), inset -1px -1px 0 -0.4px var(--g-lo),
+    inset 0 10px 20px -12px rgba(255, 255, 255, 0.9), inset 0 -6px 14px -10px rgba(15, 23, 42, 0.08);
+  pointer-events: none;
+}
+
+.app-header__topbar-inner {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 480px) minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  width: min(1080px, calc(100% - 40px));
-  min-height: 72px;
-  margin: 0 auto;
+  gap: 14px;
+  height: 100%;
+  padding: 0 10px 0 18px;
 }
 
 .brand {
-  display: flex;
+  justify-self: start;
+  display: inline-flex;
   align-items: center;
-  gap: 11px;
+  padding: 4px 2px;
   cursor: pointer;
 }
 
-.brand__mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: #17211d;
-  color: #f1c87a;
-}
-
-.brand__copy {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
 .brand__name {
-  color: #17211d;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: 1px;
+  font-family: var(--font-display);
+  color: var(--label);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   line-height: 1.1;
 }
 
-.brand__label {
-  color: #7b8781;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 2.4px;
+/* Centered real search input capsule */
+.app-header__search-form {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 480px;
+  height: 36px;
+  padding: 3px 3px 3px 14px;
+  border-radius: var(--r-ctl);
+  background: var(--fill-2);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+.app-header__search-form:hover {
+  background: var(--fill);
+}
+
+.app-header__search-form:focus-within {
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-tint);
+}
+
+.app-header__search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--label);
+  font-size: 13.5px;
   line-height: 1;
 }
 
-.app-header__actions {
+.app-header__search-input::placeholder {
+  color: var(--label-3);
+}
+
+.app-header__search-input::-webkit-search-cancel-button {
+  margin-right: 6px;
+  cursor: pointer;
+}
+
+.app-header__search {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--bg-elevated);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 0 0 0.5px var(--sep);
+  color: var(--label);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s, transform 0.35s var(--spring);
+}
+
+.app-header__search:hover {
+  background: var(--fill-2);
+  color: var(--accent-text);
+}
+
+.app-header__search:active {
+  transform: scale(0.95);
+}
+
+/* Right actions cluster */
+.app-header__top-float {
+  justify-self: end;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.app-header__notices,
+.app-header__admin,
+.app-header__logout {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--label-2);
+}
+
+.app-header__notices:hover:not(:disabled),
+.app-header__admin:hover:not(:disabled),
+.app-header__logout:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--label);
+}
+
+.app-header__row-label {
+  display: none;
+}
+
+.app-header__unread {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--red);
+  color: var(--on-accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px var(--bg-elevated);
+}
+
+.app-header__publish {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 14px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(255, 255, 255, 0.14) 100%), var(--g-tint-accent);
+  color: var(--on-accent);
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.26), 0 6px 16px -6px rgba(0, 113, 227, 0.42),
+    inset 1.5px 1.5px 0 -0.4px rgba(255, 255, 255, 0.56), inset -1px -1px 0 -0.4px rgba(255, 255, 255, 0.18);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.app-header__publish:hover:not(:disabled) {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.06) 48%, rgba(255, 255, 255, 0.16) 100%), var(--accent-hover);
+}
+
+/* Guest CTA hierarchy: publish yields sole solid blue emphasis to "加入社区" */
+@media (min-width: 641px) {
+  .app-header__publish.app-header__publish--guest {
+    background: var(--g-sheen), var(--g-bg);
+    color: var(--label);
+    box-shadow: 0 0 0 0.5px var(--g-edge), 0 2px 8px -2px rgba(15, 23, 42, 0.1),
+      inset 1px 1px 0 -0.4px var(--g-hi), inset -1px -1px 0 -0.4px var(--g-lo);
+  }
+
+  .app-header__publish.app-header__publish--guest .app-header__publish-icon--desk {
+    color: var(--accent-text);
+  }
+
+  .app-header__publish.app-header__publish--guest:hover:not(:disabled) {
+    background: var(--g-sheen), var(--g-bg-strong);
+  }
 }
 
 .app-header__user {
   display: flex;
   align-items: center;
-  gap: 9px;
-}
-
-.app-header__notices {
-  position: relative;
-}
-
-.app-header__unread {
-  position: absolute;
-  top: -4px;
-  right: -3px;
-  min-width: 16px;
-  padding: 2px;
-  border-radius: 10px;
-  background: #8f3f29;
-  color: #fff;
-  font-size: 10px;
-  line-height: 12px;
-  text-align: center;
+  gap: 2px;
+  min-width: 0;
 }
 
 .app-header__profile {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 6px;
+  gap: 7px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px 0 4px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-ctl);
   background: transparent;
+  color: var(--label);
   cursor: pointer;
+  transition: background-color 0.2s, transform 0.35s var(--spring);
 }
 
-.app-header__profile:hover {
-  background: var(--green-soft);
+.app-header__profile:hover:not(:disabled) {
+  background: var(--fill);
+}
+
+.app-header__profile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.app-header__profile .avatar--small {
+  width: 26px;
+  height: 26px;
+  font-size: 11.5px;
 }
 
 .app-header__username {
-  max-width: 120px;
+  max-width: 96px;
   overflow: hidden;
-  color: #33413a;
+  color: var(--label);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.app-header__login {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  color: var(--label);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.app-header__login:hover:not(:disabled) {
+  background: var(--fill-press);
+}
+
+@media (max-width: 1120px) and (min-width: 641px) {
+  .app-header__topbar-inner {
+    grid-template-columns: auto minmax(180px, 1fr) auto;
+    gap: 10px;
+  }
+
+  .app-header__username {
+    display: none;
+  }
+
+  .app-header__profile {
+    padding: 0 4px;
+  }
+}
+
+/* =====================================================================
+   Tablet (641px - 900px)
+   ===================================================================== */
+@media (max-width: 900px) and (min-width: 641px) {
+  .app-header__topbar-inner {
+    padding: 0 10px 0 14px;
+    gap: 8px;
+  }
+
+  .app-header__search-label {
+    display: none;
+  }
+
+  .app-header__search {
+    width: 30px;
+    padding: 0;
+  }
+
+  .app-header__publish {
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+}
+
+/* =====================================================================
+   Mobile (<= 640px):
+   - Top-left floating glass brand pill
+   - Top-right floating glass circle buttons: admin & logout (ALWAYS visible) or login
+   - Bottom floating glass pill dock (search / notices / profile) + accent + FAB (publish)
+   ===================================================================== */
 @media (max-width: 640px) {
-  .app-header__actions,
+  .app-header__topbar,
+  .app-header__topbar-inner,
+  .app-header__search-form,
+  .app-header__top-float,
   .app-header__user {
-    gap: 5px;
+    display: contents;
   }
 
-  .app-header__inner {
-    width: calc(100% - 28px);
-    min-height: 62px;
+  .app-header__topbar::before,
+  .app-header__topbar::after,
+  .app-header__search-input {
+    display: none;
   }
 
-  .brand__mark {
-    width: 34px;
-    height: 34px;
+  .brand {
+    position: fixed;
+    top: 10px;
+    left: 12px;
+    z-index: 40;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: var(--r-ctl);
+    background: var(--g-sheen), var(--g-bg);
+    -webkit-backdrop-filter: var(--g-blur);
+    backdrop-filter: var(--g-blur);
+    box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow),
+      inset 1.5px 1.5px 0 -0.4px var(--g-hi), inset -1px -1px 0 -0.4px var(--g-lo),
+      inset 0 10px 20px -12px rgba(255, 255, 255, 0.9), inset 0 -6px 14px -10px rgba(15, 23, 42, 0.08);
   }
 
   .brand__name {
     font-size: 18px;
   }
 
-  .brand__label,
+  /* Always-visible top-right glass controls (admin + logout, or login) */
+  .app-header__logout,
+  .app-header__admin {
+    position: fixed;
+    top: 10px;
+    z-index: 40;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--g-sheen), var(--g-bg);
+    -webkit-backdrop-filter: var(--g-blur);
+    backdrop-filter: var(--g-blur);
+    box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow),
+      inset 1.5px 1.5px 0 -0.4px var(--g-hi), inset -1px -1px 0 -0.4px var(--g-lo),
+      inset 0 10px 20px -12px rgba(255, 255, 255, 0.9), inset 0 -6px 14px -10px rgba(15, 23, 42, 0.08);
+    color: var(--label);
+  }
+
+  .app-header__logout {
+    right: 12px;
+  }
+
+  .app-header__admin {
+    right: 60px;
+  }
+
+  .app-header__row-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .app-header__login {
+    position: fixed;
+    top: 10px;
+    right: 12px;
+    z-index: 40;
+    width: auto;
+    min-width: 0;
+    min-height: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0 14px;
+    border-radius: var(--r-ctl);
+    background: var(--g-sheen), var(--g-bg);
+    -webkit-backdrop-filter: var(--g-blur);
+    backdrop-filter: var(--g-blur);
+    box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow),
+      inset 1.5px 1.5px 0 -0.4px var(--g-hi), inset -1px -1px 0 -0.4px var(--g-lo),
+      inset 0 10px 20px -12px rgba(255, 255, 255, 0.9), inset 0 -6px 14px -10px rgba(15, 23, 42, 0.08);
+    color: var(--label);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  /* Bottom floating glass dock backing */
+  .app-header__mob-dock {
+    display: block;
+    position: fixed;
+    left: 12px;
+    bottom: 16px;
+    z-index: 44;
+    height: 58px;
+    width: 58px;
+    border-radius: var(--r-ctl);
+    pointer-events: none;
+  }
+
+  .app-header:has(.app-header__profile) .app-header__mob-dock {
+    right: 78px;
+    width: auto;
+  }
+
+  /* Shared bottom tab button style */
+  .app-header__search,
+  .app-header__notices,
+  .app-header__profile {
+    position: fixed;
+    bottom: 18px;
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 54px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    color: var(--label);
+  }
+
+  .app-header__search:hover,
+  .app-header__notices:hover:not(:disabled),
+  .app-header__profile:hover:not(:disabled) {
+    background: var(--fill-2);
+  }
+
+  .app-header__search-label,
   .app-header__username,
-  .app-header__publish {
+  .app-header__publish-icon--desk {
     display: none;
+  }
+
+  .app-header__tab-label {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  /* Logged out: search sits alone inside circular dock */
+  .app-header__search {
+    left: 14px;
+    width: 54px;
+  }
+
+  .app-header:not(:has(.app-header__profile)) .app-header__search .app-header__tab-label {
+    display: none;
+  }
+
+  /* Logged in with notices: 3 slots across dock */
+  .app-header:has(.app-header__notices):has(.app-header__profile) .app-header__search {
+    left: 16px;
+    width: calc((100vw - 98px) / 3);
+  }
+
+  .app-header:has(.app-header__notices):has(.app-header__profile) .app-header__notices {
+    left: calc(16px + (100vw - 98px) / 3);
+    width: calc((100vw - 98px) / 3);
+  }
+
+  .app-header:has(.app-header__notices):has(.app-header__profile) .app-header__profile {
+    left: calc(16px + (100vw - 98px) * 2 / 3);
+    width: calc((100vw - 98px) / 3);
+  }
+
+  /* Logged in without notices: 2 slots across dock */
+  .app-header:not(:has(.app-header__notices)):has(.app-header__profile) .app-header__search {
+    left: 16px;
+    width: calc((100vw - 98px) / 2);
+  }
+
+  .app-header:not(:has(.app-header__notices)):has(.app-header__profile) .app-header__profile {
+    left: calc(16px + (100vw - 98px) / 2);
+    width: calc((100vw - 98px) / 2);
+  }
+
+  .app-header__unread {
+    top: 3px;
+    right: calc(50% - 22px);
+  }
+
+  .app-header__profile .avatar--small {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+
+  /* Bottom-right accent + circle FAB (publish) */
+  .app-header__publish {
+    position: fixed;
+    right: 12px;
+    bottom: 16px;
+    z-index: 45;
+    width: 56px;
+    height: 56px;
+    min-height: 56px;
+    padding: 0;
+    border-radius: 50%;
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(255, 255, 255, 0.14) 100%), var(--g-tint-accent);
+    -webkit-backdrop-filter: var(--g-blur);
+    backdrop-filter: var(--g-blur);
+    box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.26), 0 8px 22px -6px rgba(0, 113, 227, 0.42),
+      inset 1.5px 1.5px 0 -0.4px rgba(255, 255, 255, 0.62), inset -1px -1px 0 -0.4px rgba(255, 255, 255, 0.22);
+  }
+
+  .app-header__publish-icon--mob {
+    display: block;
+  }
+
+  .app-header__publish-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-header__topbar::before,
+  .brand,
+  .app-header__logout,
+  .app-header__admin,
+  .app-header__login,
+  .app-header__publish.app-header__publish--guest {
+    background: var(--bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .app-header__topbar::after {
+    display: none;
+  }
+
+  .app-header__publish {
+    background: var(--accent);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

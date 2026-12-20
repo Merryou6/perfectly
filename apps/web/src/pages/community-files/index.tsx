@@ -58,12 +58,17 @@ function DriveList({ data, communityId, onPage, refresh }: {
     else refresh();
   });
   return <section className="management-panel" aria-label="云盘文件">
-    {data.canUpload ? <p className="drive-quota">已用 {formatFileSize(data.quota.usedBytes)} / {formatFileSize(data.quota.maxBytes)}</p> : null}
+    {data.canUpload ? <>
+      <p className="drive-quota">已用 {formatFileSize(data.quota.usedBytes)} / {formatFileSize(data.quota.maxBytes)}</p>
+      <div className="drive-quota__bar" aria-hidden="true">
+        <span className="drive-quota__fill" style={{ width: `${Math.min(100, Math.max(0, data.quota.maxBytes ? (data.quota.usedBytes / data.quota.maxBytes) * 100 : 0))}%` }} />
+      </div>
+    </> : null}
     {write.error ? <p className="form-error" role="alert">{write.error}</p> : null}
     {data.items.length ? <ul className="drive-list">{data.items.map((file) => <li key={file.id}>
       <DriveFileDownload file={file} />
       <p>{file.uploadedBy.displayName} · {fullDate(file.uploadedAt)}</p>
-      {file.canRemove ? <button type="button" className="secondary-button" disabled={write.pending} onClick={() => void remove(file)}>删除 {file.name}</button> : null}
+      {file.canRemove ? <button type="button" className="secondary-button drive-delete-btn" disabled={write.pending} onClick={() => void remove(file)}>删除 {file.name}</button> : null}
     </li>)}</ul> : <p role="status">当前社区还没有公开文件。</p>}
     {data.total > data.pageSize ? <AdminPager result={data} onPage={onPage} /> : null}
   </section>;

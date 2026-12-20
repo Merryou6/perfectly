@@ -70,8 +70,10 @@ export function LiveCardGenerationPanel({ communityId, pageKey, counts, afterPub
       </dl> : null}
       {draft.schema ? <>
         <div className="editor-preview-controls">
-          {[["自适应", 0], ["手机", 360], ["桌面", 1100]].map(([label, width]) => <button className="secondary-button" type="button"
-            key={label} aria-pressed={viewport === width} onClick={() => setViewport(Number(width))}>{label}预览</button>)}
+          <div className="editor-viewport-seg">
+            {[["自适应", 0], ["手机", 360], ["桌面", 1100]].map(([label, width]) => <button className="secondary-button" type="button"
+              key={label} aria-pressed={viewport === width} onClick={() => setViewport(Number(width))}>{label}预览</button>)}
+          </div>
           <label><input type="checkbox" checked={member} onChange={(event) => setMember(event.target.checked)} /> 成员视图</label>
         </div>
         <div className="card-preview-scroll" tabIndex={viewport ? 0 : undefined}>

@@ -94,9 +94,9 @@ function FriendRow({ row, showStatus, disabled, review, remove }: {
           <p className="muted">@{row.user.username}</p>
         </div>
       </div>
-      {showStatus ? <p>{statusNames[row.status]} · <time dateTime={row.updatedAt}>{fullDate(row.updatedAt)}</time></p> : null}
+      {showStatus ? <p className="social-row__meta">{statusNames[row.status]} · <time dateTime={row.updatedAt}>{fullDate(row.updatedAt)}</time></p> : null}
       {!showStatus && row.status === "ACCEPTED" ? (
-        <button type="button" className="secondary-button" disabled={disabled} onClick={remove}>解除好友</button>
+        <button type="button" className="secondary-button social-danger-hover" disabled={disabled} onClick={remove}>解除好友</button>
       ) : null}
       {row.status === "PENDING" && row.direction === "INCOMING" ? <div className="social-actions">
         <button type="button" className="primary-button" disabled={disabled} onClick={() => review("ACCEPT")}>接受</button>
@@ -136,7 +136,7 @@ export function PublicProfile({ userId }: { userId: number }) {
         <div><h2>{user.displayName}</h2><p className="muted">@{user.username}</p></div>
       </div>
       {isSelf ? <p className="muted">这是你的公开资料</p> : null}
-      {relationship ? <p role="status">{relationship.status === "ACCEPTED" ? "已是好友" : statusNames[relationship.status]}</p> : null}
+      {relationship ? <p className="social-profile__status" data-status={relationship.status} role="status">{relationship.status === "ACCEPTED" ? "已是好友" : statusNames[relationship.status]}</p> : null}
       <div className="social-actions">
         {!isSelf && (!relationship || relationship.status === "REJECTED" || relationship.status === "REMOVED") ? (
           <button type="button" className="primary-button" disabled={action.pending} onClick={() => void action.run(async (signal) => {
@@ -149,7 +149,7 @@ export function PublicProfile({ userId }: { userId: number }) {
               save(await socialApi.review(relationship.id, { decision }, signal));
             })}>{decision === "ACCEPT" ? "接受" : "拒绝"}</button>) : null}
         {relationship?.status === "ACCEPTED" ? (
-          <button type="button" className="secondary-button" disabled={action.pending} onClick={() => void action.run(async (signal) => {
+          <button type="button" className="secondary-button social-danger-hover" disabled={action.pending} onClick={() => void action.run(async (signal) => {
             if (await confirmRemove(user.displayName) && !signal.aborted) save(await socialApi.remove(userId, signal));
           })}>解除好友</button>
         ) : null}

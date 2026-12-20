@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Mic, Square, X } from "lucide-react";
 
 interface Props { disabled?: boolean; onFile: (file: File) => void; }
 const extensions: Record<string, string> = { "audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg" };
@@ -69,13 +70,36 @@ export function VoiceRecorder({ disabled, onFile }: Props) {
     }
   };
   const stop = () => { if (recorder.current?.state === "recording") recorder.current.stop(); };
-  return <div className="voice-recorder">
-    <button type="button" className="secondary-button" disabled={disabled || pending || recording}
-      onClick={() => void start()}>{recording ? "录音中（最多 60 秒）" : pending ? "等待设备授权" : "开始录音"}</button>
-    {recording ? <button type="button" className="secondary-button" onClick={stop}>停止并添加</button> : null}
-    {recording || pending ? <button type="button" className="secondary-button" onClick={() => {
-      release(); setRecording(false); setPending(false);
-    }}>取消录音</button> : null}
-    {error ? <p className="form-error" role="alert">{error}</p> : null}
-  </div>;
+  return (
+    <div className="voice-recorder" data-recording={recording ? "true" : "false"}>
+      <div className="voice-recorder__header">
+        <span className="voice-recorder__title">
+          <Mic size={15} aria-hidden="true" />
+          语音录制
+        </span>
+      </div>
+      <div className="voice-recorder__controls">
+        <button type="button" className={`secondary-button voice-recorder__btn${recording ? " is-recording" : ""}`} disabled={disabled || pending || recording}
+          onClick={() => void start()}>
+          <Mic size={15} aria-hidden="true" />
+          {recording ? "录音中（最多 60 秒）" : pending ? "等待设备授权" : "开始录音"}
+        </button>
+        {recording ? (
+          <button type="button" className="secondary-button voice-recorder__stop" onClick={stop}>
+            <Square size={13} aria-hidden="true" />
+            停止并添加
+          </button>
+        ) : null}
+        {recording || pending ? (
+          <button type="button" className="secondary-button voice-recorder__cancel" onClick={() => {
+            release(); setRecording(false); setPending(false);
+          }}>
+            <X size={14} aria-hidden="true" />
+            取消录音
+          </button>
+        ) : null}
+      </div>
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+    </div>
+  );
 }

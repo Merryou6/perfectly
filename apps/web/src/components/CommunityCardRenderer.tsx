@@ -137,8 +137,8 @@ function renderIcon(card: CommunityCard) {
 }
 
 function cardKicker(card: CommunityCard) {
-  if (card.type === "notice") return "NOTICE";
-  if (card.type === "stats") return "LIVE";
-  if (card.type === "action") return "ACTION";
-  return "COMMUNITY";
+  if (card.type === "notice") return "公告";
+  if (card.type === "stats") return "概览";
+  if (card.type === "action") return "互动";
+  return "社区";
 }

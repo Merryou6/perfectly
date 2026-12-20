@@ -96,9 +96,11 @@ for (const width of [375, 768, 1440]) {
       await page.context().grantPermissions(["microphone"]);
       await login(page);
       await page.goto(compose);
+      await page.getByRole("button", { name: "录音", exact: true }).click();
       await page.getByRole("button", { name: "开始录音" }).click();
       const stop = page.getByRole("button", { name: "停止并添加" });
       await expect(stop).toBeVisible();
+      await page.getByRole("button", { name: "涂鸦", exact: true }).click();
       const canvas = page.getByLabel("涂鸦画布");
       await canvas.scrollIntoViewIfNeeded();
       const box = (await canvas.boundingBox())!;
@@ -132,6 +134,7 @@ for (const width of [375, 768, 1440]) {
       await page.reload();
       await login(page, "momo");
       await page.goto(compose);
+      await page.getByRole("button", { name: "涂鸦", exact: true }).click();
       await page.getByRole("button", { name: "查找可复用涂鸦" }).click();
       await page.getByLabel("复制公开作品").selectOption({ index: 1 });
       await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(before);

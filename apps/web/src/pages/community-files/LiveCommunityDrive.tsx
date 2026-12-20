@@ -40,7 +40,7 @@ export function LiveCommunityDrive({ communityId }: { communityId: number }) {
         <strong>{file.name}</strong><p>{formatFileSize(file.size)} · {file.uploader?.displayName ?? "社区成员"} · {fullDate(file.createdAt)}</p>
         <a href={liveDrive.download(file.id)}>下载 {file.name}</a>
         {user && (role.data?.manage || file.uploaderId === user.id) ? <button type="button"
-          className="secondary-button" disabled={write.pending} onClick={() => void remove(file)}>删除 {file.name}</button> : null}
+          className="secondary-button drive-delete-btn" disabled={write.pending} onClick={() => void remove(file)}>删除 {file.name}</button> : null}
       </li>)}</ul> : <p role="status">当前社区还没有公开文件。</p>}
       {data.total > data.pageSize ? <AdminPager result={data} onPage={setPage} /> : null}
     </section>}</AdminRead>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Hash, LoaderCircle } from "lucide-react";
+import { ChevronDown, LoaderCircle } from "lucide-react";
 import type { CommunitySummary, PageResult } from "@perfectly/contracts";
 import { communitiesApi } from "@/services/api";
 import { hasNextPage, mergePages } from "@/utils/pagination";
@@ -70,7 +70,12 @@ export function DirectoryFooter({
     );
   }
   if (result && hasNextPage(result)) {
-    return <button type="button" className="secondary-button" onClick={() => onLoad(result.page + 1)}>加载更多社区</button>;
+    return (
+      <button type="button" className="secondary-button community-directory-footer__more" onClick={() => onLoad(result.page + 1)}>
+        <ChevronDown size={15} aria-hidden="true" />
+        加载更多社区
+      </button>
+    );
   }
   return result && result.total > 0 ? <span className="community-directory-status">共 {result.total} 个社区</span> : null;
 }
@@ -88,7 +93,7 @@ export function CommunityDirectory({ items, selectedId, onSelect, footer }: Dire
             aria-current={item.id === selectedId ? "true" : undefined}
             onClick={() => onSelect(item.id)}
           >
-            <span className="community-nav__mark"><Hash size={14} aria-hidden="true" /></span>
+            <span className="community-nav__mark" aria-hidden="true">{Array.from(item.name.trim())[0] || "#"}</span>
             <span className="community-nav__copy">
               <span className="community-nav__name">{item.name}</span>
               <span className="community-nav__meta">{item.description || `${item.memberCount} 位成员`}</span>

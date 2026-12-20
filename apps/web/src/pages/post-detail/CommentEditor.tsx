@@ -75,7 +75,7 @@ export function CommentEditor({ postId, communityId, target, maxLength, disabled
   return (
     <form className="comment-editor" onSubmit={(event) => void submit(event)}>
       <label className="field-label" htmlFor={inputId}>{inputLabel}</label>
-      <textarea id={inputId} className="text-input" rows={3} value={text} disabled={saving || disabled}
+      <textarea id={inputId} className="text-area comment-editor__textarea" rows={3} value={text} disabled={saving || disabled}
         onChange={(event) => setText(event.target.value)} />
       <p className="muted comment-length">{length} / {maxLength} 字</p>
       {__MOCK_MODE__ ? <>
@@ -83,11 +83,11 @@ export function CommentEditor({ postId, communityId, target, maxLength, disabled
         <DriveFilePicker communityId={communityId} disabled={saving || disabled} onSelect={uploads.addReference} />
       </> : <LiveAttachmentEditor enableTools media={liveMedia} disabled={saving || disabled} />}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
-      <div className="interaction-actions">
+      <div className="interaction-actions comment-editor__actions">
+        <button type="button" className="secondary-button" disabled={saving} onClick={onCancel}>取消</button>
         <button type="submit" className="primary-button" disabled={saving || disabled || uploads.uploading || Boolean(liveMedia.phase)}>
           {saving ? "正在保存" : existing ? "保存评论" : target.kind === "reply" ? "发布回复" : "发布评论"}
         </button>
-        <button type="button" className="secondary-button" disabled={saving} onClick={onCancel}>取消</button>
       </div>
     </form>
   );

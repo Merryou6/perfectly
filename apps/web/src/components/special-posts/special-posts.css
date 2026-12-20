@@ -1,72 +1,258 @@
-.special-editor,
-.special-panel {
-  display: grid;
-  gap: 12px;
+/* =====================================================================
+   Special Posts — Draft editor (iOS Settings grouped form)
+   & Participation panel (crisp white paper card, NO glass)
+   ===================================================================== */
+
+/* ---------- Draft editor (inside Publish sheet) ---------- */
+.special-editor {
+  display: block;
   min-width: 0;
-  margin: 0 0 14px;
-  padding: 14px;
-  border: 1px solid #dce7e1;
-  border-radius: 10px;
-  background: #f8fbf9;
-  color: #26342d;
-  font-size: 14px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+  color: var(--label);
+  font-size: 15px;
   line-height: 1.5;
+  animation: lg-rise 0.32s var(--ease);
 }
 
-.special-editor legend,
-.special-options legend {
-  padding: 0 4px;
-  font-weight: 700;
-}
-
-.special-editor .text-input,
-.special-editor .text-area,
-.special-options .text-input {
+.special-editor__legend {
   display: block;
   width: 100%;
-  min-width: 0;
-  font: inherit;
+  margin: 0 0 8px;
+  padding: 0 4px;
+  color: var(--label-2);
+  font-size: 13px;
+  font-weight: 500;
 }
 
-.special-editor .text-area {
-  min-height: 70px;
+.special-group {
+  border-radius: var(--r-group);
+  background: var(--bg-inset);
+  overflow: hidden;
 }
 
-.special-entry,
-.special-score-range {
+.special-row {
+  position: relative;
   display: flex;
-  align-items: end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  margin: 0;
+  padding: 6px 16px;
+  color: var(--label);
+  font-size: 15px;
+}
+
+.special-group label.special-row {
+  display: flex;
+  width: 100%;
+}
+
+.special-row + .special-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  border-top: 0.5px solid var(--sep);
+}
+
+.special-row__label {
+  flex: none;
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.special-row__control,
+.special-group .text-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--label);
+  font-size: 15px;
+  text-align: right;
+}
+
+.special-group select.text-input,
+.special-group select.special-row__control {
+  padding: 0 28px 0 6px;
+  color: var(--label-2);
+  text-align: right;
+  text-align-last: right;
+  background-color: transparent;
+  background-position: right 4px center;
+}
+
+.special-group .text-input:hover,
+.special-group .text-input:focus,
+.special-group .text-area:hover,
+.special-group .text-area:focus {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.special-group .text-input:focus-visible,
+.special-group .text-area:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.special-row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 12px 16px;
+}
+
+.special-row__textarea,
+.special-group .text-area {
+  width: 100%;
+  min-width: 0;
+  min-height: 76px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+  color: var(--label);
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.special-entry {
   gap: 10px;
 }
 
-.special-entry > label,
-.special-score-range > label {
+.special-entry__field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   flex: 1;
   min-width: 0;
 }
 
-.special-editor > button,
-.special-options > button {
-  justify-self: start;
+.special-entry__label {
+  flex: none;
+  width: 56px;
+  color: var(--label-2);
+  font-size: 14px;
 }
 
-.special-checkbox,
-.special-option {
+.special-entry__input,
+.special-entry .text-input {
+  text-align: left;
+  padding-left: 0;
+}
+
+.special-entry__remove {
+  flex: none;
+  color: var(--red);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.special-add-btn {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.special-add-btn:hover:not(:disabled) {
+  background: var(--fill-2);
+}
+
+.special-score-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.special-inline-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.special-inline-field + .special-inline-field {
+  padding-left: 12px;
+  border-left: 0.5px solid var(--sep);
+}
+
+.special-hint {
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--label-2);
+}
+
+.special-checkbox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.special-checkbox input,
-.special-option input {
-  accent-color: #1f6b57;
+.special-checkbox input {
+  accent-color: var(--accent);
 }
 
-.special-heading h2 {
+/* ---------- Participation panel (renders on post-detail) ---------- */
+.special-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0 0 18px;
+  padding: 20px 22px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--bg-elevated);
+  color: var(--label);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.special-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.special-heading h2,
+.special-panel h2 {
   margin: 0;
+  color: var(--label);
   font-size: 19px;
+  font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.special-panel h3 {
+  margin: 0;
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .special-panel p {
@@ -75,25 +261,56 @@
 
 .special-options {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
+.special-options legend {
+  padding: 0;
+  margin-bottom: 8px;
+  color: var(--label-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.special-options > button {
+  justify-self: start;
+  margin-top: 4px;
+}
+
 .special-option,
 .special-score-item {
-  padding: 9px;
-  border: 1px solid #dce7e1;
-  border-radius: 7px;
-  background: #fff;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bg-inset);
+  color: var(--label);
   overflow-wrap: anywhere;
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+.special-option:has(input:checked) {
+  background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 30%, transparent);
+}
+
+.special-option input {
+  accent-color: var(--accent);
 }
 
 .special-count {
   margin-left: auto;
-  color: #1f6b57;
+  color: var(--accent-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .special-score-item {
@@ -101,9 +318,24 @@
   gap: 8px;
 }
 
+.special-score-item label {
+  display: grid;
+  gap: 6px;
+  color: var(--label);
+  font-weight: 500;
+}
+
+.special-score-item .text-input {
+  height: 40px;
+  background-color: var(--bg-elevated);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+}
+
 .special-total {
-  color: #1f6b57;
-  font-weight: 700;
+  color: var(--accent-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .special-distribution,
@@ -115,13 +347,68 @@
 }
 
 .special-distribution {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .special-distribution li {
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: #e8f2ed;
+  padding: 3px 9px;
+  border-radius: var(--r-ctl);
+  background: var(--fill-2);
+  color: var(--label-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.special-panel .text-area {
+  width: 100%;
+  min-height: 90px;
+  margin-bottom: 10px;
+  background: var(--bg-inset);
+}
+
+.special-panel .special-actions select {
+  height: 36px;
+  padding: 0 34px 0 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background-color: var(--bg-inset);
+  color: var(--label);
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .special-row--stacked-sm {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 10px 16px;
+  }
+
+  .special-row--stacked-sm .special-row__control {
+    text-align: left;
+    padding-left: 0;
+  }
+
+  .special-score-range {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 0 16px;
+  }
+
+  .special-inline-field {
+    min-height: 46px;
+  }
+
+  .special-inline-field + .special-inline-field {
+    padding-left: 0;
+    border-left: 0;
+    border-top: 0.5px solid var(--sep);
+  }
+
+  .special-panel {
+    padding: 18px 16px;
+    border-radius: var(--r-group);
+  }
 }

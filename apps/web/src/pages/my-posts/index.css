@@ -1,8 +1,47 @@
+.my-posts-page .post-list-page__header {
+  gap: 12px;
+  padding: 24px 0 12px;
+}
+
+.my-posts-page .post-list-page__header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--label);
+}
+
+.my-posts-back.lg-glass {
+  background: var(--g-bg);
+  color: var(--label);
+}
+
+.my-posts-back.lg-glass:hover:not(:disabled) {
+  background: var(--g-bg-strong);
+}
+
 .my-post-restriction {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 6px 6px 0 0;
-  background: #fbf4e8;
-  color: #76521f;
+  margin: 0 0 6px;
+  padding: 9px 14px;
+  border-radius: var(--r-field);
+  background: var(--warn-tint);
+  color: var(--warn);
   font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .my-posts-back.lg-glass,
+  .my-posts-back.lg-glass:hover:not(:disabled) {
+    background: var(--bg-elevated);
+  }
+}
+
+@media (max-width: 640px) {
+  .my-posts-page .post-list-page__header {
+    padding: 16px 0 10px;
+  }
+
+  .my-posts-page .post-list-page__header h1 {
+    font-size: 22px;
+  }
 }

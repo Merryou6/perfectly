@@ -70,7 +70,7 @@ for (const width of [375, 768, 1440]) {
       await form.getByRole("combobox", { name: "分区", exact: true }).selectOption("1");
       await form.getByRole("button", { name: "街巷", exact: true }).click();
       await form.getByRole("button", { name: "步行", exact: true }).click();
-      await expect(form.getByRole("button", { name: "步行", exact: true })).toHaveCSS("background-color", "rgb(232, 242, 237)");
+      await expect(form.getByRole("button", { name: "步行", exact: true })).toHaveCSS("background-color", "rgba(0, 113, 227, 0.1)");
       await form.getByLabel("开始日期").fill("2026-11-24");
       await form.getByLabel("截止日期").fill("2026-11-23");
       await search.click();

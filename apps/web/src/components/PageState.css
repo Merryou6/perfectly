@@ -5,24 +5,25 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 24px 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--paper);
+  padding: 28px 20px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--bg-elevated);
   text-align: center;
 }
 
 .page-state--loading {
-  color: var(--green);
+  color: var(--label-2);
 }
 
 .page-state__title {
+  color: var(--label);
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .page-state__copy {
-  color: var(--muted);
+  color: var(--label-2);
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.6;
 }

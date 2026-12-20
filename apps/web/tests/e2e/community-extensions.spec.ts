@@ -40,6 +40,7 @@ for (const width of [375, 768, 1440]) {
       await expect(page.getByRole("region", { name: "云盘文件" }).getByText("route.txt", { exact: true })).toBeVisible();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await page.goto("/#/pages/publish/index?communityId=1&sectionId=1");
+      await page.getByRole("button", { name: "云盘", exact: true }).click();
       await page.getByRole("button", { name: "从社区云盘选择" }).click();
       await page.getByRole("button", { name: "引用 route.txt" }).click();
       await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("社区资料下载");

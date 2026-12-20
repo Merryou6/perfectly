@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import Taro from "@tarojs/taro";
 import type { UpdateProfileInput, User } from "@perfectly/contracts";
-import { ArrowLeft, LogOut } from "lucide-react";
+import { ArrowLeft, Bell, FileText, LogOut, MessageSquare } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { PageFrame } from "@/components/PageFrame";
 import { PasswordField } from "@/components/PasswordField";
@@ -25,7 +25,7 @@ export default function ProfilePage() {
   return (
     <PageFrame className="profile-page">
       <div className="profile-topbar">
-        <button type="button" className="icon-button" onClick={backOrHome} disabled={signingOut} aria-label="返回">
+        <button type="button" className="icon-button lg-glass profile-back" onClick={backOrHome} disabled={signingOut} aria-label="返回">
           <ArrowLeft size={18} aria-hidden="true" />
         </button>
         <h1>个人中心</h1>
@@ -154,17 +154,17 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
         </div>
         <div className="profile-identity__actions">
           {socialAvailable ? <button type="button" className="secondary-button" disabled={Boolean(pending)}
-            onClick={() => void Taro.navigateTo({ url: SOCIAL_PATH })}>好友与通知</button> : null}
+            onClick={() => void Taro.navigateTo({ url: SOCIAL_PATH })}><Bell size={15} aria-hidden="true" />好友与通知</button> : null}
           {ownPostsAvailable ? (
             <>
               <button type="button" className="secondary-button" disabled={Boolean(pending)}
-                onClick={() => void Taro.navigateTo({ url: MY_POSTS_PATH })}>我的帖子</button>
+                onClick={() => void Taro.navigateTo({ url: MY_POSTS_PATH })}><FileText size={15} aria-hidden="true" />我的帖子</button>
               <button type="button" className="secondary-button" disabled={Boolean(pending)}
-                onClick={() => void Taro.navigateTo({ url: MY_COMMENTS_PATH })}>我的评论</button>
+                onClick={() => void Taro.navigateTo({ url: MY_COMMENTS_PATH })}><MessageSquare size={15} aria-hidden="true" />我的评论</button>
             </>
           ) : null}
-          <button type="button" className="secondary-button" onClick={logout} disabled={Boolean(pending)}>
-            <LogOut size={16} aria-hidden="true" />
+          <button type="button" className="secondary-button profile-logout" onClick={logout} disabled={Boolean(pending)}>
+            <LogOut size={15} aria-hidden="true" />
             {pending === "logout" ? "正在退出" : "退出登录"}
           </button>
         </div>

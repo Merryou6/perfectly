@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import Taro from "@tarojs/taro";
+import Taro, { useRouter } from "@tarojs/taro";
 import type { CommunityDetail, CommunitySummary, ListPostsQuery, Post, PostTagOptions } from "@perfectly/contracts";
 import { ArrowLeft, Search } from "lucide-react";
 import { PageFrame } from "@/components/PageFrame";
@@ -12,16 +12,25 @@ import "./index.css";
 
 const emptyFilters = { keyword: "", communityId: 0, sectionId: 0, tagIds: [] as number[], dateFrom: "", dateTo: "" };
 
+function readInitialKeyword(raw?: string) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    return raw.trim();
+  }
+}
+
 function openPost(post: Post) {
   void Taro.navigateTo({ url: `/pages/post-detail/index?id=${post.id}` });
 }
 
 export default function SearchPage() {
   return (
-    <PageFrame>
+    <PageFrame className="search-page">
       <main className="post-list-page">
         <header className="post-list-page__header">
-          <button type="button" className="icon-button" aria-label="返回" onClick={backOrHome}>
+          <button type="button" className="icon-button lg-glass search-back" aria-label="返回" onClick={backOrHome}>
             <ArrowLeft size={18} aria-hidden="true" />
           </button>
           <h1>检索帖子</h1>
@@ -33,8 +42,15 @@ export default function SearchPage() {
 }
 
 function SearchForm() {
-  const [filters, setFilters] = useState(emptyFilters);
-  const [applied, setApplied] = useState<ListPostsQuery>({});
+  const { params } = useRouter();
+  const [filters, setFilters] = useState(() => {
+    const keyword = readInitialKeyword(params.keyword);
+    return keyword ? { ...emptyFilters, keyword } : emptyFilters;
+  });
+  const [applied, setApplied] = useState<ListPostsQuery>(() => {
+    const keyword = readInitialKeyword(params.keyword);
+    return keyword ? { keyword } : {};
+  });
   const [directory, setDirectory] = useState<CommunitySummary[] | null>(null);
   const [directoryError, setDirectoryError] = useState("");
   const [communityOptions, setCommunityOptions] = useState<{ detail: CommunityDetail; tags: PostTagOptions } | null>(null);
@@ -103,8 +119,11 @@ function SearchForm() {
       <form className="post-search-form" onSubmit={submit}>
         <label className="post-search-keyword">
           <span className="field-label">关键词</span>
-          <input className="text-input" type="search" value={filters.keyword} maxLength={100}
-            placeholder="搜索标题或正文" onChange={(event) => change({ keyword: event.target.value })} />
+          <div className="post-search-keyword__field">
+            <Search className="post-search-keyword__icon" size={17} aria-hidden="true" />
+            <input className="text-input" type="search" value={filters.keyword} maxLength={100}
+              placeholder="搜索标题或正文" onChange={(event) => change({ keyword: event.target.value })} />
+          </div>
         </label>
         <label>
           <span className="field-label">社区</span>

@@ -123,7 +123,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
         title: "删除帖子",
         content: "删除后无法恢复，确定继续吗？",
         confirmText: "删除",
-        confirmColor: "#B94D31",
+        confirmColor: "#D70015",
       });
       if (!confirmed || !current(controller)) return;
       await postsApi.remove(post.id, controller.signal);
@@ -146,34 +146,40 @@ function PostDetail({ id, token, own = false, showComments = false }: {
   return (
     <PageFrame className="detail-page">
       <View className="detail-topbar">
-        <button type="button" className="icon-button" onClick={backOrHome} aria-label="返回">
-          <ArrowLeft size={18} />
-        </button>
-        <Text className="detail-topbar__title">帖子详情</Text>
-        {post && canEdit ? (
-          <View className="detail-actions">
-            <button
-              type="button"
-              className="icon-button"
-              onClick={() => Taro.navigateTo({ url: `/pages/publish/index?id=${post.id}&returnToDetail=1` })}
-              aria-label="编辑帖子"
-              disabled={deleting}
-            >
-              <Pencil size={17} />
-            </button>
-            <button
-              type="button"
-              className="icon-button detail-delete"
-              onClick={removePost}
-              disabled={deleting}
-              aria-label="删除帖子"
-            >
-              <Trash2 size={17} />
-            </button>
-          </View>
-        ) : (
-          <View className="detail-topbar__spacer" />
-        )}
+        <View className="detail-topbar__inner">
+          <button type="button" className="detail-nav-btn lg-glass" onClick={backOrHome} aria-label="返回">
+            <ArrowLeft size={17} aria-hidden="true" />
+            <span className="detail-btn-label">返回</span>
+          </button>
+          <Text className="detail-topbar__title">帖子详情</Text>
+          {post && canEdit ? (
+            <View className="detail-actions lg-glass">
+              <button
+                type="button"
+                className="detail-action-btn"
+                onClick={() => Taro.navigateTo({ url: `/pages/publish/index?id=${post.id}&returnToDetail=1` })}
+                aria-label="编辑帖子"
+                disabled={deleting}
+              >
+                <Pencil size={16} aria-hidden="true" />
+                <span className="detail-btn-label">编辑帖子</span>
+              </button>
+              <span className="detail-actions__sep" aria-hidden="true" />
+              <button
+                type="button"
+                className="detail-action-btn detail-delete"
+                onClick={removePost}
+                disabled={deleting}
+                aria-label="删除帖子"
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                <span className="detail-btn-label">删除帖子</span>
+              </button>
+            </View>
+          ) : (
+            <View className="detail-topbar__spacer" />
+          )}
+        </View>
       </View>
 
       <View className="detail-layout">
@@ -184,50 +190,52 @@ function PostDetail({ id, token, own = false, showComments = false }: {
             message={error} retry={unavailable ? undefined : loadPost}
             action={{ label: "返回浏览", run: backOrHome }} />
         ) : (
-          <View className="detail-article">
-            <View className="detail-author">
-              <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="large" />
-              <View className="detail-author__copy">
-                {socialAvailable && user ? (
-                  <button type="button" className="text-button detail-author__name" onClick={() => openPublicProfile(post.author.id)}>
-                    {post.author.displayName}
-                  </button>
-                ) : <Text className="detail-author__name">{post.author.displayName}</Text>}
-                <Text className="detail-author__meta">@{post.author.username}
-                  <Text className="detail-date">{fullDate(post.createdAt)}</Text>
-                </Text>
+          <>
+            <View className="detail-article">
+              <View className="detail-context">
+                <Text className="detail-context__community">{post.community.name}</Text>
+                <Text className="detail-context__divider" aria-hidden="true">/</Text>
+                <Text>{post.section.name}{post.section.status === "ARCHIVED" ? "（已归档）" : ""}</Text>
               </View>
-              {customizationAvailable ? <button type="button" className="secondary-button detail-author__card" onClick={() =>
-                void Taro.navigateTo({ url: `/pages/customization/index?communityId=${post.community.id}&userId=${post.author.id}` })}>社区资料卡片</button> : null}
-            </View>
+              {post.title ? <h1 className="detail-title">{post.title}</h1> : null}
+              <View className="detail-author">
+                <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="large" />
+                <View className="detail-author__copy">
+                  {socialAvailable && user ? (
+                    <button type="button" className="text-button detail-author__name" onClick={() => openPublicProfile(post.author.id)}>
+                      {post.author.displayName}
+                    </button>
+                  ) : <Text className="detail-author__name">{post.author.displayName}</Text>}
+                  <Text className="detail-author__meta">@{post.author.username}
+                    <Text className="detail-date">{fullDate(post.createdAt)}</Text>
+                  </Text>
+                </View>
+                {customizationAvailable ? <button type="button" className="secondary-button detail-author__card" onClick={() =>
+                  void Taro.navigateTo({ url: `/pages/customization/index?communityId=${post.community.id}&userId=${post.author.id}` })}>社区资料卡片</button> : null}
+              </View>
 
-            <View className="detail-context">
-              <Text className="detail-context__community">{post.community.name}</Text>
-              <Text className="detail-context__divider">/</Text>
-              <Text>{post.section.name}{post.section.status === "ARCHIVED" ? "（已归档）" : ""}</Text>
+              {owner && restriction ? <p className="detail-restriction">{restriction}</p> : null}
+              {own && post.moderation ? <p className="detail-restriction">{post.moderation.reason}</p> : null}
+              {post.tags?.length ? <div className="detail-tags"><PostTags tags={post.tags} /></div> : null}
+              {deleteError ? <p className="form-error" role="alert">{deleteError}</p> : null}
+              {post.body ? <Text className="detail-content">{post.body}</Text> : null}
+              {post.liveAttachments?.length ? (
+                <section className="post-attachments detail-attachments" aria-label="帖子附件">
+                  {post.liveAttachments.map((file) => <LiveAttachment key={file.id} file={file} />)}
+                </section>
+              ) : null}
+              {post.attachments?.length ? (
+                <section className="post-attachments detail-attachments" aria-label="帖子附件">
+                  {post.attachments.map(({ fileId, altText, file }) =>
+                    <MediaAttachment key={fileId} file={file} altText={altText} active={visible} />,
+                  )}
+                </section>
+              ) : null}
             </View>
-            {post.title ? <h1 className="detail-title">{post.title}</h1> : null}
-            {owner && restriction ? <p className="detail-restriction">{restriction}</p> : null}
-            {own && post.moderation ? <p className="detail-restriction">{post.moderation.reason}</p> : null}
-            {post.tags?.length ? <div className="detail-tags"><PostTags tags={post.tags} /></div> : null}
-            {deleteError ? <p className="form-error" role="alert">{deleteError}</p> : null}
-            {post.body ? <Text className="detail-content">{post.body}</Text> : null}
-            {post.liveAttachments?.length ? (
-              <section className="post-attachments" aria-label="帖子附件">
-                {post.liveAttachments.map((file) => <LiveAttachment key={file.id} file={file} />)}
-              </section>
-            ) : null}
-            {post.attachments?.length ? (
-              <section className="post-attachments" aria-label="帖子附件">
-                {post.attachments.map(({ fileId, altText, file }) =>
-                  <MediaAttachment key={fileId} file={file} altText={altText} active={visible} />,
-                )}
-              </section>
-            ) : null}
             {interactionsAvailable && visible && post.status === "PUBLISHED" && !restoringSession ? (
               <PostInteractions key={`${post.id}:${token}`} post={post} showComments={showComments} />
             ) : null}
-          </View>
+          </>
         )}
       </View>
     </PageFrame>

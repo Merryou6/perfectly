@@ -2,49 +2,87 @@
 .hook-editor,
 .hook-list {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
 }
 
 .hook-workspace h3,
 .hook-editor h4 {
   margin: 0;
+  color: var(--label);
+  font-weight: 600;
 }
 
 .hook-list {
-  list-style: none;
   margin: 0;
   padding: 0;
+  list-style: none;
 }
 
 .hook-list > li,
 .hook-editor {
-  border: 1px solid #dce3df;
-  border-radius: 8px;
-  padding: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--r-group);
+  background: var(--bg-inset);
   overflow-wrap: anywhere;
 }
 
 .hook-list > li > span {
   margin-inline-start: 8px;
+  color: var(--label-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hook-list summary,
+.hook-reference summary,
+.hook-editor details > summary {
+  color: var(--label);
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .hook-editor fieldset {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   min-inline-size: 0;
-  border: 0;
   margin: 0;
   padding: 0;
+  border: 0;
+}
+
+.hook-editor textarea.text-input {
+  height: auto;
+  min-height: 96px;
+  padding: 10px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
 }
 
 .hook-code {
-  font-family: ui-monospace, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
   resize: vertical;
 }
 
 .hook-editor pre,
-.hook-assist pre {
+.hook-assist pre,
+.hook-output {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: var(--r-field);
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+  color: var(--label);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -57,4 +95,11 @@
 
 .hook-assist textarea {
   width: 100%;
+}
+
+.hook-editor > [role="status"] {
+  margin: 0;
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 500;
 }

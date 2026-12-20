@@ -17,9 +17,9 @@ export default defineAppConfig({
     "pages/customization/index",
   ],
   window: {
-    navigationBarBackgroundColor: "#F4F7F5",
+    navigationBarBackgroundColor: "#F2F2F7",
     navigationBarTextStyle: "black",
-    backgroundColor: "#F4F7F5",
+    backgroundColor: "#F2F2F7",
     backgroundTextStyle: "dark",
   },
 });

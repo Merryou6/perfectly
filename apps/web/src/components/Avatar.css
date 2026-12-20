@@ -5,9 +5,9 @@
   flex: 0 0 auto;
   overflow: hidden;
   border-radius: 50%;
-  color: #ffffff;
-  background: #1f6b57;
-  font-weight: 700;
+  color: var(--av-ink);
+  background: var(--av);
+  font-weight: 600;
   letter-spacing: 0;
 }
 
@@ -18,15 +18,15 @@
 }
 
 .avatar--small {
-  width: 30px;
-  height: 30px;
-  font-size: 13px;
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
 }
 
 .avatar--medium {
-  width: 42px;
-  height: 42px;
-  font-size: 17px;
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
 }
 
 .avatar--large {

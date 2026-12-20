@@ -1,16 +1,64 @@
+.search-page .post-list-page__header {
+  gap: 12px;
+  padding: 24px 0 18px;
+}
+
+.search-page .post-list-page__header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--label);
+}
+
+.search-back.lg-glass {
+  background: var(--g-bg);
+  color: var(--label);
+}
+
+.search-back.lg-glass:hover:not(:disabled) {
+  background: var(--g-bg-strong);
+}
+
 .post-search-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
+  gap: 14px 16px;
+  padding: 22px 24px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--bg-elevated);
+}
+
+.post-search-form > label {
+  min-width: 0;
 }
 
 .post-search-form .text-input {
   min-width: 0;
+  height: 42px;
   font-family: inherit;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.post-search-keyword__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.post-search-keyword__icon {
+  position: absolute;
+  left: 14px;
+  color: var(--label-3);
+  pointer-events: none;
+}
+
+.post-search-keyword .text-input {
+  height: 48px;
+  padding-left: 42px;
+  padding-right: 14px;
+  border-radius: 14px;
   font-size: 15px;
 }
 
@@ -25,15 +73,21 @@
 .post-search-hint,
 .post-search-feedback {
   margin: 0;
-  color: var(--muted);
-  font-size: 13px;
+  color: var(--label-2);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 
 .post-search-tags {
   min-width: 0;
-  margin: 0;
-  padding: 0;
+  margin: 2px 0 0;
+  padding: 14px 0 0;
   border: 0;
+  border-top: 0.5px solid var(--sep);
+}
+
+.post-search-tags .field-label {
+  margin-bottom: 10px;
 }
 
 .post-search-feedback,
@@ -44,9 +98,33 @@
   gap: 10px;
 }
 
-@media (max-width: 480px) {
+.post-search-actions {
+  margin-top: 2px;
+  padding-top: 16px;
+  border-top: 0.5px solid var(--sep);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .search-back.lg-glass,
+  .search-back.lg-glass:hover:not(:disabled) {
+    background: var(--bg-elevated);
+  }
+}
+
+@media (max-width: 640px) {
+  .search-page .post-list-page__header {
+    padding: 16px 0 14px;
+  }
+
+  .search-page .post-list-page__header h1 {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 520px) {
   .post-search-form {
     grid-template-columns: minmax(0, 1fr);
-    padding: 16px;
+    padding: 18px 16px;
+    border-radius: 20px;
   }
 }
