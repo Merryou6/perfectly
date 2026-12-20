@@ -50,6 +50,7 @@ for (const width of [375, 768, 1440]) {
       await page.getByLabel("竞猜主题").fill("哪座桥先通车？");
       await page.getByLabel("选项 1", { exact: true }).fill("西桥");
       await page.getByLabel("选项 2", { exact: true }).fill("东桥");
+      await page.getByLabel("截止时间（必填，本地时间）").fill("2099-12-08T18:00");
       await page.locator(".publish-textarea textarea").fill("桥梁维护进展");
       await publish(page);
       const prediction = page.getByRole("region", { name: "竞猜" });

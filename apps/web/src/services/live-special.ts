@@ -12,7 +12,7 @@ export function liveSpecialPayload(input: SpecialPostInput) {
     case "SCORE": return { ...common, topic: input.typeConfig.topic, options: input.typeConfig.targets,
       min: input.typeConfig.minScore, max: input.typeConfig.maxScore, description: input.typeConfig.instructions };
     case "PREDICTION": return { ...common, topic: input.typeConfig.topic, options: input.typeConfig.options,
-      startsAt: input.typeConfig.opensAt ?? new Date().toISOString(), resultsVisibility: input.typeConfig.resultsVisibility };
+      startsAt: input.typeConfig.opensAt || new Date().toISOString(), resultsVisibility: input.typeConfig.resultsVisibility };
     case "LOTTERY": return { ...common, topic: input.typeConfig.topic, prize: input.typeConfig.prize, winnerCount: input.typeConfig.winnerCount,
       eligibility: input.typeConfig.eligibility, minParticipants: input.typeConfig.minParticipants, memberOnly: input.typeConfig.memberOnly };
     case "QA": return { ...common, topic: input.typeConfig.topic };

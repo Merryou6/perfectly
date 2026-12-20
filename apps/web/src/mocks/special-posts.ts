@@ -81,8 +81,9 @@ export function parseSpecialPost(data: CreatePostInput): SpecialPostConfig | und
     const keys = [...baseFields, "options", "resultsVisibility"];
     if ("opensAt" in data.typeConfig) keys.push("opensAt");
     checkFields(data.typeConfig, keys);
+    if (!base.closesAt) throw new MockError(400, "请填写竞猜截止时间");
     const opensAt = validateTime(data.typeConfig.opensAt ?? null, "开始时间");
-    if (opensAt && base.closesAt && opensAt >= base.closesAt) throw new MockError(400, "开始时间须早于截止时间");
+    if (opensAt && opensAt >= base.closesAt) throw new MockError(400, "开始时间须早于截止时间");
     if (!["ALWAYS", "AFTER_PARTICIPATION", "AFTER_CLOSE"].includes(resultsVisibility)) throw new MockError(400, "竞猜结果可见性无效");
     return { postType: "PREDICTION", typeConfig: { ...base, opensAt, resultsVisibility, options: entries(options, 2, "竞猜选项") } };
   }
@@ -91,6 +92,7 @@ export function parseSpecialPost(data: CreatePostInput): SpecialPostConfig | und
     const keys = [...baseFields, "prize", "winnerCount", "eligibility", "minParticipants"];
     if ("memberOnly" in data.typeConfig) keys.push("memberOnly");
     checkFields(data.typeConfig, keys);
+    if (!base.closesAt) throw new MockError(400, "请填写抽奖报名截止时间");
     if (!Number.isInteger(winnerCount) || winnerCount < 1 || winnerCount > 100) throw new MockError(400, "中奖人数需要是正整数");
     const minimum = minParticipants === undefined ? winnerCount : minParticipants;
     if (!Number.isInteger(minimum) || minimum < winnerCount) throw new MockError(400, "参与人数条件无效");

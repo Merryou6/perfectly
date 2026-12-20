@@ -140,7 +140,7 @@ for (const width of [375, 768, 1440]) {
       await page.getByRole("button", { name: "我的帖子" }).click();
       const mine = page.getByRole("region", { name: "本人帖子" });
       await assertViewport(page, width);
-      await mine.getByRole("button", { name: new RegExp(publishedTitle) }).click();
+      await mine.locator(".post-card").filter({ hasText: publishedTitle }).click();
       await detail.getByRole("button", { name: "编辑帖子" }).click();
       await expect(title).toHaveValue(publishedTitle);
       await expect(tag("步行")).toHaveAttribute("aria-pressed", "true");
@@ -156,7 +156,7 @@ for (const width of [375, 768, 1440]) {
       await expect(detail.locator(".post-attachments img")).toBeVisible();
       await detail.getByRole("button", { name: "返回" }).click();
       await expect(mine.getByText("修改后加上图片")).toBeVisible();
-      await mine.getByRole("button", { name: /修改后加上图片/ }).click();
+      await mine.locator(".post-card").filter({ hasText: "修改后加上图片" }).click();
 
       const remove = detail.getByRole("button", { name: "删除帖子" });
       await remove.click();

@@ -30,3 +30,38 @@ test("活动审核收集公开文案，不包含选项 ID、时间或控制字�
   assert.deepEqual(specialModerationText(lottery?.config), ["抽奖主题", "奖品", "资格说明"]);
   assert.deepEqual(specialModerationText(null), []);
 });
+
+test("竞猜和抽奖校验必填起止时间，投票打分问答允许留空截止时间", () => {
+  const future = new Date(Date.now() + 3600_000).toISOString();
+  assert.throws(
+    () => parseSpecial("PREDICTION", { topic: "明天晴吗", options: ["晴", "雨"], endsAt: future }),
+    { message: "请填写开始时间" },
+  );
+  assert.throws(
+    () => parseSpecial("PREDICTION", { topic: "明天晴吗", options: ["晴", "雨"], startsAt: future }),
+    { message: "请填写截止时间" },
+  );
+  assert.throws(
+    () => parseSpecial("PREDICTION", { topic: "明天晴吗", options: ["晴", "雨"], startsAt: null, endsAt: future }),
+    { message: "请填写开始时间" },
+  );
+  assert.throws(
+    () => parseSpecial("PREDICTION", { topic: "明天晴吗", options: ["晴", "雨"], startsAt: future, endsAt: "" }),
+    { message: "请填写截止时间" },
+  );
+  assert.throws(
+    () => parseSpecial("LOTTERY", { prize: "纪念卡", winnerCount: 1 }),
+    { message: "请填写截止时间" },
+  );
+  assert.throws(
+    () => parseSpecial("PREDICTION", { topic: "明天晴吗", options: ["晴", "雨"], startsAt: "2099-01-01 12:00", endsAt: future }),
+    { message: "开始时间必须使用带时区的 ISO 时间" },
+  );
+  assert.throws(
+    () => parseSpecial("LOTTERY", { prize: "纪念卡", winnerCount: 1, endsAt: "2099-01-01 12:00" }),
+    { message: "截止时间必须使用带时区的 ISO 时间" },
+  );
+  assert.equal(parseSpecial("POLL", { topic: "投票", options: ["甲", "乙"] })?.endsAt, null);
+  assert.equal(parseSpecial("RATING", { topic: "打分", options: ["项目"] })?.endsAt, null);
+  assert.equal(parseSpecial("QNA", { topic: "问答" })?.endsAt, null);
+});

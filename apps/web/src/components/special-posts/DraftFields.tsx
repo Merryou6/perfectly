@@ -72,8 +72,9 @@ export function qaInput(value: SpecialDraft): SpecialPostInput {
 
 export function predictionInput(value: SpecialDraft): SpecialPostInput {
   const { items, ...base } = cleanDraft(value, 2, "竞猜选项");
+  if (!base.closesAt) throw new Error("请填写竞猜截止时间");
   const opensAt = value.opensAt ? new Date(value.opensAt).toISOString() : null;
-  if (opensAt && base.closesAt && opensAt >= base.closesAt) throw new Error("开始时间须早于截止时间");
+  if (opensAt && opensAt >= base.closesAt) throw new Error("开始时间须早于截止时间");
   const typeConfig: PredictionConfigInput = { ...base, opensAt, options: items, resultsVisibility: value.resultsVisibility };
   return { postType: "PREDICTION", typeConfig };
 }
@@ -81,8 +82,9 @@ export function predictionInput(value: SpecialDraft): SpecialPostInput {
 export function lotteryInput(value: SpecialDraft): SpecialPostInput {
   const topic = value.topic.trim();
   if (!topic) throw new Error("请填写主题");
-  const time = value.closesAt ? new Date(value.closesAt) : null;
-  if (!time || !Number.isFinite(time.getTime()) || time.getTime() <= Date.now()) throw new Error("抽奖必须设置未来的截止时间");
+  if (!value.closesAt.trim()) throw new Error("请填写抽奖报名截止时间");
+  const time = new Date(value.closesAt);
+  if (!Number.isFinite(time.getTime()) || time.getTime() <= Date.now()) throw new Error("抽奖必须设置未来的截止时间");
   const winnerCount = Number(value.winnerCount); const minParticipants = Number(value.minParticipants);
   if (!Number.isInteger(winnerCount) || winnerCount < 1 || !Number.isInteger(minParticipants) || minParticipants < winnerCount) throw new Error("中奖人数和最低参与人数无效");
   const typeConfig: LotteryConfigInput = { topic, closesAt: time.toISOString(), allowChange: false, prize: value.prize.trim(), winnerCount,
@@ -133,7 +135,7 @@ export function QaDraftFields(props: DraftProps) {
 }
 
 export function PredictionDraftFields(props: DraftProps) {
-  return <DraftFields {...props} label="竞猜" itemLabel="选项" minimum={2}>
+  return <DraftFields {...props} label="竞猜" itemLabel="选项" minimum={2} closesAtLabel="截止时间（必填，本地时间）" closesAtRequired>
     <label>开始时间（留空即刻开始）<input className="text-input" type="datetime-local" value={props.value.opensAt ?? ""}
       onChange={(event) => props.update({ opensAt: event.target.value })} /></label>
     <label>结果可见性<select className="text-input" value={props.value.resultsVisibility} onChange={(event) => props.update({ resultsVisibility: event.target.value as PollResultsVisibility })}>
@@ -151,12 +153,12 @@ export function LotteryDraftFields(props: DraftProps) {
     <label>参与资格<textarea className="text-area" maxLength={240} value={value.eligibility} onChange={(event) => update({ eligibility: event.target.value })} /></label>
     <div className="special-score-range"><label>中奖人数<input className="text-input" type="number" min={1} value={value.winnerCount} onChange={(event) => update({ winnerCount: event.target.value })} /></label>
       <label>最低参与人数<input className="text-input" type="number" min={1} value={value.minParticipants} onChange={(event) => update({ minParticipants: event.target.value })} /></label></div>
-    <label>报名截止时间<input className="text-input" type="datetime-local" value={value.closesAt} onChange={(event) => update({ closesAt: event.target.value })} /></label>
+    <label>报名截止时间（必填，本地时间）<input className="text-input" type="datetime-local" required value={value.closesAt} onChange={(event) => update({ closesAt: event.target.value })} /></label>
   </fieldset>;
 }
 
-function DraftFields({ value, update, disabled, label, itemLabel, minimum, children }: DraftProps & {
-  label: string; itemLabel: string; minimum: number; children: React.ReactNode;
+function DraftFields({ value, update, disabled, label, itemLabel, minimum, closesAtLabel = "截止时间（本地时间，可留空）", closesAtRequired = false, children }: DraftProps & {
+  label: string; itemLabel: string; minimum: number; closesAtLabel?: string; closesAtRequired?: boolean; children: React.ReactNode;
 }) {
   return (
     <fieldset className="special-editor" disabled={disabled}>
@@ -172,8 +174,8 @@ function DraftFields({ value, update, disabled, label, itemLabel, minimum, child
       {label !== "问答" && <button type="button" className="secondary-button" disabled={value.items.length >= 12}
         onClick={() => update({ items: [...value.items, ""] })}>添加{itemLabel}</button>}
       {children}
-      <label>截止时间（本地时间，可留空）
-        <input className="text-input" type="datetime-local" value={value.closesAt} onChange={(event) => update({ closesAt: event.target.value })} />
+      <label>{closesAtLabel}
+        <input className="text-input" type="datetime-local" required={closesAtRequired} value={value.closesAt} onChange={(event) => update({ closesAt: event.target.value })} />
       </label>
       <label className="special-checkbox">
         <input type="checkbox" checked={value.allowChange} onChange={(event) => update({ allowChange: event.target.checked })} />

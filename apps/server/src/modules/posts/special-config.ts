@@ -17,10 +17,16 @@ function integer(value: unknown, label: string, min: number, max: number) {
   return value;
 }
 
-function time(value: unknown, required = false) {
-  if (value === undefined && !required) return null;
+function time(value: unknown, label: string, required = false) {
+  if (value === undefined) {
+    if (required) throw new BadRequestException(`请填写${label}`);
+    return null;
+  }
+  if (required && (value === null || (typeof value === "string" && !value.trim()))) {
+    throw new BadRequestException(`请填写${label}`);
+  }
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))) {
-    throw new BadRequestException("活动时间必须使用带时区的 ISO 时间");
+    throw new BadRequestException(`${label}必须使用带时区的 ISO 时间`);
   }
   return new Date(value);
 }
@@ -38,8 +44,8 @@ export function parseSpecial(type: string, input: unknown) {
     return null;
   }
   const props = type === "QNA" && input === undefined ? {} : object(input);
-  const startsAt = time(props.startsAt, type === "PREDICTION");
-  const endsAt = time(props.endsAt, type === "LOTTERY" || type === "PREDICTION");
+  const startsAt = time(props.startsAt, "开始时间", type === "PREDICTION");
+  const endsAt = time(props.endsAt, "截止时间", type === "LOTTERY" || type === "PREDICTION");
   if (endsAt && (endsAt <= new Date() || (startsAt && endsAt <= startsAt))) throw new BadRequestException("结束时间必须晚于当前时间及开始时间");
   const allowChange = typeof props.allowChange === "boolean" ? props.allowChange : undefined;
   const resultsVisibility = props.resultsVisibility === "AFTER_CLOSE" || props.resultsVisibility === "AFTER_PARTICIPATION"

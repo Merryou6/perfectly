@@ -6,6 +6,7 @@ import type {
 import { createFixtures } from "../../src/mocks/fixtures";
 import { createMockTransport } from "../../src/mocks/transport";
 import { createRequest, type TransportRequest } from "../../src/services/transport";
+import { initialSpecialDraft, lotteryInput, pollInput, predictionInput, qaInput, scoreInput } from "../../src/components/special-posts/DraftFields";
 
 function setup() {
   const state = createFixtures();
@@ -106,6 +107,26 @@ test("prediction accepts older creation payloads and validates its time window",
   await write("POST", "/posts", { ...input, typeConfig: { ...typeConfig, opensAt } });
   await assert.rejects(write("POST", "/posts", { ...input, typeConfig: { ...typeConfig, opensAt: typeConfig.closesAt } }),
     { statusCode: 400 });
+  await assert.rejects(write("POST", "/posts", { ...input, typeConfig: { ...typeConfig, closesAt: null } }),
+    { statusCode: 400, message: "请填写竞猜截止时间" });
+  await write("POST", "/posts", { ...content, postType: "QA",
+    typeConfig: { topic: "从哪站下车", closesAt: null, allowChange: false, answerMode: "SINGLE" } });
+});
+
+test("draft serializers require deadlines for prediction and lottery while allowing blank deadlines for poll, score and qa", () => {
+  const base = { ...initialSpecialDraft(2), topic: "活动主题", items: ["甲", "乙"] };
+  const target = new Date(Date.now() + 3600_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const future = `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}T${pad(target.getHours())}:${pad(target.getMinutes())}`;
+  assert.equal(pollInput(base).typeConfig.closesAt, null);
+  assert.equal(scoreInput(base).typeConfig.closesAt, null);
+  assert.equal(qaInput(base).typeConfig.closesAt, null);
+  assert.throws(() => predictionInput(base), { message: "请填写竞猜截止时间" });
+  const prediction = predictionInput({ ...base, opensAt: "", closesAt: future });
+  assert.equal(prediction.postType, "PREDICTION");
+  assert.equal(prediction.typeConfig.opensAt, null);
+  assert.ok(prediction.typeConfig.closesAt);
+  assert.throws(() => lotteryInput({ ...base, prize: "手册", eligibility: "登录用户" }), { message: "请填写抽奖报名截止时间" });
 });
 
 test("lottery results and notifications belong to entrants and cancelled activities reject entries", async () => {
@@ -114,6 +135,9 @@ test("lottery results and notifications belong to entrants and cancelled activit
   const lottery = await write<Post>("POST", "/posts", { ...content, postType: "LOTTERY",
     typeConfig: { topic: "手册", prize: "路线手册", winnerCount: 1, minParticipants: 1, eligibility: "登录用户",
       allowChange: false, closesAt: new Date(Date.now() + 60_000).toISOString() } });
+  await assert.rejects(write("POST", "/posts", { ...content, postType: "LOTTERY",
+    typeConfig: { topic: "手册", prize: "路线手册", winnerCount: 1, minParticipants: 1, eligibility: "登录用户",
+      allowChange: false, closesAt: null } }), { statusCode: 400, message: "请填写抽奖报名截止时间" });
   const path = `/posts/${lottery.id}/lottery`;
   await write("POST", path, {});
   await write("POST", path, {});

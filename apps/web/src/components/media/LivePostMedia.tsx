@@ -22,19 +22,65 @@ function processingPause(signal: AbortSignal) {
 
 export function useLivePostMedia(communityId: number, purpose: "POST" | "COMMENT" | "CLOUD" | "CHANNEL" = "POST") {
   const [files, setFiles] = useState<ContentAttachment[]>([]);
+  const [previews, setPreviews] = useState<Record<string, string>>({});
   const [phase, setPhase] = useState<"upload" | "process" | null>(null);
   const [error, setError] = useState("");
   const operation = useRef<AbortController>();
+  const previewUrls = useRef<Map<string, string>>(new Map());
+  const cloud = purpose === "CLOUD";
+
+  const revokeAll = () => {
+    for (const url of previewUrls.current.values()) URL.revokeObjectURL(url);
+    previewUrls.current.clear();
+  };
+
+  const revokeUrl = (id: string) => {
+    const url = previewUrls.current.get(id);
+    if (!url) return;
+    URL.revokeObjectURL(url);
+    previewUrls.current.delete(id);
+    setPreviews((current) => {
+      if (!(id in current)) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  };
+
   const clear = () => {
     operation.current?.abort();
     operation.current = undefined;
+    revokeAll();
+    setPreviews({});
     setFiles([]);
     setPhase(null);
     setError("");
   };
+
+  useEffect(() => {
+    const activeIds = new Set(files.map((file) => file.id));
+    const removed: string[] = [];
+    for (const [id, url] of previewUrls.current.entries()) {
+      if (!activeIds.has(id)) {
+        URL.revokeObjectURL(url);
+        previewUrls.current.delete(id);
+        removed.push(id);
+      }
+    }
+    if (removed.length) {
+      setPreviews((current) => {
+        if (!removed.some((id) => id in current)) return current;
+        const next = { ...current };
+        for (const id of removed) delete next[id];
+        return next;
+      });
+    }
+  }, [files]);
+
   useEffect(() => () => {
     operation.current?.abort();
     operation.current = undefined;
+    revokeAll();
   }, []);
 
   const upload = async (inputs: File[], doodle?: { reusable: boolean; originalId?: string }) => {
@@ -78,7 +124,16 @@ export function useLivePostMedia(communityId: number, purpose: "POST" | "COMMENT
           checkSession();
           if (file.status !== "READY") throw new Error(file.error || "处理未完成，请重试");
           if (!["PUBLISHED", "PENDING"].includes(file.reviewStatus)) throw new Error("文件未通过审核");
-          if (!signal.aborted) setFiles((current) => [...current, file]);
+          if (!signal.aborted) {
+            if (!cloud && (file.kind === "IMAGE" || file.kind === "AUDIO" || file.kind === "VIDEO")) {
+              const previous = previewUrls.current.get(file.id);
+              if (previous) URL.revokeObjectURL(previous);
+              const objectUrl = URL.createObjectURL(input);
+              previewUrls.current.set(file.id, objectUrl);
+              setPreviews((current) => ({ ...current, [file.id]: objectUrl }));
+            }
+            setFiles((current) => [...current, file]);
+          }
         } catch (err) {
           if (!signal.aborted) failures.push(`${input.name}：${err instanceof Error ? err.message : "上传失败"}`);
         }
@@ -88,21 +143,139 @@ export function useLivePostMedia(communityId: number, purpose: "POST" | "COMMENT
       if (operation.current === controller) { operation.current = undefined; setPhase(null); }
     }
   };
-  return { files, setFiles, phase, error, upload, clear, communityId, cloud: purpose === "CLOUD", channel: purpose === "CHANNEL", remove: (id: string) => setFiles((current) => current.filter((file) => file.id !== id)) };
+
+  const remove = (id: string) => {
+    revokeUrl(id);
+    setFiles((current) => current.filter((file) => file.id !== id));
+  };
+
+  return { files, setFiles, previews, phase, error, upload, clear, communityId, cloud, channel: purpose === "CHANNEL", remove };
+}
+
+export interface ImagePreviewDialogProps {
+  open: boolean;
+  src: string;
+  alt: string;
+  onClose: () => void;
+}
+
+export function ImagePreviewDialog({ open, src, alt, onClose }: ImagePreviewDialogProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!open || !src || !element) return;
+    if (!element.open) element.showModal();
+    return () => {
+      if (element.open) element.close();
+    };
+  }, [open, src]);
+
+  if (!open || !src) return null;
+
+  return (
+    <dialog
+      ref={dialog}
+      className="media-dialog media-dialog--interactive"
+      aria-label="图片预览"
+      onClose={onClose}
+      onCancel={(event) => { event.stopPropagation(); }}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
+    >
+      <div className="media-dialog__body">
+        <div className="media-dialog__bar">
+          {alt ? <span className="media-dialog__caption">{alt}</span> : <span />}
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={(event) => {
+              event.stopPropagation();
+              dialog.current?.close();
+            }}
+          >
+            关闭大图
+          </button>
+        </div>
+        <img src={src} alt={alt} />
+      </div>
+    </dialog>
+  );
+}
+
+function LiveMediaPreview({ file, src, compact = false }: { file: ContentAttachment; src: string | null; compact?: boolean }) {
+  const [playbackError, setPlaybackError] = useState(false);
+  const [zoom, setZoom] = useState(false);
+
+  useEffect(() => {
+    setPlaybackError(false);
+    setZoom(false);
+  }, [src]);
+
+  if (!src) return compact ? null : <p className="muted">{file.name} · 暂不可查看</p>;
+
+  if (file.kind === "IMAGE") {
+    if (playbackError) {
+      return <p className="muted" role="status">无法显示此图片，可尝试<a href={src} download={file.name}>下载原文件</a>。</p>;
+    }
+    return <>
+      <button
+        type="button"
+        className={compact ? "attachment-image-button attachment-image-button--compact" : "attachment-image-button live-attachment-image-button"}
+        aria-label={`查看大图 ${file.name}`}
+        onClick={() => setZoom(true)}
+      >
+        <img
+          className={compact ? undefined : "live-post-attachment"}
+          src={src}
+          alt={file.name}
+          loading="lazy"
+          onError={() => setPlaybackError(true)}
+          onLoad={() => setPlaybackError(false)}
+        />
+      </button>
+      <ImagePreviewDialog open={zoom} src={src} alt={file.name} onClose={() => setZoom(false)} />
+    </>;
+  }
+
+  if (file.kind === "VIDEO") {
+    return <>
+      <video
+        className={compact ? "attachment-video attachment-video--compact" : "live-post-attachment"}
+        src={src}
+        aria-label={file.name}
+        controls
+        playsInline
+        preload="metadata"
+        onError={() => setPlaybackError(true)}
+        onLoadedMetadata={() => setPlaybackError(false)}
+      />
+      {playbackError ? <p className="muted" role="status">无法播放此视频，可尝试<a href={src} download={file.name}>下载原文件</a>。</p> : null}
+    </>;
+  }
+
+  if (file.kind === "AUDIO") {
+    return <>
+      <audio
+        className={compact ? "attachment-audio" : "live-post-attachment"}
+        src={src}
+        aria-label={file.name}
+        controls
+        preload="metadata"
+        onError={() => setPlaybackError(true)}
+        onLoadedMetadata={() => setPlaybackError(false)}
+      />
+      {playbackError ? <p className="muted" role="status">无法播放此语音，可尝试<a href={src} download={file.name}>下载原文件</a>。</p> : null}
+    </>;
+  }
+
+  return compact ? null : <a href={src}>{file.name}</a>;
 }
 
 export function LiveAttachment({ file }: { file: ContentAttachment }) {
-  const [playbackError, setPlaybackError] = useState(false);
-  const src = mediaUrl(__API_BASE__, file);
-  if (!src) return <p className="muted">{file.name} · 暂不可查看</p>;
-  if (file.kind === "IMAGE") return <img className="live-post-attachment" src={src} alt={file.name} loading="lazy" />;
-  if (file.kind === "VIDEO") return <video className="live-post-attachment" src={src} aria-label={file.name} controls playsInline preload="metadata" />;
-  if (file.kind === "AUDIO") return <>
-    <audio className="live-post-attachment" src={src} aria-label={file.name} controls preload="metadata"
-      onError={() => setPlaybackError(true)} onLoadedMetadata={() => setPlaybackError(false)} />
-    {playbackError ? <p className="muted" role="status">无法播放此语音，可尝试<a href={src} download={file.name}>下载原文件</a>。</p> : null}
-  </>;
-  return <a href={src}>{file.name}</a>;
+  return <LiveMediaPreview file={file} src={mediaUrl(__API_BASE__, file)} />;
 }
 
 export function LiveAttachmentEditor({ media, disabled, enableTools = false }: {
@@ -141,6 +314,7 @@ export function LiveAttachmentEditor({ media, disabled, enableTools = false }: {
             : <button type="button" className="secondary-button" disabled={disabled || media.phase !== null}
               onClick={() => media.remove(file.id)} aria-label={`移除 ${file.name}`}>移除</button>}
         </div>
+        {!media.cloud ? <LiveMediaPreview file={file} src={media.previews[file.id] ?? mediaUrl(__API_BASE__, file)} compact /> : null}
       </li>)}
     </ol> : null}
   </section>;
