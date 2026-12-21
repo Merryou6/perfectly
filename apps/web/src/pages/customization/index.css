@@ -13,7 +13,7 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 16px;
-  padding: 13px 0;
+  padding: 16px 0;
   border-top: 0.5px solid var(--sep);
 }
 
@@ -39,8 +39,8 @@
 
 .ranking-table-wrap {
   max-width: 100%;
-  margin-top: 12px;
-  padding: 4px 16px 6px;
+  margin-top: 16px;
+  padding: 4px 16px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   border-radius: var(--r-group);
@@ -56,7 +56,7 @@
 
 .ranking-table th,
 .ranking-table td {
-  padding: 12px 10px;
+  padding: 8px;
   border-bottom: 0.5px solid var(--sep);
   color: var(--label);
   text-align: left;

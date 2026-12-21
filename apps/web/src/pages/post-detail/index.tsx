@@ -147,13 +147,13 @@ function PostDetail({ id, token, own = false, showComments = false }: {
     <PageFrame className="detail-page">
       <View className="detail-topbar">
         <View className="detail-topbar__inner">
-          <button type="button" className="detail-nav-btn lg-glass" onClick={backOrHome} aria-label="返回">
+          <button type="button" className="detail-nav-btn raised-surface" onClick={backOrHome} aria-label="返回">
             <ArrowLeft size={17} aria-hidden="true" />
             <span className="detail-btn-label">返回</span>
           </button>
           <Text className="detail-topbar__title">帖子详情</Text>
           {post && canEdit ? (
-            <View className="detail-actions lg-glass">
+            <View className="detail-actions raised-surface">
               <button
                 type="button"
                 className="detail-action-btn"

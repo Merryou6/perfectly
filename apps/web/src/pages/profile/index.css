@@ -1,5 +1,5 @@
 .profile-page {
-  padding: 24px 20px 64px;
+  padding: 24px 24px 64px;
 }
 
 .profile-topbar,
@@ -11,17 +11,17 @@
 .profile-topbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
-.profile-back.lg-glass {
-  background: var(--g-bg);
+.profile-back.raised-surface {
+  background: var(--bg-elevated);
   color: var(--label);
 }
 
-.profile-back.lg-glass:hover:not(:disabled) {
-  background: var(--g-bg-strong);
+.profile-back.raised-surface:hover:not(:disabled) {
+  background: var(--fill);
 }
 
 .profile-topbar h1,
@@ -53,7 +53,7 @@
 }
 
 .profile-panel h2 {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
   font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -118,13 +118,6 @@
   margin: 2px 0 0;
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .profile-back.lg-glass,
-  .profile-back.lg-glass:hover:not(:disabled) {
-    background: var(--bg-elevated);
-  }
-}
-
 @media (max-width: 720px) {
   .profile-identity {
     flex-wrap: wrap;
@@ -139,7 +132,7 @@
 
 @media (max-width: 640px) {
   .profile-page {
-    padding: 16px 14px 48px;
+    padding: 16px 16px 48px;
   }
 
   .profile-topbar {
@@ -156,8 +149,7 @@
   }
 
   .profile-panel {
-    padding: 18px 16px;
-    border-radius: 20px;
+    padding: 16px;
   }
 
   .profile-identity__actions .secondary-button {

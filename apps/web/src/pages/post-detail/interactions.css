@@ -761,8 +761,6 @@ button.comment-author__name:hover:not(:disabled) {
   .post-comments > .interaction-heading {
     margin: 0 4px 10px;
   }
-
-  /* Floating Liquid Glass bottom comment bar on mobile */
   .comment-action-bar:not(.comment-action-bar--inline) {
     position: fixed;
     left: 16px;
@@ -770,25 +768,12 @@ button.comment-author__name:hover:not(:disabled) {
     bottom: max(16px, env(safe-area-inset-bottom));
     z-index: 35;
     display: flex;
-    height: 54px;
-    padding: 5px 5px 5px 20px;
-    border-radius: var(--r-ctl);
-    background: var(--g-bg-strong);
-    -webkit-backdrop-filter: var(--g-blur);
-    backdrop-filter: var(--g-blur);
-    box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow);
-    isolation: isolate;
-  }
-
-  .comment-action-bar:not(.comment-action-bar--inline)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    border-radius: inherit;
-    pointer-events: none;
-    box-shadow: inset 1px 1.2px 0 -0.4px var(--g-hi), inset -1px -1px 0 -0.5px var(--g-lo),
-      inset 0 0 0 0.5px rgba(255, 255, 255, 0.28);
+    height: 56px;
+    padding: 4px 8px 4px 16px;
+    border-radius: var(--r-group);
+    background: var(--bg-elevated);
+    box-shadow: var(--float-shadow);
+    border: 1px solid var(--sep);
   }
 
   .comment-action-bar:not(.comment-action-bar--inline) .comment-compose-trigger {
@@ -868,13 +853,5 @@ button.comment-author__name:hover:not(:disabled) {
 
   .post-comments .comment-ops .comment-action-btn {
     min-height: 36px;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .comment-action-bar:not(.comment-action-bar--inline) {
-    background: var(--bg-elevated);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }

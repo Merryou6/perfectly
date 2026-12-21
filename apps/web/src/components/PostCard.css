@@ -53,7 +53,6 @@
   flex-wrap: wrap;
   min-width: 0;
   color: var(--label-3);
-  font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.015em;
   line-height: 1.3;
@@ -110,7 +109,6 @@
   background: var(--fill-2);
   box-shadow: inset 0 0 0 0.5px var(--sep-strong);
   color: var(--label-2);
-  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
   line-height: 1;
@@ -183,7 +181,6 @@
   gap: 6px 12px;
   margin-top: 9px;
   color: var(--label-2);
-  font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.015em;
   line-height: 1.35;
@@ -209,7 +206,6 @@
 }
 
 .post-card__tags .post-tag {
-  font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.015em;
   color: var(--label-3);

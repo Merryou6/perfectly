@@ -47,12 +47,12 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
 
   return (
     <View className="app-header">
-      <View className="app-header__mob-dock lg-glass" aria-hidden="true" />
+      <View className="app-header__mob-dock raised-surface" aria-hidden="true" />
       <View className="app-header__topbar">
         <View className="app-header__topbar-inner">
-          <View className="brand" onClick={openHome}>
+          <button type="button" className="brand" aria-label="Perfectly 首页" onClick={openHome}>
             <Text className="brand__name">Perfectly</Text>
-          </View>
+          </button>
 
           <form role="search" className="app-header__search-form" onSubmit={submitSearch}>
             <input
@@ -97,7 +97,6 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
                 onClick={() => void Taro.navigateTo({ url: PLATFORM_MANAGEMENT_PATH })}
               >
                 <Shield size={17} aria-hidden="true" />
-                <span className="app-header__row-label" aria-hidden="true">平台管理</span>
               </button>
             ) : null}
             <button

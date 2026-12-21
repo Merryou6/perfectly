@@ -1,8 +1,6 @@
 .card-editor-page {
   min-height: 100vh;
 }
-
-/* Floating Liquid Glass topbar aligned with the editor grid */
 .card-editor-topbar {
   position: sticky;
   top: 0;
@@ -10,23 +8,13 @@
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   width: 100%;
-  min-height: 68px;
+  min-height: 64px;
   margin: 0;
-  padding: 12px max(20px, calc((100% - 1220px) / 2));
-  border-bottom: 0.5px solid var(--g-edge);
-  background: var(--g-bg);
-  -webkit-backdrop-filter: var(--g-blur);
-  backdrop-filter: var(--g-blur);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .card-editor-topbar {
-    background: var(--bg-elevated);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
+  padding: 8px max(24px, calc((100% - 1220px) / 2));
+  border-bottom: 1px solid var(--sep);
+  background: var(--bg-elevated);
 }
 
 .card-editor-topbar__copy {

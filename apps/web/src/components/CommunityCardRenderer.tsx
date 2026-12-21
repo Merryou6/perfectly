@@ -3,7 +3,7 @@ import {
   ArrowUpRight,
   Hash,
   Megaphone,
-  Sparkles,
+  PanelsTopLeft,
   Users,
 } from "lucide-react";
 import type {
@@ -133,7 +133,7 @@ function renderIcon(card: CommunityCard) {
   if (card.type === "notice") return <Megaphone size={17} />;
   if (card.type === "stats") return <Users size={17} />;
   if (card.type === "action") return <ArrowUpRight size={17} />;
-  return <Sparkles size={17} />;
+  return <PanelsTopLeft size={17} />;
 }
 
 function cardKicker(card: CommunityCard) {

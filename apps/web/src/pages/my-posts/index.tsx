@@ -26,7 +26,7 @@ export default function MyPostsPage() {
     <PageFrame className="my-posts-page">
       <main className="post-list-page">
         <header className="post-list-page__header">
-          <button type="button" className="icon-button lg-glass my-posts-back" aria-label="返回" onClick={backOrHome}>
+          <button type="button" className="icon-button raised-surface my-posts-back" aria-label="返回" onClick={backOrHome}>
             <ArrowLeft size={18} aria-hidden="true" />
           </button>
           <h1>我的帖子</h1>

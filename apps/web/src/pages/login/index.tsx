@@ -85,7 +85,7 @@ export default function LoginPage() {
   return (
     <main className="auth-page">
       <div className="auth-topbar">
-        <button type="button" className="icon-button lg-glass auth-back" onClick={backOrHome} disabled={submitting} aria-label="返回">
+        <button type="button" className="icon-button raised-surface auth-back" onClick={backOrHome} disabled={submitting} aria-label="返回">
           <ArrowLeft size={18} aria-hidden="true" />
         </button>
         <div className="auth-brand">
@@ -95,15 +95,10 @@ export default function LoginPage() {
       </div>
 
       <div className="auth-layout">
-        <div className="auth-statement">
-          <p className="auth-statement__title">浏览公开帖子，加入感兴趣的社区。</p>
-        </div>
-
-        <div className="auth-form-wrap lg-panel">
+        <div className="auth-form-wrap">
           {token ? <SessionState allowSwitch /> : (
             <>
-              <div className="auth-tabs" aria-label="账号操作" data-mode={mode}>
-                <span className="auth-tabs__thumb" aria-hidden="true" />
+              <div className="auth-tabs" aria-label="账号操作">
                 <button
                   type="button"
                   className={`auth-tab ${!registering ? "auth-tab--active" : ""}`}
@@ -124,7 +119,7 @@ export default function LoginPage() {
                 </button>
               </div>
 
-              <h1 className="auth-heading__title">{registering ? "创建账号" : "登录 Perfectly"}</h1>
+              <h1 className="auth-heading__title">{registering ? "创建账号" : "登录账号"}</h1>
               {sessionNotice ? <p className="muted auth-notice" role="status">{sessionNotice}</p> : null}
               <form onSubmit={submit} aria-busy={submitting}>
                 <fieldset className="auth-form" disabled={submitting}>

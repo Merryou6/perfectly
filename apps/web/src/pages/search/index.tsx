@@ -30,7 +30,7 @@ export default function SearchPage() {
     <PageFrame className="search-page">
       <main className="post-list-page">
         <header className="post-list-page__header">
-          <button type="button" className="icon-button lg-glass search-back" aria-label="返回" onClick={backOrHome}>
+          <button type="button" className="icon-button raised-surface search-back" aria-label="返回" onClick={backOrHome}>
             <ArrowLeft size={18} aria-hidden="true" />
           </button>
           <h1>检索帖子</h1>

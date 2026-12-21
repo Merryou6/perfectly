@@ -25,12 +25,8 @@
   }
 }
 .community-hero.community-theme {
-  color: var(--community-theme-ink);
+  color: var(--label);
   border: 0;
   border-top: 3px solid var(--community-theme-accent, var(--accent));
   border-radius: 0;
-}
-.community-theme .community-hero__title,
-.community-theme .community-hero__description {
-  color: var(--community-theme-ink);
 }

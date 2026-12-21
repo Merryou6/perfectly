@@ -1,9 +1,3 @@
-/* =====================================================================
-   Feed page — Compact Liquid Glass Community Workbench
-   Fixed glass topbar (--topbar-h) + left grouped glass sidebar (--sidebar-w)
-   + dense 2-col main stream / right Control Center rail.
-   Glass is drawn on ::before so backdrop-filter never traps fixed descendants.
-   ===================================================================== */
 .feed-shell {
   width: 100%;
   min-height: 100vh;
@@ -12,44 +6,19 @@
 .feed-layout {
   display: block;
 }
-
-/* Desktop left floating glass sidebar */
 .feed-sidebar {
   position: fixed;
-  top: calc(10px + var(--topbar-h) + 10px);
-  bottom: 10px;
-  left: 10px;
+  top: var(--topbar-h);
+  bottom: 0;
+  left: 0;
   z-index: 30;
   width: var(--sidebar-w);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 10px 12px;
-  border-radius: 22px;
-}
-
-.feed-sidebar::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--g-sheen), var(--g-bg);
-  -webkit-backdrop-filter: var(--g-blur-panel);
-  backdrop-filter: var(--g-blur-panel);
-  box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow);
-  pointer-events: none;
-}
-
-.feed-sidebar::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  box-shadow: inset 1.5px 1.5px 0 -0.4px var(--g-hi), inset -1px -1px 0 -0.4px var(--g-lo),
-    inset 0 10px 20px -12px rgba(255, 255, 255, 0.9), inset 0 -6px 14px -10px rgba(15, 23, 42, 0.08);
-  pointer-events: none;
+  gap: 16px;
+  padding: 16px;
+  background: var(--bg-elevated);
+  border-right: 1px solid var(--sep);
 }
 
 /* Group 1: "我的" personal links (signed-in only) */
@@ -57,7 +26,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-bottom: 10px;
+  padding-bottom: 16px;
   border-bottom: 0.5px solid var(--sep);
 }
 
@@ -112,7 +81,6 @@
   margin: 0 0 6px;
   padding: 0 8px;
   color: var(--label-3);
-  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.05em;
@@ -172,8 +140,8 @@
 }
 
 .community-nav__item--active .community-nav__mark {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accent-tint-2);
+  color: var(--accent-text);
 }
 
 .community-nav__copy {
@@ -240,7 +208,6 @@
   gap: 6px;
   padding: 4px 8px;
   color: var(--label-3);
-  font-family: var(--font-mono);
   font-size: 11.5px;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
@@ -251,8 +218,8 @@
    ===================================================================== */
 .feed-main {
   min-width: 0;
-  padding-top: calc(10px + var(--topbar-h) + 10px);
-  padding-left: calc(10px + var(--sidebar-w) + 10px);
+  padding-top: calc(var(--topbar-h) + 24px);
+  padding-left: var(--sidebar-w);
 }
 
 .feed-content {
@@ -285,19 +252,18 @@
 /* =====================================================================
    Compact community hero band (2-line header when no photo, 200px rounded banner with photo)
    ===================================================================== */
-.community-hero {
+.feed-content .community-hero {
   position: relative;
   isolation: isolate;
-  margin-bottom: 12px;
-  padding: 14px 18px;
-  border-radius: 20px;
+  margin-bottom: 8px;
+  padding: 16px 24px;
+  border-radius: var(--r-card);
   background: var(--bg-elevated);
-  box-shadow: 0 0 0 0.5px var(--sep);
   overflow: hidden;
 }
 
 .feed-content .community-hero.community-theme {
-  border-radius: 20px;
+  border-radius: var(--r-card);
 }
 
 .community-hero__inner {
@@ -306,7 +272,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 20px;
+  gap: 8px 16px;
   flex-wrap: wrap;
   width: 100%;
 }
@@ -350,7 +316,6 @@
   flex-wrap: wrap;
   align-items: center;
   color: var(--label-2);
-  font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.015em;
   font-variant-numeric: tabular-nums;
@@ -445,7 +410,7 @@
   min-height: 200px;
   padding: 24px 22px 18px;
   border-radius: 20px;
-  background: #8b94a3;
+  background: #676767;
   box-shadow: none;
 }
 
@@ -488,10 +453,6 @@
   background: rgba(255, 255, 255, 0.2);
   color: #ffffff;
 }
-
-/* =====================================================================
-   2-column workbench: stream + sticky Control Center rail
-   ===================================================================== */
 .feed-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -506,23 +467,21 @@
 .feed-rail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 @media (min-width: 1100px) {
   .feed-columns--with-rail {
     grid-template-columns: minmax(0, 1fr) 312px;
-    gap: 18px;
+    gap: 16px;
     align-items: start;
   }
 
   .feed-rail {
     position: sticky;
-    top: calc(10px + var(--topbar-h) + 10px);
+    top: calc(var(--topbar-h) + 16px);
   }
 }
-
-/* 2-col macOS Control Center tiles in right rail */
 .community-hero__tools {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -589,20 +548,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* =====================================================================
-   Merged sticky toolbar: glass section filter + compact compose pill
-   ===================================================================== */
 .feed-toolbar {
   position: sticky;
-  top: calc(10px + var(--topbar-h) + 10px);
+  top: var(--topbar-h);
   z-index: 25;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 8px;
   pointer-events: none;
+  padding: 8px 0;
+  background: var(--bg);
 }
 
 .feed-toolbar > * {
@@ -616,15 +573,11 @@
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
-  padding: 3px;
+  padding: 4px;
   border-radius: var(--r-ctl);
-  background: var(--g-sheen), var(--g-bg);
-  -webkit-backdrop-filter: var(--g-blur);
-  backdrop-filter: var(--g-blur);
-  box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow),
-    inset 1.5px 1.5px 0 -0.4px var(--g-hi), inset -1px -1px 0 -0.4px var(--g-lo),
-    inset 0 10px 20px -12px rgba(255, 255, 255, 0.9), inset 0 -6px 14px -10px rgba(15, 23, 42, 0.08);
+  background: var(--bg-elevated);
   scrollbar-width: none;
+  border: 1px solid var(--sep);
 }
 
 .section-filter::-webkit-scrollbar {
@@ -654,10 +607,9 @@
 }
 
 .section-filter__item[aria-current="true"] {
-  background: var(--bg-elevated);
-  color: var(--label);
+  background: var(--accent-tint);
+  color: var(--accent-text);
   font-weight: 600;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
 }
 
 .compose-prompt {
@@ -668,11 +620,11 @@
   min-height: 38px;
   max-width: 100%;
   margin: 0;
-  padding: 0 14px 0 6px;
+  padding: 0 16px 0 8px;
   border: 0;
   border-radius: var(--r-ctl);
   background: var(--bg-elevated);
-  box-shadow: 0 0 0 0.5px var(--sep), 0 2px 8px -4px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 0 0 1px var(--sep);
   text-align: left;
   cursor: pointer;
   transition: background-color 0.2s, transform 0.35s var(--spring);
@@ -782,7 +734,6 @@
   border-radius: 16px;
   background: transparent;
   color: var(--label-2);
-  font-family: var(--font-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -880,14 +831,11 @@
   .feed-sidebar {
     position: static;
     width: 100%;
-    gap: 6px;
-    padding: calc(10px + var(--topbar-h) + 8px) 20px 6px;
+    gap: 8px;
+    padding: calc(var(--topbar-h) + 16px) 24px 0;
     border-radius: 0;
-  }
-
-  .feed-sidebar::before,
-  .feed-sidebar::after {
-    display: none;
+    background: transparent;
+    border-right: 0;
   }
 
   .sidebar-personal {
@@ -963,7 +911,6 @@
     min-height: 44px;
     padding: 5px 10px 5px 6px;
     background: var(--accent-tint);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 30%, transparent);
   }
 
   .community-directory-footer {
@@ -977,13 +924,13 @@
   }
 
   .feed-main {
-    padding-top: 6px;
+    padding-top: 8px;
     padding-left: 0;
   }
 
   .feed-content {
     max-width: 820px;
-    padding: 0 20px 80px;
+    padding: 0 24px 80px;
   }
 
   .feed-content--state {
@@ -996,7 +943,7 @@
    ===================================================================== */
 @media (max-width: 640px) {
   .feed-sidebar {
-    padding: 60px 16px 4px;
+    padding: calc(var(--topbar-h) + 8px) 16px 0;
   }
 
   .feed-sidebar__eyebrow {
@@ -1025,13 +972,13 @@
 
   .feed-content {
     max-width: none;
-    padding: 0 16px 116px;
+    padding: 0 16px calc(112px + env(safe-area-inset-bottom));
   }
 
   .community-hero {
     margin-bottom: 8px;
-    padding: 12px 14px;
-    border-radius: 18px;
+    padding: 16px;
+    border-radius: var(--r-card);
   }
 
   .community-hero:has(> img.community-theme__background) {
@@ -1081,7 +1028,7 @@
   }
 
   .feed-toolbar {
-    top: 56px;
+    top: var(--topbar-h);
     flex-wrap: wrap;
     gap: 8px;
   }
@@ -1103,20 +1050,7 @@
   }
 
   .post-list .post-card {
-    padding: 14px 15px;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .feed-sidebar::before,
-  .section-filter {
-    background: var(--bg-elevated);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  .feed-sidebar::after {
-    display: none;
+    padding: 16px;
   }
 }
 

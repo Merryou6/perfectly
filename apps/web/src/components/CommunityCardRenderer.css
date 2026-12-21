@@ -179,7 +179,6 @@
 
 .page-card__kicker {
   color: var(--label-3);
-  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.04em;
@@ -247,7 +246,6 @@
   display: block;
   margin-top: 3px;
   color: var(--label-2);
-  font-family: var(--font-mono);
   font-size: 11.5px;
   letter-spacing: 0.02em;
 }

@@ -1,6 +1,6 @@
 .auth-page {
   min-height: 100vh;
-  padding: 20px 24px 48px;
+  padding: 16px 24px 48px;
   background: var(--bg);
 }
 
@@ -12,13 +12,13 @@
   margin: 0 auto;
 }
 
-.auth-back.lg-glass {
-  background: var(--g-bg);
+.auth-back.raised-surface {
+  background: var(--bg-elevated);
   color: var(--label);
 }
 
-.auth-back.lg-glass:hover:not(:disabled) {
-  background: var(--g-bg-strong);
+.auth-back.raised-surface:hover:not(:disabled) {
+  background: var(--fill);
 }
 
 .auth-brand {
@@ -36,16 +36,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
   width: min(560px, 100%);
-  min-height: calc(100vh - 112px);
   margin: 0 auto;
-  padding: 28px 0 40px;
-}
-
-.auth-statement {
-  max-width: 560px;
-  text-align: center;
+  padding: clamp(32px, 9vh, 96px) 0 32px;
 }
 
 .auth-statement__title {
@@ -61,14 +54,10 @@
 
 .auth-form-wrap {
   width: min(440px, 100%);
-  padding: 28px 30px 30px;
-  border-radius: 28px;
+  padding: 32px;
+  border-radius: var(--r-card);
   animation: lg-rise 0.42s var(--ease) both;
-}
-
-.auth-form-wrap > * {
-  position: relative;
-  z-index: 3;
+  background: var(--bg-elevated);
 }
 
 .auth-tabs {
@@ -81,34 +70,14 @@
   background: var(--fill);
 }
 
-.auth-tabs__thumb {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc((100% - 6px) / 2);
-  border-radius: var(--r-ctl);
-  background: var(--bg-elevated);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
-  transform: translateX(0);
-  transition: transform 0.5s var(--spring);
-  pointer-events: none;
-}
-
-.auth-tabs[data-mode="register"] .auth-tabs__thumb {
-  transform: translateX(100%);
-}
-
 .auth-tab {
-  position: relative;
-  z-index: 1;
   min-width: 44px;
-  height: 36px;
+  height: 40px;
   padding: 0 12px;
   border: 0;
   border-radius: var(--r-ctl);
   background: transparent;
-  color: var(--label);
+  color: var(--label-2);
   font-size: 14px;
   font-weight: 500;
   line-height: 1;
@@ -169,13 +138,6 @@
   min-height: 36px;
   padding: 0 12px;
   font-size: 14px;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .auth-back.lg-glass,
-  .auth-back.lg-glass:hover:not(:disabled) {
-    background: var(--bg-elevated);
-  }
 }
 
 @media (max-width: 640px) {

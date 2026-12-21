@@ -314,7 +314,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   return (
     <PageFrame className="publish-page">
       <View className="publish-topbar">
-        <button type="button" className="icon-button lg-glass publish-topbar__close" onClick={backOrHome} aria-label="返回">
+        <button type="button" className="icon-button raised-surface publish-topbar__close" onClick={backOrHome} aria-label="返回">
           <X size={18} aria-hidden="true" />
         </button>
         <View className="publish-topbar__heading">
@@ -498,7 +498,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                   {error ? <View className="form-error publish-error" role="alert">{error}</View> : null}
                 </View>
 
-                <View className="publish-footer lg-glass">
+                <View className="publish-footer raised-surface">
                   <View className="publish-footer__tools">
                     {showMediaTools ? (
                       <button

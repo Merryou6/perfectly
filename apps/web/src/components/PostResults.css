@@ -1,5 +1,5 @@
 .post-results {
-  margin-top: 20px;
+  margin-top: 24px;
 }
 
 .post-results__count {
@@ -11,7 +11,7 @@
 
 .post-results__list {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   margin: 0 0 16px;
   padding: 0;
   list-style: none;
@@ -31,7 +31,7 @@
 .post-list-page__header {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   padding: 24px 0 8px;
 }
 

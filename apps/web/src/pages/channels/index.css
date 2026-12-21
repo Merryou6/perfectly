@@ -282,41 +282,19 @@
   font-weight: 500;
 }
 
-/* Floating Liquid Glass bottom composer bar (inputs inside stay solid) */
 .channel-compose {
   position: sticky;
   bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 15;
-  isolation: isolate;
   display: grid;
   align-content: start;
-  gap: 10px;
-  margin: 8px 14px 0;
-  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
-  border: 0;
+  gap: 8px;
+  margin: 8px 16px 0;
+  padding: 16px;
+  border: 1px solid var(--sep);
   border-radius: var(--r-card);
-  background: var(--g-bg);
-  -webkit-backdrop-filter: var(--g-blur);
-  backdrop-filter: var(--g-blur);
-  box-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow);
-}
-
-.channel-compose::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  pointer-events: none;
-  box-shadow: inset 1px 1.2px 0 -0.4px var(--g-hi),
-    inset -1px -1px 0 -0.5px var(--g-lo),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.28);
-}
-
-.channel-compose > * {
-  position: relative;
-  z-index: 3;
-  min-width: 0;
+  background: var(--bg-elevated);
+  box-shadow: var(--float-shadow);
 }
 
 .channel-compose .management-field,
@@ -373,14 +351,6 @@
 
 .channel-compose > .secondary-button {
   justify-self: end;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .channel-compose {
-    background: var(--bg-elevated);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 
 @media (max-width: 768px) {

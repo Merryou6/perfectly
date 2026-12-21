@@ -3,40 +3,22 @@
   padding-bottom: 72px;
   background: var(--bg);
 }
-
-/* Sticky floating glass topbar with iOS 26 scroll-edge fade */
 .detail-topbar {
   position: sticky;
   top: 0;
   z-index: 30;
   width: 100%;
-  padding: 12px 0;
-}
-
-.detail-topbar::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 -18px 0;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--bg) 94%, transparent),
-    color-mix(in srgb, var(--bg) 72%, transparent) 55%,
-    color-mix(in srgb, var(--bg) 0%, transparent)
-  );
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  -webkit-mask-image: linear-gradient(#000 58%, transparent);
-  mask-image: linear-gradient(#000 58%, transparent);
+  padding: 8px 0;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--sep);
 }
 
 .detail-topbar__inner {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 12px;
-  width: min(920px, calc(100% - 40px));
+  gap: 8px;
+  width: min(920px, calc(100% - 48px));
   margin: 0 auto;
 }
 
@@ -79,7 +61,7 @@
 }
 
 .detail-nav-btn:hover:not(:disabled) {
-  background: var(--g-bg-strong);
+  background: var(--fill);
 }
 
 .detail-nav-btn:active:not(:disabled) {
@@ -164,7 +146,6 @@
   gap: 6px;
   margin-bottom: 12px;
   color: var(--label-2);
-  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -184,7 +165,6 @@
   display: block;
   margin: 0 0 20px;
   color: var(--label);
-  font-family: var(--font-display);
   font-size: 38px;
   font-weight: 700;
   line-height: 1.18;
@@ -228,7 +208,6 @@ button.detail-author__name:hover:not(:disabled) {
 
 .detail-author__meta {
   color: var(--label-2);
-  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.4;
   letter-spacing: 0.02em;
@@ -238,7 +217,6 @@ button.detail-author__name:hover:not(:disabled) {
 
 .detail-date {
   color: var(--label-2);
-  font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
@@ -311,7 +289,9 @@ button.detail-author__name:hover:not(:disabled) {
   }
 
   .detail-topbar {
-    padding: 10px 0;
+    padding: 8px 0;
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--sep);
   }
 
   .detail-topbar__inner {
@@ -380,13 +360,5 @@ button.detail-author__name:hover:not(:disabled) {
   .detail-content {
     font-size: 16.5px;
     line-height: 1.85;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .detail-topbar::before {
-    background: var(--bg);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }

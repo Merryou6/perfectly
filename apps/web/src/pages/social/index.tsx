@@ -37,7 +37,7 @@ function SocialContent({ userId, initialTab }: { userId?: string; initialTab?: s
   return (
     <main className="social-layout">
       <header className="social-heading">
-        <button type="button" className="icon-button lg-glass social-back" onClick={backOrHome} aria-label="返回"><ArrowLeft size={18} aria-hidden="true" /></button>
+        <button type="button" className="icon-button raised-surface social-back" onClick={backOrHome} aria-label="返回"><ArrowLeft size={18} aria-hidden="true" /></button>
         <h1>{viewingProfile ? "公开资料" : "好友与通知"}</h1>
       </header>
       {!viewingProfile ? (

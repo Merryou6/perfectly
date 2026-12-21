@@ -25,7 +25,7 @@ export default function ProfilePage() {
   return (
     <PageFrame className="profile-page">
       <div className="profile-topbar">
-        <button type="button" className="icon-button lg-glass profile-back" onClick={backOrHome} disabled={signingOut} aria-label="返回">
+        <button type="button" className="icon-button raised-surface profile-back" onClick={backOrHome} disabled={signingOut} aria-label="返回">
           <ArrowLeft size={18} aria-hidden="true" />
         </button>
         <h1>个人中心</h1>
