@@ -2,7 +2,7 @@
 
 ## 演示与重置
 
-在仓库根目录用 Node.js 22 和 `pnpm@11.5.1` 安装依赖，执行 `pnpm dev:web:mock`，打开 `http://localhost:10086`。访客可浏览城市漫游，以 `demo` 登录可发帖、评论和参加活动，`momo` 可管理该社区、编辑卡片，`admin` 可进入平台管理。初始密码均为 `demo12345`。从社区首页进入「社区频道」，用两个同源标签页分别登录 `demo` 和 `momo`，可在「河边会客厅」检查双向音频。
+在仓库根目录用 Node.js 22 和 `pnpm@11.5.1` 安装依赖，执行 `pnpm dev:web:mock`，打开 `http://localhost:10087`。访客可浏览城市漫游，以 `demo` 登录可发帖、评论和参加活动，`momo` 可管理该社区、编辑卡片，`admin` 可进入平台管理。初始密码均为 `demo12345`。从社区首页进入「社区频道」，用两个同源标签页分别登录 `demo` 和 `momo`，可在「河边会客厅」检查双向音频。
 
 在当前标签页控制台执行 `await window.perfectlyMock.reset()` 可退出账号，清除模拟业务数据和上传文件，恢复初始场景。录音和语音通话需要浏览器允许麦克风，可在 `localhost` 或 HTTPS 使用。失败注入和逐操作就绪情况见[前端接口就绪表](frontend-api-readiness.md)。
 

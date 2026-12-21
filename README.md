@@ -95,7 +95,9 @@ pnpm dev
 - API: `http://127.0.0.1:3000/api/v1`
 - Health: `http://127.0.0.1:3000/api/v1/health`
 
-H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` 请求及 `/ws` 升级会由 H5 开发服务器代理到 NestJS，因此通过 `localhost`、`127.0.0.1` 或 Taro 输出的本机地址访问时都能正常加载数据。正式构建默认请求同源 `/api/v1`；跨设备语音需 HTTPS，跨网络还应配置并验证 TURN。前后端分域部署时，在构建前设置 `TARO_APP_API_BASE`，并在后端 `WEB_ORIGIN` 中填写允许的 Web 来源，多个来源以逗号分隔。
+H5 推荐通过 `http://localhost:10086` 访问。开发服务器将 `/api/v1` 请求和 `/ws/communities/` 下的频道连接转发给 NestJS，Webpack 热更新使用 `/ws`。频道连接会校验页面来源，`.env.example` 已允许 `http://localhost:10086` 和 `http://127.0.0.1:10086`。如果使用 Taro 输出的局域网地址或更换端口，将页面的协议、主机和端口加入 `.env` 的 `WEB_ORIGIN`，多个来源以逗号分隔，然后重启 API。
+
+正式构建默认请求同源 `/api/v1`。跨设备语音需 HTTPS，跨网络还应配置并验证 TURN。前后端分域部署时，在构建前设置 `TARO_APP_API_BASE`，并在后端 `WEB_ORIGIN` 中填写允许的 Web 来源。
 
 ### 使用 Docker Compose（可选）
 
@@ -124,7 +126,7 @@ H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` �
 
 用户端、社区管理端和平台管理端的模拟演示、51 条故事回归索引、正式 H5 部署步骤和真实联调待办见[前端交付记录](docs/frontend-delivery.md)。
 
-运行 `pnpm dev:web:mock`，打开 `http://localhost:10086`。页面显示“模拟模式”，可直接使用模拟账号浏览、加入社区、发帖和管理卡片。账号、角色、场景注入和数据重置方法见 [前端接口就绪表](docs/frontend-api-readiness.md)。
+运行 `pnpm dev:web:mock`，打开 `http://localhost:10087`。页面显示“模拟模式”，可直接使用模拟账号浏览、加入社区、发帖和管理卡片。真实 H5 使用 `10086`，两种模式可以同时运行。如果之前的模拟服务仍占用 `10086`，先停止该进程，再重新启动开发服务。账号、角色、场景注入和数据重置方法见 [前端接口就绪表](docs/frontend-api-readiness.md)。
 
 打开模拟帖子“城市漫游记录 25”可浏览评论、回复、上传评论图片和提交普通评分，写入结果在当前标签页刷新后可读回。真实模式的评论、回复和评分也已走真实接口；请使用本地数据库或隔离测试服验证。
 

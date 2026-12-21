@@ -1,25 +1,44 @@
+import path from "node:path";
 import type { UserConfigExport } from "@tarojs/cli";
 
-export default {
-  logger: {
-    quiet: false,
-    stats: true,
-  },
-  h5: {
-    devServer: {
-      host: "0.0.0.0",
-      port: Number(process.env.PERFECTLY_WEB_PORT || 10086),
-      allowedHosts: "all",
-      proxy: process.env.TARO_APP_DATA_MODE === "mock" ? {} : {
-        "/api/v1": {
-          target: "http://127.0.0.1:3000",
-          changeOrigin: true,
+export default function createDevConfig(mockMode: boolean): UserConfigExport<"webpack5"> {
+  const port = Number(process.env.PERFECTLY_WEB_PORT || (mockMode ? 10087 : 10086));
+  const mode = mockMode ? "mock" : "real";
+
+  return {
+    logger: {
+      quiet: false,
+      stats: true,
+    },
+    compiler: {
+      type: "webpack5",
+      prebundle: {
+        cacheDir: path.resolve("node_modules/.taro", `h5-${mode}-${port}`),
+      },
+    },
+    h5: {
+      devServer: {
+        host: "0.0.0.0",
+        port,
+        allowedHosts: "all",
+        client: {
+          overlay: {
+            // The browser retries these notifications on the next frame.
+            runtimeErrors: (error) => error.message !== "ResizeObserver loop completed with undelivered notifications.",
+          },
         },
-        "/ws": {
-          target: "http://127.0.0.1:3000",
-          ws: true,
+        proxy: mockMode ? {} : {
+          "/api/v1": {
+            target: "http://127.0.0.1:3000",
+            changeOrigin: true,
+          },
+          // Webpack handles hot reload at /ws.
+          "/ws/communities/": {
+            target: "http://127.0.0.1:3000",
+            ws: true,
+          },
         },
       },
     },
-  },
-} satisfies UserConfigExport<"webpack5">;
+  };
+}
