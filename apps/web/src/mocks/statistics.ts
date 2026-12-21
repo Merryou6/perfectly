@@ -46,7 +46,7 @@ export const statisticsRoutes: MockRoute[] = [
     // 日期已经过自然日校验。用 UTC 序数遍历日期，避免受主机时区影响。
     const first = Date.parse(dateFrom);
     const last = Date.parse(dateTo);
-    if (last - first > 30 * dayMs) throw new MockError(400, "统计范围最多为 31 天");
+    if (last - first > 365 * dayMs) throw new MockError(400, "统计时间范围最长为 366 天");
     const days: StatisticsDay[] = [];
     const groups = new Map<number, ContentStatistics>();
     for (let time = first; time <= last; time += dayMs) {

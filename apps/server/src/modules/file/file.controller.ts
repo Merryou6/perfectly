@@ -9,6 +9,7 @@ import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { FileService } from "./file.service";
+import { sendStoredFile } from "./send-stored-file";
 
 class ListFilesDto extends PaginationQueryDto {
   @Type(() => Number)
@@ -56,7 +57,7 @@ export class FileController {
     res.setHeader("Content-Type", file.mimeType);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "private, no-store");
-    await new Promise<void>((resolve, reject) => res.download(path, file.name, (error) => error ? reject(error) : resolve()));
+    await sendStoredFile(res, path, file.name);
   }
 
   @Get(":id/content")
@@ -66,6 +67,6 @@ export class FileController {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "private, no-store");
     if (file.kind === "FILE") res.attachment(file.name);
-    await new Promise<void>((resolve, reject) => res.sendFile(path, (error) => error ? reject(error) : resolve()));
+    await sendStoredFile(res, path);
   }
 }

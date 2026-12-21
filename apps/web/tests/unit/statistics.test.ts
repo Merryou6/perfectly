@@ -28,7 +28,8 @@ test("statistics enforce scope, date bounds and distinct daily counts", async ()
     (await read("&communityId=2")).days[0].metrics!.activeUsers - 1);
   assert.deepEqual((await read("", "2026-12-02", "2026-12-02")).breakdown.map(({ posts }) => posts), [0, 0]);
   assert.deepEqual((await read("", "2026-12-03", "2026-12-03")).breakdown, []);
-  for (const [from, to] of [["2026-02-30", "2026-03-01"], ["2026-12-03", "2026-12-02"], ["2026-12-01", "2027-01-01"]]) {
+  assert.equal((await read("", "2026-01-01", "2027-01-01")).days.length, 366);
+  for (const [from, to] of [["2026-02-30", "2026-03-01"], ["2026-12-03", "2026-12-02"], ["2026-01-01", "2027-01-02"]]) {
     await assert.rejects(read("", from, to), { statusCode: 400 });
   }
 });

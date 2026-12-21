@@ -5,6 +5,7 @@ import { ChannelHistoryQueryDto } from "./channel-history.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { ChannelService } from "./channel.service";
+import { sendStoredFile } from "../file/send-stored-file";
 
 class ChannelDto {
   @IsOptional()
@@ -108,7 +109,7 @@ export class ChannelController {
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Cache-Control", "private, no-store");
     if (file.kind === "FILE") response.attachment(file.name);
-    await new Promise<void>((resolve, reject) => response.sendFile(path, (error) => error ? reject(error) : resolve()));
+    await sendStoredFile(response, path);
   }
 
   @Post("channels/:id/messages/:messageId/remove")

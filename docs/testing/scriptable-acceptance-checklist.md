@@ -216,8 +216,9 @@
 
 - 新增 `scripts/verify-scriptable-acceptance.mjs`：19 组脚本化验收检查，覆盖 AUTH 边界/锁定/会话、社区审批与成员限制、分区规则、帖子/评论/评分、媒体/云盘/涂鸦、好友通知、频道、主题/字段/排行榜、卡片、回调、敏感词、审核队列、平台统计与越权矩阵。
 - 修复 `apps/web/src/mocks/special-posts.ts` 抽奖 mock 校验：允许可选的 `memberOnly` 字段，修复 `delivery.spec.ts` 3 个视口用例因“帖子类型配置格式无效”失败的问题；修复后 `pnpm test:web:e2e` 91/91 通过。
-- **待修复环境问题（未改动产品代码）**：默认 `UPLOAD_DIR` 指向仓库 `.local/uploads`，路径中的点目录 `.local` 会被 Express `sendFile`/`res.download` 当作 dotfile 拒绝，导致文件下载/内容读取返回 404/500。本次实库测试改用无点目录 `UPLOAD_DIR=/Users/razwu/perfectly/test-uploads` 完成验证；建议后续修复默认上传目录或显式配置 `dotfiles: "allow"`。
-- **待确认差异（未改动产品代码）**：前端 mock 契约/`docs/frontend-mock-contract.md` 写统计日期范围最多 31 天，后端 `admin/service` 实际允许 366 天并返回“统计时间范围最长为 366 天”。本次验收按服务端实际行为（366 天）验证并在此记录，需要产品/前端确认以哪方为准。
+- **已修复（2026-12-21）**：
+  - 默认 `UPLOAD_DIR=.local/uploads` 点目录拒绝下载与缺失文件返 `500` 问题：新增 `apps/server/src/modules/file/send-stored-file.ts`，统一为 `FileController`（`download`/`content`）和 `ChannelController`（`attachment`）启用 `dotfiles: "allow"` + `root: dirname(path)`，并将缺失文件映射为 `NotFoundException("文件不存在")`（HTTP `404` JSON，清理残留 `Content-Type`/`Content-Disposition`）。已通过真实 NestJS/Express 测试 `send-stored-file.spec.ts`。
+  - 统计日期范围口径差异：前端 mock（`apps/web/src/mocks/statistics.ts`）、筛选校验（`StatisticsPanel.tsx`）和 `docs/frontend-mock-contract.md` 均已与后端 `admin.service.ts` 统一为最多 `366` 天（`statistics.test.ts` 与 `statistics.spec.ts` 通过）。
 - **独立审查**：已由独立 subagent 审查脚本，修正了若干“因前置校验提前失败而误通过”的断言（分区必填/类型规则、回调非法操作符、非复用涂鸦 403、公开资料字段白名单等），并补充了频道权限、8 个启用回调上限、非上传者成员删除文件 403、敏感词 BLOCK 记录、统计范围上界与趋势/明细一致性等检查；复审确认 moderate 问题全部关闭，19 组检查全部通过。
 
 ## 四、未纳入本次自动化清单的部分（CUA / 目标环境）

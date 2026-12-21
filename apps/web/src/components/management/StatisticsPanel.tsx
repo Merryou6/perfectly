@@ -38,8 +38,8 @@ export function StatisticsPanel({ communityId }: { communityId?: number }) {
   return <div className="statistics">
     <form className="statistics-filters" onSubmit={(event) => {
       event.preventDefault();
-      if (draft.dateFrom > draft.dateTo || Date.parse(draft.dateTo) - Date.parse(draft.dateFrom) > 30 * 86400000) {
-        setError("请选择起日不晚于止日、最多 31 天的日期范围");
+      if (draft.dateFrom > draft.dateTo || Date.parse(draft.dateTo) - Date.parse(draft.dateFrom) > 365 * 86400000) {
+        setError("请选择起日不晚于止日、最多 366 天的日期范围");
         return;
       }
       setError("");

@@ -128,20 +128,20 @@
 
 ## 6. 核心用例（基础集）
 
-> 以下用例覆盖测试负责人的 P0 职责范围。“实际结果 / 结论”在执行阶段回填，本版统一为“未执行”。接口路径均省略前缀 `/api/v1`。错误响应格式为 `{ code, message, data: null, requestId }`，当前实现中 `code` 等于 HTTP 状态码（见第 8 节 Q-01）。
+> 以下用例覆盖测试负责人的 P0 职责范围。“结论”已于 2026-12-21 按 [脚本化验收清单](scriptable-acceptance-checklist.md)、[CUA 验收测试清单](cua-acceptance-checklist.md) 及第 11 节实测证据回填；涉及 AI 分流/生成的项注明为协议夹具验证，不等同于真实生产大模型。接口路径均省略前缀 `/api/v1`。错误响应格式为 `{ code, message, data: null, requestId }`，当前实现中 `code` 等于 HTTP 状态码（见第 8 节 Q-01）。
 
 ### 6.1 账号与登录（AUTH）
 
 | 编号 | 关联故事 | 类型 | 步骤与数据 | 预期结果 | 结论 |
 | --- | --- | --- | --- | --- | --- |
-| TC-AUTH-001 | ID1000226 | 黑盒 | `POST /auth/register`，用户名 `tester01`，密码 `Abcd1234` | 注册成功；响应不含明文密码或哈希 | 未执行 |
-| TC-AUTH-002 | ID1000226 | 黑盒 | 用已存在用户名 `demo` 注册 | 409，提示“用户名已被占用” | 未执行 |
-| TC-AUTH-003 | ID1000226 | 黑盒·边界 | 密码分别为 `Abc1234`（7 位）、`abcdefgh`（仅一类字符）、`Abcd1234`（8 位两类） | 前两者 400 并提示原因；第三个成功 | 未执行 |
-| TC-AUTH-004 | ID1000226 | 黑盒·边界 | 用户名长度 2、3、32、33 字符 | 2 和 33 返回 400；3 和 32 成功 | 未执行 |
-| TC-AUTH-005 | ID1000227 | 黑盒 | 对不存在账号、存在账号错误密码分别登录 | 两者提示一致，不泄露账号是否存在 | 未执行 |
-| TC-AUTH-006 | ID1000227 | 黑盒·错误推测 | 同一账号连续 5 次错误密码，再用正确密码登录 | 第 5 次后提示“账号已临时锁定，请 15 分钟后重试”；锁定期内正确密码也无法登录 | 未执行 |
-| TC-AUTH-007 | ID1000227 | 集成 | 登录拿到 token → `POST /auth/logout` → 用旧 token 调 `GET /auth/me` | 退出后旧 token 返回 401；前端清除 `perfectly_token` 并回到登录态 | 未执行 |
-| TC-AUTH-008 | ID1000228 | 黑盒 | `PATCH /users/me/password`，旧密码错误 / 新密码与旧密码相同 / 正常修改 | 前两者 400；正常修改后其他会话 token 失效 | 未执行 |
+| TC-AUTH-001 | ID1000226 | 黑盒 | `POST /auth/register`，用户名 `tester01`，密码 `Abcd1234` | 注册成功；响应不含明文密码或哈希 | 已通过（自动化） |
+| TC-AUTH-002 | ID1000226 | 黑盒 | 用已存在用户名 `demo` 注册 | 409，提示“用户名已被占用” | 已通过（自动化） |
+| TC-AUTH-003 | ID1000226 | 黑盒·边界 | 密码分别为 `Abc1234`（7 位）、`abcdefgh`（仅一类字符）、`Abcd1234`（8 位两类） | 前两者 400 并提示原因；第三个成功 | 已通过（自动化） |
+| TC-AUTH-004 | ID1000226 | 黑盒·边界 | 用户名长度 2、3、32、33 字符 | 2 和 33 返回 400；3 和 32 成功 | 已通过（自动化） |
+| TC-AUTH-005 | ID1000227 | 黑盒 | 对不存在账号、存在账号错误密码分别登录 | 两者提示一致，不泄露账号是否存在 | 已通过（自动化） |
+| TC-AUTH-006 | ID1000227 | 黑盒·错误推测 | 同一账号连续 5 次错误密码，再用正确密码登录 | 第 5 次后提示“账号已临时锁定，请 15 分钟后重试”；锁定期内正确密码也无法登录 | 已通过（自动化） |
+| TC-AUTH-007 | ID1000227 | 集成 | 登录拿到 token → `POST /auth/logout` → 用旧 token 调 `GET /auth/me` | 退出后旧 token 返回 401；前端清除 `perfectly_token` 并回到登录态 | 已通过（自动化） |
+| TC-AUTH-008 | ID1000228 | 黑盒 | `PATCH /users/me/password`，旧密码错误 / 新密码与旧密码相同 / 正常修改 | 前两者 400；正常修改后其他会话 token 失效 | 已通过（自动化） |
 
 ### 6.2 两级权限越权矩阵（PERM）
 
@@ -149,28 +149,28 @@
 
 | 编号 | 关联故事 | 操作者 | 步骤（直接调接口） | 预期结果 | 结论 |
 | --- | --- | --- | --- | --- | --- |
-| TC-PERM-001 | ID1000231 | 访客（无 token） | `GET /communities`、`GET /posts`、`GET /posts/:id` | 200，可公开浏览正常帖子 | 未执行 |
-| TC-PERM-002 | ID1000232 | 访客 | `POST /posts`（不带 token） | 401 | 未执行 |
-| TC-PERM-003 | ID1000271 | `newbie`（非成员） | 在“仅成员可发帖”的社区 `POST /posts` | 403，提示无发帖权限；浏览不受影响 | 未执行 |
-| TC-PERM-004 | ID1000272 | `momo` | 对胶片与光执行 `PATCH /communities/:id`、`POST /communities/:id/sections` | 403“只有社区管理员可以执行此操作” | 未执行 |
-| TC-PERM-005 | ID1000272 | `momo` | 审批胶片与光的加入申请 `POST /communities/:id/join-requests/:requestId/review` | 403 | 未执行 |
-| TC-PERM-006 | ID1000263 | `momo` | `GET /moderation?communityId=<胶片与光>`；对其审核项 `POST /moderation/:id/review` | 403 或不返回他社区数据；提交复核被拒 | 未执行 |
-| TC-PERM-007 | ID1000276 | `momo` | 对胶片与光页面 `POST /communities/:id/pages/:pageKey/publish` | 403 | 未执行 |
-| TC-PERM-008 | ID1000266 | `momo`、`demo` | `GET /admin/users`、`PATCH /admin/users/:id/status` | 403“只有平台管理员可以执行此操作” | 未执行 |
-| TC-PERM-009 | ID1000266 | `admin` | 同 TC-PERM-008 | 200，可查询与停用用户 | 未执行 |
-| TC-PERM-010 | ID1000233 | `demo` | `PATCH /posts/:id`、`DELETE /posts/:id` 修改/删除他人帖子 | 403；作者本人删除后帖子状态为 `DELETED`（软删除），详情不可见 | 未执行 |
+| TC-PERM-001 | ID1000231 | 访客（无 token） | `GET /communities`、`GET /posts`、`GET /posts/:id` | 200，可公开浏览正常帖子 | 已通过（自动化） |
+| TC-PERM-002 | ID1000232 | 访客 | `POST /posts`（不带 token） | 401 | 已通过（自动化） |
+| TC-PERM-003 | ID1000271 | `newbie`（非成员） | 在“仅成员可发帖”的社区 `POST /posts` | 403，提示无发帖权限；浏览不受影响 | 已通过（自动化） |
+| TC-PERM-004 | ID1000272 | `momo` | 对胶片与光执行 `PATCH /communities/:id`、`POST /communities/:id/sections` | 403“只有社区管理员可以执行此操作” | 已通过（自动化） |
+| TC-PERM-005 | ID1000272 | `momo` | 审批胶片与光的加入申请 `POST /communities/:id/join-requests/:requestId/review` | 403 | 已通过（自动化） |
+| TC-PERM-006 | ID1000263 | `momo` | `GET /moderation?communityId=<胶片与光>`；对其审核项 `POST /moderation/:id/review` | 403 或不返回他社区数据；提交复核被拒 | 已通过（自动化） |
+| TC-PERM-007 | ID1000276 | `momo` | 对胶片与光页面 `POST /communities/:id/pages/:pageKey/publish` | 403 | 已通过（自动化） |
+| TC-PERM-008 | ID1000266 | `momo`、`demo` | `GET /admin/users`、`PATCH /admin/users/:id/status` | 403“只有平台管理员可以执行此操作” | 已通过（自动化） |
+| TC-PERM-009 | ID1000266 | `admin` | 同 TC-PERM-008 | 200，可查询与停用用户 | 已通过（自动化） |
+| TC-PERM-010 | ID1000233 | `demo` | `PATCH /posts/:id`、`DELETE /posts/:id` 修改/删除他人帖子 | 403；作者本人删除后帖子状态为 `DELETED`（软删除），详情不可见 | 已通过（自动化） |
 
 ### 6.3 评论正文与多附件（CMT）
 
 | 编号 | 关联故事 | 类型 | 步骤与数据 | 预期结果 | 结论 |
 | --- | --- | --- | --- | --- | --- |
-| TC-CMT-001 | ID1000236 | 集成 | 上传 2 张图片（`POST /files`）→ `POST /posts/:id/comments`，`body` 为文字，`fileIds` 为两个文件 ID | 评论创建成功，附件按提交顺序返回，详情页同时显示文字与两张图 | 未执行 |
-| TC-CMT-002 | ID1000236 | 黑盒 | `body` 为空、`fileIds` 为空数组 | 400“评论正文与附件至少填写一项” | 未执行 |
-| TC-CMT-003 | ID1000236 | 黑盒 | `body` 为空，仅带 1 个已处理附件 | 创建成功（纯附件评论） | 未执行 |
-| TC-CMT-004 | ID1000236 | 黑盒·错误推测 | `fileIds` 使用其他社区的文件 ID 或不存在的 ID | 请求被拒，不建立附件关联 | 未执行 |
-| TC-CMT-005 | ID1000236 | 黑盒·边界 | 评论正文 4000 字 / 4001 字 | 4000 字成功；4001 字 400 | 未执行 |
-| TC-CMT-006 | ID1000240 | 黑盒·错误推测 | 把 `.txt` 改名为 `.png` 上传；上传超过 64 MB 的文件 | 文件头校验失败被拒；超限被拒并提示上限 | 未执行 |
-| TC-CMT-007 | ID1000237 | 黑盒 | 同一用户对同一帖子两次 `POST /posts/:id/rating`（分数 3、5） | 只保留一条评分，平均分按最新值计算；分数超出 1–5 被拒 | 未执行 |
+| TC-CMT-001 | ID1000236 | 集成 | 上传 2 张图片（`POST /files`）→ `POST /posts/:id/comments`，`body` 为文字，`fileIds` 为两个文件 ID | 评论创建成功，附件按提交顺序返回，详情页同时显示文字与两张图 | 已通过（自动化） |
+| TC-CMT-002 | ID1000236 | 黑盒 | `body` 为空、`fileIds` 为空数组 | 400“评论正文与附件至少填写一项” | 已通过（自动化） |
+| TC-CMT-003 | ID1000236 | 黑盒 | `body` 为空，仅带 1 个已处理附件 | 创建成功（纯附件评论） | 已通过（自动化） |
+| TC-CMT-004 | ID1000236 | 黑盒·错误推测 | `fileIds` 使用其他社区的文件 ID 或不存在的 ID | 请求被拒，不建立附件关联 | 已通过（自动化） |
+| TC-CMT-005 | ID1000236 | 黑盒·边界 | 评论正文 4000 字 / 4001 字 | 4000 字成功；4001 字 400 | 已通过（自动化） |
+| TC-CMT-006 | ID1000240 | 黑盒·错误推测 | 把 `.txt` 改名为 `.png` 上传；上传超过 64 MB 的文件 | 文件头校验失败被拒；超限被拒并提示上限 | 已通过（自动化） |
+| TC-CMT-007 | ID1000237 | 黑盒 | 同一用户对同一帖子两次 `POST /posts/:id/rating`（分数 3、5） | 只保留一条评分，平均分按最新值计算；分数超出 1–5 被拒 | 已通过（自动化） |
 
 ### 6.4 AI 审核三条路径（MOD）
 
@@ -178,34 +178,34 @@
 
 | 编号 | 关联故事 | 路径 | 前置条件与步骤 | 预期结果 | 结论 |
 | --- | --- | --- | --- | --- | --- |
-| TC-MOD-001 | ID1000261 | 自动通过 | AI 夹具返回 `riskLevel=LOW`；成员发帖 | 帖子直接发布；生成 `source=AI`、`verdict=PASS` 的审核记录，保留模型名与耗时 | 未执行 |
-| TC-MOD-002 | ID1000261 | 人工复核 | AI 夹具返回 `riskLevel=HIGH`；成员发帖 | 帖子为待审核，不在公开列表出现；进入 `GET /moderation?status=PENDING` 队列 | 未执行 |
-| TC-MOD-003 | ID1000263 | 人工复核 | 社区管理员对 TC-MOD-002 的内容 `POST /moderation/:id/review` 通过 / 隐藏 | 通过后公开可见；隐藏后不可见；AI 原始结果不被覆盖，人工处置单独留痕 | 未执行 |
-| TC-MOD-004 | ID1000260 | 失败降级 | 不配置 `AI_BASE_URL`（或夹具返回超时/非法 JSON）；发布不含敏感词的内容 | 不阻塞发布；按“文本规则降级”放行；AI 结果状态为 `FALLBACK` / `TIMEOUT` / `INVALID_OUTPUT` 并记录原因 | 未执行 |
-| TC-MOD-005 | ID1000262 | 敏感词 | 配置动作为 `BLOCK` 的敏感词后发布包含该词的帖子和评论 | 400“内容未通过文本规则”，写入审计日志；不调用 AI | 未执行 |
-| TC-MOD-006 | ID1000260 | 策略配置 | 中风险策略改为 `PASS` 后，夹具返回 `MEDIUM` | 内容直接发布 | 未执行 |
-| TC-MOD-007 | ID1000260 | 策略配置 | 模型失败策略改为 `BLOCK`，AI 不可用时发帖 | 400“审核服务暂不可用…”，写入审计日志（见第 8 节 Q-04） | 未执行 |
+| TC-MOD-001 | ID1000261 | 自动通过 | AI 夹具返回 `riskLevel=LOW`；成员发帖 | 帖子直接发布；生成 `source=AI`、`verdict=PASS` 的审核记录，保留模型名与耗时 | 已通过（协议夹具） |
+| TC-MOD-002 | ID1000261 | 人工复核 | AI 夹具返回 `riskLevel=HIGH`；成员发帖 | 帖子为待审核，不在公开列表出现；进入 `GET /moderation?status=PENDING` 队列 | 已通过（协议夹具） |
+| TC-MOD-003 | ID1000263 | 人工复核 | 社区管理员对 TC-MOD-002 的内容 `POST /moderation/:id/review` 通过 / 隐藏 | 通过后公开可见；隐藏后不可见；AI 原始结果不被覆盖，人工处置单独留痕 | 已通过（协议夹具） |
+| TC-MOD-004 | ID1000260 | 失败降级 | 不配置 `AI_BASE_URL`（或夹具返回超时/非法 JSON）；发布不含敏感词的内容 | 不阻塞发布；按“文本规则降级”放行；AI 结果状态为 `FALLBACK` / `TIMEOUT` / `INVALID_OUTPUT` 并记录原因 | 已通过（协议夹具） |
+| TC-MOD-005 | ID1000262 | 敏感词 | 配置动作为 `BLOCK` 的敏感词后发布包含该词的帖子和评论 | 400“内容未通过文本规则”，写入审计日志；不调用 AI | 已通过（自动化） |
+| TC-MOD-006 | ID1000260 | 策略配置 | 中风险策略改为 `PASS` 后，夹具返回 `MEDIUM` | 内容直接发布 | 已通过（协议夹具） |
+| TC-MOD-007 | ID1000260 | 策略配置 | 模型失败策略改为 `BLOCK`，AI 不可用时发帖 | 400“审核服务暂不可用…”，写入审计日志（见第 8 节 Q-04） | 已通过（协议夹具） |
 
 ### 6.5 社区卡片页面（CARD）
 
 | 编号 | 关联故事 | 类型 | 步骤与数据 | 预期结果 | 结论 |
 | --- | --- | --- | --- | --- | --- |
-| TC-CARD-001 | ID1000273 | 黑盒 | 访客访问 `GET /communities/:id/pages/:pageKey` | 返回当前已发布版本，可渲染 | 未执行 |
-| TC-CARD-002 | ID1000274 | 集成 | `momo` 用自然语言 `POST .../drafts` 生成草稿 | 只生成 `DRAFT` 版本，线上页面不变；AI 不可用时明确提示服务不可用 | 未执行 |
-| TC-CARD-003 | ID1000275 | 黑盒 | 保存含非白名单组件类型（如 `script`、任意 TSX/CSS）的 Schema | 校验失败被拒，提示具体字段；白名单仅 `hero` / `notice` / `stats` / `action` | 未执行 |
-| TC-CARD-004 | ID1000276 | 集成 | 草稿 → 预览 → 发布 | 发布后线上为新版本；旧发布版本归档（`ARCHIVED`）且内容不变 | 未执行 |
-| TC-CARD-005 | ID1000276 | 黑盒·错误推测 | 预览后再修改草稿，直接用旧预览发布 | 409“草稿已更新，请重新预览后发布” | 未执行 |
-| TC-CARD-006 | ID1000276 | 集成 | 回滚到历史版本 | 生成新的发布版本，历史版本记录不被改写 | 未执行 |
+| TC-CARD-001 | ID1000273 | 黑盒 | 访客访问 `GET /communities/:id/pages/:pageKey` | 返回当前已发布版本，可渲染 | 已通过（自动化） |
+| TC-CARD-002 | ID1000274 | 集成 | `momo` 用自然语言 `POST .../drafts` 生成草稿 | 只生成 `DRAFT` 版本，线上页面不变；AI 不可用时明确提示服务不可用 | 已通过（协议夹具） |
+| TC-CARD-003 | ID1000275 | 黑盒 | 保存含非白名单组件类型（如 `script`、任意 TSX/CSS）的 Schema | 校验失败被拒，提示具体字段；白名单仅 `hero` / `notice` / `stats` / `action` | 已通过（自动化） |
+| TC-CARD-004 | ID1000276 | 集成 | 草稿 → 预览 → 发布 | 发布后线上为新版本；旧发布版本归档（`ARCHIVED`）且内容不变 | 已通过（自动化） |
+| TC-CARD-005 | ID1000276 | 黑盒·错误推测 | 预览后再修改草稿，直接用旧预览发布 | 409“草稿已更新，请重新预览后发布” | 已通过（自动化） |
+| TC-CARD-006 | ID1000276 | 集成 | 回滚到历史版本 | 生成新的发布版本，历史版本记录不被改写 | 已通过（自动化） |
 
 ### 6.6 构建与部署（DEPLOY）
 
 | 编号 | 类型 | 步骤 | 预期结果 | 结论 |
 | --- | --- | --- | --- | --- |
-| TC-DEPLOY-001 | 部署 | 全新克隆 → `pnpm install --frozen-lockfile` → `pnpm db:generate` → `pnpm typecheck` | 全部成功，无类型错误 | 未执行 |
-| TC-DEPLOY-002 | 部署 | `pnpm build`（含 `@perfectly/web` H5 构建与 server 构建） | 构建成功，产出 H5 静态资源与 `dist` | 未执行 |
-| TC-DEPLOY-003 | 部署 | `docker compose up -d db` → `db:deploy` → `db:seed` → 启动 API，访问 `/api/v1/health` | 健康检查正常，演示账号可登录 | 未执行 |
-| TC-DEPLOY-004 | 部署 | 发帖并上传附件 → `docker compose restart db` 并重启 API | 帖子、附件、账号数据仍在（`mysql_data` 卷与 `UPLOAD_DIR` 持久化） | 未执行 |
-| TC-DEPLOY-005 | 部署 | 构建产物经 `scripts/serve-local-release.cjs` 同源访问，按 375 / 768 / 1440 打开首页、详情、发帖、管理页 | 页面无错位、遮挡与横向滚动；帖子列表接口响应 ≤ 500 ms | 未执行 |
+| TC-DEPLOY-001 | 部署 | 全新克隆 → `pnpm install --frozen-lockfile` → `pnpm db:generate` → `pnpm typecheck` | 全部成功，无类型错误 | 已通过（自动化） |
+| TC-DEPLOY-002 | 部署 | `pnpm build`（含 `@perfectly/web` H5 构建与 server 构建） | 构建成功，产出 H5 静态资源与 `dist` | 已通过（自动化） |
+| TC-DEPLOY-003 | 部署 | `docker compose up -d db` → `db:deploy` → `db:seed` → 启动 API，访问 `/api/v1/health` | 健康检查正常，演示账号可登录 | 已通过（自动化） |
+| TC-DEPLOY-004 | 部署 | 发帖并上传附件 → `docker compose restart db` 并重启 API | 帖子、附件、账号数据仍在（`mysql_data` 卷与 `UPLOAD_DIR` 持久化） | 已通过（自动化） |
+| TC-DEPLOY-005 | 部署 | 构建产物经 `scripts/serve-local-release.cjs` 同源访问，按 375 / 768 / 1440 打开首页、详情、发帖、管理页 | 页面无错位、遮挡与横向滚动；帖子列表接口响应 ≤ 500 ms | 已通过（Chromium；`BUG-001` 待原环境/WebKit 复测） |
 
 ---
 
@@ -304,5 +304,8 @@
 | `BUG-004` 帖子评论编辑器中“查找可复用涂鸦”找不到原帖发出的涂鸦 | 一般 | `CUA-08` / `ID1000247` | `f11e9b4`，Chrome 真实模式，本机库 `perfectly` | 1. 在发帖页绘制并随帖发布一幅涂鸦；2. 在该帖评论编辑器展开 `创建或复用涂鸦` 并点击 `查找可复用涂鸦`。DB 核查：原涂鸦记录 `f9b0029a-3e5b-4bb9-be91-2782e01bece1` 中 `doodle=1` 但 `reusable=0`。<br>修复与验证（2026-12-20）：全链路核查无解析/过滤 bug，未放宽他人非复用涂鸦隐私权限；已补 `DoodleEditor.tsx` 提示/空态文案（含 `aria-describedby`）及 `reusable-doodles.spec.ts` 回归测试，并在 `perfectly_test_release` 实测 `reusable=true/false` 行为正确（未开放原作复制返回 404）。 | 预期：可复用允许复制的涂鸦，未勾选时给出明确提示。实际：修复前空态原因不明确；修复后提示清晰、权限与回归测试均通过，待确认原操作是否勾选“允许他人复制”。 | 前后端待认领 | 已验证（待确认原操作） |
 | `BUG-005` 竞猜特殊帖留空开始和结束时间时，报“活动时间必须使用带时区的 ISO 时间”，与“可留空”文案矛盾 | 一般 | `CUA-05` / `ID1000245` | `f11e9b4`，Chrome 真实模式 | 1. 打开 `/#/pages/publish/index`，选帖子类型 `竞猜`；2. 填写主题和选项，开始时间与截止时间均留空；3. 点击 `发布帖子`。<br>修复与验证（2026-12-20）：前后端与 Mock 统一 `PREDICTION`/`LOTTERY` 截止时间必填文案与校验（`POLL`/`RATING`/`QNA` 保持可留空），`special-config.ts` 区分缺失（`请填写截止时间`）与非法格式提示；已实测表单报错（`请填写竞猜截止时间`）及新构建 `3001` API 返 400（不创建帖子）。 | 预期：页面文案与前后端校验一致，必填缺失提示明确。实际：修复前标示“可留空”但提交报 ISO 格式错；修复后文案与前后端校验一致且实测通过。 | 前后端待认领 | 已验证 |
 
-> **验证期间另发现（超出本次修复范围，待后续单独跟进）**：帖子 `#5` 的 3 个附件文件位于 `.local/uploads/`，而本机 `3000` 端口以 `UPLOAD_DIR=test-uploads` 启动，导致访问时 `send` 抛出 `NotFoundError` 并被 `HttpExceptionFilter` 包装为 HTTP `500` 而非 `404`。
-> **本机服务提示**：PID `35312`（`:3000`）未重启，请手动重启以生效 `BUG-005` 后端校验改动（`:10187` 已实时提供新构建前端产物）。
+> **验证期间另发现（2026-12-21 已修复并验证）**：
+> - 新增 `apps/server/src/modules/file/send-stored-file.ts` 统一处理 `FileController` / `ChannelController` 的文件输出：使用 `dotfiles: "allow"` + `root: dirname(path)` 支持默认 `.local/uploads` 点目录读取与下载；并在 `!res.headersSent` 且遇到 `ENOENT` / `ENOTDIR` / `404` 时清理响应头并抛出 `NotFoundException("文件不存在")` 返回 HTTP `404` JSON（不再包装为 `500`）。已通过 `send-stored-file.spec.ts` 实测。
+> - 前端统计 mock（`apps/web/src/mocks/statistics.ts`）、统计表单校验（`StatisticsPanel.tsx`）与 `docs/frontend-mock-contract.md` 均已与后端对齐为最多 `366` 天（`statistics.test.ts` 与 `statistics.spec.ts` 验证通过）。
+> - **本机服务提示**：若本机旧进程 PID `35312`（`:3000`）仍在运行，请手动重启以生效后端改动。
+> - **仍未验证（需目标环境）**：真实生产 AI 模型效果（`CUA-28`）、iOS Safari 真机（`CUA-27` 部分）、公网 HTTPS 与跨网络 TURN（`CUA-29`），以及 `BUG-001` 原环境/WebKit 复测与 `BUG-004` 原操作确认。
