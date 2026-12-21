@@ -87,6 +87,8 @@ docker start perfectly-mysql
 pnpm dev
 ```
 
+拉取包含数据库迁移的更新后，在启动开发服务前，等 `mysqladmin ping` 返回 `mysqld is alive`，再运行 `pnpm --filter @perfectly/server db:deploy` 和 `pnpm db:generate`。已有演示数据可继续使用。
+
 默认地址：
 
 - Web: `http://localhost:10086`
