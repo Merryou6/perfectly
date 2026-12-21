@@ -94,13 +94,16 @@ function Report({ data }: { data: StatisticsReport }) {
       </select></label>
       <figure className="statistics-chart" aria-label={`${measure.label}每日趋势`}>
         <figcaption>{measure.label}每日趋势（{measure.unit}）</figcaption>
-        {data.days.map(({ date, metrics }) => <div className="statistics-point" key={date}>
-          <time dateTime={date}>{date.slice(5)}</time>
-          <span className="statistics-track" aria-hidden="true">
-            {metrics ? <span style={{ width: `${(metrics[metric] ?? 0) * 100 / maximum}%` }} /> : null}
-          </span>
-          <span>{metrics?.[metric] != null ? format.format(metrics[metric]) : "缺失"}</span>
-        </div>)}
+        {data.days.map(({ date, metrics }) => {
+          const value = metrics?.[metric];
+          return <div className="statistics-point" key={date}>
+            <time dateTime={date}>{date.slice(5)}</time>
+            <span className="statistics-track" aria-hidden="true">
+              {value != null ? <span style={{ width: `${value * 100 / maximum}%` }} /> : null}
+            </span>
+            <span>{value != null ? format.format(value) : "缺失"}</span>
+          </div>;
+        })}
       </figure>
       <div className="statistics-table" tabIndex={0} role="region" aria-label="每日明细，可横向滚动">
         <table><caption>每日明细</caption><thead><tr><th scope="col">日期</th>
