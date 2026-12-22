@@ -126,6 +126,29 @@
   background: var(--bg-hover);
 }
 
+.auth-session-options {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  color: var(--label-2);
+  font-size: 14px;
+}
+
+.auth-session-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.auth-session-options input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .auth-submit {
   width: 100%;
   min-height: 46px;

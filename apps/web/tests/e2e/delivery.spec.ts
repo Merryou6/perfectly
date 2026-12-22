@@ -166,6 +166,15 @@ test("keyboard focus follows login fields and preserves the selected password vi
   await page.keyboard.press("Space");
   await expect(password).toHaveAttribute("type", "text");
   await page.keyboard.press("Tab");
+  const remember = page.getByRole("checkbox", { name: "记住账号" });
+  await expect(remember).toBeFocused();
+  await page.keyboard.press("Tab");
+  const automatic = page.getByRole("checkbox", { name: "自动登录" });
+  await expect(automatic).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(automatic).toBeChecked();
+  await expect(remember).toBeChecked();
+  await page.keyboard.press("Tab");
   await expect(page.locator(".auth-submit")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: /^个人中心，/ })).toBeVisible();

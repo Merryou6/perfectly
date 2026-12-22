@@ -1,5 +1,5 @@
 import type {
-  AuthSession, ChangePasswordInput, CommunityDetail, CommunityPageDraftState, CommunityPageVersionDetail,
+  AuthSession, BrowserSessionInput, ChangePasswordInput, CommunityDetail, CommunityPageDraftState, CommunityPageVersionDetail,
   Comment, CommentWriteResult, CommunitySummary, CommunityViewerState, CreateCommentInput, CreatePostInput, JoinCommunityInput,
   JoinCommunityResult, LeaveCommunityResult, ListCommentsQuery, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
   Post, PostInteractionState, PostRatingState, PostTagOptions, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
@@ -28,7 +28,7 @@ export const authApi = {
   register: (data: RegisterInput) =>
     request<AuthSession>({ path: "/auth/register", method: "POST", data }),
   me: () => request<User>({ path: "/auth/me", auth: true }),
-  logout: () => request<null>({ path: "/auth/logout", method: "POST", auth: true }),
+  logout: (data?: BrowserSessionInput) => request<null>({ path: "/auth/logout", method: "POST", data, auth: !data }),
   updateProfile: ({ displayName, avatarUrl, avatarFileId }: UpdateProfileInput) =>
     request<User>({ path: "/users/me", method: "PATCH", data: { displayName, avatarUrl, avatarFileId }, auth: true }),
   changePassword: (data: ChangePasswordInput) =>

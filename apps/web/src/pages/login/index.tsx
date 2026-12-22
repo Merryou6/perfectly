@@ -5,6 +5,7 @@ import { PasswordField } from "@/components/PasswordField";
 import { SessionState } from "@/components/SessionState";
 import { authApi } from "@/services/api";
 import { backOrHome, finishLogin } from "@/services/navigation";
+import { readRememberedAccount, saveRememberedAccount } from "@/services/session-storage";
 import { ApiError } from "@/services/transport";
 import { useAuthStore } from "@/store/auth";
 import { characterCount, isStrongPassword, PASSWORD_HINT, PASSWORD_LIMIT, USERNAME_LIMIT } from "@/utils/account";
@@ -14,7 +15,10 @@ export default function LoginPage() {
   const { params } = useRouter();
   const { token, user, setSession, sessionNotice } = useAuthStore();
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [username, setUsername] = useState("");
+  const [rememberedUsername] = useState(readRememberedAccount);
+  const [username, setUsername] = useState(rememberedUsername);
+  const [rememberAccount, setRememberAccount] = useState(Boolean(rememberedUsername));
+  const [autoLogin, setAutoLogin] = useState(false);
   const [password, setPassword] = useState("");
   const [passwordAttempt, setPasswordAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -63,9 +67,12 @@ export default function LoginPage() {
     setError("");
     try {
       const credentials = { username: name, password };
-      const result = await (registering ? authApi.register(credentials) : authApi.login(credentials));
+      const result = await (registering
+        ? authApi.register({ ...credentials, autoLogin: false })
+        : authApi.login({ ...credentials, autoLogin }));
       if (!useAuthStore.getState().token) {
-        setSession(result.token, result.user);
+        if (!registering) saveRememberedAccount(rememberAccount ? result.user.username : "");
+        setSession(result);
         void Taro.showToast({ title: registering ? "账号已创建" : "欢迎回来", icon: "none" });
       }
     } catch (err) {
@@ -147,6 +154,24 @@ export default function LoginPage() {
                     placeholder={registering ? "设置密码" : "输入登录密码"}
                     hint={registering ? PASSWORD_HINT : undefined}
                   />
+                  {!registering ? (
+                    <div className="auth-session-options">
+                      <label>
+                        <input type="checkbox" checked={rememberAccount} onChange={(event) => {
+                          setRememberAccount(event.target.checked);
+                          if (!event.target.checked) setAutoLogin(false);
+                        }} />
+                        记住账号
+                      </label>
+                      <label>
+                        <input type="checkbox" checked={autoLogin} onChange={(event) => {
+                          setAutoLogin(event.target.checked);
+                          if (event.target.checked) setRememberAccount(true);
+                        }} />
+                        自动登录
+                      </label>
+                    </div>
+                  ) : null}
                   {error ? <div className="form-error" role="alert">{error}</div> : null}
                   <button type="submit" className="primary-button auth-submit" disabled={submitting}>
                     {submitting ? <LoaderCircle className="spin" size={17} aria-hidden="true" /> : null}

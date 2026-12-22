@@ -4,7 +4,8 @@ import type { ContentAttachment, FileSummary } from "@perfectly/contracts";
 import { formatFileSize } from "@/components/media/DriveFile";
 import { readDriveFile, saveFileDownload } from "@/services/drive";
 import { mediaApi } from "@/services/media";
-import { getSessionToken } from "@/services/session-storage";
+import { getRequestToken } from "@/services/request";
+import { getSessionKey } from "@/services/session-storage";
 import { isReadyAttachment } from "@/utils/attachments";
 import { videoPoster } from "@/utils/video-poster";
 
@@ -16,14 +17,16 @@ async function readAttachment(file: Attachment, path: string | undefined, signal
   if ("availability" in file) {
     return file.source === "DRIVE" ? readDriveFile(file, signal) : mediaApi.content(file.id, "original", signal);
   }
-  const token = getSessionToken();
+  const token = getSessionKey();
   if (!token) throw new Error("请重新登录");
+  const accessToken = await getRequestToken();
+  if (getSessionKey() !== token) throw new Error("登录已变化，请重新打开频道");
   const response = await fetch(`${__API_BASE__}${path}/files/${encodeURIComponent(file.id)}`, {
-    headers: { Authorization: `Bearer ${token}` }, signal,
+    headers: { Authorization: `Bearer ${accessToken}` }, signal,
   });
   if (!response.ok) throw new Error("无法读取附件，文件可能已删除或权限已变化");
   const blob = await response.blob();
-  if (getSessionToken() !== token) throw new Error("登录已变化，请重新打开频道");
+  if (getSessionKey() !== token) throw new Error("登录已变化，请重新打开频道");
   return blob;
 }
 

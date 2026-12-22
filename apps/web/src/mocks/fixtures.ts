@@ -53,7 +53,7 @@ export interface MockInteractionRules {
 export interface MockState {
   nextId: number;
   accounts: MockAccount[];
-  sessions: Record<string, { userId: number; expiresAt: number }>;
+  sessions: Record<string, { userId: number; expiresAt: number; renewable?: boolean }>;
   communities: CommunityDetail[];
   archivedSections?: SectionSummary[];
   friendships?: MockFriendship[];

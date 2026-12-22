@@ -1,6 +1,8 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Query, Req, Res, UseGuards } from "@nestjs/common";
+import type { Request, Response } from "express";
 import { SearchQueryDto } from "../../common/dto/search-query.dto";
 import { AuthService } from "../auth/auth.service";
+import { BrowserSessionCookies } from "../auth/browser-session-cookies";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { ChangePasswordDto } from "./dto/change-password.dto";
@@ -12,6 +14,7 @@ export class UserController {
   constructor(
     private readonly users: UserService,
     private readonly auth: AuthService,
+    private readonly cookies: BrowserSessionCookies,
   ) {}
 
   @Get("search")
@@ -37,10 +40,14 @@ export class UserController {
 
   @Patch("me/password")
   @UseGuards(JwtAuthGuard)
-  changePassword(
+  async changePassword(
     @CurrentUser() user: AuthUser,
     @Body() dto: ChangePasswordDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.auth.changePassword(user, dto);
+    const session = await this.auth.changePassword(user, dto);
+    this.cookies.clear(request, response, user.sessionId);
+    return this.cookies.send(request, response, session);
   }
 }

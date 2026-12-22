@@ -537,7 +537,7 @@ test("protected routes restore after a retry and only return to registered pages
       get: () => mock,
       set(value: NonNullable<Window["perfectlyMock"]>) {
         mock = value;
-        void value.enqueue({ method: "GET", path: "/auth/me", delayMs: 550, failure: "network" });
+        void value.enqueue({ method: "POST", path: "/auth/refresh", delayMs: 550, failure: "network" });
       },
     });
   });

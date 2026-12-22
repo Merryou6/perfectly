@@ -5,9 +5,10 @@
 | 业务操作 | 方法与路径 | 请求 → 响应（`@perfectly/contracts`） | 权限 | 处理器状态与核对证据 | 验收数据与真实联调 |
 |---|---|---|---|---|---|
 | 注册 | `POST /auth/register` | `RegisterInput → AuthSession` | 公开 | 已实现，`AuthService.register` 创建账户和会话 | 模拟 · 待联调 |
-| 登录 | `POST /auth/login` | `LoginInput → AuthSession` | 公开 | 已实现，`AuthService.login` 校验密码和账号状态后创建会话 | 模拟 · 待联调 |
+| 登录 | `POST /auth/login` | `LoginInput → AuthSession` | 公开 | 已实现，校验密码及账号状态，可签发普通或持久浏览器会话 | 模拟、真实 H5 |
+| 浏览器续期 | `POST /auth/refresh` | `BrowserSessionInput → AuthSession` | 对应会话 Cookie | 已实现，校验 Cookie、账号和会话，签发新的访问令牌 | 模拟、真实 H5 |
 | 当前用户 | `GET /auth/me` | `— → User` | 已登录 | 已实现，`AuthService.getProfile` 查询有效用户，`JwtAuthGuard` 检查会话 | 模拟 · 待联调 |
-| 退出 | `POST /auth/logout` | `— → null` | 已登录 | 已实现，`AuthService.logout` 撤销当前会话 | 模拟 · 待联调 |
+| 退出 | `POST /auth/logout` | `BrowserSessionInput? → null` | Bearer 令牌或对应会话 Cookie | 已实现，撤销当前会话 | 模拟、真实 H5 |
 | 修改资料 | `PATCH /users/me` | `UpdateProfileInput → User` | 已登录 | 已实现，`UserService.updateProfile` 更新本人资料，`UpdateProfileDto` 只允许昵称和头像地址 | FE-02 个人中心、导航和帖子作者资料通过模拟验收 · 待联调 |
 | 修改密码 | `PATCH /users/me/password` | `ChangePasswordInput → AuthSession` | 已登录 | 已实现，`AuthService.changePassword` 更新密码并撤销旧会话 | FE-02 新会话替换和旧令牌失效通过模拟验收 · 待联调 |
 | 社区列表 | `GET /communities` | `PaginationQuery → PageResult<CommunitySummary>` | 公开 | 已实现，`CommunityService.list` 查询正常社区及计数 | 模拟 · 待联调 |

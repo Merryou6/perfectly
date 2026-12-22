@@ -71,11 +71,17 @@ export interface AuthSession {
   token: string;
   expiresIn: number;
   user: User;
+  sessionId?: string;
 }
 
 export interface LoginInput {
   username: string;
   password: string;
+  autoLogin?: boolean;
+}
+
+export interface BrowserSessionInput {
+  sessionId: string;
 }
 
 export interface RegisterInput extends LoginInput {

@@ -91,12 +91,14 @@ model User {
 }
 
 model AuthSession {
-  id        String    @id @db.VarChar(36)
-  userId    Int       @map("user_id")
-  expiresAt DateTime  @map("expires_at")
-  revokedAt DateTime? @map("revoked_at")
-  createdAt DateTime  @default(now()) @map("created_at")
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String    @id @db.VarChar(36)
+  userId      Int       @map("user_id")
+  expiresAt   DateTime  @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  refreshHash String?   @map("refresh_hash") @db.Char(64)
+  persistent  Boolean   @default(false)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
   @@map("auth_session")

@@ -38,7 +38,7 @@ export default function ProfilePage() {
 }
 
 function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: boolean) => void }) {
-  const { signOut, setSession, changePassword: replacePassword } = useAuthStore();
+  const { signOut, setUser, changePassword: replacePassword } = useAuthStore();
   const [displayName, setDisplayName] = useState(user.displayName);
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl ?? "");
   const [oldPassword, setOldPassword] = useState("");
@@ -81,7 +81,7 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
     try {
       const updated = await authApi.updateProfile(data);
       if (token === useAuthStore.getState().token) {
-        setSession(token, updated);
+        setUser(updated);
         setDisplayName(updated.displayName);
         setAvatarUrl(updated.avatarUrl ?? "");
         setRemoveAvatar(false);

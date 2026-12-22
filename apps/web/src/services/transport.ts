@@ -30,9 +30,11 @@ export class ApiError extends Error {
 
 export function createRequest(
   send: Transport,
-  { getToken, invalidate }: {
-    getToken: () => string;
+  { getToken, invalidate, getSessionKey, renew }: {
+    getToken: () => string | Promise<string>;
     invalidate: (token: string) => void;
+    getSessionKey?: () => string;
+    renew?: (sessionKey: string, expiredToken: string) => Promise<string>;
   },
 ) {
   return async function request<T>({
@@ -45,9 +47,10 @@ export function createRequest(
     signal?: AbortSignal;
     onProgress?: (percent: number) => void;
   }): Promise<T> {
-    const token = auth ? getToken() : "";
     signal?.throwIfAborted();
-    const response = await send({
+    const sessionKey = auth ? getSessionKey?.() : undefined;
+    let token = auth ? await getToken() : "";
+    const sendWithToken = () => send({
       path,
       method,
       data,
@@ -58,6 +61,20 @@ export function createRequest(
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
+    signal?.throwIfAborted();
+    if (sessionKey !== undefined && getSessionKey?.() !== sessionKey) {
+      throw new Error("登录状态已变化，请重试");
+    }
+    let response = await sendWithToken();
+    if (response.statusCode === 401 && token && sessionKey && renew && response.data?.message === "访问令牌已过期") {
+      signal?.throwIfAborted();
+      const replacement = await renew(sessionKey, token);
+      if (replacement) {
+        signal?.throwIfAborted();
+        token = replacement;
+        response = await sendWithToken();
+      }
+    }
     signal?.throwIfAborted();
 
     const { statusCode, data: body } = response;

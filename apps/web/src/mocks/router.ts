@@ -34,9 +34,10 @@ export function sessionAccount({ state, request }: MockContext) {
   const token = request.headers.Authorization?.replace(/^Bearer /, "");
   const session = token ? state.sessions[token] : undefined;
   const account = session && state.accounts.find(({ user }) => user.id === session.userId);
-  if (!token || !session || session.expiresAt <= Date.now() || !account || account.user.status !== "ACTIVE") {
+  if (!token || !session || !account || account.user.status !== "ACTIVE") {
     throw new MockError(401, "需要登录");
   }
+  if (session.expiresAt <= Date.now()) throw new MockError(401, "访问令牌已过期");
   return { account, token };
 }
 

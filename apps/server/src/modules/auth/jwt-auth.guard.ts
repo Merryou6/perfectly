@@ -41,7 +41,10 @@ export class JwtAuthGuard implements CanActivate {
       payload = await this.jwt.verifyAsync<TokenPayload>(
         token,
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === "TokenExpiredError") {
+        throw new UnauthorizedException("访问令牌已过期");
+      }
       throw new UnauthorizedException("登录已过期，请重新登录");
     }
     if (!payload.sessionId || payload.aud !== undefined) {

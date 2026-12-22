@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Paperclip } from "lucide-react";
 import type { ContentAttachment, PageResult, UploadedFile } from "@perfectly/contracts";
 import { request } from "@/services/request";
-import { getSessionToken } from "@/services/session-storage";
+import { getSessionKey } from "@/services/session-storage";
 import { mediaUrl } from "@/services/live-post-contract";
 import { DoodleEditor } from "./DoodleEditor";
 import { VoiceRecorder } from "./VoiceRecorder";
@@ -93,9 +93,9 @@ export function useLivePostMedia(communityId: number, purpose: "POST" | "COMMENT
     const controller = new AbortController();
     const { signal } = controller;
     operation.current = controller;
-    const token = getSessionToken();
+    const token = getSessionKey();
     const checkSession = () => {
-      if (!token || getSessionToken() !== token) throw new Error("登录状态已变化，请重新选择附件");
+      if (!token || getSessionKey() !== token) throw new Error("登录状态已变化，请重新选择附件");
     };
     setError("");
     const failures: string[] = [];

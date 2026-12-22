@@ -8,14 +8,18 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 | 方法和路径 | 权限与参数 |
 | --- | --- |
-| `POST /auth/register` | 公开，提交 `{username, password, displayName?}` |
-| `POST /auth/login` | 公开，提交 `{username, password}` |
-| `GET /auth/me`、`POST /auth/logout` | 登录 |
+| `POST /auth/register` | 公开，提交 `{username, password, displayName?, autoLogin?}` |
+| `POST /auth/login` | 公开，提交 `{username, password, autoLogin?}` |
+| `POST /auth/refresh` | 提交 `{sessionId}`，同时携带对应的浏览器会话 Cookie，返回新的 `AuthSession`。凭证缺失或失效返回 401 |
+| `GET /auth/me` | 登录，使用 Bearer 令牌 |
+| `POST /auth/logout` | 使用 Bearer 令牌，或提交 `{sessionId}` 并携带对应的浏览器会话 Cookie；撤销会话并移除对应 Cookie |
 | `GET /users/:id`、`GET /users/search?keyword=...` | 公开个人资料及登录后的用户名或昵称搜索，仅返回公开字段 |
 | `PATCH /users/me` | 本人，提交 `{displayName?, avatarUrl?}`。头像地址可置空 |
 | `PATCH /users/me/password` | 本人，提交 `{oldPassword, newPassword}` |
 
 登录、注册和改密返回 `{ token, expiresIn, user }`。`user.role` 保存平台角色，`user.moderationRole` 和 `user.communityIds` 提供审核菜单所需的管理身份和作用域。退出撤销当前会话，改密撤销全部旧会话并签发新会话。同一账号连续登录失败 5 次后锁定 15 分钟。密码要求至少 8 字符，UTF-8 编码至多 72 字节，至少包含两类字母、数字或符号。
+
+传入布尔值 `autoLogin` 时创建浏览器会话，响应额外包含公开的 `sessionId`，实际续期凭证通过 HttpOnly Cookie 返回。`false` 使用浏览器会话 Cookie，`true` 使用可随续期延长的持久 Cookie。浏览器会话凭证最多连续闲置 400 天。两种模式均使用有效期为 7200 秒的 Bearer 令牌调用业务接口，改密后当前浏览器继承登录模式。旧客户端省略 `autoLogin` 时仍使用原有 Bearer 会话。Cookie 请求需要来自 `WEB_ORIGIN` 中的页面来源。
 
 ## 社区、分区和成员
 
