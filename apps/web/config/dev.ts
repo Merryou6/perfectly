@@ -18,7 +18,7 @@ export default function createDevConfig(mockMode: boolean): UserConfigExport<"we
     },
     h5: {
       devServer: {
-        host: "0.0.0.0",
+        host: process.env.PERFECTLY_WEB_HOST || (mockMode ? "0.0.0.0" : "127.0.0.1"),
         port,
         allowedHosts: "all",
         client: {

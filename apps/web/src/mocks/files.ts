@@ -6,7 +6,7 @@ import { isPublicComment } from "./comment-visibility";
 import { canEnterChannel, canManage, communityById, inputText, isPublicPost, membershipOf, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 import { isReadyAttachment } from "../utils/attachments";
 import { wait } from "./wait";
-import { videoPoster } from "./video-poster";
+import { videoPoster } from "../utils/video-poster";
 
 export interface MockFile {
   summary: FileSummary;
@@ -48,7 +48,9 @@ const policies: Record<UploadPurpose, UploadPolicy> = {
   ] },
   CHANNEL: { formats: [
     { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
+    { kind: "VIDEO", mimeTypes: ["video/mp4", "video/webm"], maxBytes: 64 * 1024 ** 2 },
     audioFormat,
+    { kind: "FILE", mimeTypes: ["application/pdf", "application/zip"], maxBytes: 64 * 1024 ** 2 },
   ] },
   DRIVE: { formats: [
     { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 50 * 1024 ** 2 },

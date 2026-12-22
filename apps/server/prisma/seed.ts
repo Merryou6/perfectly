@@ -3,6 +3,7 @@ import { config as loadEnv } from "dotenv";
 import bcrypt from "bcrypt";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../src/generated/prisma/client.js";
+import { defaultChannelGroups } from "../src/modules/channel/default-channels";
 
 loadEnv({ path: path.resolve(process.cwd(), "../../.env") });
 
@@ -67,6 +68,7 @@ async function main() {
     create: {
       name: "城市漫游",
       slug: "city-walk",
+      channelGroups: { create: defaultChannelGroups },
       description: "记录街道、光影和城市里不急着被定义的小事。",
       ownerId: momo.id,
       joinApprovalRequired: false,
@@ -86,6 +88,7 @@ async function main() {
     create: {
       name: "胶片与光",
       slug: "film-and-light",
+      channelGroups: { create: defaultChannelGroups },
       description: "关于拍摄、冲洗、构图和一台旧相机的日常。",
       ownerId: demo.id,
       joinApprovalRequired: true,

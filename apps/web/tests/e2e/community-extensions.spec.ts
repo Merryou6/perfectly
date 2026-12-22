@@ -89,10 +89,12 @@ for (const width of [375, 768, 1440]) {
       await expect(peer).toHaveCount(1);
       await expect(page.locator(".channel-message").last()).toContainText("东桥维修中");
       if (width === 375) {
-        await peer.getByRole("button", { name: "删除消息" }).click();
+        await peer.hover();
+        await peer.getByRole("button", { name: "移除消息" }).click();
         await page.getByText("删除", { exact: true }).click();
         await expect(page.locator(".channel-message").getByText("消息已删除")).toBeVisible();
-        await page.getByRole("button", { name: "新建频道" }).click();
+        await page.getByRole("button", { name: "展开频道列表" }).click();
+        await page.getByRole("button", { name: "在文字分组新建频道" }).click();
         await page.getByLabel("频道名称").fill("步行通知");
         await page.getByRole("button", { name: "创建频道", exact: true }).click();
         await expect(page.getByRole("heading", { name: "步行通知" })).toBeVisible();

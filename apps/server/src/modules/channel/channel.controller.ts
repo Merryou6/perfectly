@@ -1,10 +1,12 @@
 import { Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
-import { ArrayMaxSize, IsArray, IsBoolean, IsUUID, IsIn, IsOptional, IsString, MaxLength } from "class-validator";
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsUUID, IsIn, IsOptional, IsString, MaxLength, Min } from "class-validator";
+import type { ChannelType } from "@perfectly/contracts";
 import { ChannelHistoryQueryDto } from "./channel-history.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { ChannelService } from "./channel.service";
+import { RealtimeGateway } from "./realtime.gateway";
 import { sendStoredFile } from "../file/send-stored-file";
 
 class ChannelDto {
@@ -19,8 +21,8 @@ class ChannelDto {
   description?: string;
 
   @IsOptional()
-  @IsIn(["TEXT", "VOICE", "MIXED"])
-  kind?: string;
+  @IsIn(["TEXT", "VOICE"])
+  kind?: ChannelType;
 
   @IsOptional()
   @IsBoolean()
@@ -29,6 +31,18 @@ class ChannelDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+}
+
+class CreateChannelDto extends ChannelDto {
+  @IsInt()
+  @Min(1)
+  groupId!: number;
+}
+
+class ChannelGroupDto {
+  @IsString()
+  @MaxLength(40)
+  name!: string;
 }
 
 class MessageDto {
@@ -53,7 +67,7 @@ class ReasonDto {
 @Controller("communities/:communityId")
 @UseGuards(JwtAuthGuard)
 export class ChannelController {
-  constructor(private readonly channels: ChannelService) {}
+  constructor(private readonly channels: ChannelService, private readonly realtime: RealtimeGateway) {}
 
   @Get("channels")
   list(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number) {
@@ -65,19 +79,35 @@ export class ChannelController {
     return this.channels.directory(user, communityId);
   }
 
+  @Get("channel-voice-roster")
+  voiceRoster(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number) {
+    return this.realtime.voiceRoster(user, communityId);
+  }
+
   @Get("manage/channels")
   all(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number) {
     return this.channels.list(user, communityId, true);
   }
 
+  @Post("channel-groups")
+  createGroup(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Body() dto: ChannelGroupDto) {
+    return this.channels.saveGroup(user, communityId, dto.name);
+  }
+
+  @Patch("channel-groups/:groupId")
+  updateGroup(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number,
+    @Param("groupId", ParseIntPipe) groupId: number, @Body() dto: ChannelGroupDto) {
+    return this.channels.saveGroup(user, communityId, dto.name, groupId);
+  }
+
   @Post("channels")
-  create(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Body() dto: ChannelDto) {
-    return this.channels.save(user, communityId, dto);
+  create(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Body() dto: CreateChannelDto) {
+    return this.channels.save(user, communityId, dto, { groupId: dto.groupId });
   }
 
   @Patch("channels/:id")
   update(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("id", ParseIntPipe) id: number, @Body() dto: ChannelDto) {
-    return this.channels.save(user, communityId, dto, id);
+    return this.channels.save(user, communityId, dto, { id });
   }
 
   @Post("channels/:id/ticket")

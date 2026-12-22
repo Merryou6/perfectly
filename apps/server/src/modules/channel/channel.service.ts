@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { EventEmitter } from "node:events";
+import type { ChannelType } from "@perfectly/contracts";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { pagination } from "../../common/query";
 import type { ChannelHistoryQueryDto } from "./channel-history.dto";
@@ -29,7 +30,7 @@ function describeMessage(message: Message, key: { communityId: number; id: numbe
     }),
   };
 }
-type ChannelInput = { name?: string; description?: string; kind?: string; memberOnly?: boolean; active?: boolean };
+type ChannelInput = { name?: string; description?: string; kind?: ChannelType; memberOnly?: boolean; active?: boolean };
 type ChannelKey = Pick<Prisma.ChannelGetPayload<{}>, "id" | "communityId">;
 
 @Injectable()
@@ -62,28 +63,62 @@ export class ChannelService {
     return this.permissions.canManageCommunity(user, communityId);
   }
 
-  async directory(user: AuthUser, communityId: number) {
-    const canManage = await this.canManage(user, communityId);
-    return { items: await this.list(user, communityId, canManage), canManage };
+  voiceUsers(ids: number[]) {
+    return this.prisma.user.findMany({ where: { id: { in: ids }, status: "ACTIVE" }, ...author });
   }
 
-  async save(user: AuthUser, communityId: number, dto: ChannelInput, id?: number) {
+  async directory(user: AuthUser, communityId: number) {
+    const canManage = await this.canManage(user, communityId);
+    const [items, community] = await Promise.all([
+      this.list(user, communityId, canManage),
+      this.prisma.community.findUnique({ where: { id: communityId }, select: {
+        id: true, name: true, channelGroups: { orderBy: { id: "asc" } },
+      } }),
+    ]);
+    if (!community) throw new NotFoundException("社区不存在");
+    const { channelGroups, ...summary } = community;
+    const visibleGroups = new Set(items.map(({ groupId }) => groupId));
+    return { community: summary, items, groups: canManage ? channelGroups : channelGroups.filter(({ id }) => visibleGroups.has(id)), canManage };
+  }
+
+  async saveGroup(user: AuthUser, communityId: number, rawName: string, groupId?: number) {
+    await this.permissions.assertCanManageCommunity(user, communityId);
+    const name = rawName.trim();
+    if (!name) throw new BadRequestException("分组名称不能为空");
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const group = groupId === undefined ? await tx.channelGroup.create({ data: { communityId, name } })
+          : await tx.channelGroup.update({ where: { id: groupId, communityId }, data: { name } });
+        await tx.auditLog.create({ data: { actorId: user.sub, communityId, targetId: group.id,
+          action: groupId === undefined ? "CREATE_CHANNEL_GROUP" : "UPDATE_CHANNEL_GROUP" } });
+        return group;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === "P2002") throw new ConflictException("该分组名称已存在");
+        if (error.code === "P2025") throw new NotFoundException("频道分组不存在");
+      }
+      throw error;
+    }
+  }
+
+  async save(user: AuthUser, communityId: number, dto: ChannelInput, target: { id: number } | { groupId: number }) {
     await this.permissions.assertCanManageCommunity(user, communityId);
     const name = dto.name?.trim();
-    if ((!id || dto.name !== undefined) && !name) throw new BadRequestException("频道名称不能为空");
+    if (("groupId" in target || dto.name !== undefined) && !name) throw new BadRequestException("频道名称不能为空");
     try {
       return await this.prisma.$transaction(async (tx) => {
         const data = { name, description: dto.description?.trim(), kind: dto.kind, memberOnly: dto.memberOnly, active: dto.active };
-        const channel = id === undefined
-          ? await tx.channel.create({ data: { ...data, name: name!, communityId } })
-          : await tx.channel.update({ where: { id, communityId }, data });
+        const channel = "groupId" in target
+          ? await tx.channel.create({ data: { ...data, name: name!, communityId, groupId: target.groupId } })
+          : await tx.channel.update({ where: { id: target.id, communityId }, data });
         await tx.auditLog.create({ data: { actorId: user.sub, communityId, targetId: channel.id, action: "SAVE_CHANNEL" } });
         return channel;
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === "P2002") throw new ConflictException("该频道名称已存在");
-        if (error.code === "P2025" || error.code === "P2003") throw new NotFoundException("频道或社区不存在");
+        if (error.code === "P2003" || error.code === "P2025") throw new NotFoundException("频道或分组不存在");
       }
       throw error;
     }

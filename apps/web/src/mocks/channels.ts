@@ -1,4 +1,4 @@
-import type { Channel, ChannelEvents, ChannelMessage, CreateChannelInput, CreateChannelMessageInput, UpdateChannelInput, User, VoiceChannelAdmission } from "@perfectly/contracts";
+import type { Channel, ChannelDirectory, ChannelEvents, ChannelGroup, ChannelGroupInput, ChannelMessage, CreateChannelInput, CreateChannelMessageInput, UpdateChannelInput, User, VoiceChannelAdmission } from "@perfectly/contracts";
 import type { MockState } from "./fixtures";
 import { body, canManage, communityById, canEnterChannel, inputText, membershipOf, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 import { describeAttachments, readAttachmentInput } from "./files";
@@ -79,7 +79,7 @@ function readSettings(context: MockContext, communityId: number, editingId?: num
   if (context.state.channels?.some((item) => item.id !== editingId && item.communityId === communityId && item.name === name)) {
     throw new MockError(409, "频道名称已存在");
   }
-  return { name, description: inputText(description, 200, "频道说明"), memberOnly, status };
+  return { name, description: inputText(description, 255, "频道说明"), memberOnly, status };
 }
 
 function recordEvent(state: MockState, message: ChannelMessage) {
@@ -93,25 +93,58 @@ function beforeValue(query: URLSearchParams, name: string) {
   return value === null ? undefined : positiveInt(value);
 }
 
+function readDirectory(context: MockContext): ChannelDirectory<Channel> {
+  const { state, params } = context;
+  const { id, name } = communityById(state, positiveInt(params[1]));
+  const { user } = sessionAccount(context).account;
+  const manager = canManage(state, id, user);
+  const items = (state.channels ?? []).filter((item) => item.communityId === id)
+    .map((item) => viewChannel(state, item, user)).filter((item) => manager || (item.actions.enter && item.status === "OPEN"));
+  const visibleGroups = new Set(items.map(({ groupId }) => groupId));
+  const groups = (state.channelGroups ?? []).filter((group) => group.communityId === id && (manager || visibleGroups.has(group.id)));
+  return { community: { id, name }, groups, items, canManage: manager };
+}
+
+function saveGroup(context: MockContext) {
+  const { state, params, request } = context;
+  const { id: communityId } = communityById(state, positiveInt(params[1]));
+  const { user } = sessionAccount(context).account;
+  if (!canManage(state, communityId, user)) throw new MockError(403, "只有社区管理员可以管理分组");
+  const name = inputText(body<ChannelGroupInput>(request).name, 40, "分组名称");
+  if (!name) throw new MockError(400, "分组名称不能为空");
+  const groups = state.channelGroups ??= [];
+  const id = params[2] === undefined ? undefined : positiveInt(params[2]);
+  const existing = groups.find((group) => group.communityId === communityId && group.id === id);
+  if (id !== undefined && !existing) throw new MockError(404, "频道分组不存在");
+  if (groups.some((group) => group.communityId === communityId && group.id !== id && group.name === name)) throw new MockError(409, "该分组名称已存在");
+  if (existing) {
+    existing.name = name;
+    return existing;
+  }
+  const group: ChannelGroup = { id: state.nextId++, communityId, name };
+  groups.push(group);
+  return group;
+}
+
 export const channelRoutes: MockRoute[] = [
   ["GET", /^\/communities\/(\d+)\/channels$/, (context) => {
-    const { state, params, query } = context;
-    const community = communityById(state, positiveInt(params[1]));
-    const { user } = sessionAccount(context).account;
-    const manager = canManage(state, community.id, user);
-    const rows = (state.channels ?? []).filter((item) => item.communityId === community.id)
-      .map((item) => viewChannel(state, item, user)).filter((item) => manager || (item.actions.enter && item.status === "OPEN"));
-    return { ...paginate(rows, query), canManage: manager };
+    const { items, canManage } = readDirectory(context);
+    return { ...paginate(items, context.query), canManage };
   }],
+  ["GET", /^\/communities\/(\d+)\/channel-directory$/, readDirectory],
+  ["POST", /^\/communities\/(\d+)\/channel-groups$/, saveGroup],
+  ["PATCH", /^\/communities\/(\d+)\/channel-groups\/(\d+)$/, saveGroup],
   ["POST", /^\/communities\/(\d+)\/channels$/, (context) => {
     const { state, params } = context;
     const community = communityById(state, positiveInt(params[1]));
     const { user } = sessionAccount(context).account;
     if (!canManage(state, community.id, user)) throw new MockError(403, "只有社区管理员可以创建频道");
-    const settings: CreateChannelInput = readSettings(context, community.id);
-    const { type = "TEXT" } = body<CreateChannelInput>(context.request);
-    if (type !== "TEXT" && type !== "VOICE" && type !== "MIXED") throw new MockError(400, "频道类型无效");
-    const channel: Channel = { ...settings, id: state.nextId++, communityId: community.id,
+    const settings = readSettings(context, community.id);
+    const { groupId, type = "TEXT" } = body<CreateChannelInput>(context.request);
+    if (!Number.isSafeInteger(groupId) || groupId < 1) throw new MockError(400, "请选择频道分组");
+    if (!state.channelGroups?.some((group) => group.id === groupId && group.communityId === community.id)) throw new MockError(404, "频道分组不存在");
+    if (type !== "TEXT" && type !== "VOICE") throw new MockError(400, "频道类型无效");
+    const channel: Channel = { ...settings, id: state.nextId++, communityId: community.id, groupId,
       status: "OPEN", type, createdAt: new Date().toISOString(),
       actions: { edit: true, close: true, enter: true, send: true } };
     (state.channels ??= []).push(channel);

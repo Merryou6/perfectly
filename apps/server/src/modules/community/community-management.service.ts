@@ -6,6 +6,7 @@ import { pagination } from "../../common/query";
 import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { PrismaService } from "../../prisma/prisma.service";
 import { activePostingRules } from "./posting-rules";
+import { defaultChannelGroups } from "../channel/default-channels";
 import type { AuthUser } from "../auth/current-user.decorator";
 import type { CreateCommunityDto, JoinRequestsDto, ListManagedCommunitiesDto, MemberDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
 
@@ -97,6 +98,7 @@ export class CommunityManagementService {
           data: {
             ...fields, name, ownerId, description: dto.description?.trim() ?? "",
             sections: { create: { name: "综合讨论" } },
+            channelGroups: { create: defaultChannelGroups },
             members: { create: { userId: ownerId, role: "ADMIN", status: "APPROVED", joinedAt: new Date() } },
           },
           include: { sections: true },

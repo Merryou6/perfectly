@@ -2,6 +2,9 @@ import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import type { VoiceParticipant, VoiceSignal } from "@perfectly/contracts";
 import { channelsApi } from "./channels";
 import { ApiError } from "./transport";
+import { openVoiceInput, type VoiceInput } from "./voice-input";
+import { createVoiceMesh } from "./voice-mesh";
+import type { VoiceSettings } from "./voice-settings";
 
 export interface VoicePeer extends VoiceParticipant {
   stream?: MediaStream;
@@ -9,37 +12,59 @@ export interface VoicePeer extends VoiceParticipant {
 
 interface Peer {
   participant: VoiceParticipant;
-  connection: RTCPeerConnection;
   stream?: MediaStream;
   seenAt: number;
-  pending: Promise<void>;
-  candidates: RTCIceCandidateInit[];
 }
 
 type Signaling = ReturnType<typeof import("../mocks/voice-signaling").openVoiceSignaling>;
 const loadSignaling = __MOCK_MODE__ ? () => import("../mocks/voice-signaling") : undefined;
 
-export async function joinVoice(channelId: number, deviceId: string, controller: AbortController, callbacks: {
+export async function joinVoice(channelId: number, controller: AbortController, callbacks: {
   onPeers: (peers: VoicePeer[]) => void;
   onError: (message: string) => void;
   onPermission: (canRemove: boolean) => void;
+  getSettings: () => VoiceSettings;
+  onMicrophone: (enabled: boolean) => void;
+  onMicrophoneError: (message: string) => void;
+  onSpeaking: (peerId: string, userId: number, speaking: boolean) => void;
 }) {
   if (!loadSignaling) throw new Error("语音服务尚未接入");
-  if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined" || typeof BroadcastChannel === "undefined") {
-    throw new Error("当前环境无法使用麦克风或实时语音，请使用支持 WebRTC 的浏览器并通过 HTTPS 或 localhost 打开");
+  if (typeof RTCPeerConnection === "undefined" || typeof BroadcastChannel === "undefined") {
+    throw new Error("当前浏览器不支持实时语音");
   }
 
   const { signal } = controller;
   const admission = await channelsApi.voice(channelId, signal);
   const { openVoiceSignaling } = await loadSignaling();
   signal.throwIfAborted();
-  const participant: VoiceParticipant = { peerId: bytesToHex(randomBytes(16)), user: admission.user, muted: false };
+  const participant: VoiceParticipant = { peerId: bytesToHex(randomBytes(16)), user: admission.user, muted: true };
   const peers = new Map<string, Peer>();
   const removedPeers = new Set<string>();
-  let media: MediaStream | undefined;
+  let input: VoiceInput | undefined;
+  let micRequest: AbortController | undefined;
   let signaling: Signaling | undefined;
   let joined = false;
+  let speaking = false;
   let heartbeat: ReturnType<typeof setTimeout> | undefined;
+  const mesh = createVoiceMesh({
+    id: participant.peerId,
+    iceServers: [],
+    send(to, { description, candidate }) {
+      if (description?.type === "offer" || description?.type === "answer") {
+        send({ type: "description", from: participant.peerId, to, description: { type: description.type, sdp: description.sdp } });
+      } else if (candidate) send({ type: "ice", from: participant.peerId, to, candidate });
+    },
+    audio(id, stream) {
+      const peer = peers.get(id);
+      if (!peer) return;
+      peer.stream = stream ?? undefined;
+      publish();
+    },
+    connection(_id, state) {
+      if (state === "failed") fail("语音音轨连接失败，请重新加入");
+    },
+    onError: () => fail("语音连接已中断，请重新加入"),
+  });
 
   function publish() {
     callbacks.onPeers([...peers.values()].map(({ participant: member, stream }) => ({ ...member, stream })));
@@ -49,15 +74,17 @@ export async function joinVoice(channelId: number, deviceId: string, controller:
     const peer = peers.get(id);
     if (!peer) return;
     peers.delete(id);
-    peer.connection.close();
+    callbacks.onSpeaking(id, peer.participant.user.id, false);
+    mesh.remove(id);
   }
 
   function close() {
     clearTimeout(heartbeat);
     if (joined) signaling?.send({ type: "leave", peerId: participant.peerId });
     signaling?.close();
-    peers.forEach((_, id) => closePeer(id));
-    media?.getTracks().forEach((track) => track.stop());
+    peers.clear();
+    mesh.close();
+    micRequest?.abort();
   }
 
   function fail(message: string) {
@@ -76,21 +103,61 @@ export async function joinVoice(channelId: number, deviceId: string, controller:
     if (!signal.aborted) signaling?.send(message);
   }
 
-  async function sendDescription(peer: Peer, description: RTCSessionDescriptionInit) {
-    await peer.connection.setLocalDescription(description);
-    const local = peer.connection.localDescription;
-    if (local?.type === "offer" || local?.type === "answer") {
-      send({ type: "description", from: participant.peerId, to: peer.participant.peerId,
-        description: { type: local.type, sdp: local.sdp } });
+  function setMicrophoneStatus(enabled: boolean) {
+    participant.muted = !enabled;
+    callbacks.onMicrophone(enabled);
+    if (joined) send({ type: "presence", participant });
+  }
+
+  function setSpeaking(enabled: boolean) {
+    if (speaking === enabled) return;
+    speaking = enabled;
+    callbacks.onSpeaking(participant.peerId, participant.user.id, enabled);
+    if (joined) send({ type: "speaking", peerId: participant.peerId, enabled });
+  }
+
+  function stopMicrophone() {
+    micRequest?.abort();
+    micRequest = undefined;
+    input = undefined;
+    void mesh.setTrack(null).catch((error) => { if (!signal.aborted) handleError(error); });
+    setSpeaking(false);
+    setMicrophoneStatus(false);
+  }
+
+  async function startMicrophone() {
+    if (signal.aborted || micRequest) return;
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("当前页面无法访问麦克风，请用 HTTPS 或 localhost 打开");
+    const request = new AbortController();
+    micRequest = request;
+    let gateOpen = false;
+    callbacks.onMicrophoneError("");
+    try {
+      const next = await openVoiceInput(request.signal, callbacks.getSettings, () => {
+        stopMicrophone();
+        callbacks.onMicrophoneError("麦克风已断开，请检查设备");
+      }, (active) => {
+        gateOpen = active;
+        if (!participant.muted) setSpeaking(active);
+      });
+      if (request.signal.aborted) return;
+      if (callbacks.getSettings().microphoneMuted) { stopMicrophone(); return; }
+      input = next;
+      await mesh.setTrack(input.track);
+      if (!request.signal.aborted) {
+        setMicrophoneStatus(true);
+        setSpeaking(gateOpen);
+      }
+    } catch (error) {
+      if (request.signal.aborted) return;
+      stopMicrophone();
+      throw error;
     }
   }
 
-  function queue(peer: Peer, action: () => Promise<void>) {
-    peer.pending = peer.pending.then(async () => {
-      if (!signal.aborted && peers.get(peer.participant.peerId) === peer) await action();
-    }).catch((error: unknown) => {
-      if (peers.get(peer.participant.peerId) === peer) handleError(error);
-    });
+  function microphoneError(error: unknown) {
+    if (error instanceof DOMException && error.name === "NotAllowedError") return "麦克风权限被拒绝";
+    return "无法打开麦克风，请检查浏览器权限或设备";
   }
 
   function upsert(member: VoiceParticipant) {
@@ -99,39 +166,25 @@ export async function joinVoice(channelId: number, deviceId: string, controller:
       current.seenAt = Date.now();
       if (current.participant.muted !== member.muted) {
         current.participant = member;
+        if (member.muted) callbacks.onSpeaking(member.peerId, member.user.id, false);
         publish();
       }
       return;
     }
-    if (!media) return;
-    const connection = new RTCPeerConnection({ iceServers: [] });
-    const peer: Peer = { participant: member, connection, seenAt: Date.now(), pending: Promise.resolve(), candidates: [] };
+    const peer: Peer = { participant: member, seenAt: Date.now() };
     peers.set(member.peerId, peer);
-    for (const track of media.getAudioTracks()) connection.addTrack(track, media);
-    connection.onicecandidate = ({ candidate }) => {
-      if (candidate && peers.get(member.peerId) === peer) {
-        send({ type: "ice", from: participant.peerId, to: member.peerId, candidate: candidate.toJSON() });
-      }
-    };
-    connection.ontrack = ({ track, streams }) => {
-      if (peers.get(member.peerId) !== peer) return;
-      peer.stream = streams[0] ?? new MediaStream([track]);
-      publish();
-    };
-    connection.onconnectionstatechange = () => {
-      if (connection.connectionState === "failed" && peers.get(member.peerId) === peer) {
-        fail("语音音轨连接失败，请重新加入");
-      }
-    };
+    mesh.add(member.peerId);
     publish();
-    if (participant.peerId < member.peerId) queue(peer, async () => sendDescription(peer, await connection.createOffer()));
   }
 
   function receive(message: VoiceSignal) {
     if (!joined || signal.aborted || !message) return;
     if (message.type === "join" || message.type === "presence") {
       if (removedPeers.has(message.participant.peerId)) return;
-      if (message.type === "join") send({ type: "presence", participant });
+      if (message.type === "join") {
+        send({ type: "presence", participant });
+        if (speaking) send({ type: "speaking", peerId: participant.peerId, enabled: true });
+      }
       upsert(message.participant);
       return;
     }
@@ -140,24 +193,20 @@ export async function joinVoice(channelId: number, deviceId: string, controller:
       publish();
       return;
     }
+    if (message.type === "speaking") {
+      const member = peers.get(message.peerId)?.participant;
+      if (member && !member.muted) callbacks.onSpeaking(member.peerId, member.user.id, message.enabled);
+      return;
+    }
     if (!("to" in message) || message.to !== participant.peerId) return;
     if (message.type === "removed") {
       signaling?.recordRemoval();
       fail("你已被移出此语音频道");
       return;
     }
-    const peer = peers.get(message.from);
-    if (!peer) return;
-    const connection = peer.connection;
-    if (message.type === "description") queue(peer, async () => {
-      await connection.setRemoteDescription(message.description);
-      for (const candidate of peer.candidates.splice(0)) await connection.addIceCandidate(candidate);
-      if (message.description.type === "offer") await sendDescription(peer, await connection.createAnswer());
-    });
-    else if (message.type === "ice") queue(peer, async () => {
-      if (connection.remoteDescription) await connection.addIceCandidate(message.candidate);
-      else peer.candidates.push(message.candidate);
-    });
+    if (!peers.has(message.from)) return;
+    if (message.type === "description") mesh.receive(message.from, { description: message.description });
+    else if (message.type === "ice") mesh.receive(message.from, { candidate: message.candidate });
   }
 
   async function checkAdmission() {
@@ -183,26 +232,25 @@ export async function joinVoice(channelId: number, deviceId: string, controller:
   try {
     signaling = openVoiceSignaling(channelId, admission.user.id, receive);
     signal.addEventListener("abort", close, { once: true });
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { deviceId: { exact: deviceId } } : true });
-    if (signal.aborted) {
-      stream.getTracks().forEach((track) => track.stop());
-      signal.throwIfAborted();
+    if (!callbacks.getSettings().microphoneMuted) {
+      try { await startMicrophone(); } catch (error) { throw new Error(microphoneError(error)); }
     }
-    media = stream;
-    const [track] = media.getAudioTracks();
-    if (!track || track.readyState !== "live") throw new Error("麦克风未返回可用的音轨");
-    track.onended = () => fail("麦克风已断开，请重新选择设备并加入");
     const currentAdmission = await channelsApi.voice(channelId, signal);
     signal.throwIfAborted();
     callbacks.onPermission(currentAdmission.canRemove);
     joined = true;
     send({ type: "join", participant });
+    if (speaking) send({ type: "speaking", peerId: participant.peerId, enabled: true });
     heartbeat = setTimeout(() => void checkAdmission(), 1500);
     return {
       setMuted(muted: boolean) {
-        track.enabled = !muted;
-        participant.muted = muted;
-        send({ type: "presence", participant });
+        if (muted) {
+          if (micRequest) stopMicrophone();
+          callbacks.onMicrophoneError("");
+        } else void startMicrophone().catch((error) => callbacks.onMicrophoneError(microphoneError(error)));
+      },
+      updateInput(settings: VoiceSettings) {
+        input?.update(settings);
       },
       async remove(peerId: string) {
         const reply = await channelsApi.removeVoice(channelId, peerId, signal);
@@ -214,12 +262,7 @@ export async function joinVoice(channelId: number, deviceId: string, controller:
       },
     };
   } catch (error) {
-    const canceled = signal.aborted;
-    if (!canceled) controller.abort();
-    if (canceled) throw error;
-    if (error instanceof DOMException) {
-      throw new Error(error.name === "NotAllowedError" ? "麦克风权限被拒绝" : "无法使用所选麦克风，请检查设备");
-    }
+    if (!signal.aborted) controller.abort();
     throw error;
   }
 }

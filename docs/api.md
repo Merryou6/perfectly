@@ -152,7 +152,13 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 ## 实时频道
 
-管理员用 `POST /communities/:id/channels` 创建、`PATCH /communities/:id/channels/:channelId` 更新，参数为 `{name,description?,kind?,memberOnly?,active?}`，类型为 `TEXT`、`VOICE`、`MIXED`。登录后可通过 `GET /communities/:id/channels` 获取有权访问的开放频道；`GET /communities/:id/channel-directory` 额外返回 `{ items, canManage }`，管理员可看到已关闭频道并重新开放。频道文字记录通过 `GET /communities/:id/channels/:channelId/messages?pageSize=30` 按消息 ID 倒序读取，将响应的 `nextBeforeId` 作为下一次请求的 `beforeId`；为 null 表示没有更早的公开消息。仍支持原有 `page` 分页，但不能同时指定 `page` 与 `beforeId`。可用同路径 `POST` 提交 `{body?,fileIds?}`，正文和附件至少提供一种。作者可 `PATCH /communities/:id/channels/:channelId/messages/:messageId` 编辑。频道附件通过 `POST /files` 以 `purpose=CHANNEL` 上传，最多 20 个附件；使用返回的 URL 携带 Bearer 令牌读取，支持 Range。通过 `POST /communities/:id/channels/:channelId/messages/:messageId/remove` 处置消息。
+社区创建时建立「文字分组／文字频道」和「语音分组／语音频道」，默认频道仅对社区成员开放。管理员用 `POST /communities/:id/channel-groups` 提交 `{name}` 创建分组，用 `PATCH /communities/:id/channel-groups/:groupId` 提交 `{name}` 修改分组名称。分组名称在社区内唯一。
+
+管理员用 `POST /communities/:id/channels` 提交 `{groupId,name,description?,kind?,memberOnly?,active?}` 创建频道，`groupId` 必须属于当前社区。频道类型为 `TEXT` 或 `VOICE`，省略 `kind` 时默认 `TEXT`。通过 `PATCH /communities/:id/channels/:channelId` 更新频道设置。登录后可通过 `GET /communities/:id/channels` 获取有权访问的开放频道，`GET /communities/:id/channel-directory` 返回 `{community,groups,items,canManage}`，每个频道带有 `groupId`。管理员可查看空分组和已关闭频道，其他账号只会收到包含可访问频道的分组。
+
+频道文字记录通过 `GET /communities/:id/channels/:channelId/messages?pageSize=30` 按消息 ID 倒序读取，将响应的 `nextBeforeId` 作为下一次请求的 `beforeId`。为 null 表示没有更早的公开消息。仍支持原有 `page` 分页，但不能同时指定 `page` 与 `beforeId`。可用同路径 `POST` 提交 `{body?,fileIds?}`，正文和附件至少提供一种。作者可 `PATCH /communities/:id/channels/:channelId/messages/:messageId` 编辑。频道附件通过 `POST /files` 以 `purpose=CHANNEL` 上传，最多 20 个附件。使用返回的 URL 携带 Bearer 令牌读取，支持 Range。通过 `POST /communities/:id/channels/:channelId/messages/:messageId/remove` 处置消息。
+
+`GET /communities/:id/channel-voice-roster` 按频道 ID 返回可进入的开放语音频道的在线成员，每项包含 `user` 和 `muted`。同一账号在同一频道只列一次，任一会话开启麦克风时 `muted` 为 false。尚未加入语音的连接不会列出。
 
 先请求 `POST /communities/:id/channels/:channelId/ticket`，随后连接 WebSocket 返回的 `path?ticket=token`。票据短效且绑定频道。票据不含 TURN 凭据，只有通过 WebSocket 语音加入授权后，服务端才向当前语音会话发短期 `iceServers`。
 
@@ -163,6 +169,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | 双向 | `signal`，发送方传 `{type:"signal",to,signal}`，接收方获得 `from` 和信令对象；双方必须先加入同频道语音，仅传递音频 SDP 或 ICE 候选 |
 | 客户端 → 服务端 | `{type:"voice",enabled}`，收到 `voice.state` 后加入/退出语音；获准加入的响应带 `iceServers`，服务端只向仍在语音的连接发送 `voice.ice` 更新，默认只收听；服务端广播 `peer.voice` |
 | 客户端 → 服务端 | `{type:"mic",enabled}`，服务端广播 `peer.mic`；官方 H5 中禁言成员可旁听，不能打开麦克风发言 |
+| 双向 | 客户端在音频门限开关变化时发送 `{type:"speaking",enabled}`。服务端仅接受已加入语音且开麦的会话上报，仅向同频道已加入语音的其他会话发送 `{type:"peer.speaking",peerId,userId,enabled}`。入会成功的 `voice.state` 附 `speakers`，给出当前发言会话的 `peerId` 与 `userId`。 |
 | 客户端 → 服务端 | `{type:"voice.remove",to}`，仅社区管理员可用，目标账号（包括其他登录会话）30 分钟内不能重入该频道语音；不影响文字 |
 | 服务端 → 客户端 | `permissions` 通知当前 `canWrite`，目标被移出时收到 `{type:"voice.state",enabled:false,removed:true}` |
 | 服务端 → 客户端 | `peer.joined`、`peer.left`、`message.updated`、`message.deleted`、`error` |

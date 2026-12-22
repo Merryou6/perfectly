@@ -52,8 +52,9 @@ async function main() {
   ]);
   const { id } = directory.items.find(({ slug }) => slug === "city-walk");
   const token = owner.token;
+  const channels = await api(`/communities/${id}/channel-directory`, { token });
   const channel = await api(`/communities/${id}/channels`, {
-    token, data: { kind: "TEXT", name: `历史游标${Date.now().toString().slice(-8)}`, memberOnly: false },
+    token, data: { groupId: channels.groups[0].id, kind: "TEXT", name: `历史游标${Date.now().toString().slice(-8)}`, memberOnly: false },
   });
   const root = `/communities/${id}/channels/${channel.id}/messages`;
   const route = `${base}/#/pages/channels/index?communityId=${id}`;

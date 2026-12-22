@@ -124,6 +124,7 @@ model Community {
   theme                Json?
   profileFields        Json?                   @map("profile_fields")
   channels             Channel[]
+  channelGroups        ChannelGroup[]
   fields               CustomField[]
   leaderboards         Leaderboard[]
   hooks                EventHook[]
@@ -583,9 +584,22 @@ model Friendship {
   @@map("friendship")
 }
 
+model ChannelGroup {
+  id          Int       @id @default(autoincrement())
+  communityId Int       @map("community_id")
+  name        String    @db.VarChar(40)
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  channels    Channel[]
+
+  @@unique([communityId, name])
+  @@unique([id, communityId])
+  @@map("channel_group")
+}
+
 model Channel {
   id          Int              @id @default(autoincrement())
   communityId Int              @map("community_id")
+  groupId     Int              @map("group_id")
   name        String           @db.VarChar(40)
   description String           @default("") @db.VarChar(255)
   kind        String           @default("TEXT") @db.VarChar(16)
@@ -593,9 +607,11 @@ model Channel {
   active      Boolean          @default(true)
   createdAt   DateTime         @default(now()) @map("created_at")
   community   Community        @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  group       ChannelGroup     @relation(fields: [groupId, communityId], references: [id, communityId], onDelete: Cascade)
   messages    ChannelMessage[]
 
   @@unique([communityId, name])
+  @@index([groupId, communityId])
   @@map("channel")
 }
 

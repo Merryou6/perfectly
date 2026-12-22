@@ -258,7 +258,14 @@ export class FileService {
       await this.cleanup(input);
       return this.describe(file);
     } catch (error) {
-      const message = error instanceof BadRequestException ? error.message : "文件处理失败，请检查格式或重新上传";
+      let message = "文件处理失败，请检查格式或重新上传";
+      if (error instanceof BadRequestException) {
+        message = error.message;
+      } else if (error instanceof Error && "syscall" in error && typeof error.syscall === "string" &&
+        error.syscall.startsWith("spawn ") && "code" in error && ["ENOENT", "EACCES", "EPERM"].includes(String(error.code))) {
+        this.logger.error(`无法启动音视频处理工具（${error.code}），请检查 FFMPEG_PATH 和 FFPROBE_PATH`);
+        message = "服务器无法启动音视频处理工具，请检查 FFmpeg 和 FFprobe 配置后重新上传";
+      }
       const file = await this.prisma.driveFile.findUniqueOrThrow({ where: { id } });
       if (file.storageKey === storageKey) return this.describe(file);
       const failed = await this.fail(id, lease, message);

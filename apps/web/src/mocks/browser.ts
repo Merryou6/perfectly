@@ -2,6 +2,7 @@ import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import { clearStoredSession } from "../services/session-storage";
 import type { Transport } from "../services/transport";
 import { createFixtures, type MockAccount, type MockState } from "./fixtures";
+import { makeDefaultMockChannels } from "./channel-defaults";
 import { hashMockPassword } from "./password-hash";
 import { browserMedia } from "./media-storage";
 import { resetVoiceRemovals } from "./voice-signaling";
@@ -28,6 +29,14 @@ async function readMockState(): Promise<MockState | undefined> {
     return { user, passwordHash: await hashMockPassword(password) };
   }));
   const fallback = createFixtures();
+  if (!state.channelGroups) {
+    const defaults = state.communities.map(({ id }) => makeDefaultMockChannels(id, () => state.nextId++));
+    state.channelGroups = defaults.flatMap(({ groups }) => groups);
+    state.channels = defaults.flatMap(({ channels }) => channels);
+    state.channelMessages = [];
+    state.channelEvents = [];
+    migrated = true;
+  }
   const currentState = {
     ...state, accounts,
     channels: state.channels ?? fallback.channels,

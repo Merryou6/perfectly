@@ -1,1 +1,1 @@
-export default definePageConfig({ navigationBarTitleText: "文字频道" });
+export default definePageConfig({ navigationBarTitleText: "社区频道" });

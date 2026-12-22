@@ -1,20 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import type { ChannelType, ContentAttachment, PageResult, UserSummary } from "@perfectly/contracts";
-import { AdminForm, AdminRead, useAdminRead } from "@/components/management/AdminUi";
+import type { ChannelSummary, ContentAttachment, PageResult, UserSummary, VoiceSpeaker, VoiceSpeakingEvent } from "@perfectly/contracts";
+import { Avatar } from "@/components/Avatar";
+import { AdminForm } from "@/components/management/AdminUi";
 import { request } from "@/services/request";
 import { LiveAttachmentEditor, useLivePostMedia } from "@/components/media/LivePostMedia";
 import { confirmAction } from "@/services/navigation";
-import { ChannelAttachment, RoomAudio } from "./ChannelAudio";
-import { createVoiceMesh, type Presence, type Signal } from "./voice-mesh";
-import { fullDate } from "@/utils/date";
+import { openVoiceInput, type VoiceInput } from "@/services/voice-input";
+import { createVoiceMesh, type Presence, type Signal } from "@/services/voice-mesh";
+import { useAuthStore } from "@/store/auth";
+import { ChannelAttachment } from "./ChannelAttachment";
+import { RoomAudio } from "./ChannelAudio";
+import { ChannelComposer } from "./ChannelComposer";
+import { ChannelMessageHeader } from "./ChannelMessageHeader";
+import { VoiceMembers, type VoiceLifecycle } from "./VoiceMembers";
 
-type LiveChannel = { id: number; name: string; description: string | null; kind: ChannelType; memberOnly: boolean; active: boolean };
 type Message = { id: number; status: string; author: UserSummary; body: string; createdAt: string; attachments?: ContentAttachment[] };
 type HistoryPage = PageResult<Message> & { nextBeforeId: number | null };
 type ChannelEvent =
   | { type: "ready"; peerId: string; userId: number; canWrite: boolean; peers: Presence[] }
   | { type: "peer.joined" | "peer.voice" | "peer.mic"; peer: Presence }
-  | { type: "voice.state"; enabled: boolean; removed?: boolean; iceServers?: RTCIceServer[] }
+  | { type: "voice.state"; enabled: boolean; removed?: boolean; iceServers?: RTCIceServer[]; speakers?: VoiceSpeaker[] }
+  | VoiceSpeakingEvent
   | { type: "voice.ice"; iceServers: RTCIceServer[] }
   | { type: "voice.removed"; peerId: string }
   | { type: "permissions"; canWrite: boolean }
@@ -33,78 +39,22 @@ function socketUrl(route: string, token: string) {
   return url;
 }
 
-const labels: Record<ChannelType, string> = { TEXT: "文字", VOICE: "语音", MIXED: "混合" };
-export function LiveChannels({ communityId }: { communityId: number }) {
-  const [selectedId, setSelectedId] = useState<number>();
-  const [editing, setEditing] = useState<LiveChannel | "NEW">();
-  const scope = `/communities/${communityId}`;
-  const list = useAdminRead(async (signal) => {
-    const context = await request<{ items: LiveChannel[]; canManage: boolean }>({
-      path: `${scope}/channel-directory`, auth: true, signal,
-    });
-    return context;
-  }, [scope]);
-  return <AdminRead result={list}>{({ items, canManage }) => {
-    const channel = items.find(({ id }) => id === selectedId) ?? items[0];
-    return <div className="channels-layout">
-      <nav className="channel-list" aria-label="社区频道">
-        {items.map((row) => <button type="button" className="secondary-button" key={row.id}
-          aria-pressed={channel?.id === row.id} onClick={() => { setSelectedId(row.id); setEditing(undefined); }}>
-          {row.name}{!row.active ? "（已关闭）" : ""}<small>{labels[row.kind]} · {row.memberOnly ? "社区成员" : "已登录用户"}</small>
-        </button>)}
-        {canManage ? <button type="button" className="secondary-button" onClick={() => setEditing("NEW")}>新建频道</button> : null}
-      </nav>
-      <div>
-        {channel && canManage ? <button type="button" className="secondary-button" onClick={() => setEditing(channel)}>编辑频道</button> : null}
-        {editing ? <LiveChannelForm key={editing === "NEW" ? "new" : editing.id} channel={editing === "NEW" ? undefined : editing}
-          cancel={() => setEditing(undefined)} save={async (value) => {
-            const updating = editing !== "NEW";
-            const row = await request<LiveChannel>({
-              path: updating ? `${scope}/channels/${editing.id}` : `${scope}/channels`,
-              method: updating ? "PATCH" : "POST", auth: true, data: value,
-            });
-            setSelectedId(row.id); setEditing(undefined); list.retry();
-          }} /> : null}
-        {channel?.active ? <LiveRoom communityId={communityId} channel={channel} key={channel.id} canManage={canManage} />
-          : <p role="status">{channel ? "频道已关闭" : "当前没有可进入的频道"}</p>}
-      </div>
-    </div>;
-  }}</AdminRead>;
-}
+type VoiceSession = {
+  socket: WebSocket; id?: string; mesh?: ReturnType<typeof createVoiceMesh>; joined: boolean; canWrite: boolean;
+  micRequest?: AbortController; input?: VoiceInput;
+  userId?: number;
+  speakingEvents?: boolean;
+};
 
-function LiveChannelForm({ channel, save, cancel }: {
-  channel?: LiveChannel; save: (value: Omit<LiveChannel, "id">) => Promise<void>; cancel: () => void;
+export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
+  communityId: number; channel: ChannelSummary; canManage: boolean; voiceLifecycle?: VoiceLifecycle;
 }) {
-  const [name, setName] = useState(channel?.name ?? "");
-  const [description, setDescription] = useState(channel?.description ?? "");
-  const [kind, setKind] = useState(channel?.kind ?? "TEXT");
-  const [memberOnly, setMemberOnly] = useState(channel?.memberOnly ?? true);
-  const [active, setActive] = useState(channel?.active ?? true);
-  return <AdminForm label={channel ? "保存频道" : "创建频道"} save={async () => {
-    if (channel?.active && !active && !await confirmAction({ title: "关闭频道", content: "关闭后将结束实时连接，保留历史消息。", confirmText: "关闭" })) return false;
-    await save({ name: name.trim(), description, kind, memberOnly, active });
-  }}>
-    <label className="management-field">频道名称<input className="text-input" required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
-    <label className="management-field">频道简介<textarea className="text-input" maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
-    <label className="management-field">频道类型<select className="text-input" value={kind} disabled={Boolean(channel)}
-      onChange={(e) => setKind(e.target.value as ChannelType)}>
-      {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-    </select></label>
-    <label><input type="checkbox" checked={memberOnly} onChange={(e) => setMemberOnly(e.target.checked)} />仅社区成员可进入</label>
-    {channel ? <label><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />频道开放</label> : null}
-    <button type="button" className="secondary-button" onClick={cancel}>取消</button>
-  </AdminForm>;
-}
-
-type VoiceSession = { socket: WebSocket; id?: string; mesh?: ReturnType<typeof createVoiceMesh>; joined: boolean; stream?: MediaStream; request?: symbol };
-
-function LiveRoom({ communityId, channel, canManage }: { communityId: number; channel: LiveChannel; canManage: boolean }) {
   const root = `/communities/${communityId}/channels/${channel.id}`;
+  const user = useAuthStore((auth) => auth.user);
   const [items, setItems] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [count, setCount] = useState(0);
   const [people, setPeople] = useState<Presence[]>([]);
-  const [voice, setVoice] = useState<"OUT" | "CHANGING" | "IN">("OUT");
   const [mic, setMic] = useState<"OFF" | "ASKING" | "ON">("OFF");
   const [audio, setAudio] = useState<Record<string, MediaStream | null>>({});
   const [links, setLinks] = useState<Record<string, RTCPeerConnectionState | null>>({});
@@ -114,6 +64,9 @@ function LiveRoom({ communityId, channel, canManage }: { communityId: number; ch
   const [removeId, setRemoveId] = useState<number>();
   const [reason, setReason] = useState("");
   const session = useRef<VoiceSession>();
+  const settings = voiceLifecycle?.settings;
+  const voiceSettings = useRef(settings);
+  voiceSettings.current = settings;
   const media = useLivePostMedia(communityId, "CHANNEL");
   const [state, setState] = useState<"CONNECTING" | "READY" | "CLOSED">("CONNECTING");
   const [attempt, setAttempt] = useState(0);
@@ -127,55 +80,64 @@ function LiveRoom({ communityId, channel, canManage }: { communityId: number; ch
   const peers = useRef(new Map<string, Presence>());
   const deleted = useRef(new Set<number>());
   const stopMic = (current: VoiceSession) => {
-    current.request = undefined;
-    current.stream?.getTracks().forEach((track) => track.stop());
-    current.stream = undefined;
+    current.micRequest?.abort();
+    current.micRequest = undefined;
+    current.input = undefined;
     void current.mesh?.setTrack(null).catch(() => undefined);
     if (current.joined && current.socket.readyState === WebSocket.OPEN) current.socket.send(JSON.stringify({ type: "mic", enabled: false }));
+    if (current.id && current.userId !== undefined) voiceLifecycle?.onSpeaking(current.id, current.userId, false);
     setMic("OFF");
   };
-  function changeVoice() {
-    const current = session.current;
-    if (!current?.id || current.socket.readyState !== WebSocket.OPEN) return;
-    if (!current.joined && typeof RTCPeerConnection === "undefined") { setError("当前浏览器不支持实时语音"); return; }
-    setError("");
-    if (current.joined) stopMic(current);
-    setVoice("CHANGING");
-    current.socket.send(JSON.stringify({ type: "voice", enabled: !current.joined }));
-  }
   async function removeVoice(peer: Presence) {
     const current = session.current;
-    if (!current || !await confirmAction({ title: "移出语音", content: `将 ${peer.username} 移出当前语音会话？其文字访问权限不受影响。`, confirmText: "移出" })) return;
+    if (!current || !await confirmAction({ title: "移出语音", content: `将 ${peer.username} 移出当前语音会话？`, confirmText: "移出" })) return;
     if (session.current === current && current.socket.readyState === WebSocket.OPEN) current.socket.send(JSON.stringify({ type: "voice.remove", to: peer.peerId }));
   }
-  async function changeMic() {
-    const current = session.current;
-    if (!current?.joined || !current.mesh || !canWrite) return;
-    if (current.stream || current.request) { stopMic(current); return; }
+  async function syncMic(current: VoiceSession) {
+    if (!current.joined || !current.mesh || current.socket.readyState !== WebSocket.OPEN) return;
+    if (!current.canWrite || voiceSettings.current?.microphoneMuted) {
+      if (current.micRequest) stopMic(current);
+      return;
+    }
+    if (current.micRequest) return;
     if (!navigator.mediaDevices?.getUserMedia) { setError("当前页面无法访问麦克风，请用 HTTPS 或 localhost 打开"); return; }
-    const token = Symbol();
-    current.request = token;
+    const request = new AbortController();
+    current.micRequest = request;
+    let ready = false;
+    let speaking = false;
+    const publishSpeaking = () => {
+      if (!ready || request.signal.aborted || !current.joined || current.socket.readyState !== WebSocket.OPEN) return;
+      if (current.id && current.userId !== undefined) voiceLifecycle?.onSpeaking(current.id, current.userId, speaking);
+      if (current.speakingEvents) current.socket.send(JSON.stringify({ type: "speaking", enabled: speaking }));
+    };
     setMic("ASKING"); setError("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      if (current.request !== token || session.current !== current || !current.joined || current.socket.readyState !== WebSocket.OPEN) {
-        stream.getTracks().forEach((track) => track.stop()); return;
-      }
-      current.stream = stream;
-      const [track] = stream.getAudioTracks();
-      if (!track) throw new Error("没有可用的麦克风输入");
-      track.addEventListener("ended", () => { if (current.stream === stream) stopMic(current); }, { once: true });
-      await current.mesh.setTrack(track);
-      if (current.request !== token) return;
-      current.request = undefined;
+      const input = await openVoiceInput(request.signal, () => voiceSettings.current!, () => {
+        stopMic(current);
+        setError("麦克风已断开，请检查设备");
+      }, (active) => { speaking = active; publishSpeaking(); });
+      if (request.signal.aborted) return;
+      current.input = input;
+      await current.mesh.setTrack(input.track);
+      if (request.signal.aborted) return;
       current.socket.send(JSON.stringify({ type: "mic", enabled: true }));
+      ready = true;
+      if (speaking) publishSpeaking();
       setMic("ON");
     } catch {
-      if (current.request !== token) return;
+      if (request.signal.aborted) return;
       stopMic(current);
       setError("无法打开麦克风，请检查浏览器权限或设备");
     }
   }
+
+  useEffect(() => {
+    const current = session.current;
+    if (current && settings) void syncMic(current);
+  }, [settings?.microphoneMuted]);
+  useEffect(() => {
+    if (settings) session.current?.input?.update(settings);
+  }, [settings]);
   const merge = (messages: Message[], overwrite = true) => setItems((current) => {
     const saved = new Map(current.map((row) => [row.id, row]));
     for (const message of messages) if (message?.status === "PUBLISHED" && !deleted.current.has(message.id) && (overwrite || !saved.has(message.id))) saved.set(message.id, message);
@@ -195,27 +157,35 @@ function LiveRoom({ communityId, channel, canManage }: { communityId: number; ch
     let socket: WebSocket | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const initialHistory = new AbortController();
-    setState("CONNECTING"); setError(""); setItems([]); setNext(undefined); peers.current.clear(); deleted.current.clear(); setPeople([]); setVoice("OUT"); setMic("OFF"); setAudio({}); setLinks({}); setCanWrite(false);
+    setState("CONNECTING"); setError(""); setItems([]); setNext(undefined); peers.current.clear(); deleted.current.clear(); setPeople([]); setMic("OFF"); setAudio({}); setLinks({}); setCanWrite(false);
     const closed = (message: string) => {
       if (control.signal.aborted) return;
       initialHistory.abort(); older.current?.abort();
-      clearTimeout(timer); setState("CLOSED"); setCount(0); setPeople([]); setCanWrite(false); setVoice("OUT"); setMic("OFF"); setError(message);
+      clearTimeout(timer); setState("CLOSED"); setCount(0); setPeople([]); setCanWrite(false); setMic("OFF"); setError(message);
       const current = session.current;
       if (current && current.socket === socket) {
-        current.request = undefined;
-        current.stream?.getTracks().forEach((track) => track.stop());
+        current.micRequest?.abort();
         current.mesh?.close();
         session.current = undefined;
       }
+      voiceLifecycle?.onDisconnected(message);
     };
+    if (voiceLifecycle && typeof RTCPeerConnection === "undefined") {
+      closed("当前浏览器不支持实时语音");
+      return;
+    }
     void request<{ path: string; token: string }>({ path: `${root}/ticket`, method: "POST", auth: true, signal: control.signal })
       .then(({ path, token }) => {
         if (control.signal.aborted) return;
         socket = new WebSocket(socketUrl(path, token));
-        const current: VoiceSession = { socket, joined: false };
+        const current: VoiceSession = { socket, joined: false, canWrite: false };
         session.current = current;
         timer = setTimeout(() => { closed("频道连接超时"); socket?.close(); }, 10000);
-        socket.onclose = ({ code }) => closed(code === 4403 ? "频道访问权限已变更，请重新进入" : "实时连接已断开，请重连");
+        socket.onclose = ({ code }) => {
+          if (control.signal.aborted) return;
+          if (code === 4403) { setItems([]); setNext(undefined); }
+          closed(code === 4403 ? "频道访问权限已变更，请重新进入" : "实时连接已断开，请重连");
+        };
         socket.onerror = () => closed("无法连接到频道");
         socket.onmessage = (event) => {
           if (control.signal.aborted || typeof event.data !== "string") return;
@@ -223,10 +193,13 @@ function LiveRoom({ communityId, channel, canManage }: { communityId: number; ch
           try { data = JSON.parse(event.data) as ChannelEvent; } catch { return; }
           if (data.type === "ready") {
             clearTimeout(timer); setState("READY");
-            current.id = data.peerId; setCanWrite(data.canWrite); setUserId(data.userId);
+            current.id = data.peerId; current.userId = data.userId; current.canWrite = data.canWrite; setCanWrite(data.canWrite); setUserId(data.userId);
             peers.current = new Map(data.peers.map((peer) => [peer.peerId, peer])); setCount(peers.current.size + 1);
             setPeople([...peers.current.values()]);
-            if (channel.kind !== "VOICE") void history(initialHistory.signal).then((result) => {
+            if (voiceLifecycle) {
+              timer = setTimeout(() => { closed("加入语音超时"); socket?.close(); }, 10000);
+              current.socket.send(JSON.stringify({ type: "voice", enabled: true }));
+            } else void history(initialHistory.signal).then((result) => {
               if (!initialHistory.signal.aborted) applyHistory(result);
             }, (err) => { if (!initialHistory.signal.aborted) setError(err.message); });
           } else if (data.type === "message" || data.type === "message.updated") {
@@ -239,19 +212,28 @@ function LiveRoom({ communityId, channel, canManage }: { communityId: number; ch
             if (data.peer.peerId === current.id || (data.type === "peer.joined" && peers.current.has(data.peer.peerId))) return;
             peers.current.set(data.peer.peerId, data.peer); setCount(peers.current.size + 1);
             setPeople([...peers.current.values()]);
+            if (!data.peer.voice || !data.peer.mic) voiceLifecycle?.onSpeaking(data.peer.peerId, data.peer.userId, false);
             if (current.joined && data.peer.peerId !== undefined && data.peer.userId !== undefined) {
               if (data.peer.voice) current.mesh?.add(data.peer.peerId);
               else current.mesh?.remove(data.peer.peerId);
             }
           } else if (data.type === "peer.left") {
+            const departed = peers.current.get(data.peerId);
+            if (departed) voiceLifecycle?.onSpeaking(data.peerId, departed.userId, false);
             peers.current.delete(data.peerId); setCount(peers.current.size + 1);
             setPeople([...peers.current.values()]); current.mesh?.remove(data.peerId);
+          } else if (data.type === "peer.speaking" && current.joined) {
+            voiceLifecycle?.onSpeaking(data.peerId, data.userId, data.enabled);
           } else if (data.type === "permissions") {
+            const changed = current.canWrite !== data.canWrite;
+            current.canWrite = data.canWrite;
             setCanWrite(data.canWrite);
-            if (!data.canWrite && (current.stream || current.request)) stopMic(current);
+            if (changed && voiceLifecycle) void syncMic(current);
           } else if (data.type === "voice.state") {
+            clearTimeout(timer);
+            const wasJoined = current.joined;
             current.joined = data.enabled;
-            setVoice(data.enabled ? "IN" : "OUT");
+            current.speakingEvents = Array.isArray(data.speakers);
             if (data.enabled) {
               if (current.mesh) current.mesh.updateIceServers(data.iceServers ?? []);
               else if (current.id && typeof RTCPeerConnection !== "undefined") {
@@ -266,31 +248,36 @@ function LiveRoom({ communityId, channel, canManage }: { communityId: number; ch
                 });
               }
               for (const peer of peers.current.values()) if (peer.voice) current.mesh?.add(peer.peerId);
+              if (voiceLifecycle && !wasJoined) {
+                voiceLifecycle.onJoined();
+                for (const speaker of data.speakers ?? []) voiceLifecycle.onSpeaking(speaker.peerId, speaker.userId, true);
+                void syncMic(current);
+              }
             } else {
-              if (current.stream || current.request) stopMic(current);
-              current.mesh?.close();
-              current.mesh = undefined;
-              if (data.removed) setError("你已被移出语音，本账号 30 分钟内不能重新加入");
+              closed(data.removed ? "你已被移出语音，本账号 30 分钟内不能重新加入" : "语音连接已结束");
+              socket?.close();
             }
           } else if (data.type === "voice.ice" && current.joined) {
             current.mesh?.updateIceServers(data.iceServers);
           } else if (data.type === "signal" && current.joined) {
             current.mesh?.receive(data.from, data.signal);
-          } else if (data.type === "error") setError(data.message);
+          } else if (data.type === "error") {
+            if (voiceLifecycle && !current.joined) { closed(data.message); socket?.close(); }
+            else setError(data.message);
+          }
         };
       }).catch((err) => closed(err instanceof Error ? err.message : "频道连接失败"));
     return () => {
       clearTimeout(timer); control.abort(); initialHistory.abort(); sending.current?.abort(); older.current?.abort();
       const current = session.current;
       if (current && current.socket === socket) {
-        current.request = undefined;
-        current.stream?.getTracks().forEach((track) => track.stop());
+        current.micRequest?.abort();
         current.mesh?.close();
         session.current = undefined;
       }
       socket?.close();
     };
-  }, [root, channel.kind, attempt]);
+  }, [root, channel.type, attempt]);
 
   async function send() {
     if (sending.current || state !== "READY" || !canWrite || media.phase || (!draft.trim() && !media.files.length)) return;
@@ -326,49 +313,44 @@ function LiveRoom({ communityId, channel, canManage }: { communityId: number; ch
     }
   }
 
+  if (voiceLifecycle) return <VoiceMembers members={[
+    { id: "self", name: user?.displayName ?? "你", avatarUrl: user?.avatarUrl, avatarFileId: user?.avatarFileId,
+      status: mic === "ON" ? "麦克风开" : mic === "ASKING" ? "正在打开麦克风" : "麦克风关" },
+    ...people.filter((peer) => peer.voice).map((peer) => ({
+      id: peer.peerId, name: peer.username,
+      status: `${peer.mic ? "麦克风开" : "麦克风关"} · ${links[peer.peerId] === "connected" ? "已连接" :
+        links[peer.peerId] === "failed" ? "连线失败，可退出语音后重试" : "连线中"}`,
+      audio: peer.mic && audio[peer.peerId] ? <RoomAudio name={peer.username} stream={audio[peer.peerId]!}
+        volume={voiceLifecycle.settings.listeningVolume} muted={voiceLifecycle.settings.listeningMuted} /> : null,
+      action: canManage && peer.userId !== userId ? <button className="text-button" type="button"
+        onClick={() => void removeVoice(peer)} aria-label={`移出 ${peer.username} 的语音`}>移出语音</button> : null,
+    })),
+  ]}>
+    {!canWrite ? <small>当前只能收听</small> : null}
+    {error ? <p role="alert" className="form-error">{error}</p> : null}
+  </VoiceMembers>;
+
   return <section className="channel-room" aria-label={channel.name}>
-    <header className="channel-room__header"><h2>{channel.name}</h2>
+    <header className="channel-room__status">
       <p role="status">{state === "READY" ? `实时连接 · 在线 ${count} 人` : state === "CONNECTING" ? "正在连接" : "未连接"}</p>
     </header>
-    {channel.description ? <p>{channel.description}</p> : null}
-    {channel.kind !== "TEXT" ? <section className="channel-live-voice" aria-label="实时语音">
-      <h3>实时语音</h3>
-      {typeof RTCPeerConnection === "undefined" ? <p>当前浏览器不支持实时语音</p> : <>
-        <p>加入后可以收听，麦克风默认关闭。</p>
-        <button type="button" className="secondary-button" disabled={state !== "READY" || voice === "CHANGING"} onClick={changeVoice}>
-          {voice === "IN" ? "退出语音" : voice === "CHANGING" ? "请稍候…" : "加入语音"}
-        </button>
-        {voice === "IN" ? <>
-          <button type="button" className="secondary-button" disabled={!canWrite && mic === "OFF"} onClick={() => void changeMic()}>
-            {mic === "ON" ? "关闭麦克风" : mic === "ASKING" ? "取消打开麦克风" : "打开麦克风"}
-          </button>
-          {!canWrite ? <small>当前只能收听</small> : null}
-          <ul aria-label="语音参与者"><li>你 · {mic === "ON" ? "麦克风开" : "麦克风关"}</li>
-            {people.filter(({ voice: joined }) => joined).map((peer) => <li key={peer.peerId}>
-              <span>{peer.username} · {peer.mic ? "麦克风开" : "麦克风关"}
-                {links[peer.peerId] === "failed" ? " · 连线失败，可退出语音后重试" :
-                  links[peer.peerId] === "connected" ? " · 已连接" : " · 连线中"}</span>
-              {peer.mic && audio[peer.peerId] ? <RoomAudio name={peer.username} stream={audio[peer.peerId]!} /> : null}
-              {canManage && peer.userId !== userId ? <button className="secondary-button" type="button"
-                onClick={() => void removeVoice(peer)} aria-label={`移出 ${peer.username} 的语音`}>移出语音</button> : null}
-            </li>)}
-          </ul>
-        </> : null}
-      </>}
-    </section> : null}
     {error ? <p role="alert" className="form-error">{error}</p> : null}
     {state === "CLOSED" ? <button type="button" className="secondary-button" disabled={pending || loadingOlder} onClick={() => setAttempt(attempt + 1)}>重连</button> : null}
-    {channel.kind !== "VOICE" ? <>
+    {channel.type !== "VOICE" ? <>
       {next ? <button type="button" className="secondary-button" disabled={loadingOlder || state !== "READY"} onClick={() => void loadOlder()}>加载更早消息</button> : null}
       <div className="channel-messages" aria-label="频道消息">
         {items.map((row) => <article className={`channel-message${row.author.id === userId ? " channel-message--own" : ""}`} key={row.id}>
-          <strong>{row.author.displayName}</strong> <time dateTime={row.createdAt}>{fullDate(row.createdAt)}</time>
+          <Avatar size="small" name={row.author.displayName} src={row.author.avatarUrl} fileId={row.author.avatarFileId} />
+          <div>
+          <ChannelMessageHeader name={row.author.displayName} createdAt={row.createdAt}
+            editDisabled={pending || Boolean(media.phase)}
+            onEdit={row.author.id === userId && canWrite ? () => {
+              setEditId(row.id); setDraft(row.body); media.clear(); media.setFiles(row.attachments ?? []);
+            } : undefined}
+            onRemove={canManage ? () => { setRemoveId(row.id); setReason(""); } : undefined} />
           <p>{row.body}</p>
           {row.attachments?.map((file) => <ChannelAttachment key={`${file.id}:${file.url}`} path={root} file={file} />)}
-          {row.author.id === userId && canWrite ? <button type="button" className="secondary-button" disabled={pending || Boolean(media.phase)} onClick={() => {
-            setEditId(row.id); setDraft(row.body); media.clear(); media.setFiles(row.attachments ?? []);
-          }}>编辑消息</button> : null}
-          {canManage ? <button type="button" className="secondary-button" onClick={() => { setRemoveId(row.id); setReason(""); }}>移除消息</button> : null}
+          </div>
         </article>)}
       </div>
       {removeId ? <AdminForm label="确认移除" save={async () => {
@@ -380,18 +362,20 @@ function LiveRoom({ communityId, channel, canManage }: { communityId: number; ch
         <label className="field-label">移除原因<input className="text-input" required maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
         <button type="button" className="secondary-button" onClick={() => setRemoveId(undefined)}>取消</button>
       </AdminForm> : null}
-      <form className="channel-compose" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-        {!canWrite && state === "READY" ? <p>当前只能读取消息</p> : null}
-        <label className="field-label">{editId ? "编辑文字消息" : "文字消息"}
-          <textarea className="text-area" maxLength={2000} value={draft} disabled={pending || !canWrite} onChange={(e) => setDraft(e.target.value)} />
-        </label>
-        <LiveAttachmentEditor media={media} disabled={pending || !canWrite} />
-        <button type="submit" className="primary-button" disabled={pending || state !== "READY" || !canWrite || Boolean(media.phase) || (!draft.trim() && !media.files.length)}>
-          {editId ? "保存消息" : "发送"}
-        </button>
-        {editId ? <button className="secondary-button" type="button" disabled={pending} onClick={() => { setEditId(undefined); setDraft(""); media.clear(); }}>取消编辑</button> : null}
-        {notice ? <p role="status">{notice}</p> : null}
-      </form>
+      <ChannelComposer draft={draft} onDraft={setDraft} inputLabel={editId ? "编辑文字消息" : "文字消息"}
+        placeholder={editId ? "编辑文字消息" : `发送消息到 #${channel.name}`} inputDisabled={pending || !canWrite}
+        toolsDisabled={pending || !canWrite} attachmentCount={media.files.length}
+        tools={<LiveAttachmentEditor media={media} disabled={pending || !canWrite} />}
+        sendDisabled={pending || state !== "READY" || !canWrite || Boolean(media.phase) || (!draft.trim() && !media.files.length)}
+        sendLabel={editId ? "保存消息" : "发送"} submit={() => void send()}
+        feedback={editId || notice || media.error || media.phase || (!canWrite && state === "READY") ? <>
+          {!canWrite && state === "READY" ? <p>当前只能读取消息</p> : null}
+          {media.phase ? <p role="status">{media.phase === "process" ? "正在处理附件" : "正在上传附件"}</p> : null}
+          {media.error ? <p className="form-error" role="alert">{media.error}</p> : null}
+          {editId ? <button className="text-button" type="button" disabled={pending}
+            onClick={() => { setEditId(undefined); setDraft(""); media.clear(); }}>取消编辑</button> : null}
+          {notice ? <p role="status">{notice}</p> : null}
+        </> : undefined} />
     </> : null}
   </section>;
 }

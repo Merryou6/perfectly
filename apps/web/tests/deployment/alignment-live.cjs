@@ -33,8 +33,9 @@ async function run() {
   const section = community.sections.find(({ name }) => name === "日常") ?? community.sections[0];
   const post = await api("/posts", { token: demo.token, method: "POST", data: { communityId: cid, sectionId: section.id,
     title: heading, body: "真实联调测试", commentsEnabled: true, ratingEnabled: true } });
+  const channels = await api(`/communities/${cid}/channel-directory`, { token: owner.token });
   const channel = await api(`/communities/${cid}/channels`, { token: owner.token, method: "POST", data: {
-    name: `测试频道${Date.now().toString().slice(-8)}`, kind: "TEXT", memberOnly: true,
+    groupId: channels.groups[0].id, name: `测试频道${Date.now().toString().slice(-8)}`, kind: "TEXT", memberOnly: true,
   } });
 
   const browser = await chromium.launch({ executablePath: process.env.PERFECTLY_E2E_EXECUTABLE });

@@ -80,6 +80,8 @@ pnpm dev
 
 `pnpm dev` 会并行启动 NestJS API 和 Taro H5。若只需要其中一个服务，可以分别运行 `pnpm dev:server` 或 `pnpm dev:web`。
 
+音视频处理使用 `ffmpeg.exe` 和 `ffprobe.exe`。如果启动终端里的 `Get-Command ffmpeg,ffprobe` 查不到它们，在根目录的 `.env` 中设置 `FFMPEG_PATH` 和 `FFPROBE_PATH`，分别填两个可执行文件的绝对路径，再重启后端。
+
 后续重新启动已经创建的数据库容器时，不需要再次执行 `docker run`：
 
 ```powershell
@@ -95,7 +97,7 @@ pnpm dev
 - API: `http://127.0.0.1:3000/api/v1`
 - Health: `http://127.0.0.1:3000/api/v1/health`
 
-H5 推荐通过 `http://localhost:10086` 访问。开发服务器将 `/api/v1` 请求和 `/ws/communities/` 下的频道连接转发给 NestJS，Webpack 热更新使用 `/ws`。频道连接会校验页面来源，`.env.example` 已允许 `http://localhost:10086` 和 `http://127.0.0.1:10086`。如果使用 Taro 输出的局域网地址或更换端口，将页面的协议、主机和端口加入 `.env` 的 `WEB_ORIGIN`，多个来源以逗号分隔，然后重启 API。
+真实 H5 开发服务器默认监听 `127.0.0.1`，可通过 `http://127.0.0.1:10086` 或 `http://localhost:10086` 访问。开发服务器将 `/api/v1` 请求和 `/ws/communities/` 下的频道连接转发给 NestJS，Webpack 热更新使用 `/ws`。频道连接会校验页面来源，`.env.example` 已允许这两个本机地址。需要从局域网访问时，在 `.env` 中将 `PERFECTLY_WEB_HOST` 设为实际网卡地址，并把页面的完整来源（协议、主机和端口）加入 `WEB_ORIGIN`，然后重启 H5 和 API。更换 H5 端口时也需更新 `WEB_ORIGIN`，多个来源以逗号分隔。
 
 正式构建默认请求同源 `/api/v1`。跨设备语音需 HTTPS，跨网络还应配置并验证 TURN。前后端分域部署时，在构建前设置 `TARO_APP_API_BASE`，并在后端 `WEB_ORIGIN` 中填写允许的 Web 来源。
 
@@ -116,7 +118,7 @@ H5 推荐通过 `http://localhost:10086` 访问。开发服务器将 `/api/v1` �
 
 ## 后端扩展配置
 
-- 视频依赖本机 `ffmpeg` 和 `ffprobe`。可通过 `FFMPEG_PATH` 和 `FFPROBE_PATH` 指定可执行文件。文件默认写入仓库的 `.local/uploads`，将 `UPLOAD_DIR` 设为持久化目录可以覆盖该位置。启用弃稿清理前请读[媒体接收与临时上传保留](docs/upload-retention.md)；未配置时不自动删除弃稿。
+- 音视频依赖本机 `ffmpeg` 和 `ffprobe`。可通过 `FFMPEG_PATH` 和 `FFPROBE_PATH` 指定可执行文件。文件默认写入仓库的 `.local/uploads`，将 `UPLOAD_DIR` 设为持久化目录可以覆盖该位置。启用弃稿清理前请读[媒体接收与临时上传保留](docs/upload-retention.md)；未配置时不自动删除弃稿。
 - `AI_BASE_URL` 指向兼容 Chat Completions 的 API 基地址，通常以 `/v1` 结尾。用 `AI_API_KEY` 配置凭据，用 `AI_MODEL` 指定默认模型，或分别用 `AI_MODERATION_MODEL`、`AI_CARDS_MODEL`、`AI_HOOKS_MODEL` 覆盖。未配置时审核执行词库降级，AI 草稿生成返回服务不可用。兼容图片输入且允许发送审核媒体时，可设 `AI_VISION_ENABLED=true` 发送小图片或视频首帧。语音可配置 `AI_TRANSCRIPTION_MODEL`，服务需兼容 `/audio/transcriptions`，转写文本进入词库和 AI 审核。
 - 语音使用 WebRTC。通过 `WEBRTC_ICE_URLS` 提供逗号分隔的 STUN/TURN 地址。配置 TURN 时，API 的 `WEBRTC_TURN_SECRET` 与 coturn 的 `static-auth-secret` 使用同一个至少 32 字节的高熵密钥，并在 coturn 启用 `use-auth-secret`。账号在获准加入语音后短期签发，默认 900 秒；部署者可用 `WEBRTC_TURN_TTL_SECONDS` 设为 60–3600 秒。升级时移除旧的 `WEBRTC_TURN_USERNAME` / `WEBRTC_TURN_CREDENTIAL`；若未配置有效密钥，API 不返回 TURN，仅保留已配置的 STUN 和直连。密钥不要写入前端、仓库或日志。参见 [coturn 官方 TURN REST 文档](https://github.com/coturn/coturn/blob/master/README.turnserver)。反向代理需转发 `/ws` 的 WebSocket Upgrade 和 API 上传请求。
 - 官方 H5 支持禁言成员旁听并关闭其发言能力。当前语音为端到端 WebRTC，TURN 只转发数据，不是具备发言授权的媒体服务。若上线要求在传输层强制「可听不可发」，应先部署具备服务端轨道授权的媒体服务；当前配置不作此保证。

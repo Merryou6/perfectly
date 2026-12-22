@@ -67,6 +67,8 @@ export default defineConfig<"webpack5">(async (merge) => {
       },
       webpackChain(chain) {
         chain.resolve.plugin("tsconfig-paths").use(TsconfigPathsPlugin);
+        // Worklets load as standalone modules in the audio rendering thread.
+        chain.module.rule("script").exclude.add(/\.worklet\.js$/);
       },
     },
   };
