@@ -49,7 +49,7 @@ test("uploaded bytes are private until referenced, cancellation prevents writes,
   assert.deepEqual(Buffer.from(await (await mock.request<Blob>({ path: content, auth: true })).arrayBuffer()), bytes);
 
   const attachments = [{ fileId: uploaded.file.id, altText: "样本" }];
-  const post = { path: "/posts", method: "POST", auth: true, data: { body: "", communityId: 1, sectionId: 1, attachments } } as const;
+  const post = { path: "/posts", method: "POST", auth: true, data: { title: "图片样本", body: "", communityId: 1, sectionId: 1, attachments } } as const;
   await mock.login("momo");
   await assert.rejects(mock.request(post), { statusCode: 403 });
   await mock.login("demo");

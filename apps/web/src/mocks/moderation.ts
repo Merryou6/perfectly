@@ -6,6 +6,7 @@ import type {
 } from "@perfectly/contracts";
 import { bool, fields, requireCommunityAdmin, requirePlatformAdmin, requiredText, userSummary } from "./admin-support";
 import { describeAttachments, moderationFile } from "./files";
+import { recordEvent } from "./channels";
 import type { MockState } from "./fixtures";
 import { addAudit, historyKey, historyOf, policyOf, wordKey, wordsOf } from "./moderation-engine";
 import { specialConfigText } from "./special-posts";
@@ -27,6 +28,15 @@ function currentTarget(state: MockState, type: ModerationTargetType, id: number)
 }
 
 function contentItem(state: MockState, type: ModerationTargetType, id: number): ModerationItem {
+  if (type === "FILE") {
+    const file = state.files?.[id];
+    const owner = file && state.accounts.find(({ user }) => user.id === file.ownerId)?.user;
+    if (!file?.communityId || file.purpose !== "DRIVE" || !owner) throw new MockError(404, "文件不存在");
+    const createdAt = new Date(file.uploadedAt).toISOString();
+    return { type, id, postId: 0, communityId: file.communityId, sectionId: null, author: userSummary(owner),
+      title: file.summary.name, body: file.summary.mimeType, status: file.summary.reviewStatus ?? "PUBLISHED", createdAt,
+      revision: `${createdAt}:${historyOf(state, type, id)?.audit.at(-1)?.id ?? 0}` };
+  }
   const { post, comment, target } = currentTarget(state, type, id);
   const authorId = comment?.authorId ?? post.author.id;
   const author = state.accounts.find(({ user }) => user.id === authorId)?.user;
@@ -58,9 +68,9 @@ function allowedFor(status: ModerationContentStatus): ModerationVerdict[] {
 }
 
 function detail(state: MockState, item: ModerationItem): ModerationItemDetail {
-  const { target } = currentTarget(state, item.type, item.id);
   const history = historyOf(state, item.type, item.id);
-  return { ...item, attachments: describeAttachments(state, target.attachments) ?? [],
+  const attachments = item.type === "FILE" ? [] : describeAttachments(state, currentTarget(state, item.type, item.id).target.attachments) ?? [];
+  return { ...item, attachments,
     reviews: history?.reviews ?? [], audit: history?.audit ?? [], allowed: allowedFor(item.status) };
 }
 
@@ -80,7 +90,7 @@ function readItems(context: MockContext) {
   const { communityId, user } = requireScope(context);
   const type = query.get("type");
   const status = query.get("status");
-  if (type && type !== "POST" && type !== "COMMENT") throw new MockError(400, "内容类型无效");
+  if (type && !["POST", "COMMENT", "FILE"].includes(type)) throw new MockError(400, "内容类型无效");
   if (status && !itemStatuses.includes(status)) throw new MockError(400, "内容状态无效");
   const sectionId = query.has("sectionId") ? positiveInt(query.get("sectionId")) : null;
   const author = inputText(query.get("author") ?? "", 64, "作者").toLowerCase();
@@ -88,15 +98,19 @@ function readItems(context: MockContext) {
   const scopedPosts = state.posts.filter((post) => (communityId === null || post.community.id === communityId) &&
     canManage(state, post.community.id, user) && (sectionId === null || sectionId === post.section.id));
   const ids = new Set(scopedPosts.map(({ id }) => id));
-  const posts = type === "COMMENT" ? [] : scopedPosts.map(({ id }) => contentItem(state, "POST", id));
-  const comments = type === "POST" ? [] : (state.comments ?? []).filter(({ postId }) => ids.has(postId)).map(({ id }) => contentItem(state, "COMMENT", id));
-  return paginate([...posts, ...comments].filter((row) => (!status || status === row.status) &&
+  const posts = !type || type === "POST" ? scopedPosts.map(({ id }) => contentItem(state, "POST", id)) : [];
+  const comments = !type || type === "COMMENT" ? (state.comments ?? []).filter(({ postId }) => ids.has(postId)).map(({ id }) => contentItem(state, "COMMENT", id)) : [];
+  const files = (!type || type === "FILE") && sectionId === null ? Object.values(state.files ?? {})
+    .filter((file) => file.purpose === "DRIVE" && file.communityId && file.summary.reviewStatus &&
+      (communityId === null || file.communityId === communityId) && canManage(state, file.communityId, user))
+    .map(({ summary }) => contentItem(state, "FILE", summary.id)) : [];
+  return paginate([...posts, ...comments, ...files].filter((row) => (!status || status === row.status) &&
     (row.author.username.toLowerCase().includes(author) || row.author.displayName.toLowerCase().includes(author)) &&
     inRange(row.createdAt)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id), query);
 }
 
 function typeOf(value: string): ModerationTargetType {
-  return value === "posts" ? "POST" : "COMMENT";
+  return value === "posts" ? "POST" : value === "files" ? "FILE" : "COMMENT";
 }
 
 function savePolicy(context: MockContext) {
@@ -109,7 +123,17 @@ function savePolicy(context: MockContext) {
       data.highAction !== "REVIEW" || !policyActions.includes(data.fallbackAction)) {
     throw new MockError(400, "风险分流配置无效");
   }
-  return (state.moderationPolicies ??= {})[community.id] = { ...data, enabled };
+  const scope = policyScope(context);
+  const cloud = state.cloudModerationPolicies ??= {};
+  cloud[community.id] ??= policyOf(state, community.id, "CLOUD");
+  const policies = scope === "CLOUD" ? cloud : (state.moderationPolicies ??= {});
+  return policies[community.id] = { ...data, enabled };
+}
+
+function policyScope(context: MockContext) {
+  const scope = context.query.get("scope") ?? "CONTENT";
+  if (scope !== "CONTENT" && scope !== "CLOUD") throw new MockError(400, "审核策略范围无效");
+  return scope;
 }
 
 function wordScope(context: MockContext) {
@@ -148,11 +172,11 @@ export const moderationRoutes: MockRoute[] = [
     if (!target.attachments?.some(({ fileId }) => fileId === id)) throw new MockError(404, "没有此关联附件");
     return moderationFile(context, id, Boolean(content));
   }],
-  ["GET", /^\/management\/moderation\/(posts|comments)\/(\d+)$/, (context) => {
+  ["GET", /^\/management\/moderation\/(posts|comments|files)\/(\d+)$/, (context) => {
     const { item } = scopedTarget(context, typeOf(context.params[1]), positiveInt(context.params[2]));
     return detail(context.state, item);
   }],
-  ["POST", /^\/management\/moderation\/(posts|comments)\/(\d+)\/review$/, (context) => {
+  ["POST", /^\/management\/moderation\/(posts|comments|files)\/(\d+)\/review$/, (context) => {
     const { state, params } = context;
     const type = typeOf(params[1]);
     const id = positiveInt(params[2]);
@@ -162,12 +186,20 @@ export const moderationRoutes: MockRoute[] = [
     const reason = requiredText(raw, 255, "处理原因");
     const stateByVerdict = { PASS: "PUBLISHED", REJECT: "REJECTED", HIDE: "HIDDEN", DELETE: "DELETED", RESTORE: "PUBLISHED" } as const;
     const history = ((state.moderationHistory ??= {})[historyKey(type, id)] ??= { audit: [], reviews: [] });
-    const { target, post, comment } = currentTarget(state, type, id);
-    target.status = stateByVerdict[verdict];
-    target.updatedAt = new Date().toISOString();
+    const status = stateByVerdict[verdict];
     addAudit(state, history, { source: "MANUAL", verdict, reason, actor: { id: user.id, displayName: user.displayName },
       matches: [], modelReviewId: history.reviews.at(-1)?.id ?? null });
-    history.notice = { reason, result: target.status };
+    history.notice = { reason, result: status };
+    if (type === "FILE") {
+      state.files![id].summary.reviewStatus = status;
+      for (const message of state.channelMessages ?? []) {
+        if (message.status === "PUBLISHED" && message.attachments?.some(({ fileId }) => fileId === id)) recordEvent(state, message);
+      }
+      return detail(state, contentItem(state, type, id));
+    }
+    const { target, post, comment } = currentTarget(state, type, id);
+    target.status = status;
+    target.updatedAt = new Date().toISOString();
     notify(state, item.author.id, { kind: "MODERATION_RESULT", title: `${type === "POST" ? "帖子" : "评论"}审核结果`,
       message: reason, target: type === "POST" ? { type: "OWN_POST", postId: id } : { type: "OWN_COMMENT", commentId: id } });
     if (type === "COMMENT" && target.status === "PUBLISHED" && "authorId" in target) notifyReply(state, target);
@@ -177,7 +209,7 @@ export const moderationRoutes: MockRoute[] = [
     }
     return detail(state, contentItem(state, type, id));
   }],
-  ["GET", /^\/management\/communities\/(\d+)\/moderation-policy$/, (context) => policyOf(context.state, requireCommunityAdmin(context).community.id)],
+  ["GET", /^\/management\/communities\/(\d+)\/moderation-policy$/, (context) => policyOf(context.state, requireCommunityAdmin(context).community.id, policyScope(context))],
   ["PUT", /^\/management\/communities\/(\d+)\/moderation-policy$/, savePolicy],
   ["GET", /^\/management\/sensitive-words\/(platform|\d+)$/, (context) => paginate(wordsOf(context.state, wordScope(context)), context.query)],
   ["POST", /^\/management\/sensitive-words\/(platform|\d+)$/, saveWord],

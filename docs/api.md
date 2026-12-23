@@ -94,9 +94,11 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `POST /files/:id/copy-doodle` | 登录，复制公开且开放复用的涂鸦，返回独立文件 ID |
 | `DELETE /files/:id` | 上传者或有权管理员，可保留历史引用，读侧标记不可用 |
 
-文件 ID 为 UUID，审核对象使用响应的整数 `moderationId`。通过 `purpose=COMMENT` 区分 `COMMENT_ATTACHMENT`，其余媒体按 `FILE` 审核。云盘上传要求是社区成员，使用 `shared=true` 或 `purpose=CLOUD`。上传上限为 64 MiB，校验扩展名、内容头与 MIME。图片支持 PNG、JPEG、GIF、WebP，视频支持 MP4、MOV、M4V、WebM，音频支持 MP3、WAV、OGG、Opus 和录音 WebM，云盘也支持 PDF、ZIP。
+文件 ID 为 UUID，独立审核对象使用响应的整数 `moderationId`。单文件上限为 200 MiB（209,715,200 字节），音频文件无单独时长限制。直传校验媒体扩展名、内容头与 MIME。图片支持 PNG、JPEG、GIF、WebP，视频支持 MP4、MOV、M4V、WebM，音频支持 MP3、M4A、WAV、OGG、Opus 和录音 WebM。使用 `shared=true` 或 `purpose=CLOUD` 上传到社区云盘，要求具备社区上传权限。云盘接收任意文件类型，未识别为支持媒体的文件按普通附件下载。
 
-`status` 是文件处理状态 `PROCESSING`、`READY`、`FAILED`、`DELETED`。`reviewStatus` 是可见性审核结果。音视频上传返回文件 ID 和 `PROCESSING`，客户端轮询 `GET /files/:id` 直到状态为 `READY` 或 `FAILED`。后台任务保存在 MySQL，原文件进入 `UPLOAD_DIR`。重启后可重新领取队列中的任务，中断的处理中任务会在领取租约到期后恢复。视频经 FFmpeg 处理为浏览器可播放的 MP4，读取支持 Range。源文件为涂鸦时可声明 `doodle=true`、`reusable=true`。删除、隐藏、审核未通过的附件在帖子或评论响应中返回 `available=false, url=null`。
+帖子和频道消息通过 `fileIds` 引用媒体直传附件或同社区的云盘文件。上传者可引用已处理、待审核的云盘文件作为唯一附件，其他账号仅可新增引用已通过审核的共享文件。帖子只有附件时需要填写标题，并遵守分区规则。附件响应含 `reviewStatus` 与 `shared`。待审、驳回或删除时无法读取内容。文件审核处置后，已有引用的已发布频道消息通过 `message.updated` 广播最新附件状态。移除引用保留云盘文件，审核通过的云盘文件仍可公开下载。
+
+`status` 是文件处理状态 `PROCESSING`、`READY`、`FAILED`、`DELETED`。云盘文件的 `reviewStatus` 保存独立审核结果。新上传的直传媒体处理完成后，`reviewStatus=PUBLISHED` 表示文件自身可随内容发布，其他用户能否读取仍取决于它关联的内容。音视频上传返回文件 ID 和 `PROCESSING`，客户端轮询 `GET /files/:id` 直到状态为 `READY` 或 `FAILED`。后台任务保存在 MySQL，原文件进入 `UPLOAD_DIR`。重启后可重新领取队列中的任务，中断的处理中任务会在领取租约到期后恢复。视频经 FFmpeg 处理为浏览器可播放的 MP4，读取支持 Range。源文件为涂鸦时可声明 `doodle=true`、`reusable=true`。删除、隐藏、独立审核未通过的文件在附件响应中返回 `available=false, url=null`。
 
 ## 审核和平台管理
 
@@ -106,7 +108,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `GET /moderation/:targetId?targetType=POST` | 内容快照、AI 结果和人工处置记录 |
 | `GET /moderation/:targetId/ai-review`、`GET /moderation/:targetId/ai-reviews` | 当前决策关联模型结果或历次 AI 调用，均需要 `targetType` 查询参数 |
 | `POST /moderation/:targetId/review` | 社区管理员，提交 `{targetType, verdict, reason}`，结论为 `PASS`、`HIDE` 或 `DELETE` |
-| `GET /communities/:id/moderation`、`PUT /communities/:id/moderation` | 社区管理员，配置 `{aiEnabled?, lowRisk?, mediumRisk?, onFailure?}，高风险固定转人工` |
+| `GET /communities/:id/moderation`、`PUT /communities/:id/moderation` | 社区管理员，查询参数 `scope` 可取 `CONTENT`（默认）或 `CLOUD`。读取或保存该范围的 `{communityId, aiEnabled, lowRisk, mediumRisk, onFailure}`，PUT 请求体可省略未修改的策略字段；高风险固定转人工 |
 | `GET /sensitive-words`、`POST /sensitive-words` | 社区管理员，`communityId` 使用查询参数，平台词库为 `0` |
 | `PATCH /sensitive-words/:id`、`DELETE /sensitive-words/:id` | 同上。维护参数为 `{word?, action?: "BLOCK" \| "REVISE" \| "PENDING", active?}` |
 | `GET /admin/users`、`GET /admin/users/:id` | 平台管理员，列表支持 `keyword`、`status`、`from`、`to` |
@@ -114,6 +116,8 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `GET /admin/statistics` | 管理员，使用 `communityId?`、`from?`、`to?`，返回总量、按日趋势、社区及分区明细 |
 
 审核支持 `POST`、`COMMENT`、`COMMENT_ATTACHMENT`、`CHANNEL_MESSAGE`、`FILE`。账号状态通过用户管理接口处置。AI 高风险转人工、低风险自动通过，中风险默认待审，可设为通过。模型失败后使用规范化敏感词与社区降级策略，允许 `PASS`、`PENDING`、`BLOCK`。失败记录区分 `FALLBACK`、`ERROR`、`TIMEOUT`、`INVALID_OUTPUT`。人工处置追加审计记录，并通知作者。启用 AI 的社区上传语音时，通过配置的转写服务将语音内容纳入敏感词和 AI 审核。未配置转写、服务失败或输出无效时，按社区的 `onFailure` 设置处置并记录原因。
+
+共享到社区云盘的文件（`shared=true`）处理完成时使用 `CLOUD` 策略。非共享附件上传只做文件校验和处理，帖文和评论提交时按 `CONTENT` 策略一并审核正文与直传媒体。模型审核启用后，有视觉配置时使用图片或视频首帧，音频使用配置的转写服务。已存在的独立审核结果保留。两种策略独立保存，沿用同一组平台和社区敏感词。
 
 ## 朋友和通知
 
@@ -173,7 +177,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | 方向 | 消息 |
 | --- | --- |
 | 服务端 → 客户端 | `{type:"ready",peerId,userId,kind,canWrite,peers}` |
-| 客户端 → 服务端 | `{type:"message.send",body?,fileIds?}`，收到 `message.ack`，通过审核后广播 `message` |
+| 客户端 → 服务端 | `{type:"message.send",body?,fileIds?}`，权限及附件校验通过后收到 `message.ack`，立即广播 `message`。管理员可事后处置。 |
 | 双向 | `signal`，发送方传 `{type:"signal",to,signal}`，接收方获得 `from` 和信令对象；双方必须先加入同频道语音，仅传递音频 SDP 或 ICE 候选 |
 | 客户端 → 服务端 | `{type:"voice",enabled}`，收到 `voice.state` 后加入/退出语音；获准加入的响应带 `iceServers`，服务端只向仍在语音的连接发送 `voice.ice` 更新，默认只收听；服务端广播 `peer.voice` |
 | 客户端 → 服务端 | `{type:"mic",enabled}`，服务端广播 `peer.mic`；官方 H5 中禁言成员可旁听，不能打开麦克风发言 |

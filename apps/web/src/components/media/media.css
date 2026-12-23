@@ -48,6 +48,55 @@
   color: var(--label-2);
 }
 
+.attachment-toolbar { display: grid; gap: 10px; min-width: 0; }
+.attachment-toolbar__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.attachment-toolbar :is(.attachment-picker, .drive-picker__trigger, .voice-recorder__btn, .voice-recorder__stop, .voice-recorder__cancel) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  box-shadow: none;
+  color: var(--label);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.attachment-toolbar :is(.attachment-picker, .drive-picker__trigger, .voice-recorder__controls > button) :is(svg, span) { display: block; }
+.attachment-toolbar :is(.drive-picker__trigger, .voice-recorder__controls > button) svg { color: var(--label-2); }
+.attachment-toolbar :is(.attachment-picker, .drive-picker__trigger, .voice-recorder__controls > button):is(:hover, [aria-expanded="true"]) { background: var(--bg-hover); }
+.attachment-toolbar :is(.attachment-picker, .drive-picker__trigger, .voice-recorder__controls > button):is(:focus-visible, :has(input:focus-visible)) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.attachment-toolbar :is(.attachment-picker, .drive-picker__trigger, .voice-recorder__controls > button):is(:disabled, [data-disabled]) { opacity: .45; cursor: not-allowed; }
+.attachment-toolbar .voice-recorder__btn.is-recording { color: var(--red); opacity: 1; }
+.attachment-toolbar .voice-recorder__btn.is-recording svg { color: currentColor; }
+
+.attachment-toolbar__panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 10px;
+  background: var(--bg-inset);
+  border-radius: var(--r-field);
+}
+.attachment-toolbar__panel :is(.voice-recorder, .voice-recorder__controls, .drive-picker, .drive-picker__header) { display: contents; }
+.attachment-toolbar__panel :is(.attachment-hint, .drive-picker__panel, .voice-recorder > .form-error) { flex: 1 0 100%; min-width: 0; }
+.attachment-toolbar__panel .drive-picker__panel { box-sizing: border-box; }
+
+@media (max-width: 420px) {
+  .attachment-toolbar__row { gap: 4px; }
+  .attachment-toolbar__row .attachment-picker { gap: 5px; padding-inline: 5px; font-size: 13px; }
+  .attachment-toolbar__panel :is(.attachment-picker, .drive-picker__trigger, .voice-recorder__controls > button) { padding-inline: 8px; font-size: 13px; }
+}
+
 .attachment-hint {
   flex: 1;
   min-width: 160px;

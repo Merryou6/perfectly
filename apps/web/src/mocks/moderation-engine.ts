@@ -1,6 +1,6 @@
 import type {
   CommunityModerationPolicy, ContentModerationNotice, ModelReviewStatus, ModerationAuditEntry, ModerationModelReview,
-  ModerationRisk, ModerationTargetType,
+  ModerationPolicyScope, ModerationRisk, ModerationTargetType,
 } from "@perfectly/contracts";
 import type { MockState } from "./fixtures";
 import { MockError } from "./router";
@@ -15,9 +15,12 @@ export interface ModerationScenario {
 export type ModerationHistory = { reviews: ModerationModelReview[]; audit: ModerationAuditEntry[]; notice?: ContentModerationNotice };
 export type AuditData = Omit<ModerationAuditEntry, "id" | "createdAt">;
 export const historyKey = (type: ModerationTargetType, id: number) => `${type}:${id}`;
-export const policyOf = (state: MockState, id: number): CommunityModerationPolicy => state.moderationPolicies?.[id] ?? {
-  enabled: true, lowAction: "PASS", mediumAction: null, highAction: "REVIEW", fallbackAction: "PASS",
-};
+export function policyOf(state: MockState, id: number, scope: ModerationPolicyScope = "CONTENT"): CommunityModerationPolicy {
+  const content = state.moderationPolicies?.[id];
+  return (scope === "CLOUD" ? state.cloudModerationPolicies?.[id] ?? content : content) ?? {
+    enabled: true, lowAction: "PASS", mediumAction: null, highAction: "REVIEW", fallbackAction: "PASS",
+  };
+}
 export const historyOf = (state: MockState, type: ModerationTargetType, id: number) => state.moderationHistory?.[historyKey(type, id)];
 
 export function addAudit(state: MockState, history: ModerationHistory, entry: AuditData) {
@@ -38,8 +41,9 @@ export function wordsOf(state: MockState, scope: number | "platform") {
 
 export function evaluateSubmission(
   state: MockState, communityId: number, text: string, reviewRequired: boolean, scenario?: ModerationScenario,
+  scope: ModerationPolicyScope = "CONTENT",
 ) {
-  const policy = policyOf(state, communityId);
+  const policy = policyOf(state, communityId, scope);
   const normalized = normalize(text);
   const matches = [...wordsOf(state, "platform"), ...wordsOf(state, communityId)]
     .filter((word) => word.enabled && normalized.includes(normalize(word.term)))

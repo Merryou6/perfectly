@@ -53,7 +53,7 @@ export function ContentReviewPanel({ communityId, sections }: { communityId?: nu
             value={draft.type ?? ""}
             options={[
               { value: "", label: "全部类型" },
-              ...(Object.entries(types).filter(([type]) => !__MOCK_MODE__ || type === "POST" || type === "COMMENT").map(([type, label]) => ({ value: type, label }))),
+              ...(Object.entries(types).filter(([type]) => !__MOCK_MODE__ || ["POST", "COMMENT", "FILE"].includes(type)).map(([type, label]) => ({ value: type, label }))),
             ]}
             onChange={(nextValue) => apply({ type: nextValue as ModerationTargetType || undefined })}
           />

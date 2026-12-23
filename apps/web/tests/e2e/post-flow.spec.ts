@@ -176,7 +176,7 @@ for (const width of [375, 768, 1440]) {
       await title.fill("");
       await body.fill("修改后加上图片");
       await tag("街巷").click();
-      await composer.getByLabel("选择附件", { exact: true }).setInputFiles(image);
+      await composer.getByLabel("图片", { exact: true }).setInputFiles(image);
       await expect(composer.getByText("已上传", { exact: true })).toBeVisible();
       await composer.getByRole("button", { name: "保存修改" }).click();
       await expect(detail.locator(".detail-content")).toHaveText("修改后加上图片");
@@ -213,7 +213,7 @@ test("pending posts remain private and restricted posts cannot be changed", asyn
   await expect(composer.getByRole("region", { name: "发帖规则" })).toContainText("提交后须审核通过才会公开");
   const title = composer.locator('input[placeholder="给帖子一个清楚的标题"]');
   await title.fill("待审核路线分享");
-  await composer.getByLabel("选择附件", { exact: true }).setInputFiles(image);
+  await composer.getByLabel("图片", { exact: true }).setInputFiles(image);
   await expect(composer.getByText("已上传", { exact: true })).toBeVisible();
   const publish = composer.getByRole("button", { name: "发布帖子", exact: true });
   await publish.click();

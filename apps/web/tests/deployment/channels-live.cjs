@@ -102,8 +102,7 @@ async function main() {
     for (const page of [owner, reader]) await page.getByText(/实时连接 · 在线 2 人/).waitFor();
 
     await owner.getByLabel("文字消息").fill("文字频道实库消息");
-    await owner.getByRole("button", { name: "附件工具", exact: true }).click();
-    await owner.getByLabel("添加附件", { exact: true }).setInputFiles(resolve(__dirname, "../fixtures/sample-image.png"));
+    await owner.getByLabel("图片", { exact: true }).setInputFiles(resolve(__dirname, "../fixtures/sample-image.png"));
     await owner.getByText("sample-image.png", { exact: true }).waitFor();
     await owner.getByRole("button", { name: "发送", exact: true }).click();
     const message = reader.getByRole("article").filter({ hasText: "文字频道实库消息" });

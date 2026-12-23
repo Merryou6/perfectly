@@ -45,6 +45,9 @@ export class ChannelService {
     this.moderation.events.on("channel.review", (id: number) => {
       void this.broadcastReview(id).catch(() => undefined);
     });
+    this.files.events.on("attachment.changed", (moderationId: number) => {
+      void this.broadcastAttachmentChange(moderationId).catch(() => undefined);
+    });
   }
 
   async list(user: AuthUser, communityId: number, manage: boolean) {
@@ -214,9 +217,7 @@ export class ChannelService {
       fileIds = [...new Set(input.fileIds as string[])];
     }
     if (!body && !fileIds.length) throw new BadRequestException("消息正文和附件至少填写一项");
-    const files = await this.files.attachable(this.prisma, fileIds, key.communityId, user.sub, oldFiles);
     const ref = { targetType: "CHANNEL_MESSAGE" as const, authorId: user.sub, communityId: key.communityId, sectionId: null };
-    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name) });
     const message = await this.prisma.$transaction(async (tx) => {
       const current = await tx.channel.findFirst({ where: { id: key.id, active: true, kind: { not: "VOICE" }, community: { status: "NORMAL" } }, include: { community: true } });
       if (!current) throw new ConflictException("频道状态已变化");
@@ -225,7 +226,7 @@ export class ChannelService {
         throw new ForbiddenException("频道访问权限已变化");
       }
       await this.files.attachable(tx, fileIds, key.communityId, user.sub, oldFiles);
-      const status = this.moderation.contentStatus(decision);
+      const status = "PUBLISHED";
       const attachments = fileIds.map((fileId, displayOrder) => ({ fileId, displayOrder }));
       let saved: Message;
       if (previous) {
@@ -242,17 +243,35 @@ export class ChannelService {
           include: messageInclude,
         });
       }
-      await this.moderation.record(tx, { ...ref, targetId: saved.id }, decision);
+      await this.moderation.record(tx, { ...ref, targetId: saved.id }, {
+        verdict: "PASS", source: "RULE", reason: "频道消息即时发布", hitRules: [],
+      });
       return describeMessage(saved, key);
     }, { isolationLevel: "Serializable" });
-    if (message.status === "PUBLISHED") this.events.emit("message", key, { type: previous ? "message.updated" : "message", message });
-    else if (previous?.status === "PUBLISHED") this.events.emit("message", key, { type: "message.deleted", messageId: previous.id });
+    this.events.emit("message", key, { type: previous ? "message.updated" : "message", message });
     return message;
   }
 
   async attachment(user: AuthUser, key: ChannelKey, id: string) {
     await this.access(user, key);
     return this.files.channelContent(key.id, id);
+  }
+
+  private async broadcastAttachmentChange(moderationId: number) {
+    let after = 0;
+    while (true) {
+      const messages = await this.prisma.channelMessage.findMany({
+        where: { id: { gt: after }, status: "PUBLISHED", attachments: { some: { file: { moderationId } } } },
+        orderBy: { id: "asc" }, take: 50,
+        include: { ...messageInclude, channel: { select: { id: true, communityId: true } } },
+      });
+      if (!messages.length) return;
+      for (const { channel, ...message } of messages) {
+        this.events.emit("message", channel, { type: "message.updated", message: describeMessage(message, channel) });
+        after = message.id;
+      }
+      if (messages.length < 50) return;
+    }
   }
 
   private async broadcastReview(id: number) {

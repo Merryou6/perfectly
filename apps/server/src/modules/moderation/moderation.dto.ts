@@ -1,4 +1,5 @@
 import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import type { ModerationPolicyScope } from "@perfectly/contracts";
 import { ScopedSearchQueryDto } from "../../common/dto/search-query.dto";
 import { ModerationTargetType, ModerationVerdict } from "../../generated/prisma/enums";
 
@@ -53,6 +54,12 @@ export class ModerationPolicyDto {
   @IsOptional()
   @IsIn(["PASS", "PENDING", "BLOCK"])
   onFailure?: "PASS" | "PENDING" | "BLOCK";
+}
+
+export class ModerationPolicyScopeDto {
+  @IsOptional()
+  @IsIn(["CONTENT", "CLOUD"])
+  scope?: ModerationPolicyScope;
 }
 
 export class SensitiveWordDto {

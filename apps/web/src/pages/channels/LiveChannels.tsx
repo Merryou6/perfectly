@@ -79,6 +79,7 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
   const older = useRef<AbortController>();
   const peers = useRef(new Map<string, Presence>());
   const deleted = useRef(new Set<number>());
+  const messageUpdatesDuringSend = useRef(new Set<number>());
   const stopMic = (current: VoiceSession) => {
     current.micRequest?.abort();
     current.micRequest = undefined;
@@ -204,6 +205,7 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
             }, (err) => { if (!initialHistory.signal.aborted) setError(err.message); });
           } else if (data.type === "message" || data.type === "message.updated") {
             deleted.current.delete(data.message.id);
+            if (sending.current) messageUpdatesDuringSend.current.add(data.message.id);
             merge([data.message]);
           } else if (data.type === "message.deleted") {
             deleted.current.add(data.messageId);
@@ -282,13 +284,14 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
   async function send() {
     if (sending.current || state !== "READY" || !canWrite || media.phase || (!draft.trim() && !media.files.length)) return;
     const control = new AbortController();
+    messageUpdatesDuringSend.current.clear();
     sending.current = control; setPending(true); setNotice(""); setError("");
     try {
       const row = await request<Message>({
         path: editId ? `${root}/messages/${editId}` : `${root}/messages`, method: editId ? "PATCH" : "POST", auth: true,
         data: { body: draft.trim(), fileIds: media.files.map(({ id }) => id) }, signal: control.signal,
       });
-      if (row.status === "PUBLISHED") merge([row]);
+      if (row.status === "PUBLISHED") merge([row], !messageUpdatesDuringSend.current.has(row.id));
       else setNotice(row.status === "PENDING" ? "消息已提交审核，暂未公开" : "消息未公开");
       if (row.status !== "PUBLISHED" && editId) setItems((current) => current.filter(({ id }) => id !== editId));
       setDraft(""); setEditId(undefined); media.clear();
@@ -365,13 +368,12 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
       <ChannelComposer draft={draft} onDraft={setDraft} inputLabel={editId ? "编辑文字消息" : "文字消息"}
         placeholder={editId ? "编辑文字消息" : `发送消息到 #${channel.name}`} inputDisabled={pending || !canWrite}
         toolsDisabled={pending || !canWrite} attachmentCount={media.files.length}
-        tools={<LiveAttachmentEditor media={media} disabled={pending || !canWrite} />}
+        tools={<LiveAttachmentEditor media={media} disabled={pending || !canWrite} classified part="tools" />}
+        attachments={media.files.length || media.phase || media.error ? <LiveAttachmentEditor media={media} disabled={pending || !canWrite} part="items" /> : undefined}
         sendDisabled={pending || state !== "READY" || !canWrite || Boolean(media.phase) || (!draft.trim() && !media.files.length)}
         sendLabel={editId ? "保存消息" : "发送"} submit={() => void send()}
-        feedback={editId || notice || media.error || media.phase || (!canWrite && state === "READY") ? <>
+        feedback={editId || notice || (!canWrite && state === "READY") ? <>
           {!canWrite && state === "READY" ? <p>当前只能读取消息</p> : null}
-          {media.phase ? <p role="status">{media.phase === "process" ? "正在处理附件" : "正在上传附件"}</p> : null}
-          {media.error ? <p className="form-error" role="alert">{media.error}</p> : null}
           {editId ? <button className="text-button" type="button" disabled={pending}
             onClick={() => { setEditId(undefined); setDraft(""); media.clear(); }}>取消编辑</button> : null}
           {notice ? <p role="status">{notice}</p> : null}

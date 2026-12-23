@@ -142,6 +142,7 @@ async function run() {
         assert.match(response.headers.get("content-type"), /^image\/png/);
       } finally { await visitor.close(); }
       await route(demoPage, `/pages/publish/index?communityId=${cid}&sectionId=${section.id}`);
+      await demoPage.getByRole("button", { name: "云盘文件", exact: true }).click();
       await demoPage.getByRole("button", { name: "从社区云盘选择", exact: true }).click();
       await demoPage.getByRole("button", { name: `引用 ${filename}`, exact: true }).click();
       const response = demoPage.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/posts" && r.request().method()==="POST");

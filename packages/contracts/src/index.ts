@@ -260,6 +260,7 @@ export type VideoProcessingStatus = "PENDING" | "PROCESSING" | "READY" | "FAILED
 
 export interface UploadPolicy {
   formats: Array<{ kind: FileKind; mimeTypes: string[]; maxBytes?: number; maxDurationSeconds?: number }>;
+  allowOtherFiles?: boolean;
 }
 
 export interface FileSummary {
@@ -269,6 +270,7 @@ export interface FileSummary {
   kind: FileKind;
   size: number;
   availability: FileAvailability;
+  reviewStatus?: PostStatus;
   source?: "DRIVE";
   driveCommunityId?: number;
   durationSeconds?: number;
@@ -436,6 +438,8 @@ export interface ContentAttachment {
   kind: "IMAGE" | "VIDEO" | "AUDIO" | "FILE";
   url: string | null;
   available?: boolean;
+  reviewStatus?: PostStatus;
+  shared?: boolean;
   name: string;
   mimeType: string;
   size: number;

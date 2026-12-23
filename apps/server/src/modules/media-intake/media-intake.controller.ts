@@ -4,11 +4,12 @@ import { Transform, Type } from "class-transformer";
 import { IsBoolean, IsIn, IsInt, IsOptional, IsUUID, Min } from "class-validator";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
-import { MAX_UPLOAD_BYTES } from "../file/file.service";
+import uploadPolicy from "@perfectly/contracts/upload-policy.json";
 import { MediaIntakeService } from "./media-intake.service";
 import { diskUploadStorage } from "./receive-upload";
 import { UploadAdmissionInterceptor } from "./upload-admission.interceptor";
 
+const { maxUploadBytes: MAX_UPLOAD_BYTES } = uploadPolicy;
 const booleanField = ({ value }: { value: unknown }) => value === "true" ? true : value === "false" ? false : value;
 
 class UploadDto {
@@ -49,7 +50,7 @@ export class MediaIntakeController {
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(UploadAdmissionInterceptor, FileInterceptor("file", {
     storage: diskUploadStorage,
-    limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 6, parts: 8, fieldSize: 256, fieldNameSize: 32 },
+    limits: { fileSize: MAX_UPLOAD_BYTES + 1, files: 1, fields: 6, parts: 8, fieldSize: 256, fieldNameSize: 32 },
   }))
   upload(
     @CurrentUser() user: AuthUser, @Body() dto: UploadDto,

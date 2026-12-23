@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useDidHide, useDidShow } from "@tarojs/taro";
 import type { FileSummary, PostAttachment, PostAttachmentInput, UploadPolicy, UploadPurpose } from "@perfectly/contracts";
+import uploadPolicy from "@perfectly/contracts/upload-policy.json";
 import { mediaApi, uploadsAvailable } from "@/services/media";
 import { useAuthStore } from "@/store/auth";
-import { isReadyAttachment } from "@/utils/attachments";
+import { canSubmitAttachment } from "@/utils/attachments";
 
+const { maxUploadBytes: MAX_UPLOAD_BYTES } = uploadPolicy;
 interface UploadEntry {
   key: number;
   name: string;
@@ -16,6 +18,8 @@ interface UploadEntry {
   error?: string;
   retained?: boolean;
   doodle?: FileSummary["doodle"];
+  destination?: "DRIVE";
+  destinationCommunityId?: number;
 }
 
 export function useUploads(purpose: UploadPurpose, single = false, communityId?: number, initialAttachments: PostAttachment[] = []) {
@@ -77,16 +81,26 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
     if (uploadsAvailable && userId) void loadPolicy();
   }, [purpose, userId]);
 
-  const upload = async (key: number, input: File, doodle?: FileSummary["doodle"]) => {
+  const upload = async (entry: UploadEntry) => {
+    const { key, input, doodle, destination, destinationCommunityId } = entry;
+    if (!input) return;
     if (controllers.current.has(key)) return;
     const controller = new AbortController();
     controllers.current.set(key, controller);
     const sameAttempt = () => controllers.current.get(key) === controller;
     change(key, { phase: "UPLOADING", progress: 0, error: undefined });
     try {
-      const { file } = await mediaApi.upload(input, purpose, controller.signal, (progress) => {
+      let { file } = await mediaApi.upload(input, destination ?? purpose, controller.signal, (progress) => {
         if (sameAttempt()) change(key, { progress });
-      }, communityId, doodle);
+      }, destinationCommunityId ?? communityId, doodle);
+      if (file.source === "DRIVE" && file.video) {
+        while (sameAttempt() && ["PENDING", "PROCESSING"].includes(file.video?.status ?? "")) {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          controller.signal.throwIfAborted();
+          file = await mediaApi.get(file.id, controller.signal);
+        }
+        if (file.video?.status === "FAILED") throw new Error(file.video.error ?? "视频处理失败");
+      }
       if (sameAttempt()) change(key, { phase: "UPLOADED", progress: 100, file, input: undefined });
     } catch (err) {
       if (sameAttempt()) change(key, { phase: "FAILED", error: err instanceof Error ? err.message : "上传失败" });
@@ -95,25 +109,28 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
     }
   };
 
-  const add = (files: File[], doodle?: FileSummary["doodle"]) => {
+  const add = (files: File[], doodle?: FileSummary["doodle"], destinationCommunityId?: number) => {
     if (!policy || !files.length) return;
     const errors: string[] = [];
     const entries: UploadEntry[] = [];
     for (const input of single ? files.slice(0, 1) : files) {
       const format = policy.formats.find(({ mimeTypes }) => mimeTypes.includes(input.type));
-      const problem = !input.size ? "文件为空" : !format ? "格式不支持"
-        : format.maxBytes !== undefined && input.size > format.maxBytes ? "超过上传大小限制" : "";
+      const anyFile = !!destinationCommunityId || policy.allowOtherFiles;
+      const limit = anyFile ? MAX_UPLOAD_BYTES : format?.maxBytes;
+      const problem = !input.size ? "文件为空" : !format && !anyFile ? "格式不支持，请通过云盘添加其他文件"
+        : limit !== undefined && input.size > limit ? "超过上传大小限制" : "";
       if (problem) {
         errors.push(`${input.name}：${problem}`);
         continue;
       }
-      entries.push({ key: ++nextKey.current, name: input.name, input, altText: "", phase: "UPLOADING", progress: 0, doodle });
+      entries.push({ key: ++nextKey.current, name: input.name, input, altText: "", phase: "UPLOADING", progress: 0, doodle,
+        destination: destinationCommunityId ? "DRIVE" : undefined, destinationCommunityId });
     }
     setValidationError(errors.join("；"));
     if (!entries.length) return;
     if (single) for (const key of controllers.current.keys()) cancel(key);
     setItems((current) => single ? entries : [...current, ...entries]);
-    for (const entry of entries) void upload(entry.key, entry.input!, entry.doodle);
+    for (const entry of entries) void upload(entry);
   };
 
   const remove = (key: number) => {
@@ -139,9 +156,9 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
     })));
   };
 
-  const hasReadyAttachment = items.some(({ file }) => file && isReadyAttachment(file));
+  const hasReadyAttachment = items.some(({ file }) => file && canSubmitAttachment(file));
   const references: PostAttachmentInput[] = items.flatMap(({ file, altText, retained }) =>
-    file && (retained || file.availability === "AVAILABLE")
+    file && (retained || (file.availability === "AVAILABLE" && (!file.reviewStatus || ["PENDING", "PUBLISHED"].includes(file.reviewStatus))))
       ? [{ fileId: file.id, ...(altText.trim() ? { altText: altText.trim() } : {}) }]
       : [],
   );
@@ -150,13 +167,17 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
     items, policy, policyError, validationError, visible, references, hasReadyAttachment,
     uploading: items.some(({ phase }) => phase === "UPLOADING"),
     loadPolicy, add, remove, move, cancel, initialize,
+    addCloud: (files: File[], id: number) => add(files, undefined, id),
     addReference: (file: FileSummary) => {
       const key = ++nextKey.current;
       setItems((current) => current.some((entry) => entry.file?.id === file.id) ? current
         : [...current, { key, name: file.name, altText: "", phase: "UPLOADED", progress: 100, file }]);
     },
-    clearDriveReferences: () => setItems((current) => current.filter(({ file }) => file?.source !== "DRIVE")),
-    retry: (entry: UploadEntry) => { if (entry.input) void upload(entry.key, entry.input, entry.doodle); },
+    clearDriveReferences: () => {
+      for (const entry of items) if (entry.destination === "DRIVE") cancel(entry.key);
+      setItems((current) => current.filter(({ file, destination }) => file?.source !== "DRIVE" && destination !== "DRIVE"));
+    },
+    retry: upload,
     setAlt: (key: number, altText: string) => change(key, { altText }),
     setFile: (key: number, file: FileSummary) => change(key, { file }),
   };

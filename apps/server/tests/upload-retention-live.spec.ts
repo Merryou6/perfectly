@@ -59,6 +59,7 @@ test("real MySQL expiry removes an opted-in unreferenced draft and retains share
         },
       }));
       assert.equal(result.status, "READY");
+      assert.equal(await prisma.moderationTarget.count({ where: { targetId: file.moderationId, targetType: "FILE" } }), shared ? 1 : 0);
       const row = await prisma.driveFile.findUniqueOrThrow({ where: { id: file.id } });
       assert.equal(Boolean(row.draftExpiresAt), !shared);
       return row;
@@ -91,7 +92,7 @@ test("real MySQL expiry removes an opted-in unreferenced draft and retains share
     }
     assert.equal(await prisma.moderationRecord.count({ where: {
       target: { targetId: draft.moderationId, targetType: "FILE" }, result: "DELETE",
-    } }), 1);
+    } }), 0);
   } finally {
     try {
       if (communityId !== undefined) await prisma.$transaction(async (tx) => {

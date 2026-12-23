@@ -81,6 +81,7 @@ export interface MockState {
   protectedUserIds?: number[];
   moderationHistory?: Record<string, ModerationHistory>;
   moderationPolicies?: Record<number, CommunityModerationPolicy>;
+  cloudModerationPolicies?: Record<number, CommunityModerationPolicy>;
   sensitiveWords?: Partial<Record<number | "platform", SensitiveWord[]>>;
   rejectedSubmissions?: Record<number, ModerationAuditEntry[]>;
   pages: Record<string, MockPage>;

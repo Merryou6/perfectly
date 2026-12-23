@@ -2,7 +2,6 @@ import type { Channel, ChannelDirectory, ChannelEvents, ChannelGroup, ChannelGro
 import type { MockState } from "./fixtures";
 import { body, canManage, communityById, canEnterChannel, inputText, membershipOf, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 import { describeAttachments, readAttachmentInput } from "./files";
-import { evaluateSubmission } from "./moderation-engine";
 
 const retentionMs = 30 * 24 * 60 * 60 * 1000;
 const retained = (createdAt: string) => Date.parse(createdAt) >= Date.now() - retentionMs;
@@ -82,7 +81,7 @@ function readSettings(context: MockContext, communityId: number, editingId?: num
   return { name, description: inputText(description, 255, "频道说明"), memberOnly, status };
 }
 
-function recordEvent(state: MockState, message: ChannelMessage) {
+export function recordEvent(state: MockState, message: ChannelMessage) {
   const events = state.channelEvents ??= [];
   events.push({ sequence: state.nextId++, messageId: message.id, channelId: message.channelId });
   if (events.length > 500) events.splice(0, events.length - 500);
@@ -197,8 +196,6 @@ export const channelRoutes: MockRoute[] = [
     const text = rawBody === null ? null : inputText(rawBody, 2000, "消息正文") || null;
     const attachments = readAttachmentInput(state, input, user.id, { communityId: channel.communityId, purpose: "CHANNEL" });
     if (!text && !attachments.length) throw new MockError(400, "请填写正文或添加已就绪附件");
-    const evaluation = evaluateSubmission(state, channel.communityId, text ?? "", false, context.moderationScenario);
-    if (evaluation.result !== "PUBLISHED") throw new MockError(422, "频道消息未通过内容检查，请修改后重试");
     const message: ChannelMessage = {
       id: state.nextId++, channelId: channel.id, clientRequestId, author: describeAuthor(user), body: text,
       attachments, createdAt: new Date().toISOString(), status: "PUBLISHED", actions: { remove: false },

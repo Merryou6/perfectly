@@ -1,5 +1,5 @@
 import type {
-  CommunityModerationPolicy, ContentAttachment, ModerationAuditEntry, ModerationItem, ModerationItemDetail,
+  CommunityModerationPolicy, ContentAttachment, ModerationAuditEntry, ModerationItem, ModerationItemDetail, ModerationPolicyScope,
   ModerationModelReview, ModerationQuery, ModerationTargetType, ModerationVerdict, FileSummary, PageResult, PaginationQuery,
   ReviewContentInput, SensitiveWord, SensitiveWordInput,
 } from "@perfectly/contracts";
@@ -11,7 +11,7 @@ const wordPath = (scope: number | "platform") => `/management/sensitive-words/${
 const liveWordScope = (scope: number | "platform") => queryString({ communityId: scope === "platform" ? 0 : scope });
 const liveModerationPath = (type: ModerationTargetType, id: number) => `/moderation/${id}${queryString({ targetType: type })}`;
 export const moderationTargetPath = (type: ModerationTargetType, id: number) =>
-  `${root}/${type === "POST" ? "posts" : "comments"}/${id}`;
+  `${root}/${type === "POST" ? "posts" : type === "FILE" ? "files" : "comments"}/${id}`;
 
 const verdictForStatus = {
   PENDING: "PENDING", PUBLISHED: "PASS", HIDDEN: "HIDE", DELETED: "DELETE", REJECTED: undefined,
@@ -103,12 +103,12 @@ export const moderationApi = {
     } });
     return readDetail(type, id);
   },
-  policy: async (id: number, signal: AbortSignal) => __MOCK_MODE__
-    ? managementRequest<CommunityModerationPolicy>(`${communityAdminPath(id)}/moderation-policy`, { signal })
-    : fromPolicy(await managementRequest<WirePolicy>(`/communities/${id}/moderation`, { signal })),
-  savePolicy: async (id: number, data: CommunityModerationPolicy) => {
-    if (__MOCK_MODE__) return managementRequest<CommunityModerationPolicy>(`${communityAdminPath(id)}/moderation-policy`, { method: "PUT", data });
-    return fromPolicy(await managementRequest<WirePolicy>(`/communities/${id}/moderation`, { method: "PUT", data: {
+  policy: async (id: number, scope: ModerationPolicyScope, signal: AbortSignal) => __MOCK_MODE__
+    ? managementRequest<CommunityModerationPolicy>(`${communityAdminPath(id)}/moderation-policy${queryString({ scope })}`, { signal })
+    : fromPolicy(await managementRequest<WirePolicy>(`/communities/${id}/moderation${queryString({ scope })}`, { signal })),
+  savePolicy: async (id: number, scope: ModerationPolicyScope, data: CommunityModerationPolicy) => {
+    if (__MOCK_MODE__) return managementRequest<CommunityModerationPolicy>(`${communityAdminPath(id)}/moderation-policy${queryString({ scope })}`, { method: "PUT", data });
+    return fromPolicy(await managementRequest<WirePolicy>(`/communities/${id}/moderation${queryString({ scope })}`, { method: "PUT", data: {
       aiEnabled: data.enabled, lowRisk: data.lowAction === "REVIEW" ? "PENDING" : "PASS", mediumRisk: data.mediumAction === "PASS" ? "PASS" : "PENDING",
       onFailure: { PASS: "PASS", REVIEW: "PENDING", REJECT: "BLOCK" }[data.fallbackAction],
     } }));

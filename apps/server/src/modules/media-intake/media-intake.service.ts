@@ -1,10 +1,8 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
 import type { DriveFile } from "../../generated/prisma/client";
 import type { AuthUser } from "../auth/current-user.decorator";
-import { FileService, type FileReviewType } from "../file/file.service";
+import { FileService, type FileReviewType, type MediaEvidence } from "../file/file.service";
 import { ModerationService } from "../moderation/moderation.service";
-
-type Evidence = { imageDataUrl?: string; audioPath?: string };
 
 const CONCURRENT_JOBS = 2;
 
@@ -67,7 +65,7 @@ export class MediaIntakeService implements OnApplicationBootstrap, OnModuleDestr
     }
   }
 
-  private readonly review = async (file: DriveFile, evidence: Evidence) => {
+  private readonly review = async (file: DriveFile, evidence: MediaEvidence) => {
     const ref = {
       targetType: file.reviewType === "COMMENT_ATTACHMENT" ? "COMMENT_ATTACHMENT" as const : "FILE" as const,
       targetId: file.moderationId, communityId: file.communityId, sectionId: null, authorId: file.uploaderId,
@@ -75,7 +73,7 @@ export class MediaIntakeService implements OnApplicationBootstrap, OnModuleDestr
     const decision = await this.moderation.evaluate(ref, {
       title: file.name, body: file.mimeType, imageDataUrl: evidence.imageDataUrl,
       audio: evidence.audioPath ? { path: evidence.audioPath, name: file.name, mimeType: file.mimeType } : undefined,
-    });
+    }, "CLOUD");
     return {
       status: this.moderation.contentStatus(decision),
       record: (tx: Parameters<ModerationService["record"]>[0]) => this.moderation.record(tx, ref, decision),

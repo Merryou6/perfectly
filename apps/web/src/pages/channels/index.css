@@ -418,6 +418,8 @@
   background: var(--bg-elevated);
 }
 .channel-compose__tools .attachment-editor, .channel-compose__tools .account-field-hint { margin: 0; }
+.channel-compose__attachments { max-height: min(32dvh, 220px); overflow: auto; margin-bottom: 8px; }
+.channel-compose__attachments > p { margin: 4px 0; }
 .channel-compose__feedback { padding: 0 4px 4px; }
 .channel-compose__feedback p { margin: 4px 0; }
 

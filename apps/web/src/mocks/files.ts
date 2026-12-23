@@ -1,12 +1,14 @@
 import type {
   FileSummary, PostAttachment, PostAttachmentInput, UploadPolicy, UploadPurpose, UploadResult,
 } from "@perfectly/contracts";
+import uploadPolicy from "@perfectly/contracts/upload-policy.json";
 import type { MockState } from "./fixtures";
 import { isPublicComment } from "./comment-visibility";
 import { canEnterChannel, canManage, communityById, inputText, isPublicPost, membershipOf, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
-import { isReadyAttachment } from "../utils/attachments";
+import { canSubmitAttachment, isReadyAttachment } from "../utils/attachments";
 import { wait } from "./wait";
 import { videoPoster } from "../utils/video-poster";
+import { evaluateSubmission, recordSubmission } from "./moderation-engine";
 
 export interface MockFile {
   summary: FileSummary;
@@ -28,41 +30,32 @@ export interface MediaScenario {
   private?: boolean;
 }
 
+const { maxUploadBytes: MAX_UPLOAD_BYTES } = uploadPolicy;
 const driveQuota = 512 * 1024 ** 2;
 const driveUsage = (state: MockState, communityId: number) => Object.values(state.files ?? {})
   .filter((file) => file.purpose === "DRIVE" && file.communityId === communityId && file.summary.availability !== "DELETED")
   .reduce((total, file) => total + file.summary.size, 0);
-const drivePublic = (file: MockFile) => file.purpose === "DRIVE" && !file.private && file.summary.availability === "AVAILABLE";
+const drivePublic = (file: MockFile) => file.purpose === "DRIVE" && !file.private && file.summary.availability === "AVAILABLE"
+  && (!file.summary.reviewStatus || file.summary.reviewStatus === "PUBLISHED");
 const downloadTickets = new WeakMap<MockState, Map<string, { id: number; communityId: number; expiry: number }>>();
 
 const imageTypes = ["image/jpeg", "image/png", "image/webp"];
-const audioTypes = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
-const audioFormat = { kind: "AUDIO" as const, mimeTypes: audioTypes, maxBytes: 20 * 1024 ** 2, maxDurationSeconds: 300 };
+const audioTypes = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-wav", "audio/x-m4a", "application/ogg"];
+const audioFormat = { kind: "AUDIO" as const, mimeTypes: audioTypes, maxBytes: MAX_UPLOAD_BYTES };
+const videoFormat = { kind: "VIDEO" as const, mimeTypes: ["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"], maxBytes: MAX_UPLOAD_BYTES };
+const imageFormat = { kind: "IMAGE" as const, mimeTypes: [...imageTypes, "image/gif"], maxBytes: MAX_UPLOAD_BYTES };
+const mediaFormats = [imageFormat, videoFormat, audioFormat];
 const signature = new TextDecoder("ascii");
 const policies: Record<UploadPurpose, UploadPolicy> = {
   COMMUNITY_BACKGROUND: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 5 * 1024 ** 2 }] },
   AVATAR: { formats: [{ kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 5 * 1024 ** 2 }] },
   COMMENT: { formats: [
-    { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
+    imageFormat,
     audioFormat,
   ] },
-  CHANNEL: { formats: [
-    { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
-    { kind: "VIDEO", mimeTypes: ["video/mp4", "video/webm"], maxBytes: 64 * 1024 ** 2 },
-    audioFormat,
-    { kind: "FILE", mimeTypes: ["application/pdf", "application/zip"], maxBytes: 64 * 1024 ** 2 },
-  ] },
-  DRIVE: { formats: [
-    { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 50 * 1024 ** 2 },
-    { kind: "VIDEO", mimeTypes: ["video/mp4", "video/webm"], maxBytes: 500 * 1024 ** 2 },
-    { kind: "AUDIO", mimeTypes: audioTypes, maxBytes: 50 * 1024 ** 2 },
-    { kind: "FILE", mimeTypes: ["application/pdf", "text/plain", "application/zip"], maxBytes: 100 * 1024 ** 2 },
-  ] },
-  POST: { formats: [
-    { kind: "IMAGE", mimeTypes: imageTypes, maxBytes: 15 * 1024 ** 2 },
-    { kind: "VIDEO", mimeTypes: ["video/mp4", "video/webm"], maxBytes: 100 * 1024 ** 2 },
-    audioFormat,
-  ] },
+  CHANNEL: { formats: mediaFormats },
+  DRIVE: { formats: mediaFormats, allowOtherFiles: true },
+  POST: { formats: mediaFormats },
 
 };
 
@@ -158,11 +151,11 @@ function reusableDoodles(state: MockState) {
     file?.availability === "AVAILABLE" && file.doodle?.reusable === true);
 }
 
-async function audioDuration(file: File, limit: number) {
+async function audioDuration(file: File) {
   const audio = new AudioContext();
   try {
     const decoded = await audio.decodeAudioData(await file.arrayBuffer());
-    if (!decoded.duration || decoded.duration > limit) throw new MockError(422, `音频时长需在 ${limit} 秒以内`);
+    if (!decoded.duration) throw new MockError(422, "音频时长无效");
     return decoded.duration;
   } catch (err) {
     if (err instanceof MockError) throw err;
@@ -205,7 +198,8 @@ export function describeAttachments(state: MockState, attachments: PostAttachmen
     if (!file) return attachment.file.source === "DRIVE"
       ? { ...attachment, file: { ...attachment.file, availability: "DELETED" as const } } : attachment;
     const summary = describeFile(file);
-    return { ...attachment, file: file.purpose === "DRIVE" && (!drivePublic(file) || (communityId !== undefined && file.communityId !== communityId))
+    const reviewVisible = summary.reviewStatus && summary.reviewStatus !== "PUBLISHED" && !file.private;
+    return { ...attachment, file: file.purpose === "DRIVE" && ((!drivePublic(file) && !reviewVisible) || (communityId !== undefined && file.communityId !== communityId))
       ? { ...attachment.file, availability: file.summary.availability === "QUARANTINED" ? "QUARANTINED" as const : "DELETED" as const }
       : summary };
   });
@@ -241,8 +235,9 @@ export function readAttachmentInput(
       throw new MockError(403, "不能引用此文件");
     }
     const summary = describeFile(file);
-    if (driveReference && (!drivePublic(file) || !isReadyAttachment(summary))) throw new MockError(409, "云盘文件已不可引用");
-    if (scope.purpose !== "POST" && !isReadyAttachment(summary)) throw new MockError(409, "附件尚未就绪");
+    const ownPending = driveReference && file.ownerId === userId && summary.reviewStatus === "PENDING" && canSubmitAttachment(summary);
+    if (driveReference && !retained && !ownPending && (!drivePublic(file) || !isReadyAttachment(summary))) throw new MockError(409, "云盘文件已不可引用");
+    if (scope.purpose !== "POST" && !retained && !ownPending && !isReadyAttachment(summary)) throw new MockError(409, "附件尚未就绪");
     if (!retained && summary.availability !== "AVAILABLE") throw new MockError(409, "附件文件不可用");
     return { fileId: id, altText, file: summary };
   });
@@ -253,23 +248,15 @@ async function hasFileHeader(file: File) {
   switch (file.type) {
     case "image/png": return bytes[0] === 137 && signature.decode(bytes.slice(1, 4)) === "PNG";
     case "image/jpeg": return bytes[0] === 255 && bytes[1] === 216;
+    case "image/gif": return /^GIF8[79]a/.test(signature.decode(bytes.slice(0, 6)));
     case "image/webp": return signature.decode(bytes.slice(0, 4)) === "RIFF" && signature.decode(bytes.slice(8, 12)) === "WEBP";
     case "video/webm": return bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163;
-    case "video/mp4": return signature.decode(bytes.slice(4, 8)) === "ftyp";
+    case "video/mp4": case "video/quicktime": case "video/x-m4v": return signature.decode(bytes.slice(4, 8)) === "ftyp";
     case "audio/webm": return bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163;
-    case "audio/ogg": return signature.decode(bytes.slice(0, 4)) === "OggS";
-    case "audio/wav": return signature.decode(bytes.slice(0, 4)) === "RIFF" && signature.decode(bytes.slice(8, 12)) === "WAVE";
+    case "audio/ogg": case "application/ogg": return signature.decode(bytes.slice(0, 4)) === "OggS";
+    case "audio/wav": case "audio/x-wav": return signature.decode(bytes.slice(0, 4)) === "RIFF" && signature.decode(bytes.slice(8, 12)) === "WAVE";
     case "audio/mpeg": return signature.decode(bytes.slice(0, 3)) === "ID3" || (bytes[0] === 255 && (bytes[1] & 224) === 224);
-    case "audio/mp4": return signature.decode(bytes.slice(4, 8)) === "ftyp";
-    case "text/plain":
-      try {
-        return !new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: true }).includes("\0");
-      } catch {
-        return false;
-      }
-    case "application/pdf": return signature.decode(bytes.slice(0, 4)) === "%PDF";
-    case "application/zip": return bytes[0] === 80 && bytes[1] === 75 &&
-      ((bytes[2] === 3 && bytes[3] === 4) || (bytes[2] === 5 && bytes[3] === 6) || (bytes[2] === 7 && bytes[3] === 8));
+    case "audio/mp4": case "audio/x-m4a": return signature.decode(bytes.slice(4, 8)) === "ftyp";
     default: return false;
   }
 }
@@ -304,10 +291,13 @@ export const fileRoutes: MockRoute[] = [
     const file = request.data.get("file");
     if (!(file instanceof File) || !file.size) throw new MockError(400, "请选择非空文件");
     const format = policies[purpose].formats.find(({ mimeTypes }) => mimeTypes.includes(file.type));
-    if (!format) throw new MockError(422, "不支持此文件格式");
-    if (format.maxBytes !== undefined && file.size > format.maxBytes) throw new MockError(413, "文件超过上传大小限制");
-    if (!await hasFileHeader(file)) throw new MockError(422, "文件内容与格式不符或已损坏");
-    const durationSeconds = format.maxDurationSeconds ? await audioDuration(file, format.maxDurationSeconds) : undefined;
+    const validMedia = format && await hasFileHeader(file);
+    if (!validMedia && purpose !== "DRIVE") throw new MockError(422, format ? "文件内容与格式不符或已损坏" : "不支持此文件格式");
+    const maxBytes = format?.maxBytes ?? MAX_UPLOAD_BYTES;
+    if (file.size > maxBytes) throw new MockError(413, "文件超过上传大小限制");
+    const kind = validMedia ? format.kind : "FILE";
+    const mimeType = validMedia ? file.type : "application/octet-stream";
+    const durationSeconds = kind === "AUDIO" ? await audioDuration(file) : undefined;
     const reusable = request.data.get("doodleReusable");
     const original = request.data.get("originalId");
     if (reusable !== null && (file.type !== "image/png" || !["POST", "COMMENT"].includes(purpose) ||
@@ -334,12 +324,12 @@ export const fileRoutes: MockRoute[] = [
     if (community) communityById(state, community.id);
     const id = state.nextId++;
     const summary: FileSummary = {
-      id, name: file.name, mimeType: file.type, kind: format.kind, size: file.size,
+      id, name: file.name, mimeType, kind, size: file.size,
       availability: mediaScenario?.availability ?? "AVAILABLE",
       ...(durationSeconds === undefined ? {} : { durationSeconds }),
       ...(reusable === null ? {} : { doodle: { reusable: reusable === "true", originalId } }),
       ...(purpose === "DRIVE" && community ? { source: "DRIVE" as const, driveCommunityId: community.id } : {}),
-      ...(format.kind === "VIDEO" ? { video: { status: "PENDING" } } : {}),
+      ...(kind === "VIDEO" ? { video: { status: "PENDING" } } : {}),
     };
     try {
       await media.put(id, file);
@@ -351,6 +341,11 @@ export const fileRoutes: MockRoute[] = [
       checkUploadPermission();
       checkQuota();
       checkOriginal();
+      if (purpose === "DRIVE" && community) {
+        const assessment = evaluateSubmission(state, community.id, file.name + " " + mimeType, false, context.moderationScenario, "CLOUD");
+        summary.reviewStatus = recordSubmission(state, "FILE", id, assessment);
+        if (summary.reviewStatus === "REJECTED") throw new MockError(422, "文件未通过审核", true);
+      }
       (state.files ??= {})[id] = {
         ...mediaScenario, summary, purpose, ownerId: account.user.id, uploadedAt: Date.now(),
         ...(community ? { communityId: community.id } : {}),
@@ -370,7 +365,7 @@ export const fileRoutes: MockRoute[] = [
     const keyword = context.query.get("keyword")?.trim().toLowerCase();
     const kind = context.query.get("kind");
     const items = Object.values(context.state.files ?? {}).filter((file) => file.purpose === "DRIVE" && file.communityId === community.id &&
-      file.summary.availability !== "DELETED" && (drivePublic(file) || manager || user?.id === file.ownerId) &&
+      file.summary.availability !== "DELETED" && (drivePublic(file) || (file.private && (manager || user?.id === file.ownerId))) &&
       (context.query.get("reference") !== "1" || (drivePublic(file) && isReadyAttachment(describeFile(file)))) &&
       (!keyword || file.summary.name.toLowerCase().includes(keyword)) && (!kind || file.summary.kind === kind))
       .sort((a, b) => b.uploadedAt - a.uploadedAt || b.summary.id - a.summary.id)
@@ -412,6 +407,7 @@ export const fileRoutes: MockRoute[] = [
       throw new MockError(410, "下载地址已失效，请重新下载");
     }
     const file = readableFile(context);
+    if (!isReadyAttachment(describeFile(file))) throw new MockError(410, "文件已不可下载");
     if (ticket.communityId !== file.communityId || positiveInt(context.query.get("communityId")) !== file.communityId) {
       throw new MockError(404, "文件已移出当前社区");
     }

@@ -336,11 +336,6 @@ taro-input-core.text-input.publish-title:focus-within {
   display: none;
 }
 
-.publish-tool-panel {
-  min-width: 0;
-  animation: lg-rise 0.32s var(--ease);
-}
-
 .publish-error {
   margin-top: 16px;
 }
@@ -358,55 +353,6 @@ taro-input-core.text-input.publish-title:focus-within {
   margin: 24px auto 0;
   padding: 0 8px;
   border-radius: var(--r-group);
-}
-
-.publish-footer__tools {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  position: relative;
-  z-index: 3;
-}
-
-.publish-tool-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: transparent;
-  color: var(--label);
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.2s, color 0.2s, transform 0.4s var(--spring);
-}
-
-.publish-tool-btn:hover {
-  background: var(--fill-2);
-}
-
-.publish-tool-btn:active {
-  transform: scale(0.94);
-}
-
-.publish-tool-btn[aria-expanded="true"] {
-  background: var(--accent-tint);
-  color: var(--accent-text);
-}
-
-.publish-footer__sep {
-  position: relative;
-  z-index: 3;
-  width: 0.5px;
-  height: 24px;
-  margin: 0 6px;
-  background: var(--sep-strong);
-  flex: none;
 }
 
 .publish-footer__hint {
@@ -662,13 +608,6 @@ taro-input-core.text-input.publish-title:focus-within {
     gap: 2px;
   }
 
-  .publish-tool-btn {
-    width: 44px;
-    padding: 0;
-  }
-
-  .publish-tool-btn__label,
-  .publish-footer__sep,
   .publish-footer__hint {
     position: absolute;
     width: 1px;
@@ -691,8 +630,7 @@ taro-input-core.text-input.publish-title:focus-within {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin,
-  .publish-tool-panel {
+  .spin {
     animation: none;
   }
 }

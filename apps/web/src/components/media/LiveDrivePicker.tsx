@@ -11,8 +11,8 @@ export function LiveDrivePicker({ communityId, disabled, onSelect }: Props) {
     <div className="drive-picker__header">
       <button type="button" className="secondary-button drive-picker__trigger" disabled={disabled} aria-expanded={open}
         onClick={() => setOpen(!open)}>
-        <HardDrive size={15} aria-hidden="true" />
-        从社区云盘选择
+        <HardDrive size={17} aria-hidden="true" />
+        <span>从社区云盘选择</span>
       </button>
     </div>
     {open ? <div className="drive-picker__panel"><Selection communityId={communityId} disabled={disabled}

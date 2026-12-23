@@ -45,11 +45,12 @@ export class AiService {
     }
   }
 
-  async generate(purpose: "MODERATION" | "CARDS" | "HOOKS", instructions: string, data: unknown, imageDataUrl?: string, reportVersion?: (version: string) => void) {
+  async generate(purpose: "MODERATION" | "CARDS" | "HOOKS", instructions: string, data: unknown, imageDataUrl?: string | string[], reportVersion?: (version: string) => void) {
     const base = this.config.get<string>("AI_BASE_URL");
     const key = this.config.get<string>("AI_API_KEY");
     const { modelName } = this.metadata(purpose);
     if (!base || modelName === "unconfigured") throw new AiRequestError("FALLBACK", "未配置模型服务");
+    const images = typeof imageDataUrl === "string" ? [imageDataUrl] : imageDataUrl ?? [];
     const signal = AbortSignal.timeout(8_000);
     try {
       const response = await fetch(`${base.replace(/\/+$/, "")}/chat/completions`, {
@@ -60,9 +61,9 @@ export class AiService {
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: instructions },
-            { role: "user", content: imageDataUrl ? [
+            { role: "user", content: images.length ? [
               { type: "text", text: JSON.stringify(data) },
-              { type: "image_url", image_url: { url: imageDataUrl } },
+              ...images.map((url) => ({ type: "image_url", image_url: { url } })),
             ] : JSON.stringify(data) },
           ],
         }),

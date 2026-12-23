@@ -5,7 +5,7 @@ import { describeAttachments, readAttachmentInput } from "./files";
 import { interactionSummary } from "./interactions";
 import { parseSpecialPost, scoreSummary, specialConfigText } from "./special-posts";
 import { authorNotice, evaluateSubmission, recordSubmission } from "./moderation-engine";
-import { isReadyAttachment } from "../utils/attachments";
+import { canSubmitAttachment } from "../utils/attachments";
 import {
   activeSectionOf, archivedPostSection, body, canManage, communityById, dateFilter, inputText, membershipOf, MockError, paginate,
   optionalViewer, positiveInt, publicPost, sessionAccount, type MockContext, type MockRoute,
@@ -82,12 +82,13 @@ function validateContent(rules: SectionSummary["postingRules"], type: string, ti
   if (rules?.allowedTypes && !rules.allowedTypes.some((item) => item === type)) throw new MockError(422, "此分区不允许发布该类型的帖子");
   if (!title && rules?.requiresTitle) throw new MockError(422, "此分区要求填写标题");
   if (!text && rules?.requiresBody) throw new MockError(422, "此分区要求填写正文");
-  const hasReadyAttachment = attachments?.some(({ file }) => isReadyAttachment(file));
+  const hasReadyAttachment = attachments?.some(({ file }) => canSubmitAttachment(file));
   if (rules?.requiredFields?.includes("attachments") && !hasReadyAttachment) throw new MockError(422, "此分区要求添加附件");
   if (rules?.requiredFields?.includes("tags") && !tags?.length) throw new MockError(422, "此分区要求选择标签");
   if (!text && !hasReadyAttachment) {
     throw new MockError(400, "请填写正文或添加至少一个已就绪的附件");
   }
+  if (!text && !title) throw new MockError(400, "只发布附件时请填写标题");
 }
 
 function postTagOptions(state: MockState, id: number): PostTagOptions {

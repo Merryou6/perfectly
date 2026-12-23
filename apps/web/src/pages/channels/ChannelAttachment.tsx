@@ -5,6 +5,7 @@ import { formatFileSize } from "@/components/media/DriveFile";
 import { readDriveFile, saveFileDownload } from "@/services/drive";
 import { mediaApi } from "@/services/media";
 import { getRequestToken } from "@/services/request";
+import { liveDrive } from "@/services/live-drive";
 import { getSessionKey } from "@/services/session-storage";
 import { isReadyAttachment } from "@/utils/attachments";
 import { videoPoster } from "@/utils/video-poster";
@@ -35,6 +36,9 @@ export function ChannelAttachment({ file, path, altText }: { file: Attachment; p
   const name = altText || file.name;
   if (available && file.kind !== "FILE") {
     return <ChannelMedia file={file} path={path} name={name} kind={file.kind} />;
+  }
+  if (available && !("availability" in file) && file.shared) {
+    return <div className="channel-message__attachment"><ChannelFileCard file={file} href={liveDrive.download(file.id)} /></div>;
   }
   return <ChannelFileDownload file={file} path={path} available={available} />;
 }
@@ -69,23 +73,26 @@ function ChannelFileDownload({ file, path, available }: { file: Attachment; path
   </div>;
 }
 
-function ChannelFileCard({ file, available = true, pending = false, onClick }: {
-  file: Attachment; available?: boolean; pending?: boolean; onClick: () => void;
+function ChannelFileCard({ file, available = true, pending = false, onClick, href }: {
+  file: Attachment; available?: boolean; pending?: boolean; onClick?: () => void; href?: string;
 }) {
   const audio = file.kind === "AUDIO";
   const Icon = audio ? FileAudio : /\.(xlsx?|csv|ods)$/i.test(file.name) ? FileSpreadsheet
     : /\.(pdf|docx?|txt)$/i.test(file.name) ? FileText : File;
   const ActionIcon = audio ? Play : Download;
-  return <button type="button" className="channel-file-card" disabled={!available || pending} title={file.name}
-    aria-label={`${audio ? "播放音频" : "下载"} ${file.name}`} onClick={onClick}>
+  const label = `${audio ? "播放音频" : "下载"} ${file.name}`;
+  const content = <>
     <span className="channel-file-card__name">{file.name}</span>
     <span className="channel-file-card__meta">{formatFileSize(file.size)}
-      {!available ? " · 暂不可用" : pending ? " · 正在下载" : ""}</span>
+      {!available ? file.reviewStatus === "PENDING" ? " · 待审核" : " · 附件不可用" : pending ? " · 正在下载" : ""}</span>
     <span className="channel-file-card__icon" aria-hidden="true">
       <Icon size={27} />
       {available ? <ActionIcon size={14} className="channel-file-card__action" /> : null}
     </span>
-  </button>;
+  </>;
+  return href ? <a className="channel-file-card" href={href} aria-label={label} title={file.name}>{content}</a>
+    : <button type="button" className="channel-file-card" disabled={!available || pending} title={file.name}
+      aria-label={label} onClick={onClick}>{content}</button>;
 }
 
 function ChannelMedia({ file, path, name, kind }: { file: Attachment; path?: string; name: string; kind: PreviewKind }) {

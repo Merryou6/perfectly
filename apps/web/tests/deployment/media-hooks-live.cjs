@@ -64,7 +64,7 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
     await page.waitForTimeout(850);
     await role(page, "停止并添加").click();
     await page.getByRole("button", { name: /移除 录音-/ }).waitFor();
-    await page.getByText("创建或复用涂鸦", { exact: true }).click();
+    await page.getByRole("button", { name: "涂鸦", exact: true }).click();
     const canvas = page.getByLabel("涂鸦画布");
     await canvas.scrollIntoViewIfNeeded();
     const bounds = await canvas.boundingBox();

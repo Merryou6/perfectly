@@ -85,7 +85,7 @@
 
 | 编号 | 测试内容 | 结果 | 自动化证据 |
 | --- | --- | --- | --- |
-| S-MEDIA-01 | 上传扩展名/MIME/文件头校验、空文件 400、伪装 `.png` 400、超过 64 MiB 拒绝 | 通过 | `verify-scriptable-acceptance.mjs` |
+| S-MEDIA-01 | 直传扩展名/MIME/文件头校验、空文件 400、伪装 `.png` 400、超过 200 MiB 拒绝 | 通过 | `verify-scriptable-acceptance.mjs` |
 | S-MEDIA-02 | 上传处理状态 `PROCESSING→READY/FAILED`、审核状态分离、未公开附件不可读 | 通过 | `verify-scriptable-acceptance.mjs`、`alignment-live.cjs` |
 | S-MEDIA-03 | 视频经 FFmpeg 转 MP4、封面、Range 206 分段读取 | 通过 | `alignment-live.cjs`（真实视频处理和 MP4 分段读取） |
 | S-MEDIA-04 | 音频录制/上传处理、301 秒超长音频失败校验、转写审核链路（夹具） | 通过 | `verify-scriptable-acceptance.mjs`、`media-hooks-live.cjs`、`moderation.service.spec.ts` |

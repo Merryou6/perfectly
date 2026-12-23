@@ -137,11 +137,43 @@ for (const width of [375, 768, 1440]) {
       await page.context().grantPermissions(["microphone"]);
       await login(page);
       await page.goto(compose);
-      await page.getByRole("button", { name: "录音", exact: true }).click();
-      await page.getByRole("button", { name: "开始录音" }).click();
-      const stop = page.getByRole("button", { name: "停止并添加" });
+      const toolbar = page.getByRole("group", { name: "添加附件" });
+      await expect(toolbar.getByRole("button", { name: "音频", exact: true })).toBeEnabled();
+      const measureTools = (group = toolbar, selector = ".attachment-picker") => group.locator(selector).evaluateAll((controls) => {
+        const row = controls[0].closest('[role="group"]')!.getBoundingClientRect();
+        return controls.map((control) => {
+          const style = getComputedStyle(control);
+          const bounds = control.getBoundingClientRect();
+          const icon = control.querySelector("svg")!.getBoundingClientRect();
+          const label = control.querySelector("span")!.getBoundingClientRect();
+          return { x: bounds.left - row.left, y: bounds.top - row.top, height: bounds.height,
+            font: style.font, gap: label.left - icon.right, centerOffset: (label.top + label.height / 2) - (icon.top + icon.height / 2) };
+        });
+      });
+      const toolsBeforeOpening = await measureTools();
+      expect(toolsBeforeOpening).toHaveLength(5);
+      for (const control of toolsBeforeOpening) expect(control).toEqual({ ...toolsBeforeOpening[0], x: control.x, centerOffset: 0 });
+
+      await toolbar.getByRole("button", { name: "云盘文件", exact: true }).click();
+      const cloud = page.getByRole("group", { name: "云盘文件操作" });
+      const cloudButtons = ".attachment-picker, .drive-picker__trigger";
+      await expect(cloud.locator(cloudButtons)).toHaveCount(2);
+      const [uploadFile, selectFile] = await measureTools(cloud, cloudButtons);
+      expect(selectFile).toEqual({ ...uploadFile, x: selectFile.x, centerOffset: 0 });
+      await cloud.getByRole("button", { name: "从社区云盘选择" }).click();
+      await expect(cloud.locator(".drive-picker__panel")).toBeVisible();
+      expect(await measureTools(cloud, cloudButtons)).toEqual([uploadFile, selectFile]);
+
+      await toolbar.getByRole("button", { name: "音频", exact: true }).click();
+      const audioTools = page.getByRole("group", { name: "音频操作" });
+      await expect(audioTools.getByRole("button", { name: "开始录音" })).toBeEnabled();
+      const [uploadAudio, record] = await measureTools(audioTools, ".attachment-picker, .voice-recorder__btn");
+      expect(record).toEqual({ ...uploadAudio, x: record.x, centerOffset: 0 });
+      await audioTools.getByRole("button", { name: "开始录音" }).click();
+      const stop = audioTools.getByRole("button", { name: "停止并添加" });
       await expect(stop).toBeVisible();
-      await page.getByRole("button", { name: "涂鸦", exact: true }).click();
+      await toolbar.getByRole("button", { name: "涂鸦", exact: true }).click();
+      expect(await measureTools()).toEqual(toolsBeforeOpening);
       const canvas = page.getByLabel("涂鸦画布");
       await canvas.scrollIntoViewIfNeeded();
       const box = (await canvas.boundingBox())!;
@@ -158,6 +190,7 @@ for (const width of [375, 768, 1440]) {
       await page.getByLabel("允许他人复制这幅涂鸦").check();
       await page.getByRole("button", { name: "预览并保存涂鸦" }).click();
       await page.getByLabel("替代文本").fill("河岸简图");
+      await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("语音和河岸简图");
       await publish(page);
       const attachments = page.getByRole("region", { name: "帖子附件" });
       const original = attachments.getByRole("img", { name: "河岸简图" });
@@ -182,6 +215,7 @@ for (const width of [375, 768, 1440]) {
       await page.getByRole("button", { name: "清空", exact: true }).click();
       await page.getByRole("button", { name: "预览并保存涂鸦" }).click();
       await page.getByLabel("替代文本").fill("画布副本");
+      await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("河岸简图副本");
       await publish(page);
       const copy = attachments.getByRole("img", { name: "画布副本" });
       await expect(copy).toBeVisible();

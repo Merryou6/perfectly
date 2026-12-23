@@ -364,7 +364,7 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 
 - `GET /communities/:id/channels` 返回分页频道及管理权限。社区管理员可用 `POST /communities/:id/channels` 创建文字频道并用 `PATCH /channels/:id` 修改名称、简介、准入和开放状态。准入可配置为社区有效成员或已登录用户，移除成员失去频道访问权限。关闭后停止发送，已获准入的用户保留期限内历史的访问权。
 - `GET /channels/:id/messages?before=:messageId` 按消息 ID 取前 20 条，返回升序消息、下一页 `olderBefore` 和事件游标 `cursor`。从首次历史结果的游标订阅增量。历史模拟保留 30 天，管理员删除后保留无正文或附件的占位，用户侧暂未开放撤回。
-- 发送请求提交 `clientRequestId`、可空纯文字 `body` 和有序 `attachments`。至少一项可展示，文字上限 2000 字。文件使用同社区已就绪的 `CHANNEL` 上传或公开云盘引用。检查频道准入、禁言与内容策略，审核未通过返回 `422`。同频道、同发送者、同一请求 ID 重试返回原 `ACK`，不同发送者独立。管理员通过 `DELETE /channels/:id/messages/:messageId` 处置。
+- 发送请求提交 `clientRequestId`、可空纯文字 `body` 和有序 `attachments`。至少一项可展示，文字上限 2000 字。文件使用同社区已就绪的 `CHANNEL` 上传或云盘引用。检查频道准入、禁言和附件归属后即时发布。云盘引用的下载权限仍由文件审核控制。同频道、同发送者、同一请求 ID 重试返回原 `ACK`，不同发送者独立。管理员通过 `DELETE /channels/:id/messages/:messageId` 处置。
 - 正式入口在部署图约定的 `/ws/communities/:communityId/channels/:channelId`。生产接入需确定身份握手，订阅携带末次游标，服务端确认当前会话及准入。模拟适配器使用本地 `GET /channels/:id/events?after=:cursor` 接收带 `sequence` 的新增与删除事件、准入及禁言状态和在线人数，使用本地 `POST /channels/:id/messages` 验证发送与确认。消息按 ID 合并，事件窗口溢出时重新读取历史。每次补取重新鉴权，撤权后清空消息并取消订阅。生产 WebSocket 帧格式与认证方式由前后端联调确认。
 
 ## FE-18 自定义字段、资料卡片与排行榜（仅模拟，后端待实现）
@@ -420,5 +420,5 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 ## FE-24 回归中补齐的模拟契约
 
 - 竞猜配置可传 `opensAt`，省略或为 null 时发布即开放。起止时间均使用 UTC ISO 字符串，有开始和截止时须满足开始早于截止。服务端按左闭右开区间判定预测，客户端依响应的 `serverTime` 计算剩余秒数，在边界重新读取。截止后由作者单独选择正确选项。重复公布相同结果保留原 `resultPublishedAt`，不同结果返回 409。
-- 上传策略可返回 `maxDurationSeconds`。帖子、评论、频道的语音样本最长 300 秒、最大 20 MiB。模拟传输实际解码音频并校验时长，摘要返回 `durationSeconds`。生产接入时由文件服务完成相同校验。
+- 帖子、评论、频道及云盘的上传单文件上限为 200 MiB。音频上传可超过 300 秒，编辑器录音仍为 60 秒。云盘上传策略返回 `allowOtherFiles=true`，未知类型按普通文件处理。上传者可引用本人待审云盘文件，公开列表及下载在通过审核后可用。模拟频道收到该文件的审核事件后更新附件。
 - 在帖子或评论上传 PNG 涂鸦时，表单可带 `doodleReusable=true|false` 和来源 `originalId`，文件摘要提供 `doodle: { reusable, originalId? }`。登录后可用 `GET /files/reusable-doodles` 读取仍有公开帖子或可见评论引用且作者允许复制的作品。创作端读取原图字节到画布，新作上传时再次检查来源是否允许复用，产生独立文件 ID。旧图片默认不进入可复用作品列表。

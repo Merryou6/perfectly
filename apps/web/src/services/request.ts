@@ -5,10 +5,27 @@ import type { ApiEnvelope, AuthSession, BrowserSessionInput } from "@perfectly/c
 
 const cookiePaths = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout", "/users/me/password"]);
 
-const send: Transport = async ({ path, method, data, headers, signal }) => {
+const send: Transport = async ({ path, method, data, headers, signal, onProgress }) => {
   if (data instanceof FormData) {
     const multipartHeaders = new Headers(headers);
     multipartHeaders.delete("Content-Type");
+    if (onProgress) return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const abort = () => xhr.abort();
+      xhr.open(method, __API_BASE__ + path);
+      multipartHeaders.forEach((value, name) => xhr.setRequestHeader(name, value));
+      xhr.responseType = "json";
+      xhr.upload.onprogress = ({ loaded, total, lengthComputable }) => {
+        if (lengthComputable) onProgress(Math.round(loaded / total * 100));
+      };
+      xhr.onload = () => resolve({ statusCode: xhr.status, data: xhr.response ?? { code: xhr.status, message: "上传请求失败", data: null } });
+      xhr.onerror = () => reject(new Error("网络请求失败，请稍后重试"));
+      xhr.onabort = () => reject(signal?.reason ?? new DOMException("上传已取消", "AbortError"));
+      xhr.onloadend = () => signal?.removeEventListener("abort", abort);
+      signal?.throwIfAborted();
+      signal?.addEventListener("abort", abort, { once: true });
+      xhr.send(data);
+    });
     const response = await fetch(`${__API_BASE__}${path}`, { method, body: data, headers: multipartHeaders, signal });
     const body = await response.json().catch(() => ({ code: response.status, message: "上传请求失败", data: null }));
     return { statusCode: response.status, data: body };

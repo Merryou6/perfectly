@@ -66,7 +66,7 @@ for (const width of [375, 768, 1440]) {
       await page.locator(".compose-prompt").click();
       const body = page.getByRole("textbox", { name: "正文", exact: true });
       const publish = page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true });
-      const picker = page.getByLabel("选择附件", { exact: true });
+      const picker = page.getByLabel("图片", { exact: true });
       await body.fill("保留正文和未上传的附件");
       await expect(picker).toBeEnabled();
       await inject(page, { method: "POST", path: "/files", failure: "network" });
@@ -95,7 +95,7 @@ for (const width of [375, 768, 1440]) {
       test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
       await signIn(page);
       await page.locator(".compose-prompt").click();
-      const picker = page.getByLabel("选择附件", { exact: true });
+      const picker = page.getByLabel("图片", { exact: true });
       const publish = page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true });
       const editor = page.getByRole("list", { name: "附件顺序" });
       const item = (name: string) => editor.getByRole("listitem").filter({ hasText: name });
@@ -119,7 +119,7 @@ for (const width of [375, 768, 1440]) {
       await expect(item("移除样本.png")).toHaveCount(0);
 
       await inject(page, { method: "POST", path: "/files", media: { processingMs: 6500 } });
-      await picker.setInputFiles(webm(videoName));
+      await page.getByLabel("视频", { exact: true }).setInputFiles(webm(videoName));
       await expect(item(videoName).getByText("视频待处理", { exact: true })).toBeVisible();
       await expect(item(videoName).locator("video")).toHaveCount(0);
       await item(videoName).getByRole("button", { name: "上移" }).click();
@@ -189,10 +189,10 @@ test("avatar upload and isolated media failures", async ({ page }) => {
   await expect.poll(() => page.locator(".app-header__profile img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(160);
 
   await page.locator(".compose-prompt").click();
-  const picker = page.getByLabel("选择附件", { exact: true });
+  const picker = page.getByLabel("图片", { exact: true });
   await expect(picker).toBeEnabled();
   await inject(page, { method: "POST", path: "/files", media: { processingError: "样本无法转码", processingMs: 1600 } });
-  await picker.setInputFiles(webm("坏视频.webm"));
+  await page.getByLabel("视频", { exact: true }).setInputFiles(webm("坏视频.webm"));
   await expect(page.getByText("视频待处理")).toBeVisible();
   await inject(page, { method: "POST", path: "/files", media: { contentError: 410 } });
   await picker.setInputFiles(png("已过期.png"));
@@ -222,7 +222,8 @@ test("avatar upload and isolated media failures", async ({ page }) => {
 test("a video-only post waits for the video to be ready", async ({ page }) => {
   await signIn(page);
   await page.locator(".compose-prompt").click();
-  const picker = page.getByLabel("选择附件", { exact: true });
+  const picker = page.getByLabel("视频", { exact: true });
+  await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("纯视频样本");
   await expect(picker).toBeEnabled();
   await inject(page, { method: "POST", path: "/files", media: { processingMs: 5000 } });
   await picker.setInputFiles(webm("纯视频样本.webm"));

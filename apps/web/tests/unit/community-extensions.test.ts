@@ -4,6 +4,7 @@ import type {
   AuthSession, ChannelEvents, ChannelHistory, ChannelMessageAck, CustomField, DriveDownload, DriveFileList,
   CardDataRow, CardIssue, CommunityPageDraftState, CommunityPageSchema, GeneratedCardDraft, LeaderboardResult, PageResult, Post,
   EventHook, HookAssistDraft, HookEventDefinition, HookInput, HookLog, PublicProfileCard, UploadResult,
+  ModerationItemDetail,
 } from "@perfectly/contracts";
 import { createFixtures } from "../../src/mocks/fixtures";
 import { createMockTransport } from "../../src/mocks/transport";
@@ -201,7 +202,7 @@ test("drive scope, quota, unlinked file bytes and timed downloads", async (t) =>
   const original = await guest.read<DriveDownload>(download);
   assert.equal(await (await guest.read<Blob>(original.url)).text(), "route notes");
   await assert.rejects(guest.read(`/files/${file.id}/content?variant=original`), { statusCode: 403 });
-  const linked = await member.write<Post>("POST", "/posts", { communityId: 1, sectionId: 1, body: "", attachments: [{ fileId: file.id }] });
+  const linked = await member.write<Post>("POST", "/posts", { communityId: 1, sectionId: 1, title: "社区资料", body: "", attachments: [{ fileId: file.id }] });
   await assert.rejects(member.write("POST", "/posts", { communityId: 2, sectionId: 3, body: "", attachments: [{ fileId: file.id }] }), { statusCode: 403 });
   await member.write("POST", "/posts/25/comments", { parentId: null, body: null, attachments: [{ fileId: file.id }] });
   await member.write("PATCH", `/posts/${linked.id}`, { body: "保留正文", attachments: [] });
@@ -221,6 +222,37 @@ test("drive scope, quota, unlinked file bytes and timed downloads", async (t) =>
   await member.write("DELETE", `/communities/1/files/${file.id}`);
   await assert.rejects(guest.read(active.url), { statusCode: 404 });
   assert.equal((await guest.read<DriveFileList>("/communities/1/files")).items.length, 0);
+});
+
+test("a pending cloud file can be sent by its uploader and updates the same channel message on review", async () => {
+  const { client, mock } = fixture();
+  const uploader = client();
+  const reviewer = client();
+  const guest = client();
+  await uploader.login("demo");
+  await reviewer.login("momo");
+  const data = new FormData();
+  data.set("purpose", "DRIVE");
+  data.set("communityId", "1");
+  data.set("file", new File(["opaque data"], "example.custom"));
+  mock.enqueue({ method: "POST", path: "/files", moderation: { status: "SUCCESS", risk: "HIGH" } });
+  const { file } = await uploader.write<UploadResult>("POST", "/files", data);
+  assert.equal(file.reviewStatus, "PENDING");
+  const download = `/files/${file.id}/download?communityId=1`;
+  await assert.rejects(guest.read(download), { statusCode: 403 });
+  const message = { clientRequestId: "pending-file", body: null, attachments: [{ fileId: file.id }] };
+  await assert.rejects(reviewer.write("POST", "/channels/701/messages", message), { statusCode: 409 });
+  const sent = await uploader.write<ChannelMessageAck>("POST", "/channels/701/messages", message);
+  assert.equal(sent.message.attachments[0].file.reviewStatus, "PENDING");
+  const snapshot = await reviewer.read<ChannelHistory>("/channels/701/messages");
+  const path = `/management/moderation/files/${file.id}`;
+  const item = await reviewer.read<ModerationItemDetail>(path);
+  await reviewer.write("POST", path + "/review", { revision: item.revision, reason: "文件检查通过", verdict: "PASS" });
+  const events = await reviewer.read<ChannelEvents>(`/channels/701/events?after=${snapshot.cursor}`);
+  assert.equal(events.events[0].message.id, sent.message.id);
+  assert.equal(events.events[0].message.attachments[0].file.reviewStatus, "PUBLISHED");
+  const ticket = await guest.read<DriveDownload>(download);
+  assert.equal(await (await guest.read<Blob>(ticket.url)).text(), "opaque data");
 });
 
 test("channel ACK scope, catch-up, history retention, deletion and revoked access", async () => {
@@ -250,7 +282,7 @@ test("channel ACK scope, catch-up, history retention, deletion and revoked acces
   assert.equal(deleted.events[0].message.status, "DELETED");
   assert.equal(deleted.events[0].message.body, null);
   mock.enqueue({ method: "POST", path: `${root}/messages`, moderation: { status: "SUCCESS", risk: "HIGH" } });
-  await assert.rejects(send(first, "moderated"), { statusCode: 422 });
+  assert.equal((await send(first, "immediate")).message.status, "PUBLISHED");
 
   for (let index = 0; index < 21; index++) await send(first, `history-${index}`);
   const latest = await first.read<ChannelHistory>(`${root}/messages`);

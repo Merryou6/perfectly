@@ -63,7 +63,7 @@ test("posts an uploaded image by ID and renders fetched attachment after a reloa
   await page.locator(".auth-submit").click();
   await expect(page.getByRole("button", { name: /^个人中心，/ })).toBeVisible();
   await page.locator(".compose-prompt").click();
-  await page.getByLabel("添加附件", { exact: true }).setInputFiles({ name: "test.png", mimeType: "image/png", buffer: png });
+  await page.getByLabel("图片", { exact: true }).setInputFiles({ name: "test.png", mimeType: "image/png", buffer: png });
   await expect(page.getByRole("button", { name: "移除 test.png" })).toBeEnabled();
   await page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true }).click();
   await expect(page.getByRole("img", { name: "test.png" })).toBeVisible();

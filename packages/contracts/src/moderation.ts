@@ -8,6 +8,7 @@ export type ModerationRisk = "LOW" | "MEDIUM" | "HIGH";
 export type ModelReviewStatus = "SUCCESS" | "TIMEOUT" | "ERROR" | "INVALID_OUTPUT" | "FALLBACK";
 export type ModerationVerdict = "PASS" | "REJECT" | "HIDE" | "DELETE" | "RESTORE";
 export type ModerationPolicyAction = "PASS" | "REVIEW" | "REJECT";
+export type ModerationPolicyScope = "CONTENT" | "CLOUD";
 export type SensitiveWordAction = "BLOCK" | "REVISE" | "REVIEW";
 
 export interface CommunityModerationPolicy {

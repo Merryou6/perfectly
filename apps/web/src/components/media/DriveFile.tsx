@@ -46,7 +46,7 @@ export function DriveFileDownload({ file, disabled = false }: { file: FileSummar
           <Download size={15} aria-hidden="true" />
           {pending ? "正在下载" : error ? "重试下载" : "下载"}
         </button>
-      : <p role="status">云盘文件不可用</p>}
+      : <p role="status">{file.reviewStatus === "PENDING" ? "待审核" : "云盘文件不可用"}</p>}
     {error ? <p role="alert">{error}</p> : null}
   </div>;
 }
@@ -59,8 +59,8 @@ export function DriveFilePicker({ communityId, disabled, onSelect }: {
   return <div className="drive-picker">
     <div className="drive-picker__header">
       <button type="button" className="secondary-button drive-picker__trigger" disabled={disabled} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <HardDrive size={15} aria-hidden="true" />
-        从社区云盘选择
+        <HardDrive size={17} aria-hidden="true" />
+        <span>从社区云盘选择</span>
       </button>
     </div>
     {open ? <div className="drive-picker__panel"><PickerResults communityId={communityId} disabled={disabled} onSelect={(file) => { onSelect(file); setOpen(false); }} /></div> : null}

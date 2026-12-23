@@ -4,7 +4,7 @@ import { IsInt, Min } from "class-validator";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
-import { ModerationPolicyDto, ModerationQueryDto, ReviewDto, SensitiveWordDto, TargetDto } from "./moderation.dto";
+import { ModerationPolicyDto, ModerationPolicyScopeDto, ModerationQueryDto, ReviewDto, SensitiveWordDto, TargetDto } from "./moderation.dto";
 import { ModerationService } from "./moderation.service";
 
 class WordScopeDto {
@@ -50,8 +50,8 @@ export class ModerationController {
   }
 
   @Get("communities/:id/moderation")
-  getPolicy(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number) {
-    return this.service.getPolicy(user, id);
+  getPolicy(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Query() query: ModerationPolicyScopeDto) {
+    return this.service.getPolicy(user, id, query.scope);
   }
 
   @Get("communities/:id/moderation/blocked")
@@ -60,8 +60,8 @@ export class ModerationController {
   }
 
   @Put("communities/:id/moderation")
-  putPolicy(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Body() dto: ModerationPolicyDto) {
-    return this.service.putPolicy(user, id, dto);
+  putPolicy(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Query() query: ModerationPolicyScopeDto, @Body() dto: ModerationPolicyDto) {
+    return this.service.putPolicy(user, id, dto, query.scope);
   }
 
   @Get("sensitive-words")

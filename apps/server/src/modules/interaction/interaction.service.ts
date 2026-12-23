@@ -6,7 +6,7 @@ import { pagination } from "../../common/query";
 import type { Post, Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
-import { attachmentData, FileService } from "../file/file.service";
+import { contentAttachmentData, FileService } from "../file/file.service";
 import { HookService } from "../hooks/hook.service";
 import { ModerationService } from "../moderation/moderation.service";
 import { lockPost } from "../posts/post-lock";
@@ -30,7 +30,7 @@ function publicComment(comment: Prisma.CommentGetPayload<{ include: typeof comme
     ...(scoreTargetId !== null && scoreValue !== null ? { score: { targetId: scoreTargetId, score: scoreValue } } : {}),
     ...(predictionOptionId !== null && predictionOptionLabel !== null
       ? { prediction: { optionId: predictionOptionId, label: predictionOptionLabel } } : {}),
-    attachments: attachments.map(({ file }) => attachmentData(file)) };
+    attachments: attachments.map(({ file }) => contentAttachmentData(file, comment.status)) };
 }
 
 @Injectable()
@@ -189,7 +189,7 @@ export class InteractionService {
     if (!body && !fileIds.length) throw new BadRequestException("评论正文与附件至少填写一项");
     const files = await this.files.attachable(this.prisma, fileIds, post.communityId, user.sub);
     const ref = { authorId: user.sub, targetType: "COMMENT" as const, communityId: post.communityId, sectionId: post.sectionId };
-    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name) });
+    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name), directMedia: files });
     return { body, fileIds, parentId: dto.parentId, ref, decision };
   }
 
@@ -225,7 +225,7 @@ export class InteractionService {
     if (!body && !fileIds.length) throw new BadRequestException("评论正文与附件至少填写一项");
     const files = await this.files.attachable(this.prisma, fileIds, comment.post.communityId, user.sub, oldFiles);
     const ref = { authorId: user.sub, targetType: "COMMENT" as const, targetId: id, communityId: comment.post.communityId, sectionId: comment.post.sectionId };
-    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name) });
+    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name), directMedia: files });
     const { updated, firstPublication } = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, comment.postId);
       await this.assertCanComment(tx, user, comment.postId);

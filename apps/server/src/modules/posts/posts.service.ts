@@ -5,7 +5,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { activePostingRules } from "../community/posting-rules";
 import type { AuthUser } from "../auth/current-user.decorator";
-import { attachmentData, FileService } from "../file/file.service";
+import { contentAttachmentData, FileService } from "../file/file.service";
 import { HookService } from "../hooks/hook.service";
 import { ModerationService } from "../moderation/moderation.service";
 import { CreatePostDto } from "./dto/create-post.dto";
@@ -36,7 +36,7 @@ function serializePost(post: PostResult, rating?: { average: number | null; coun
   const { _count, tags, attachments, special, ...data } = post;
   return {
     ...data, body: post.body ?? "", tags: tags.map(({ tag }) => tag),
-    attachments: attachments.map(({ file }) => attachmentData(file)),
+    attachments: attachments.map(({ file }) => contentAttachmentData(file, post.status)),
     special: post.postType === "QNA" && special ? { ...special, result: null } : special,
     commentCount: _count.comments, rating: rating ?? { average: null, count: 0 },
   };
@@ -130,7 +130,7 @@ export class PostsService {
     const body = dto.body?.trim() ?? "";
     const fileIds = [...new Set(dto.fileIds)];
     const tagIds = [...new Set(dto.tagIds)];
-    this.assertPayload(body, fileIds, tagIds);
+    this.assertPayload(title, body, fileIds, tagIds);
     const postType = dto.postType ?? "NORMAL";
     const special = parseSpecial(postType, dto.special);
     const section = await this.postingSection(user, dto.communityId, dto.sectionId);
@@ -140,7 +140,7 @@ export class PostsService {
     await this.validateTags(this.prisma, tagIds);
     const files = await this.files.attachable(this.prisma, fileIds, dto.communityId, authorId);
     const ref = { authorId, communityId: dto.communityId, sectionId: dto.sectionId, targetType: "POST" as const };
-    const decision = await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name),
+    const decision = await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name), directMedia: files,
       activityText: specialModerationText(special?.config) });
     const result = await this.prisma.$transaction(async (tx) => {
       const currentSection = await tx.section.findFirst({
@@ -194,7 +194,7 @@ export class PostsService {
     const fileIds = dto.fileIds === undefined ? previousFiles : [...new Set(dto.fileIds)];
     const tagIds = dto.tagIds === undefined ? previousTags : [...new Set(dto.tagIds)];
     if (post.postType === "QNA" && (!body || dto.commentsEnabled === false)) throw new BadRequestException("问答帖子必须填写问题并开启评论");
-    this.assertPayload(body, fileIds, tagIds);
+    this.assertPayload(title, body, fileIds, tagIds);
     if (dto.special !== undefined && post.special && (post.special._count.entries || post.special.closedAt)) {
       throw new ConflictException("已有参与记录或已结束的活动不能修改规则");
     }
@@ -205,7 +205,7 @@ export class PostsService {
     const files = await this.files.attachable(this.prisma, fileIds, post.communityId, user.sub, previousFiles);
     await this.validateTags(this.prisma, tagIds, previousTags);
     const contentChanged = dto.title !== undefined || dto.body !== undefined || dto.fileIds !== undefined || dto.special !== undefined;
-    const decision = contentChanged ? await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name),
+    const decision = contentChanged ? await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name), directMedia: files,
       activityText: specialModerationText((special ?? post.special)?.config) }) : null;
     const { updated, firstPublication } = await this.prisma.$transaction(async (tx) => {
       await this.assertCanEdit(user, post, tx);
@@ -274,8 +274,9 @@ export class PostsService {
     return section;
   }
 
-  private assertPayload(body: string, fileIds: string[], tagIds: number[]) {
+  private assertPayload(title: string | null, body: string, fileIds: string[], tagIds: number[]) {
     if (!body && !fileIds.length) throw new BadRequestException("正文与附件至少填写一项");
+    if (!body && !title) throw new BadRequestException("只发布附件时请填写标题");
     if (tagIds.length > 5) throw new BadRequestException("单个帖子最多添加 5 个标签");
   }
 

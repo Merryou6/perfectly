@@ -1,7 +1,7 @@
 import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import type {
-  CommunityModerationPolicy, ModerationPolicyAction, SensitiveWord, SensitiveWordAction, SensitiveWordInput,
+  CommunityModerationPolicy, ModerationPolicyAction, ModerationPolicyScope, SensitiveWord, SensitiveWordAction, SensitiveWordInput,
 } from "@perfectly/contracts";
 import { AdminForm, AdminPager, AdminRead, useAdminRead, useAdminWrite } from "@/components/management/AdminUi";
 import { moderationApi } from "@/services/moderation";
@@ -12,17 +12,31 @@ const policyLabels: Record<ModerationPolicyAction, string> = { PASS: "通过", R
 const wordLabels: Record<SensitiveWordAction, string> = { BLOCK: "拦截提交", REVISE: "提示修改", REVIEW: "转人工审核" };
 
 export function ModerationPolicyPanel({ id }: { id: number }) {
-  const result = useAdminRead((signal) => moderationApi.policy(id, signal), [id]);
-  return <AdminRead result={result}>{(policy) => <PolicyForm initial={policy} save={async (data) => {
-    result.setData(await moderationApi.savePolicy(id, data));
-  }} />}</AdminRead>;
+  return <>
+    <p>策略保存后用于新提交。模型失败时按该栏的设置处理，平台和社区词条对两栏均生效。</p>
+    <div className="moderation-policy-columns" key={id}>
+      <PolicyColumn id={id} scope="CONTENT" title="帖子审核" description="适用于帖子、评论及随内容提交的直传媒体。" />
+      <PolicyColumn id={id} scope="CLOUD" title="云盘审核" description="适用于上传到社区云盘的共享文件。" />
+    </div>
+  </>;
 }
 
-function PolicyForm({ initial, save }: { initial: CommunityModerationPolicy; save: (data: CommunityModerationPolicy) => Promise<void> }) {
+function PolicyColumn({ id, scope, title, description }: { id: number; scope: ModerationPolicyScope; title: string; description: string }) {
+  const result = useAdminRead((signal) => moderationApi.policy(id, scope, signal), [id, scope]);
+  return <section className="moderation-policy-column" aria-label={title}>
+    <h3>{title}</h3>
+    <p>{description}</p>
+    <AdminRead result={result}>{(policy) => <PolicyForm label={`保存${title}策略`} initial={policy} save={async (data) => {
+      const saved = await moderationApi.savePolicy(id, scope, data);
+      result.setData(saved);
+      return saved;
+    }} />}</AdminRead>
+  </section>;
+}
+
+function PolicyForm({ label, initial, save }: { label: string; initial: CommunityModerationPolicy; save: (data: CommunityModerationPolicy) => Promise<CommunityModerationPolicy> }) {
   const [policy, setPolicy] = useState(initial);
-  return <>
-    <p>规则保存后用于新提交。模型失败时先执行文本检查，再应用降级配置。</p>
-    <AdminForm label="保存审核策略" save={() => save(policy)}>
+  return <AdminForm label={label} save={async () => { setPolicy(await save(policy)); }}>
       <div className="management-wide"><label><input type="checkbox" checked={policy.enabled}
         onChange={(event) => setPolicy({ ...policy, enabled: event.target.checked })} />启用模型审核</label></div>
       <PolicyChoice label="低风险（默认通过）" value={policy.lowAction} restrict={!__MOCK_MODE__}
@@ -32,8 +46,7 @@ function PolicyForm({ initial, save }: { initial: CommunityModerationPolicy; sav
       <p className="management-field">高风险转人工审核</p>
       <PolicyChoice label="模型失败且无拦截命中" value={policy.fallbackAction}
         onChange={(value) => setPolicy({ ...policy, fallbackAction: value as ModerationPolicyAction })} />
-    </AdminForm>
-  </>;
+  </AdminForm>;
 }
 
 function PolicyChoice({ label, value, showDefault = false, restrict = false, onChange }: {

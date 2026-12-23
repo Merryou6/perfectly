@@ -3,7 +3,6 @@ import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import type { Channel, ChannelMessage, CreateChannelMessageInput } from "@perfectly/contracts";
 import { Avatar } from "@/components/Avatar";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
-import { DriveFilePicker } from "@/components/media/DriveFile";
 import { useUploads } from "@/components/media/useUploads";
 import { channelsApi, subscribeChannel } from "@/services/channels";
 import { confirmAction } from "@/services/navigation";
@@ -184,10 +183,8 @@ function ChannelCompose({ channel, disabled, send }: {
   return <ChannelComposer draft={body} onDraft={setBody} placeholder="发送文字消息" inputLabel="消息正文"
     inputDisabled={disabled || Boolean(pending)} toolsDisabled={disabled || Boolean(pending)}
     attachmentCount={uploads.items.length}
-    tools={<>
-      <AttachmentEditor uploads={uploads} disabled={disabled || Boolean(pending)} enableVoice />
-      <DriveFilePicker communityId={channel.communityId} disabled={disabled || Boolean(pending)} onSelect={uploads.addReference} />
-    </>}
+    tools={<AttachmentEditor uploads={uploads} disabled={disabled || Boolean(pending)} cloudCommunityId={channel.communityId} part="tools" />}
+    attachments={uploads.items.length || uploads.validationError ? <AttachmentEditor uploads={uploads} disabled={disabled || Boolean(pending)} part="items" /> : undefined}
     sendDisabled={disabled || sending || uploads.uploading || (!pending && !body.trim() && !uploads.hasReadyAttachment)}
     sendLabel={pending && !sending ? "重试发送" : "发送"} submit={() => void submit()}
     feedback={error || pending || uploads.uploading ? <>

@@ -391,7 +391,7 @@ await check("S-MEDIA-01/02/07/08", "上传校验、处理状态、云盘共享�
   const bigPath = path.join(tmpdir(), `perfectly-big-${runId}.png`);
   await rm(bigPath, { force: true });
   await (await open(bigPath, "w")).close();
-  await truncate(bigPath, 64 * 1024 * 1024 + 1);
+  await truncate(bigPath, 200 * 1024 * 1024 + 1);
   try {
     let status;
     const form = new FormData();
@@ -401,8 +401,8 @@ await check("S-MEDIA-01/02/07/08", "上传校验、处理状态、云盘共享�
     const response = await fetch(`${apiBase}/files`, { method: "POST", headers: { Authorization: `Bearer ${userB.token}` }, body: form });
     status = response.status;
     const payload = await response.text();
-    assert.equal(status, 413, `expected 413 for >64MiB, got ${status} ${payload}`);
-    assert.match(payload, /too large/i);
+    assert.equal(status, 413, `expected 413 for >200 MiB, got ${status} ${payload}`);
+    assert.match(payload, /too large|超过.*200 MiB/i);
   } finally {
     await rm(bigPath, { force: true });
   }

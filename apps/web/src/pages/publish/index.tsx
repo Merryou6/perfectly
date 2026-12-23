@@ -1,12 +1,8 @@
-import { LiveDrivePicker } from "@/components/media/LiveDrivePicker";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import { Input, Text, View } from "@tarojs/components";
 import {
-  HardDrive,
   LoaderCircle,
-  Mic,
-  PenTool,
   Send,
   ShieldAlert,
   X,
@@ -22,7 +18,6 @@ import { isSpecialType, specialPosts, specialTypes } from "@/components/special-
 import type { SpecialDraft } from "@/components/special-posts/DraftFields";
 import "@/components/special-posts/special-posts.css";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
-import { DriveFilePicker } from "@/components/media/DriveFile";
 import { useUploads } from "@/components/media/useUploads";
 import { uploadsAvailable } from "@/services/media";
 import { driveAvailable } from "@/services/drive";
@@ -67,9 +62,6 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   const [tagOptions, setTagOptions] = useState<PostTagOptions | null>(null);
   const [originalTags, setOriginalTags] = useState<PostTag[]>([]);
   const [tagIds, setTagIds] = useState<number[]>([]);
-  const [voiceOpen, setVoiceOpen] = useState(false);
-  const [doodleOpen, setDoodleOpen] = useState(false);
-  const [driveOpen, setDriveOpen] = useState(false);
   const uploads = useUploads("POST");
   const liveMedia = useLivePostMedia(communityId);
   const submittingRef = useRef(false);
@@ -238,6 +230,10 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
       setError(uploadsAvailable ? "请填写正文或添加至少一个已就绪的附件，视频需等待处理完成" : "请填写正文或添加至少一个已就绪的附件");
       return;
     }
+    if (!body.trim() && !title.trim()) {
+      setError("只发布附件时请填写标题");
+      return;
+    }
     if (!communityId || !sectionId) {
       setError("请选择社区和分区");
       return;
@@ -299,8 +295,6 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
     ).map((tag) => ({ ...tag, status: "DISABLED" as const })),
   ] : [];
 
-  const showMediaTools = uploadsAvailable ? uploads.visible : true;
-  const showDriveTool = communityId > 0 && (!uploadsAvailable || driveAvailable);
 
   return (
     <PageFrame className="publish-page">
@@ -375,7 +369,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                   ) : null}
 
                   <View className="publish-field publish-field--title">
-                    <Text className="field-label publish-sr-only">标题（可选）</Text>
+                    <Text className="field-label publish-sr-only">标题</Text>
                     <Input
                       className="text-input publish-title"
                       value={title}
@@ -430,42 +424,19 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                     <section className="publish-media" aria-label="附件与媒体">
                       <AttachmentEditor
                         uploads={uploads}
-                        disabled={submitting || !canPost}
-                        enableVoice
+                        disabled={submitting || !canPost || loading || !sectionId}
                         enableDoodle
-                        voiceOpen={voiceOpen}
-                        doodleOpen={doodleOpen}
+                        cloudCommunityId={driveAvailable ? communityId : 0}
                       />
-                      {driveOpen && communityId ? (
-                        <div className="publish-tool-panel">
-                          <DriveFilePicker
-                            key={communityId}
-                            communityId={communityId}
-                            disabled={submitting || !canPost || loading}
-                            onSelect={uploads.addReference}
-                          />
-                        </div>
-                      ) : null}
                     </section>
                   ) : (
                     <section className="publish-media" aria-label="附件与媒体">
                       <LiveAttachmentEditor
                         enableTools
-                        voiceOpen={voiceOpen}
-                        doodleOpen={doodleOpen}
+                        classified
                         media={liveMedia}
                         disabled={loading || submitting || !canPost || !communityId || !sectionId}
                       />
-                      {driveOpen && communityId > 0 ? (
-                        <div className="publish-tool-panel">
-                          <LiveDrivePicker
-                            key={communityId}
-                            communityId={communityId}
-                            disabled={loading || submitting || !canPost || !sectionId || Boolean(liveMedia.phase)}
-                            onSelect={(file) => liveMedia.setFiles((current) => current.some(({ id }) => id === file.id) ? current : [...current, file])}
-                          />
-                        </div>
-                      ) : null}
                     </section>
                   )}
 
@@ -473,45 +444,6 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                 </View>
 
                 <View className="publish-footer raised-surface">
-                  <View className="publish-footer__tools">
-                    {showMediaTools ? (
-                      <button
-                        type="button"
-                        className="publish-tool-btn"
-                        aria-label="录音"
-                        aria-expanded={voiceOpen}
-                        onClick={() => setVoiceOpen((open) => !open)}
-                      >
-                        <Mic size={17} aria-hidden="true" />
-                        <span className="publish-tool-btn__label">录音</span>
-                      </button>
-                    ) : null}
-                    {showMediaTools ? (
-                      <button
-                        type="button"
-                        className="publish-tool-btn"
-                        aria-label="涂鸦"
-                        aria-expanded={doodleOpen}
-                        onClick={() => setDoodleOpen((open) => !open)}
-                      >
-                        <PenTool size={17} aria-hidden="true" />
-                        <span className="publish-tool-btn__label">涂鸦</span>
-                      </button>
-                    ) : null}
-                    {showDriveTool ? (
-                      <button
-                        type="button"
-                        className="publish-tool-btn"
-                        aria-label="云盘"
-                        aria-expanded={driveOpen}
-                        onClick={() => setDriveOpen((open) => !open)}
-                      >
-                        <HardDrive size={17} aria-hidden="true" />
-                        <span className="publish-tool-btn__label">云盘</span>
-                      </button>
-                    ) : null}
-                  </View>
-                  <span className="publish-footer__sep" aria-hidden="true" />
                   <Text className="publish-footer__hint">
                     {activeSection?.postingRules?.reviewRequired ? "提交后等待审核" : activeSection?.name}
                   </Text>

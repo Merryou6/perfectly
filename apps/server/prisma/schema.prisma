@@ -123,6 +123,7 @@ model Community {
   pages                CommunityPage[]
   files                DriveFile[]
   moderationPolicy     ModerationPolicy?
+  cloudModerationPolicy CloudModerationPolicy?
   theme                Json?
   profileFields        Json?                   @map("profile_fields")
   channels             Channel[]
@@ -505,6 +506,17 @@ model ModerationPolicy {
   community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
 
   @@map("moderation_policy")
+}
+
+model CloudModerationPolicy {
+  communityId Int       @id @map("community_id")
+  aiEnabled   Boolean   @default(true) @map("ai_enabled")
+  lowRisk     String    @default("PASS") @map("low_risk") @db.VarChar(16)
+  mediumRisk  String    @default("PENDING") @map("medium_risk") @db.VarChar(16)
+  onFailure   String    @default("PASS") @map("on_failure") @db.VarChar(16)
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@map("cloud_moderation_policy")
 }
 
 model SensitiveWord {
