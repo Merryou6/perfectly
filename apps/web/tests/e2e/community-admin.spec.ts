@@ -1,3 +1,4 @@
+import { chooseDropdown, openDropdown } from "../dropdown.cjs";
 import { expect, test, type Page } from "@playwright/test";
 import type { MockScenario } from "../../src/mocks/transport";
 
@@ -27,7 +28,10 @@ for (const width of [375, 768, 1440]) {
     await login(page, "momo");
     await page.getByRole("button", { name: "社区管理", exact: true }).click();
     const main = page.getByRole("main").filter({ has: page.getByRole("heading", { name: "社区管理" }) });
-    await expect(main.getByLabel("当前社区").locator("option", { hasText: "胶片俱乐部" })).toHaveCount(0);
+    const community = main.getByLabel("当前社区");
+    const menu = await openDropdown(community);
+    await expect(menu.getByRole("option", { name: "胶片俱乐部" })).toHaveCount(0);
+    await community.press("Escape");
     await main.getByLabel("社区简介").fill("管理端保存的社区简介");
     await fault(page, { method: "PATCH", path: "/management/communities/1", delayMs: 300, failure: "network" });
     await main.getByRole("button", { name: "保存社区资料" }).click();
@@ -65,7 +69,7 @@ test("community scope and join request actions are checked in the browser", asyn
   await login(page, "demo");
   await page.goto("/#/pages/community-admin/index?communityId=1");
   await expect(page.getByText("没有此社区的管理权限")).toBeVisible();
-  await page.getByLabel("当前社区").selectOption("2");
+  await chooseDropdown(page.getByRole("combobox", { name: "当前社区", exact: true }), "2");
   await page.getByRole("button", { name: "加入申请", exact: true }).click();
   await page.getByLabel("审批说明 pending").fill("符合加入条件");
   await fault(page, { method: "POST", path: "/management/communities/2/join-requests/201/review", failure: "timeout" });
@@ -80,7 +84,7 @@ test("community scope and join request actions are checked in the browser", asyn
   await member.getByLabel("处理原因 pending").fill("限制测试");
   await member.getByRole("button", { name: "更新成员" }).click();
   await expect(member).toContainText("已限制发帖");
-  await member.getByLabel("成员操作 pending").selectOption("REMOVE");
+  await chooseDropdown(member.getByRole("combobox", { name: "成员操作 pending", exact: true }), "REMOVE");
   await member.getByLabel("处理原因 pending").fill("移除测试");
   await member.getByRole("button", { name: "更新成员" }).click();
   await page.getByText("移除", { exact: true }).click();

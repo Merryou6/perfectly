@@ -1,3 +1,4 @@
+const { chooseDropdown } = require("../dropdown.cjs");
 const assert = require("node:assert/strict");
 const { chromium } = require("@playwright/test");
 
@@ -99,7 +100,7 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
       await reader.getByLabel("发表评论", { exact: true }).fill("公开涂鸦复用结果 " + runId);
       await reader.getByText("创建或复用涂鸦", { exact: true }).click();
       await role(reader, "查找可复用涂鸦").click();
-      await reader.getByLabel("复制公开作品").selectOption(doodle.id);
+      await chooseDropdown(reader.getByRole("combobox", { name: "复制公开作品", exact: true }), doodle.id);
       await reader.waitForFunction(() => {
         const c = document.querySelector('canvas[aria-label="涂鸦画布"]');
         return c && c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((v, index) => index % 4 < 3 && v < 250);
@@ -123,7 +124,7 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
       await reader.getByRole("region", { name: "社区公告" }).getByText(announcement, { exact: false }).waitFor();
     } finally { await second.close(); }
     await route(page, `/pages/community-admin/index?communityId=${id}&tab=hooks`);
-    await page.locator("select").filter({ has: page.locator(`option[value="${hook.id}"]`).filter({ hasText: name }) }).selectOption(String(hook.id));
+    await chooseDropdown(page.getByRole("combobox", { name: "回调", exact: true }), hook.id);
     await page.getByText(/真实触发 · 成功/).first().waitFor();
     await role(page, "停用回调").click(); await page.getByText("已停用", { exact: true }).waitFor();
     await role(page, "删除回调").click(); await page.getByText("确认删除", { exact: true }).click();

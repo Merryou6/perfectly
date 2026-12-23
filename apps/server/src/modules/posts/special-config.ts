@@ -57,9 +57,7 @@ export function parseSpecial(type: string, input: unknown) {
       return { startsAt, endsAt, config: { type, topic: text(props.topic, "投票主题"), options: entries, maxChoices, resultsAfterClose: props.resultsAfterClose === true, ...(allowChange === undefined ? {} : { allowChange }), ...(resultsVisibility ? { resultsVisibility } : {}) } };
     }
     case "RATING": {
-      const min = integer(props.min ?? 1, "最低分", 0, 99);
-      const max = integer(props.max ?? 5, "最高分", min + 1, 100);
-      return { startsAt, endsAt, config: { type, topic: text(props.topic, "打分主题"), options: options(props.options, 1), min, max,
+      return { startsAt, endsAt, config: { type, topic: text(props.topic, "打分主题"), options: options(props.options, 1), min: 2, max: 10,
         description: props.description ? text(props.description, "打分说明", 500) : "", ...(allowChange === undefined ? {} : { allowChange }) } };
     }
     case "LOTTERY": {

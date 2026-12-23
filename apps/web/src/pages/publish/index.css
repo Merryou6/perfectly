@@ -93,13 +93,13 @@
 .publish-layout {
   width: min(1068px, calc(100% - 48px));
   margin: 0 auto;
-  padding: 16px 0 48px;
+  padding: 28px 0 56px;
 }
 
 .publish-editor {
   display: grid;
-  grid-template-columns: minmax(0, 720px) 320px;
-  gap: 24px;
+  grid-template-columns: minmax(0, 720px) 300px;
+  gap: 32px;
   align-items: start;
   justify-content: center;
   min-width: 0;
@@ -115,17 +115,18 @@
 
 .publish-sheet {
   min-width: 0;
-  padding: 24px 32px;
-  border-radius: var(--r-card);
+  padding: 28px 36px 32px;
+  border-radius: 20px;
   background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px var(--hairline, var(--sep)), 0 12px 32px -18px rgb(0 0 0 / 12%);
 }
 .publish-selects {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding-bottom: 16px;
-  border-bottom: 0.5px solid var(--sep);
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--hairline, var(--sep));
 }
 
 .publish-dest-prefix {
@@ -137,48 +138,6 @@
 .publish-dest-slash {
   color: var(--label-3);
   font-size: 14px;
-}
-
-.publish-dest-field {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.select-control {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  max-width: 100%;
-  padding: 0 10px 0 12px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: var(--fill);
-  color: var(--label);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.2s, transform 0.4s var(--spring);
-}
-
-.select-control > span,
-.select-control > taro-text-core {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.select-control svg {
-  flex: none;
-  color: var(--label-2);
-}
-
-.select-control:hover {
-  background: var(--fill-press);
-}
-
-.select-control:active {
-  transform: scale(0.97);
 }
 
 /* =====================================================================
@@ -234,7 +193,7 @@
 
 .publish-field--title {
   margin: 0;
-  padding: 18px 0 6px;
+  padding: 26px 0 8px;
 }
 
 .publish-title,
@@ -248,10 +207,16 @@ taro-input-core.text-input.publish-title {
   background: transparent;
   box-shadow: none;
   color: var(--label);
-  font-size: 30px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: 650;
   line-height: 1.3;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
+}
+
+.publish-title::placeholder,
+.publish-title input::placeholder,
+.publish-textarea::placeholder {
+  color: #b4b4b2;
 }
 
 .publish-title:hover,
@@ -264,7 +229,7 @@ taro-input-core.text-input.publish-title:focus-within {
 }
 
 .publish-count {
-  color: var(--label-2);
+  color: var(--label-3);
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -286,33 +251,26 @@ taro-input-core.text-input.publish-title:focus-within {
   margin-bottom: 18px;
 }
 
-.publish-textarea,
-taro-textarea-core.text-area.publish-textarea {
+.publish-textarea {
+  display: block;
   width: 100%;
-  min-height: 230px;
+  height: 244px;
+  min-height: 0;
   padding: 6px 0 8px;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   color: var(--label-body);
-  font-size: 17px;
+  font-size: 16.5px;
   line-height: 1.85;
-  letter-spacing: 0.01em;
-  resize: none;
-}
-
-.publish-textarea > textarea {
-  min-height: 230px;
-  field-sizing: content;
+  letter-spacing: 0.005em;
+  overflow-y: auto;
   resize: none;
 }
 
 .publish-textarea:hover,
-.publish-textarea:focus,
-.publish-textarea:focus-within,
-taro-textarea-core.text-area.publish-textarea:hover,
-taro-textarea-core.text-area.publish-textarea:focus-within {
+.publish-textarea:focus {
   background: transparent;
   box-shadow: none;
 }
@@ -321,12 +279,12 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding-bottom: 12px;
-  border-bottom: 0.5px solid var(--sep);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hairline, var(--sep));
 }
 
 /* =====================================================================
-   Post type native select styled as pill
+   Post type
    ===================================================================== */
 .publish-type-row {
   display: flex;
@@ -340,47 +298,15 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
 .publish-type-field {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  color: var(--label);
-  font-size: 15px;
-  font-weight: 600;
 }
 
 .publish-type-field__label {
   flex: none;
-}
-
-.publish-type-select,
-.publish-type-field > select.text-input {
-  width: auto;
-  min-width: 120px;
-  max-width: 220px;
-  height: 36px;
-  padding: 0 34px 0 14px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background-color: var(--fill-2);
-  box-shadow: inset 0 0 0 0.5px var(--sep);
-  color: var(--label);
+  color: var(--label-2);
   font-size: 14px;
   font-weight: 500;
-  transition: background-color 0.2s, box-shadow 0.2s, color 0.2s;
-}
-
-.publish-type-select:hover:not(:disabled) {
-  background-color: var(--fill);
-}
-
-.publish-type-select:focus-visible {
-  outline: 2.5px solid var(--accent-text);
-  outline-offset: 2px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 35%, transparent);
-}
-
-.publish-type-hint {
-  color: var(--label-2);
-  font-size: 12.5px;
 }
 
 .publish-editing-type {
@@ -515,11 +441,16 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   min-width: 0;
 }
 
+.publish-side {
+  top: 92px;
+}
+
 .publish-side-card {
   min-width: 0;
-  padding: 18px 20px;
+  padding: 20px 22px;
   border-radius: var(--r-card);
   background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px var(--hairline, var(--sep));
 }
 
 .publish-side-card__legend {
@@ -537,7 +468,7 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   align-items: center;
   gap: 8px;
   color: var(--label);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
 }
 
@@ -577,17 +508,18 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   min-height: 34px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--r-ctl);
-  background: var(--fill-2);
-  box-shadow: inset 0 0 0 0.5px var(--sep);
-  color: var(--label);
-  font-size: 14px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--sep);
+  color: var(--label-body);
+  font-size: 13.5px;
   font-weight: 500;
   transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.4s var(--spring);
 }
 
 .publish-tags .post-tag--choice:hover:not(:disabled) {
-  background: var(--fill);
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--sep-strong);
 }
 
 .publish-tags .post-tag--choice:active:not(:disabled) {
@@ -608,9 +540,9 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
 
 .publish-rules {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--label-body);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--label-2);
 }
 
 .publish-rules ul {
@@ -631,10 +563,10 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   position: absolute;
   left: 0;
   top: 0.68em;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
-  background: var(--label-3);
+  background: #c4c4c2;
 }
 
 /* =====================================================================
@@ -687,6 +619,7 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   .publish-sheet {
     padding: 8px 20px 12px;
     border-radius: 0;
+    box-shadow: none;
   }
 
   .publish-title,
@@ -702,18 +635,9 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
     text-align: right;
   }
 
-  .publish-textarea,
-  taro-textarea-core.text-area.publish-textarea {
-    min-height: 150px;
+  .publish-textarea {
+    height: 164px;
     font-size: 16.5px;
-  }
-
-  .publish-textarea > textarea {
-    min-height: 150px;
-  }
-
-  .publish-type-hint {
-    display: none;
   }
 
   .publish-side {
@@ -724,7 +648,6 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   .publish-side-card {
     padding: 16px 18px;
     border-radius: var(--r-group);
-    background: var(--bg-inset);
   }
 
   .publish-footer {

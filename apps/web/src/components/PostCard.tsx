@@ -3,11 +3,11 @@ import { Text, View } from "@tarojs/components";
 import { ChevronRight, MessageSquare, Paperclip, Star } from "lucide-react";
 import type { Post } from "@/types";
 import { mediaUrl } from "@/services/live-post-contract";
-import { isSpecialType, specialPosts } from "@/components/special-posts/registry";
 import { fullDate, relativeTime } from "@/utils/date";
 import { ImagePreviewDialog } from "./media/LivePostMedia";
 import { Avatar } from "./Avatar";
 import { PostTags } from "./PostTags";
+import { SpecialPreview } from "./special-posts/SpecialPreview";
 import "./PostCard.css";
 
 interface PostCardProps {
@@ -23,9 +23,6 @@ export function PostCard({ post, onOpen, active = true }: PostCardProps) {
   const previewAlt = preview?.name || post.title || "帖子图片";
   const [zoom, setZoom] = useState(false);
   const attachmentCount = attachments.length || post.attachments?.length || 0;
-  const typeLabel = post.postType !== "NORMAL" && isSpecialType(post.postType)
-    ? specialPosts[post.postType].label
-    : null;
 
   useEffect(() => {
     setZoom(false);
@@ -35,23 +32,24 @@ export function PostCard({ post, onOpen, active = true }: PostCardProps) {
     <>
       <article className="post-card" onClick={() => onOpen(post)}>
         <View className="post-card__header">
-          <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={active} size="small" />
-          <Text className="post-card__name">{post.author.displayName}</Text>
-          <span className="post-card__meta">
-            <time className="post-card__time" dateTime={post.createdAt} title={fullDate(post.createdAt)}>
-              {relativeTime(post.createdAt)}
-            </time>
-            <span className="post-card__location">
-              {post.community.name} / {post.section.name}
+          <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={active} size="medium" />
+          <span className="post-card__source">
+            <Text className="post-card__name">{post.author.displayName}</Text>
+            <span className="post-card__meta">
+              <time className="post-card__time" dateTime={post.createdAt} title={fullDate(post.createdAt)}>
+                {relativeTime(post.createdAt)}
+              </time>
+              <span className="post-card__location">
+                {post.community.name} / {post.section.name}
+              </span>
             </span>
           </span>
         </View>
 
-        <span className={`post-card__main${previewUrl ? " post-card__main--with-media" : ""}`}>
+        <span className="post-card__main">
           <span className="post-card__text">
-            {(typeLabel || post.locked || post.title) ? (
+            {(post.locked || post.title) ? (
               <span className="post-card__headline">
-                {typeLabel ? <span className="post-card__badge">{typeLabel}</span> : null}
                 {post.locked ? <span className="post-card__badge">已锁定</span> : null}
                 {post.title ? <Text className="post-card__title">{post.title}</Text> : null}
               </span>
@@ -74,6 +72,8 @@ export function PostCard({ post, onOpen, active = true }: PostCardProps) {
             </span>
           ) : null}
         </span>
+
+        {post.postType !== "NORMAL" ? <SpecialPreview post={post} /> : null}
 
         <View className="post-card__footer">
           {post.interactionSummary?.commentCount !== undefined ? (

@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import { AdminRead, AdminTabs, ManagementFrame, ManagementRecords, useAdminRead } from "@/components/management/AdminUi";
 import { ContentReviewPanel } from "@/components/management/ContentReviewPanel";
@@ -56,11 +57,17 @@ function PlatformModeration() {
   const [communityId, setCommunity] = useState(0);
   const choices = useAdminRead(managedCommunities, []);
   return <AdminRead result={choices}>{(items) => <>
-    <label className="management-field">所属社区<select className="text-input" value={communityId}
-      onChange={(event) => setCommunity(Number(event.target.value))}>
-      <option value={0}>全部社区</option>
-      {items.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-    </select></label>
+    <label className="management-field">所属社区
+      <DropdownSelect
+        label="所属社区"
+        value={communityId}
+        options={[
+          { value: 0, label: "全部社区" },
+          ...(items.map(({ id, name }) => ({ value: id, label: name }))),
+        ]}
+        onChange={setCommunity}
+      />
+    </label>
     {communityId ? <ScopedContent key={communityId} id={communityId} /> : <ContentReviewPanel />}
   </>}</AdminRead>;
 }

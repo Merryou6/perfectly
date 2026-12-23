@@ -16,8 +16,6 @@ export interface PollConfigInput extends ParticipationRules {
 
 export interface ScoreConfigInput extends ParticipationRules {
   targets: string[];
-  minScore: number;
-  maxScore: number;
   instructions: string;
 }
 
@@ -34,7 +32,7 @@ export interface PredictionConfigInput extends ParticipationRules {
 export interface LotteryConfigInput extends ParticipationRules {
   prize: string;
   winnerCount: number;
-  eligibility: string;
+  eligibility?: string;
   memberOnly?: boolean;
   minParticipants?: number;
 }
@@ -50,6 +48,8 @@ export interface PollConfig extends Omit<PollConfigInput, "options"> {
 
 export interface ScoreConfig extends Omit<ScoreConfigInput, "targets"> {
   targets: SpecialPostItem[];
+  minScore: number;
+  maxScore: number;
 }
 
 export interface QaConfig extends QaConfigInput {}
@@ -89,9 +89,15 @@ export interface PollState extends ParticipationState {
 
 export interface ScoreValue { targetId: number; score: number }
 
+export interface ScorePreview {
+  participants: number;
+  targets: Array<{ id: number; label: string; count: number; average: number | null }>;
+}
+
 export interface ScoreState extends ParticipationState {
   config: ScoreConfig;
   myScores: ScoreValue[];
+  commentedScores?: ScoreValue[];
   summary: {
     participants: number;
     targets: Array<{ targetId: number; count: number; average: number | null; distribution: Array<{ score: number; count: number }> }>;

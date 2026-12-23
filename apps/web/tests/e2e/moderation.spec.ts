@@ -1,3 +1,4 @@
+import { chooseDropdown } from "../dropdown.cjs";
 import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 import type { MockScenario } from "../../src/mocks/transport";
@@ -70,13 +71,13 @@ for (const width of [375, 768, 1440]) {
     await login(page, "momo");
     await page.getByRole("button", { name: "社区管理", exact: true }).click();
     await page.getByRole("button", { name: "审核策略", exact: true }).click();
-    await page.getByLabel("模型失败且无拦截命中").selectOption("REVIEW");
+    await chooseDropdown(page.getByRole("combobox", { name: "模型失败且无拦截命中", exact: true }), "REVIEW");
     await page.getByRole("button", { name: "保存审核策略" }).click();
     await expect(page.getByText("已保存", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "社区词条", exact: true }).click();
     await page.getByRole("button", { name: "新建词条" }).click();
     await page.getByLabel("词条", { exact: true }).fill("路线样本");
-    await page.getByLabel("命中处理").selectOption("BLOCK");
+    await chooseDropdown(page.getByRole("combobox", { name: "命中处理", exact: true }), "BLOCK");
     await page.getByRole("button", { name: "保存词条" }).click();
     await expect(page.getByRole("list", { name: "词条列表" })).toContainText("路线样本 · 拦截提交");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);

@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import { useDidHide, useDidShow } from "@tarojs/taro";
 import type {
@@ -10,6 +11,7 @@ import { MediaAttachment } from "@/components/media/MediaAttachment";
 import { moderationApi } from "@/services/moderation";
 import { confirmAction } from "@/services/navigation";
 import { fullDate } from "@/utils/date";
+import { PollDeadlinePicker } from "@/components/special-posts/PollDeadlinePicker";
 
 const types: Record<ModerationTargetType, string> = { POST: "帖子", COMMENT: "评论", CHANNEL_MESSAGE: "频道消息", FILE: "文件", COMMENT_ATTACHMENT: "评论附件" };
 const statuses: Record<ModerationContentStatus, string> = {
@@ -34,25 +36,43 @@ export function ContentReviewPanel({ communityId, sections }: { communityId?: nu
       <fieldset>
         <label className="management-field">作者<input className="text-input" maxLength={64} value={draft.author ?? ""}
           onChange={(event) => apply({ author: event.target.value })} /></label>
-        {sections ? <label className="management-field">所属分区<select className="text-input" value={draft.sectionId ?? ""}
-          onChange={(event) => apply({ sectionId: Number(event.target.value) || undefined })}>
-          <option value="">全部分区</option>
-          {sections.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
-        </select></label> : null}
-        <label className="management-field">内容类型<select className="text-input" value={draft.type ?? ""}
-          onChange={(event) => apply({ type: event.target.value as ModerationTargetType || undefined })}>
-          <option value="">全部类型</option>
-          {Object.entries(types).filter(([type]) => !__MOCK_MODE__ || type === "POST" || type === "COMMENT").map(([type, label]) => <option key={type} value={type}>{label}</option>)}
-        </select></label>
-        <label className="management-field">内容状态<select className="text-input" value={draft.status ?? ""}
-          onChange={(event) => apply({ status: event.target.value as ModerationContentStatus || undefined })}>
-          <option value="">全部状态</option>
-          {Object.entries(statuses).filter(([status]) => __MOCK_MODE__ || status !== "REJECTED").map(([status, label]) => <option key={status} value={status}>{label}</option>)}
-        </select></label>
-        <label className="management-field">发布起日（北京时间）<input className="text-input" type="date" value={draft.dateFrom ?? ""}
-          onChange={(event) => apply({ dateFrom: event.target.value || undefined })} /></label>
-        <label className="management-field">发布止日（北京时间）<input className="text-input" type="date" value={draft.dateTo ?? ""}
-          onChange={(event) => apply({ dateTo: event.target.value || undefined })} /></label>
+        {sections ? <label className="management-field">所属分区
+          <DropdownSelect
+            label="所属分区"
+            value={draft.sectionId ?? ""}
+            options={[
+              { value: "", label: "全部分区" },
+              ...(sections.map(({ id, name }) => ({ value: id, label: name }))),
+            ]}
+            onChange={(nextValue) => apply({ sectionId: Number(nextValue) || undefined })}
+          />
+        </label> : null}
+        <label className="management-field">内容类型
+          <DropdownSelect
+            label="内容类型"
+            value={draft.type ?? ""}
+            options={[
+              { value: "", label: "全部类型" },
+              ...(Object.entries(types).filter(([type]) => !__MOCK_MODE__ || type === "POST" || type === "COMMENT").map(([type, label]) => ({ value: type, label }))),
+            ]}
+            onChange={(nextValue) => apply({ type: nextValue as ModerationTargetType || undefined })}
+          />
+        </label>
+        <label className="management-field">内容状态
+          <DropdownSelect
+            label="内容状态"
+            value={draft.status ?? ""}
+            options={[
+              { value: "", label: "全部状态" },
+              ...(Object.entries(statuses).filter(([status]) => __MOCK_MODE__ || status !== "REJECTED").map(([status, label]) => ({ value: status, label }))),
+            ]}
+            onChange={(nextValue) => apply({ status: nextValue as ModerationContentStatus || undefined })}
+          />
+        </label>
+        <PollDeadlinePicker label="发布起日（北京时间）" title="选择发布起日" hint="可留空" mode="date"
+          value={draft.dateFrom ?? ""} onChange={(dateFrom) => apply({ dateFrom: dateFrom || undefined })} disabled={false} />
+        <PollDeadlinePicker label="发布止日（北京时间）" title="选择发布止日" hint="可留空" mode="date"
+          value={draft.dateTo ?? ""} onChange={(dateTo) => apply({ dateTo: dateTo || undefined })} disabled={false} />
         <button type="submit" className="primary-button">查询内容</button>
       </fieldset>
     </form>
@@ -133,10 +153,14 @@ function ReviewForm({ item, save }: { item: ModerationItemDetail; save: (verdict
     })) return false;
     await save(verdict, reason);
   }}>
-    <label className="management-field">处置结论<select className="text-input" value={verdict}
-      onChange={(event) => setVerdict(event.target.value as ModerationVerdict)}>
-      {item.allowed.map((option) => <option value={option} key={option}>{verdicts[option]}</option>)}
-    </select></label>
+    <label className="management-field">处置结论
+      <DropdownSelect
+        label="处置结论"
+        value={verdict}
+        options={item.allowed.map((option) => ({ value: option, label: verdicts[option] }))}
+        onChange={(nextValue) => setVerdict(nextValue as ModerationVerdict)}
+      />
+    </label>
     <label className="management-field">处置原因<input className="text-input" required value={reason} maxLength={255}
       onChange={(event) => setReason(event.target.value)} /></label>
   </AdminForm>;

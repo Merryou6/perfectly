@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useCallback, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import type { CommunityAdminDetail, ManagedCommunityChoice } from "@perfectly/contracts";
@@ -62,10 +63,15 @@ export function CommunityChooser({ items, id, onSelect }: {
   items: ManagedCommunityChoice[]; id?: number; onSelect: (id: number) => void;
 }) {
   return <label className="management-field management-chooser">当前社区
-    <select className="text-input" value={id ?? ""} onChange={(event) => onSelect(Number(event.target.value))}>
-      {id === undefined ? <option value="" disabled>请选择</option> : null}
-      {items.map((item) => <option key={item.id} value={item.id}>{item.name}{item.status === "NORMAL" ? "" : "（已停用）"}</option>)}
-    </select>
+    <DropdownSelect
+      label="当前社区"
+      value={id ?? ""}
+      options={[
+        ...(id === undefined ? [{ value: "", label: "请选择", disabled: true }] : []),
+        ...(items.map((item) => ({ value: item.id, label: `${item.name}${item.status === "NORMAL" ? "" : "（已停用）"}` }))),
+      ]}
+      onChange={(nextValue) => onSelect(Number(nextValue))}
+    />
   </label>;
 }
 

@@ -1,9 +1,8 @@
 import { LiveDrivePicker } from "@/components/media/LiveDrivePicker";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
-import { Input, Picker, Text, Textarea, View } from "@tarojs/components";
+import { Input, Text, View } from "@tarojs/components";
 import {
-  ChevronsUpDown,
   HardDrive,
   LoaderCircle,
   Mic,
@@ -14,6 +13,7 @@ import {
 } from "lucide-react";
 import { communitiesApi, listAllCommunities, postsApi, postExtensionsApi } from "@/services/api";
 import { backOrHome, useSignedInRoute } from "@/services/navigation";
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { TagChoices } from "@/components/PostTags";
@@ -170,18 +170,17 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
     }
   };
 
-  const changeCommunity = async (index: number) => {
-    if (isEditing || submittingRef.current || liveMedia.phase) return;
-    const next = communities[index];
-    if (!next || next.id === communityId) return;
+  const changeCommunity = async (nextId: number) => {
+    if (isEditing || submittingRef.current || liveMedia.phase || nextId === communityId) return;
     const version = ++loadVersion.current;
     setLoading(true);
     setError("");
     try {
-      await loadCommunity(next.id, 0, version);
+      await loadCommunity(nextId, 0, version);
       if (version === loadVersion.current) {
         setTagIds([]);
-        if (next.id !== communityId) { uploads.clearDriveReferences(); liveMedia.clear(); }
+        uploads.clearDriveReferences();
+        liveMedia.clear();
       }
     } catch (err) {
       if (version === loadVersion.current) setError(err instanceof Error ? err.message : "社区切换失败");
@@ -285,14 +284,6 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
     }
   };
 
-  const communityIndex = Math.max(
-    0,
-    communities.findIndex((item) => item.id === communityId),
-  );
-  const sectionIndex = Math.max(
-    0,
-    community?.sections.findIndex((item) => item.id === sectionId) ?? 0,
-  );
   const allowed = activeSection?.postingRules?.allowedTypes;
   const types: Array<"NORMAL" | SpecialPostType> = ["NORMAL", ...specialTypes];
   const available = types.filter((type) => !allowed || allowed.includes(type));
@@ -353,42 +344,26 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                 <View className="publish-sheet">
                   <View className="publish-selects">
                     <Text className="publish-dest-prefix">发布到</Text>
-                    <View className="publish-dest-field">
-                      <Text className="field-label publish-sr-only">社区</Text>
-                      <Picker
-                        mode="selector"
-                        range={communities.map((item) => item.name)}
-                        value={communityIndex}
-                        disabled={isEditing || submitting}
-                        onChange={(event) => void changeCommunity(Number(event.detail.value))}
-                      >
-                        <View className="select-control">
-                          <Text>{community?.name || "选择社区"}</Text>
-                          <ChevronsUpDown size={14} aria-hidden="true" />
-                        </View>
-                      </Picker>
-                    </View>
+                    <DropdownSelect
+                      label="社区"
+                      options={communities.map(({ id, name }) => ({ value: id, label: name }))}
+                      value={communityId}
+                      placeholder="选择社区"
+                      disabled={isEditing || submitting || Boolean(liveMedia.phase)}
+                      onChange={(id) => void changeCommunity(id)}
+                    />
                     <Text className="publish-dest-slash" aria-hidden="true">/</Text>
-                    <View className="publish-dest-field">
-                      <Text className="field-label publish-sr-only">分区</Text>
-                      <Picker
-                        mode="selector"
-                        range={community?.sections.map((item) => item.name) ?? []}
-                        value={sectionIndex}
-                        disabled={isEditing || submitting || !community?.sections.length}
-                        onChange={(event) => {
-                          setSectionId(
-                            community?.sections[Number(event.detail.value)]?.id ?? 0,
-                          );
-                          setError("");
-                        }}
-                      >
-                        <View className="select-control">
-                          <Text>{activeSection?.name || "选择分区"}</Text>
-                          <ChevronsUpDown size={14} aria-hidden="true" />
-                        </View>
-                      </Picker>
-                    </View>
+                    <DropdownSelect
+                      label="分区"
+                      options={community?.sections.map(({ id, name }) => ({ value: id, label: name })) ?? []}
+                      value={sectionId}
+                      placeholder="选择分区"
+                      disabled={isEditing || submitting}
+                      onChange={(id) => {
+                        setSectionId(id);
+                        setError("");
+                      }}
+                    />
                   </View>
 
                   {permissionError ? (
@@ -413,14 +388,14 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                   </View>
 
                   <View className="publish-field publish-field--content">
-                    <Text className="field-label publish-sr-only">正文</Text>
-                    <Textarea
+                    <textarea
                       className="text-area publish-textarea"
+                      aria-label="正文"
                       value={body}
                       disabled={submitting}
-                      maxlength={20000}
+                      maxLength={20000}
                       placeholder="写下你想分享的内容、问题或见闻。"
-                      onInput={(event) => setBody(event.detail.value)}
+                      onChange={(event) => setBody(event.currentTarget.value)}
                     />
                     <View className="publish-label-row publish-body-meta">
                       <Text className="publish-count">{body.length} / 20000</Text>
@@ -429,21 +404,20 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
 
                   {activeSection && !isEditing ? (
                     <View className="publish-type-row">
-                      <label className="publish-type-field">
+                      <div className="publish-type-field">
                         <span className="publish-type-field__label">帖子类型</span>
-                        <select className="text-input publish-type-select" value={selectedType ?? ""} disabled={submitting || !available.length}
-                          onChange={(event) => {
-                            const next = event.target.value;
-                            if (next === "NORMAL" || isSpecialType(next)) setPostType(next);
+                        <DropdownSelect
+                          label="帖子类型"
+                          options={available.map((type) => ({ value: type, label: type === "NORMAL" ? "普通帖子" : specialPosts[type].label }))}
+                          value={selectedType}
+                          placeholder="无可用类型"
+                          disabled={submitting}
+                          onChange={(type) => {
+                            setPostType(type);
                             setError("");
-                          }}>
-                          {!available.length ? <option value="">无可用类型</option> : null}
-                          {available.map((type) => <option key={type} value={type}>
-                            {type === "NORMAL" ? "普通帖子" : specialPosts[type].label}
-                          </option>)}
-                        </select>
-                      </label>
-                      <Text className="publish-type-hint">选择特殊类型后，会在正文下方附加设置</Text>
+                          }}
+                        />
+                      </div>
                     </View>
                   ) : null}
                   {isEditing && isSpecialType(editingType) ? (

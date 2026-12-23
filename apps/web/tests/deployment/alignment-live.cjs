@@ -1,3 +1,4 @@
+const { chooseDropdown } = require("../dropdown.cjs");
 const assert = require("node:assert/strict");
 const { chromium } = require("@playwright/test");
 const { readFileSync } = require("node:fs");
@@ -102,7 +103,7 @@ async function run() {
       await ownerPage.getByLabel(/^回复 /).fill("真实回复核对");
       await ownerPage.getByRole("button", { name: "发布回复", exact: true }).click();
       await ownerPage.getByText("真实回复核对", { exact: true }).waitFor();
-      await ownerPage.getByLabel("选择分数").selectOption("5");
+      await chooseDropdown(ownerPage.getByRole("combobox", { name: "选择分数", exact: true }), "5");
       await ownerPage.getByRole("button", { name: "提交评分", exact: true }).click();
       const visitor = await browser.newPage();
       await route(visitor, `/pages/post-detail/index?id=${post.id}&comments=1`);

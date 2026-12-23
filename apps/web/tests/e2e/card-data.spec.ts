@@ -1,3 +1,4 @@
+import { chooseDropdown } from "../dropdown.cjs";
 import { expect, test } from "@playwright/test";
 
 for (const width of [375, 768, 1440]) {
@@ -17,17 +18,17 @@ for (const width of [375, 768, 1440]) {
     await page.getByRole("button", { name: "管理卡片", exact: true }).click();
     await page.getByRole("button", { name: "数据卡", exact: true }).click();
     const editor = page.locator(".editor-card").last();
-    await editor.getByRole("combobox", { name: "数据源", exact: true }).selectOption("custom-field");
+    await chooseDropdown(editor.getByRole("combobox", { name: "数据源", exact: true }), "custom-field");
     await page.getByRole("button", { name: "发布", exact: true }).click();
     await expect(page.getByText(/cards\.\d+\.binding\.resourceId/).first()).toBeVisible();
-    await editor.getByRole("combobox", { name: "数据源", exact: true }).selectOption("posts");
+    await chooseDropdown(editor.getByRole("combobox", { name: "数据源", exact: true }), "posts");
     await editor.getByLabel("每页条数", { exact: true }).fill("2");
-    await editor.getByRole("combobox", { name: "数据卡动作", exact: true }).selectOption("join-community");
+    await chooseDropdown(editor.getByRole("combobox", { name: "数据卡动作", exact: true }), "join-community");
     const preview = page.getByRole("region", { name: "帖子数据" });
     await expect(preview.getByText("城市漫游记录 25")).toBeVisible();
     await preview.getByRole("button", { name: "提交加入申请" }).click();
     await expect(preview.getByText("预览已模拟提交加入申请")).toBeVisible();
-    await editor.getByRole("combobox", { name: "数据卡动作", exact: true }).selectOption("filter");
+    await chooseDropdown(editor.getByRole("combobox", { name: "数据卡动作", exact: true }), "filter");
     await preview.getByRole("button", { name: "下一页" }).click();
     await expect(preview.getByText("第 2 页")).toBeVisible();
     await page.getByRole("button", { name: "发布", exact: true }).click();

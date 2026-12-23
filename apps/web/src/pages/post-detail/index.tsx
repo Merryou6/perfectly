@@ -192,14 +192,8 @@ function PostDetail({ id, token, own = false, showComments = false }: {
         ) : (
           <>
             <View className="detail-article">
-              <View className="detail-context">
-                <Text className="detail-context__community">{post.community.name}</Text>
-                <Text className="detail-context__divider" aria-hidden="true">/</Text>
-                <Text>{post.section.name}{post.section.status === "ARCHIVED" ? "（已归档）" : ""}</Text>
-              </View>
-              {post.title ? <h1 className="detail-title">{post.title}</h1> : null}
               <View className="detail-author">
-                <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="large" />
+                <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="medium" />
                 <View className="detail-author__copy">
                   {socialAvailable && user ? (
                     <button type="button" className="text-button detail-author__name" onClick={() => openPublicProfile(post.author.id)}>
@@ -208,11 +202,17 @@ function PostDetail({ id, token, own = false, showComments = false }: {
                   ) : <Text className="detail-author__name">{post.author.displayName}</Text>}
                   <Text className="detail-author__meta">@{post.author.username}
                     <Text className="detail-date">{fullDate(post.createdAt)}</Text>
+                    <Text className="detail-context">
+                      <Text className="detail-context__community">{post.community.name}</Text>
+                      <Text aria-hidden="true"> / </Text>
+                      <Text>{post.section.name}{post.section.status === "ARCHIVED" ? "（已归档）" : ""}</Text>
+                    </Text>
                   </Text>
                 </View>
                 {customizationAvailable ? <button type="button" className="secondary-button detail-author__card" onClick={() =>
                   void Taro.navigateTo({ url: `/pages/customization/index?communityId=${post.community.id}&userId=${post.author.id}` })}>社区资料卡片</button> : null}
               </View>
+              {post.title ? <h1 className="detail-title">{post.title}</h1> : null}
 
               {owner && restriction ? <p className="detail-restriction">{restriction}</p> : null}
               {own && post.moderation ? <p className="detail-restriction">{post.moderation.reason}</p> : null}

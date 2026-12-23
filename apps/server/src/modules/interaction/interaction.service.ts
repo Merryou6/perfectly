@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import type { CommentPrediction, PredictionConfig } from "@perfectly/contracts";
 import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { pagination } from "../../common/query";
@@ -9,7 +10,7 @@ import { attachmentData, FileService } from "../file/file.service";
 import { HookService } from "../hooks/hook.service";
 import { ModerationService } from "../moderation/moderation.service";
 import { lockPost } from "../posts/post-lock";
-import type { CommentDto, DiscussionQueryDto } from "./interaction.dto";
+import type { CommentDto, CreateCommentDto, DiscussionQueryDto } from "./interaction.dto";
 
 export { lockPost } from "../posts/post-lock";
 
@@ -24,8 +25,12 @@ const visibility: Prisma.CommentWhereInput = {
 };
 
 function publicComment(comment: Prisma.CommentGetPayload<{ include: typeof commentInclude }>, acceptedId?: number) {
-  const { attachments, ...data } = comment;
-  return { ...data, accepted: comment.id === acceptedId, attachments: attachments.map(({ file }) => attachmentData(file)) };
+  const { attachments, scoreTargetId, scoreValue, predictionOptionId, predictionOptionLabel, ...data } = comment;
+  return { ...data, accepted: comment.id === acceptedId,
+    ...(scoreTargetId !== null && scoreValue !== null ? { score: { targetId: scoreTargetId, score: scoreValue } } : {}),
+    ...(predictionOptionId !== null && predictionOptionLabel !== null
+      ? { prediction: { optionId: predictionOptionId, label: predictionOptionLabel } } : {}),
+    attachments: attachments.map(({ file }) => attachmentData(file)) };
 }
 
 @Injectable()
@@ -125,16 +130,49 @@ export class InteractionService {
     return { items: items.map((item) => publicComment(item, result?.commentId)), total, page, pageSize };
   }
 
-  async create(user: AuthUser, postId: number, dto: CommentDto) {
+  async create(user: AuthUser, postId: number, dto: CreateCommentDto) {
     const post = await this.prisma.post.findUnique({ where: { id: postId } });
     if (!post || post.status !== "PUBLISHED") throw new NotFoundException("帖子不存在或不可见");
+    if (dto.score && (post.postType !== "RATING" || dto.parentId != null)) {
+      throw new BadRequestException("只有打分帖的一级评论可以附带评分");
+    }
+    const { predictionOptionId } = dto;
+    if (predictionOptionId !== undefined && (post.postType !== "PREDICTION" || dto.parentId != null)) {
+      throw new BadRequestException("只有竞猜帖的一级评论可以附带竞猜选项");
+    }
     const prepared = await this.prepare(user, post, dto);
-    const result = await this.prisma.$transaction(async (tx) => {
+    const { comment, created } = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, postId);
-      return this.insert(tx, user, post, prepared);
+      if (dto.score) {
+        const entry = await tx.specialParticipation.findUnique({ where: { postId_userId: { postId, userId: user.sub } } });
+        const scores = entry?.value as Record<string, number> | undefined;
+        if (scores?.[dto.score.targetId] !== dto.score.score) throw new ConflictException("评分已变化，请刷新后再发布评论");
+        const prior = await tx.comment.findFirst({
+          where: { postId, authorId: user.sub, scoreTargetId: dto.score.targetId, status: { in: ["PUBLISHED", "PENDING"] } },
+          orderBy: { id: "desc" }, include: commentInclude,
+        });
+        if (prior?.scoreValue === dto.score.score) return { comment: publicComment(prior), created: false };
+      }
+      const prediction = predictionOptionId === undefined ? undefined
+        : await this.commentPrediction(tx, postId, user.sub, predictionOptionId);
+      return { comment: await this.insert(tx, user, post, prepared, { score: dto.score, prediction }), created: true };
     }, { isolationLevel: "Serializable" });
-    this.commentPublished(user, post, result);
-    return result;
+    if (created) this.commentPublished(user, post, comment);
+    return comment;
+  }
+
+  private async commentPrediction(tx: Prisma.TransactionClient, postId: number, userId: number, optionId: number): Promise<CommentPrediction> {
+    const participation = await tx.specialParticipation.findUnique({
+      where: { postId_userId: { postId, userId } }, select: { value: true },
+    });
+    if (!Array.isArray(participation?.value) || participation.value[0] !== optionId) {
+      throw new ConflictException("请先提交该选项的预测，或刷新后再发布评论");
+    }
+    const special = await tx.specialPost.findUnique({ where: { postId }, select: { config: true } });
+    const config = special?.config as Pick<PredictionConfig, "options"> | undefined;
+    const option = config?.options?.find(({ id }) => id === optionId);
+    if (!option) throw new ConflictException("竞猜选项已变化，请刷新后再发布评论");
+    return { optionId, label: option.label };
   }
 
   commentPublished(user: AuthUser, post: Post, comment: { id: number; authorId: number; status: string }) {
@@ -155,13 +193,16 @@ export class InteractionService {
     return { body, fileIds, parentId: dto.parentId, ref, decision };
   }
 
-  async insert(tx: Prisma.TransactionClient, user: AuthUser, post: Post, prepared: Awaited<ReturnType<InteractionService["prepare"]>>) {
+  async insert(tx: Prisma.TransactionClient, user: AuthUser, post: Post, prepared: Awaited<ReturnType<InteractionService["prepare"]>>,
+    { score, prediction }: { score?: CreateCommentDto["score"]; prediction?: CommentPrediction } = {}) {
     const { body, fileIds, parentId, ref, decision } = prepared;
     await this.assertCanComment(tx, user, post.id);
     const parent = parentId ? await this.assertParent(tx, post.id, parentId) : null;
     await this.files.attachable(tx, fileIds, post.communityId, user.sub);
     const comment = await tx.comment.create({
       data: { postId: post.id, authorId: user.sub, parentId, body, status: this.moderation.contentStatus(decision),
+        ...(score ? { scoreTargetId: score.targetId, scoreValue: score.score } : {}),
+        ...(prediction ? { predictionOptionId: prediction.optionId, predictionOptionLabel: prediction.label } : {}),
         attachments: { create: fileIds.map((fileId, displayOrder) => ({ fileId, displayOrder })) } },
       include: commentInclude,
     });

@@ -64,7 +64,7 @@ for (const width of [375, 768, 1440]) {
       test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
       await signIn(page);
       await page.locator(".compose-prompt").click();
-      const body = page.locator(".publish-textarea textarea");
+      const body = page.getByRole("textbox", { name: "正文", exact: true });
       const publish = page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true });
       const picker = page.getByLabel("选择附件", { exact: true });
       await body.fill("保留正文和未上传的附件");

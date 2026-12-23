@@ -1,3 +1,4 @@
+import { chooseDropdown } from "../dropdown.cjs";
 import { expect, test } from "@playwright/test";
 
 for (const width of [375, 768, 1440]) {
@@ -16,7 +17,7 @@ for (const width of [375, 768, 1440]) {
     await page.locator(".auth-submit").click();
     await page.getByRole("button", { name: "管理卡片", exact: true }).click();
     if (width === 1440) {
-      await page.getByRole("combobox", { name: "目标页面" }).selectOption("announcements");
+      await chooseDropdown(page.getByRole("combobox", { name: "目标页面" }), "announcements");
     }
     const panel = page.getByRole("region", { name: "自然语言生成卡片" });
     const prompt = panel.getByLabel("页面需求");
@@ -97,13 +98,13 @@ test("切换卡片页面前确认放弃，取消后保留未保存标题", async
   const target = page.getByRole("combobox", { name: "目标页面" });
   const title = page.locator(".editor-card .editor-field input").first();
   await title.fill("未保存的页面标题");
-  await target.selectOption("announcements");
+  await chooseDropdown(target, "announcements");
   await expect(page.getByText("放弃未保存的改动？", { exact: true })).toBeVisible();
   await page.getByText("取消", { exact: true }).last().click();
-  await expect(target).toHaveValue("home");
+  await expect(target).toHaveText("社区首页");
   await expect(title).toHaveValue("未保存的页面标题");
-  await target.selectOption("announcements");
+  await chooseDropdown(target, "announcements");
   await page.getByText("确认切换", { exact: true }).click();
-  await expect(target).toHaveValue("announcements");
+  await expect(target).toHaveText("社区公告页");
   await expect(page.locator(".card-editor-topbar__meta")).toContainText("尚未发布");
 });

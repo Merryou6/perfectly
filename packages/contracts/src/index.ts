@@ -1,6 +1,6 @@
 import type { SectionPostingRules } from "./management";
 import type { ContentModerationNotice } from "./moderation";
-import type { SpecialPostConfig, SpecialPostInput } from "./special-posts";
+import type { ScorePreview, ScoreValue, SpecialPostConfig, SpecialPostInput } from "./special-posts";
 import type { CardBinding, CardGenerationAudit, CardInteraction } from "./community-cards";
 export type * from "./management";
 export type * from "./moderation";
@@ -210,12 +210,19 @@ export type CommentStatus = "PUBLISHED" | "PENDING" | "HIDDEN" | "DELETED" | "RE
 
 export interface CommentAttachment extends PostAttachment {}
 
+export interface CommentPrediction {
+  optionId: number;
+  label: string;
+}
+
 export interface Comment {
   id: number;
   postId: number;
   parentId: number | null;
   author: UserSummary | null;
   body: string | null;
+  score?: ScoreValue;
+  prediction?: CommentPrediction;
   attachments: CommentAttachment[];
   liveAttachments?: ContentAttachment[];
   accepted?: boolean;
@@ -235,6 +242,8 @@ export interface CreateCommentInput {
   parentId: number | null;
   body: string | null;
   attachments: PostAttachmentInput[];
+  score?: ScoreValue;
+  predictionOptionId?: number;
 }
 
 export type UpdateCommentInput = Pick<CreateCommentInput, "body" | "attachments">;
@@ -297,6 +306,7 @@ export interface Post {
   body: string;
   postType: string;
   typeConfig?: SpecialPostConfig["typeConfig"];
+  scorePreview?: ScorePreview;
   status: PostStatus;
   createdAt: string;
   updatedAt: string;

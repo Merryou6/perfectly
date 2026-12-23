@@ -1,9 +1,11 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import type { PlatformUserDetail, PlatformUserQuery, UserAdminAction, UserStatus } from "@perfectly/contracts";
 import { AdminForm, AdminPager, AdminRead, useAdminRead } from "@/components/management/AdminUi";
 import { platformAdminApi } from "@/services/platform-admin";
 import { confirmAction } from "@/services/navigation";
 import { fullDate } from "@/utils/date";
+import { PollDeadlinePicker } from "@/components/special-posts/PollDeadlinePicker";
 
 const statusLabels: Record<UserStatus, string> = { ACTIVE: "正常", DISABLED: "已禁用", DELETED: "已删除" };
 const actionLabels: Record<UserAdminAction, string> = { DISABLE: "禁用账号", ENABLE: "解禁账号", DELETE: "删除账号" };
@@ -25,15 +27,21 @@ export function PlatformUsers() {
           onChange={(event) => apply({ username: event.target.value })} /></label>
         <label className="management-field">昵称<input className="text-input" value={draft.displayName ?? ""} maxLength={32}
           onChange={(event) => apply({ displayName: event.target.value })} /></label>
-        <label className="management-field">账号状态<select className="text-input" value={draft.status ?? ""}
-          onChange={(event) => apply({ status: event.target.value as UserStatus || undefined })}>
-          <option value="">全部状态</option>
-          {Object.entries(statusLabels).map(([status, label]) => <option value={status} key={status}>{label}</option>)}
-        </select></label>
-        <label className="management-field">注册起日（北京时间）<input type="date" className="text-input" value={draft.dateFrom ?? ""}
-          onChange={(event) => apply({ dateFrom: event.target.value || undefined })} /></label>
-        <label className="management-field">注册止日（北京时间）<input type="date" className="text-input" value={draft.dateTo ?? ""}
-          onChange={(event) => apply({ dateTo: event.target.value || undefined })} /></label>
+        <label className="management-field">账号状态
+          <DropdownSelect
+            label="账号状态"
+            value={draft.status ?? ""}
+            options={[
+              { value: "", label: "全部状态" },
+              ...(Object.entries(statusLabels).map(([status, label]) => ({ value: status, label }))),
+            ]}
+            onChange={(nextValue) => apply({ status: nextValue as UserStatus || undefined })}
+          />
+        </label>
+        <PollDeadlinePicker label="注册起日（北京时间）" title="选择注册起日" hint="可留空" mode="date"
+          value={draft.dateFrom ?? ""} onChange={(dateFrom) => apply({ dateFrom: dateFrom || undefined })} disabled={false} />
+        <PollDeadlinePicker label="注册止日（北京时间）" title="选择注册止日" hint="可留空" mode="date"
+          value={draft.dateTo ?? ""} onChange={(dateTo) => apply({ dateTo: dateTo || undefined })} disabled={false} />
         <button type="submit" className="primary-button">查询用户</button>
       </fieldset>
     </form>
@@ -80,10 +88,14 @@ function UserActionForm({ user, save }: { user: PlatformUserDetail; save: (actio
       })) return false;
       await save(action, reason);
     }}>
-      <label className="management-field">账号操作<select className="text-input" value={action}
-        onChange={(event) => setAction(event.target.value as UserAdminAction)}>
-        {allowed.map(([value]) => <option value={value} key={value}>{actionLabels[value]}</option>)}
-      </select></label>
+      <label className="management-field">账号操作
+        <DropdownSelect
+          label="账号操作"
+          value={action}
+          options={allowed.map(([value]) => ({ value, label: actionLabels[value] }))}
+          onChange={(nextValue) => setAction(nextValue as UserAdminAction)}
+        />
+      </label>
       <label className="management-field">处理原因<input className="text-input" required value={reason} maxLength={255}
         onChange={(event) => setReason(event.target.value)} /></label>
     </AdminForm> : null}

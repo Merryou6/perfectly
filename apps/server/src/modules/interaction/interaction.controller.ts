@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Headers, Param, ParseIntPipe, Patch, Pos
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
-import { CommentDto, DiscussionQueryDto, ParticipationDto, PostRatingDto, ResolveSpecialDto } from "./interaction.dto";
+import { CommentDto, CreateCommentDto, DiscussionQueryDto, ParticipationDto, PostRatingDto, ResolveSpecialDto } from "./interaction.dto";
 import { InteractionService } from "./interaction.service";
 import { SpecialService } from "./special.service";
 
@@ -39,7 +39,7 @@ export class InteractionController {
 
   @Post("posts/:id/comments")
   @UseGuards(JwtAuthGuard)
-  async comment(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Body() dto: CommentDto, @Query("view") view?: string) {
+  async comment(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Body() dto: CreateCommentDto, @Query("view") view?: string) {
     const comment = await this.interaction.create(user, id, dto);
     return view === "discussion" ? this.interaction.writeResult(comment.postId, comment) : comment;
   }

@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { PostRatingState } from "@perfectly/contracts";
 import { Star } from "lucide-react";
@@ -78,15 +79,22 @@ export function PostRating({ postId, initial }: Props) {
           <div className="rating-controls">
             <label className="rating-select">
               <span className="rating-select__label">选择分数</span>
-              <select className="rating-select__native" value={score} disabled={saving}
-                onChange={(event) => {
-                  setScore(event.target.value === "" ? "" : Number(event.target.value));
+              <DropdownSelect
+                label="选择分数"
+                className="rating-select__control"
+                align="right"
+                value={score}
+                disabled={saving}
+                options={[
+                  { value: "", label: "请选择" },
+                  ...values.map((value) => ({ value, label: `${value} 分` })),
+                ]}
+                onChange={(value) => {
+                  setScore(value);
                   setFeedback("");
                   setError("");
-                }}>
-                <option value="">请选择</option>
-                {values.map((value) => <option key={value} value={value}>{value} 分</option>)}
-              </select>
+                }}
+              />
             </label>
             {showStars ? (
               <div className={`rating-stars${compactStars ? " rating-stars--compact" : ""}`} aria-hidden="true">

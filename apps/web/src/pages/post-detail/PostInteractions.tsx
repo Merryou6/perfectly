@@ -40,11 +40,13 @@ export function PostInteractions({ post, showComments = false }: { post: Post; s
   if (error) return <PageState kind="error" title="互动信息暂时没有加载出来"
     message={error} retry={() => setAttempt(attempt + 1)} />;
   if (!state) return <PageState kind="loading" message="正在读取评论和评分" />;
+  const commentContext = { communityId: post.community.id, maxLength: state.comments.maxBodyLength, permission: state.comments.create };
 
   return (
     <div className="post-interactions">
-      {SpecialPanel ? <SpecialPanel postId={post.id} onComment={setAttachedComment} /> : null}
+      {SpecialPanel ? <SpecialPanel postId={post.id} attachedComment={commentContext} onComment={setAttachedComment} /> : null}
       {!__MOCK_MODE__ && isSpecialType(post.postType) ? <LiveSpecialPanel key={acceptedRevision} postId={post.id}
+        attachedComment={commentContext} onAttachedComment={setAttachedComment}
         onComment={() => setSpecialRevision((current) => current + 1)} /> : null}
       {state.rating ? <PostRating postId={post.id} initial={state.rating} /> : null}
       <PostComments post={post} initial={state} attachedComment={attachedComment} specialRevision={specialRevision} onAccepted={() => reloadAccepted((current) => current + 1)} />
@@ -68,12 +70,18 @@ function PostComments({ post, initial, attachedComment, specialRevision, onAccep
   const pending = useRef<AbortController | null>(null);
   const editor = useRef<HTMLDivElement>(null);
   const { create, maxBodyLength } = initial.comments;
+  const pollOptions = post.postType === "POLL" && post.typeConfig && "options" in post.typeConfig ? post.typeConfig.options : undefined;
+  const scoreConfig = post.postType === "SCORE" && post.typeConfig && "targets" in post.typeConfig ? post.typeConfig : undefined;
 
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     if (attachedComment) {
       setCount(attachedComment.commentCount);
       setRevision((current) => current + 1);
+      if (attachedComment.comment?.score) setFeedback(attachedComment.comment.status === "PENDING" ? "评分评论已提交审核"
+        : attachedComment.comment.status === "PUBLISHED" ? "评分评论已发布" : "评分评论未公开");
+      if (attachedComment.comment?.prediction) setFeedback(attachedComment.comment.status === "PENDING" ? "竞猜评论已提交审核"
+        : attachedComment.comment.status === "PUBLISHED" ? "竞猜评论已发布" : "竞猜评论未公开");
     }
   }, [attachedComment]);
   useEffect(() => {
@@ -198,7 +206,7 @@ function PostComments({ post, initial, attachedComment, specialRevision, onAccep
       ) : null}
       {feedback ? <p className="interaction-feedback" role="status">{feedback}</p> : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
-      <CommentList postId={post.id} revision={revision} expanded={expanded} disabled={Boolean(target) || removing}
+      <CommentList postId={post.id} postAuthorId={post.author.id} pollOptions={pollOptions} scoreConfig={scoreConfig} revision={revision} expanded={expanded} disabled={Boolean(target) || removing}
         onToggle={toggle} onReply={openReply} onEdit={openEdit} onRemove={(id) => void remove(id)}
         onAccept={!__MOCK_MODE__ && post.postType === "QA" && viewerId === post.author.id && create.allowed ? (comment) => void accept(comment) : undefined} />
     </section>

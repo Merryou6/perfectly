@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import type { CustomField, Leaderboard, LeaderboardInput } from "@perfectly/contracts";
 import { AdminForm, AdminRead, AdminTabs, useAdminRead, useAdminWrite } from "@/components/management/AdminUi";
@@ -67,10 +68,15 @@ function MemberValues({ id }: { id: number }) {
       <button className="secondary-button" type="submit">查找成员</button>
     </form>
     <AdminRead result={members}>{({ items }) => <label className="management-field">选择成员
-      <select className="text-input" value={selected ?? ""} onChange={(event) => setSelected(Number(event.target.value) || undefined)}>
-        <option value="">请选择成员</option>
-        {items.filter(({ status }) => status === "APPROVED").map(({ user }) => <option key={user.id} value={user.id}>{user.displayName} @{user.username}</option>)}
-      </select>
+      <DropdownSelect
+        label="选择成员"
+        value={selected ?? ""}
+        options={[
+          { value: "", label: "请选择成员" },
+          ...(items.filter(({ status }) => status === "APPROVED").map(({ user }) => ({ value: user.id, label: `${user.displayName} @${user.username}` }))),
+        ]}
+        onChange={(nextValue) => setSelected(Number(nextValue) || undefined)}
+      />
     </label>}</AdminRead>
     {selected ? <ProfileValues key={selected} id={id} target={selected} /> : null}
   </>;
@@ -142,21 +148,42 @@ function BoardForm({ choices, board, save, cancel }: {
     name: "", description: "", fieldId: choices[0]?.id ?? 0, period: "ALL_TIME", sort: "DESC", limit: 10,
   });
   const update = (value: Partial<LeaderboardInput>) => setDraft((current) => ({ ...current, ...value }));
-  return <AdminForm label={board ? "保存排行榜" : "创建排行榜"} save={() => save(draft)}>
+  const validField = choices.some(({ id }) => id === draft.fieldId);
+  return <AdminForm label={board ? "保存排行榜" : "创建排行榜"} save={() => {
+    if (!validField) throw new Error("请选择公开数值字段");
+    return save(draft);
+  }}>
     <label className="management-field">榜单名称<input className="text-input" required maxLength={__MOCK_MODE__ ? 60 : 40} value={draft.name} onChange={(event) => update({ name: event.target.value })} /></label>
     <label className="management-field">榜单说明<input className="text-input" maxLength={200} value={draft.description} onChange={(event) => update({ description: event.target.value })} /></label>
-    <label className="management-field">排名字段<select className="text-input" required value={choices.some(({ id }) => id === draft.fieldId) ? draft.fieldId : ""}
-      onChange={(event) => update({ fieldId: Number(event.target.value) })}>
-      <option value="" disabled>选择公开数值字段</option>
-      {choices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-    </select></label>
-    {__MOCK_MODE__ ? <label className="management-field">统计周期<select className="text-input" value={draft.period} onChange={(event) => update({ period: event.target.value as LeaderboardInput["period"] })}>
-      {Object.entries(periods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-    </select></label> : <p>按当前已填写数值排名，不限时间。</p>}
+    <label className="management-field">排名字段
+      <DropdownSelect
+        label="排名字段"
+        value={validField ? draft.fieldId : ""}
+        required
+        options={[
+          { value: "", label: "选择公开数值字段", disabled: true },
+          ...(choices.map(({ id, name }) => ({ value: id, label: name }))),
+        ]}
+        onChange={(nextValue) => update({ fieldId: Number(nextValue) })}
+      />
+    </label>
+    {__MOCK_MODE__ ? <label className="management-field">统计周期
+      <DropdownSelect
+        label="统计周期"
+        value={draft.period}
+        options={Object.entries(periods).map(([value, label]) => ({ value, label }))}
+        onChange={(nextValue) => update({ period: nextValue as LeaderboardInput["period"] })}
+      />
+    </label> : <p>按当前已填写数值排名，不限时间。</p>}
     {!__MOCK_MODE__ ? <label><input type="checkbox" checked={draft.public !== false} onChange={(event) => update({ public: event.target.checked })} /> 对所有人公开（取消则仅成员可见）</label> : null}
-    <label className="management-field">排序方向<select className="text-input" value={draft.sort} onChange={(event) => update({ sort: event.target.value === "ASC" ? "ASC" : "DESC" })}>
-      <option value="DESC">从高到低</option><option value="ASC">从低到高</option>
-    </select></label>
+    <label className="management-field">排序方向
+      <DropdownSelect
+        label="排序方向"
+        value={draft.sort}
+        options={[{ value: "DESC", label: "从高到低" }, { value: "ASC", label: "从低到高" }]}
+        onChange={(nextValue) => update({ sort: nextValue === "ASC" ? "ASC" : "DESC" })}
+      />
+    </label>
     <label className="management-field">展示人数<input className="text-input" required type="number" min={1} max={100} value={draft.limit} onChange={(event) => update({ limit: Number(event.target.value) })} /></label>
     <button type="button" className="secondary-button" onClick={cancel}>取消</button>
   </AdminForm>;

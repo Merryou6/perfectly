@@ -75,11 +75,33 @@ export class PostsService {
       this.prisma.post.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: pageSize, select: postSelect }),
       this.prisma.post.count({ where }),
     ]);
-    const ratings = await this.prisma.postRating.groupBy({
-      by: ["postId"], where: { postId: { in: items.map(({ id }) => id) } }, _avg: { score: true }, _count: { _all: true },
-    });
+    const scoredPosts = items.filter((post) => post.postType === "RATING" && post.special);
+    const [ratings, scores] = await Promise.all([
+      this.prisma.postRating.groupBy({
+        by: ["postId"], where: { postId: { in: items.map(({ id }) => id) } }, _avg: { score: true }, _count: { _all: true },
+      }),
+      scoredPosts.length ? this.prisma.specialParticipation.findMany({
+        where: { postId: { in: scoredPosts.map(({ id }) => id) } }, select: { postId: true, value: true },
+      }) : [],
+    ]);
     const byPost = new Map(ratings.map((item) => [item.postId, { average: item._avg.score, count: item._count._all }]));
-    return { items: items.map((post) => serializePost(post, byPost.get(post.id))), total, page, pageSize };
+    const entries = new Map<number, Array<Record<string, number>>>();
+    for (const { postId, value } of scores) {
+      const records = entries.get(postId) ?? [];
+      records.push(value as Record<string, number>);
+      entries.set(postId, records);
+    }
+    return { items: items.map((post) => {
+      const response = serializePost(post, byPost.get(post.id));
+      const config = post.postType === "RATING" ? post.special?.config as { options?: Array<{ id: number; label: string }> } | null : null;
+      if (!config?.options) return response;
+      const records = entries.get(post.id) ?? [];
+      const targets = config.options.map((target) => {
+        const values = records.flatMap((record) => typeof record[target.id] === "number" ? [record[target.id]] : []);
+        return { ...target, count: values.length, average: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null };
+      });
+      return { ...response, scorePreview: { participants: records.length, targets } };
+    }), total, page, pageSize };
   }
 
   async get(id: number, owner?: AuthUser, viewer?: AuthUser) {

@@ -1,3 +1,4 @@
+import { chooseDropdown } from "../dropdown.cjs";
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -99,16 +100,16 @@ for (const width of [375, 768, 1440]) {
       await expect(comments(page).getByRole("heading", { name: "评论 25" })).toBeVisible();
 
       const scores = rating(page).getByLabel("选择分数");
-      await scores.selectOption("2");
+      await chooseDropdown(scores, "2");
       await inject(page, { method: "POST", path: "/posts/25/rating", failure: { status: 503, message: "评分暂时失败" } });
       await rating(page).getByRole("button", { name: "提交评分" }).click();
       await expect(rating(page).getByRole("alert")).toHaveText("评分暂时失败");
       await expect(rating(page)).toContainText("4 分 · 1 人评分");
       await expect(rating(page).getByText(/我的评分/)).toHaveCount(0);
-      await expect(scores).toHaveValue("2");
+      await expect(scores).toHaveText("2 分");
       await rating(page).getByRole("button", { name: "提交评分" }).click();
       await expect(rating(page)).toContainText("3 分 · 2 人评分");
-      await scores.selectOption("5");
+      await chooseDropdown(scores, "5");
       await rating(page).getByRole("button", { name: "修改评分" }).click();
       await expect(rating(page)).toContainText("4.5 分 · 2 人评分");
       await expect(rating(page).getByRole("button", { name: "修改评分" })).toBeDisabled();
@@ -197,7 +198,7 @@ test("administrator deletion retains replies and restricted interactions follow 
   await expect(comments(page)).toContainText("评论待审核，仅自己可见");
   await expect(comments(page).getByRole("heading", { name: "评论 0" })).toBeVisible();
   await expect(rating(page)).toContainText("范围 1–10 整数分，提交后不可修改。");
-  await rating(page).getByLabel("选择分数").selectOption("8");
+  await chooseDropdown(rating(page).getByRole("combobox", { name: "选择分数", exact: true }), "8");
   await rating(page).getByRole("button", { name: "提交评分" }).click();
   await expect(rating(page)).toContainText("我的评分 8 分");
   await expect(rating(page).getByRole("button", { name: "修改评分" })).toHaveCount(0);

@@ -1,3 +1,4 @@
+import { chooseDropdown } from "../dropdown.cjs";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import type { MockScenario } from "../../src/mocks/transport";
@@ -121,7 +122,7 @@ for (const width of [375, 768, 1440]) {
         await page.getByRole("button", { name: "新增自定义字段" }).click();
         await page.getByLabel("字段名称").fill("路线积分");
         await page.getByLabel("字段标识").fill("routePoints");
-        await page.getByLabel("字段类型").selectOption("NUMBER");
+        await chooseDropdown(page.getByRole("combobox", { name: "字段类型", exact: true }), "NUMBER");
         await page.getByLabel("最小值").fill("0");
         await page.getByLabel("默认值").fill("2");
         await page.getByRole("button", { name: "创建字段", exact: true }).click();

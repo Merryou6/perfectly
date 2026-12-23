@@ -1,3 +1,4 @@
+const { chooseDropdown } = require("../dropdown.cjs");
 /* Browser + real API smoke. Use a disposable, seeded stack: the test creates custom fields and a board. */
 const assert = require("node:assert/strict");
 const { chromium, expect } = require("@playwright/test");
@@ -43,7 +44,7 @@ async function run() {
     await page.getByRole("button", { name: "新增自定义字段" }).click();
     await page.getByLabel("字段名称").fill(fieldName);
     await page.getByLabel("字段标识").fill("qa_" + label);
-    await page.getByLabel("字段类型").selectOption("NUMBER");
+    await chooseDropdown(page.getByRole("combobox", { name: "字段类型", exact: true }), "NUMBER");
     await page.getByRole("button", { name: "创建字段" }).click();
     await expect(page.getByRole("button", { name: "编辑 " + fieldName })).toBeVisible();
     const fields = await request(endpoint + "/custom-fields", { token });
@@ -65,7 +66,7 @@ async function run() {
     await page.getByRole("button", { name: "排行榜设置", exact: true }).click();
     await page.getByRole("button", { name: "新增排行榜" }).click();
     await page.getByLabel("榜单名称").fill(boardName);
-    await page.getByLabel("排名字段").selectOption(String(field.id));
+    await chooseDropdown(page.getByRole("combobox", { name: "排名字段", exact: true }), String(field.id));
     await page.getByRole("button", { name: "创建排行榜" }).click();
     await expect(page.getByRole("button", { name: "编辑 " + boardName })).toBeVisible();
     console.log("LIVE CUSTOMIZATION PASS: scoped field permissions, atomic writes, field/card/ranking management");
@@ -87,7 +88,7 @@ async function run() {
     assert.equal((await (await reset).json()).code, 0);
     await expect.poll(async () => (await request(endpoint + "/theme")).accentColor).toBe("#31704A");
     await page.getByLabel("主题颜色").fill("#91444a");
-    await page.getByLabel("显示模式").selectOption("DARK");
+    await chooseDropdown(page.getByRole("combobox", { name: "显示模式", exact: true }), "DARK");
     await page.getByRole("button", { name: "预览主题" }).click();
     await expect(page.locator(".community-theme")).toHaveAttribute("data-theme-mode", "dark");
     assert.equal((await request(endpoint + "/theme")).accentColor, "#31704A");

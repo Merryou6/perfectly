@@ -1,3 +1,4 @@
+import { chooseDropdown } from "../dropdown.cjs";
 import { test, expect } from "@playwright/test";
 import type { Comment } from "@perfectly/contracts";
 
@@ -75,7 +76,7 @@ test("viewer can comment, reply and rate over the live HTTP contract", async ({ 
   await page.getByRole("button", { name: "发布回复", exact: true }).click();
   await expect(page.getByText("回复联调", { exact: true })).toBeVisible();
   expect(comments[1]?.parentId).toBe(comments[0]?.id);
-  await page.getByLabel("选择分数").selectOption("4");
+  await chooseDropdown(page.getByRole("combobox", { name: "选择分数", exact: true }), "4");
   await page.getByRole("button", { name: "提交评分", exact: true }).click();
   await expect(page.getByText("我的评分 4 分", { exact: true })).toBeVisible();
   await page.reload();

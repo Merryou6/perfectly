@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { LiveActionAssist } from "./LiveActionAssist";
 import { LiveEditorPreview } from "./LiveEditorPreview";
 import type { BackendCommunityCard, BackendCommunityPageSchema } from "@perfectly/contracts";
@@ -7,7 +8,7 @@ import { liveCardsApi } from "@/services/live-cards";
 import { LiveCardGenerationPanel } from "./LiveCardGenerationPanel";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
-import { Input, Picker, Text, Textarea, View } from "@tarojs/components";
+import { Input, Text, Textarea, View } from "@tarojs/components";
 import {
   ArrowDown,
   ArrowLeft,
@@ -355,7 +356,6 @@ function CardEditor({ communityId, pageKey, token, onPageChange }: {
     });
   };
 
-  const accentIndex = schema ? ACCENTS.indexOf(schema.theme.accent) : 0;
   const previewSchema = preview && preview.baseline === schema ? preview.schema : null;
   const supportedPage = Object.prototype.hasOwnProperty.call(cardPageLabels, pageKey);
 
@@ -374,11 +374,17 @@ function CardEditor({ communityId, pageKey, token, onPageChange }: {
         </View>
         <View className="card-editor-topbar__actions">
           {<label className="field-label">目标页面
-            <select className="text-input" value={pageKey} disabled={saving || publishing}
-              onChange={(event) => void changePage(event.target.value)}>
-              {!supportedPage && <option value={pageKey}>{pageKey}</option>}
-              {Object.entries(cardPageLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
+            <DropdownSelect
+              label="目标页面"
+              align="right"
+              value={pageKey}
+              disabled={saving || publishing}
+              options={[
+                ...(!supportedPage ? [{ value: pageKey, label: pageKey }] : []),
+                ...(Object.entries(cardPageLabels).map(([key, label]) => ({ value: key, label }))),
+              ]}
+              onChange={(nextValue) => void changePage(nextValue)}
+            />
           </label>}
           <button
             type="button"
@@ -432,60 +438,59 @@ function CardEditor({ communityId, pageKey, token, onPageChange }: {
                 </View>
               </View>
               <Text className="field-label">强调色</Text>
-              <Picker
-                mode="selector"
-                range={ACCENT_NAMES}
-                value={accentIndex}
-                onChange={(event) =>
-                  setSchema({
-                    ...schema,
-                    theme: {
-                      ...schema.theme,
-                      accent: ACCENTS[Number(event.detail.value)] ?? "forest",
-                    },
-                  })
-                }
-              >
-                <View className="editor-select">
-                  <Text>{ACCENT_NAMES[accentIndex]}</Text>
-                  <ArrowDown size={15} />
-                </View>
-              </Picker>
+              <DropdownSelect
+                label="强调色"
+                className="editor-accent"
+                options={ACCENTS.map((value, index) => ({ value, label: ACCENT_NAMES[index] }))}
+                value={schema.theme.accent}
+                onChange={(accent) => setSchema({ ...schema, theme: { ...schema.theme, accent } })}
+              />
               {__MOCK_MODE__ ? (
                 <>
                   <label className="editor-field field-label">卡片样式
-                    <select className="text-input" value={schema.theme.cardStyle ?? "outlined"} onChange={(event) => {
-                      const cardStyle = event.target.value === "tinted" ? "tinted" : "outlined";
-                      setSchema({ ...schema, theme: { ...schema.theme, cardStyle } });
-                    }}>
-                      <option value="outlined">白底描边</option>
-                      <option value="tinted">主题浅色</option>
-                    </select>
+                    <DropdownSelect
+                      label="卡片样式"
+                      value={schema.theme.cardStyle ?? "outlined"}
+                      options={[{ value: "outlined", label: "白底描边" }, { value: "tinted", label: "主题浅色" }]}
+                      onChange={(cardStyle) => setSchema({ ...schema, theme: { ...schema.theme, cardStyle } })}
+                    />
                   </label>
                   <ThemeBackgroundField key={community.id} communityId={community.id} selected={schema.theme.backgroundFileId}
                     onSelect={(backgroundFileId) => setSchema({ ...schema, theme: { ...schema.theme, backgroundFileId } })} />
                   <button type="button" className="secondary-button"
                     onClick={() => setSchema({ ...schema, theme: { accent: "forest" } })}>恢复默认主题</button>
                   <label className="editor-field field-label">页面布局
-                    <select className="text-input" value={schema.layout ?? "grid"}
-                      onChange={(event) => setSchema({ ...schema, version: 2, layout: event.target.value === "stack" ? "stack" : "grid" })}>
-                      <option value="grid">响应式网格</option><option value="stack">单列</option>
-                    </select>
+                    <DropdownSelect
+                      label="页面布局"
+                      value={schema.layout ?? "grid"}
+                      options={[{ value: "grid", label: "响应式网格" }, { value: "stack", label: "单列" }]}
+                      onChange={(layout) => setSchema({ ...schema, version: 2, layout })}
+                    />
                   </label>
                   {resourceError && <p role="status">{resourceError} <button type="button"
                     className="text-button" onClick={() => void loadResources()}>重试读取资源</button></p>}
                 </>
               ) : <>
                 <label className="editor-field field-label">页面布局
-                  <select className="text-input" value={(() => {
-                    const layout = (schema as unknown as BackendCommunityPageSchema).layout;
-                    return layout?.type === "stack" ? "stack" : String(layout?.columns ?? 2);
-                  })()} onChange={(event) => {
-                    const value = event.target.value;
-                    const layout: BackendCommunityPageSchema["layout"] = value === "stack" ? { type: "stack", columns: 1 }
-                      : { type: "grid", columns: value === "3" ? 3 : value === "1" ? 1 : 2 };
-                    setSchema({ ...schema, layout } as unknown as CommunityPageSchema);
-                  }}><option value="1">单列网格</option><option value="2">双列网格</option><option value="3">三列网格</option><option value="stack">单列堆叠</option></select>
+                  <DropdownSelect
+                    label="页面布局"
+                    value={(() => {
+                      const layout = (schema as unknown as BackendCommunityPageSchema).layout;
+                      return layout?.type === "stack" ? "stack" : String(layout?.columns ?? 2);
+                    })()}
+                    options={[
+                      { value: "1", label: "单列网格" },
+                      { value: "2", label: "双列网格" },
+                      { value: "3", label: "三列网格" },
+                      { value: "stack", label: "单列堆叠" },
+                    ]}
+                    onChange={(value) => {
+                      const layout: BackendCommunityPageSchema["layout"] = value === "stack"
+                        ? { type: "stack", columns: 1 }
+                        : { type: "grid", columns: value === "3" ? 3 : value === "1" ? 1 : 2 };
+                      setSchema({ ...schema, layout } as unknown as CommunityPageSchema);
+                    }}
+                  />
                 </label>
                 {resourceError ? <p role="status">{resourceError} <button type="button" className="text-button" onClick={() => void loadResources()}>重试读取资源</button></p> : null}
               </>}
@@ -505,22 +510,12 @@ function CardEditor({ communityId, pageKey, token, onPageChange }: {
                   <View className="editor-card" key={card.id} id={`editor-card-${index}`}>
                     <View className="editor-card__header">
                       <View className="editor-card__number">{index + 1}</View>
-                      <Picker
-                        mode="selector"
-                        range={CARD_TYPE_NAMES}
-                        value={CARD_TYPES.indexOf(card.type)}
-                        onChange={(event) =>
-                          changeCardType(
-                            index,
-                            CARD_TYPES[Number(event.detail.value)] ?? "notice",
-                          )
-                        }
-                      >
-                        <View className="editor-type-picker">
-                          {CARD_TYPE_NAMES[CARD_TYPES.indexOf(card.type)]}
-                          <ArrowDown size={13} />
-                        </View>
-                      </Picker>
+                      <DropdownSelect
+                        label="卡片类型"
+                        options={CARD_TYPES.map((value, index) => ({ value, label: CARD_TYPE_NAMES[index] }))}
+                        value={card.type}
+                        onChange={(type) => changeCardType(index, type)}
+                      />
                       <View className="editor-card__tools">
                         <button
                           type="button"
@@ -577,31 +572,12 @@ function CardEditor({ communityId, pageKey, token, onPageChange }: {
                     {card.type === "action" && __MOCK_MODE__ ? (
                       <View className="editor-field">
                         <Text className="field-label">点击动作</Text>
-                        <Picker
-                          mode="selector"
-                          range={ACTION_NAMES}
-                          value={Math.max(0, ACTIONS.indexOf(card.action ?? "publish-post"))}
-                          onChange={(event) =>
-                            updateCard(index, {
-                              action:
-                                ACTIONS[Number(event.detail.value)] ?? "publish-post",
-                            })
-                          }
-                        >
-                          <View className="editor-select">
-                            <Text>
-                              {
-                                ACTION_NAMES[
-                                  Math.max(
-                                    0,
-                                    ACTIONS.indexOf(card.action ?? "publish-post"),
-                                  )
-                                ]
-                              }
-                            </Text>
-                            <ArrowDown size={15} />
-                          </View>
-                        </Picker>
+                        <DropdownSelect
+                          label="点击动作"
+                          options={ACTIONS.map((value, index) => ({ value, label: ACTION_NAMES[index] }))}
+                          value={ACTIONS[Math.max(0, ACTIONS.indexOf(card.action ?? "publish-post"))]}
+                          onChange={(action) => updateCard(index, { action })}
+                        />
                       </View>
                     ) : null}
                     {!__MOCK_MODE__ && card.type === "action" ? <>
@@ -615,10 +591,12 @@ function CardEditor({ communityId, pageKey, token, onPageChange }: {
                     {__MOCK_MODE__ ? (
                       <>
                       <label className="editor-field field-label">卡片宽度
-                        <select className="text-input" value={card.span ?? "cell"}
-                          onChange={(event) => updateCard(index, { span: event.target.value === "full" ? "full" : "cell" })}>
-                          <option value="cell">随布局</option><option value="full">整行</option>
-                        </select>
+                        <DropdownSelect
+                          label="卡片宽度"
+                          value={card.span ?? "cell"}
+                          options={[{ value: "cell", label: "随布局" }, { value: "full", label: "整行" }]}
+                          onChange={(nextValue) => updateCard(index, { span: nextValue === "full" ? "full" : "cell" })}
+                        />
                       </label>
                       {card.type === "data" && <CardBindingFields card={card} communityId={communityId} resources={resources}
                         update={(patch) => updateCard(index, patch)} />}
@@ -801,19 +779,30 @@ function LiveActionFields({ card, resources, update }: {
 }) {
   return <>
     <label className="editor-field field-label">点击动作
-      <select className="text-input" value={card.action ?? "browse-posts"} onChange={(event) =>
-        update({ action: event.target.value as CommunityCardAction, actionParams: undefined })}>
-        <option value="browse-posts">浏览帖子</option><option value="publish-post">发布帖子</option>
-        <option value="join-community">加入社区</option><option value="view-post">查看指定帖子</option>
-        <option value="refresh" disabled={!card.binding}>刷新数据</option><option value="filter-posts">筛选到指定分区</option>
-      </select>
+      <DropdownSelect
+        label="点击动作"
+        value={card.action ?? "browse-posts"}
+        options={[
+          { value: "browse-posts", label: "浏览帖子" },
+          { value: "publish-post", label: "发布帖子" },
+          { value: "join-community", label: "加入社区" },
+          { value: "view-post", label: "查看指定帖子" },
+          { value: "refresh", label: "刷新数据", disabled: !card.binding },
+          { value: "filter-posts", label: "筛选到指定分区" },
+        ]}
+        onChange={(nextValue) => update({ action: nextValue as CommunityCardAction, actionParams: undefined })}
+      />
     </label>
     {(card.action === "filter-posts" || card.action === "publish-post") ? <label className="editor-field field-label">目标分区
-      <select className="text-input" value={card.actionParams?.sectionId ?? ""} onChange={(event) =>
-        update({ actionParams: { sectionId: Number(event.target.value) || undefined } })}>
-        <option value="">{card.action === "publish-post" ? "默认分区" : "选择分区"}</option>
-        {resources?.sections.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-      </select>
+      <DropdownSelect
+        label="目标分区"
+        value={card.actionParams?.sectionId ?? ""}
+        options={[
+          { value: "", label: card.action === "publish-post" ? "默认分区" : "选择分区" },
+          ...(resources?.sections.map(({ id, name }) => ({ value: id, label: name })) ?? []),
+        ]}
+        onChange={(nextValue) => update({ actionParams: { sectionId: Number(nextValue) || undefined } })}
+      />
     </label> : null}
     {card.action === "view-post" ? <label className="editor-field field-label">目标帖子编号
       <input className="text-input" type="number" min={1} value={card.actionParams?.postId ?? ""} onChange={(event) =>

@@ -45,14 +45,31 @@ assert.equal((await call(route(poll, "/resolve"), { token: demo.token, data: {} 
 assert.equal((await call(route(poll))).statistics.options[0].count, 1);
 console.log("PASS poll: participation privacy, optional comment, immutable vote and close");
 
-const score = await create("RATING", { topic: "主题评分", options: ["甲", "乙"], min: 1, max: 5, allowChange: false });
-response = await call(route(score, "/participate"), { token: momo.token, data: { value: { 1: 5 } } });
-assert.equal(response.activity.statistics.options[0].average, 5);
+const score = await create("RATING", { topic: "主题评分", options: ["甲", "乙"], allowChange: false });
+await call(route(score, "/participate"), { token: momo.token, data: { value: { 1: 5 } }, status: 400 });
+response = await call(route(score, "/participate"), { token: momo.token, data: { value: { 1: 10 } } });
+assert.equal(response.activity.statistics.options[0].average, 10);
 assert.equal(response.comment, null);
-await call(route(score, "/participate"), { token: momo.token, data: { value: { 1: 4 } }, status: 409 });
-response = await call(route(score, "/participate"), { token: momo.token, data: { value: { 2: 3 } } });
-assert.deepEqual(response.activity.myEntry, { 1: 5, 2: 3 });
-console.log("PASS multi-object scores: additional targets allowed, prior scores locked");
+await call(route(score, "/participate"), { token: momo.token, data: { value: { 1: 8 } }, status: 409 });
+response = await call(route(score, "/participate"), { token: momo.token, data: { value: { 2: 6 } } });
+assert.deepEqual(response.activity.myEntry, { 1: 10, 2: 6 });
+const scoreCommentRoute = `posts/${score.id}/comments`;
+const scoreCommentData = { body: "更喜欢第一条路线", score: { targetId: 1, score: 10 } };
+await call(scoreCommentRoute, { token: demo.token, data: scoreCommentData, status: 409 });
+await call(scoreCommentRoute, { token: momo.token, data: { ...scoreCommentData, score: { targetId: 1, score: 8 } }, status: 409 });
+const attached = await call(scoreCommentRoute, { token: momo.token, data: scoreCommentData });
+assert.deepEqual(attached.score, scoreCommentData.score);
+assert.equal((await call(scoreCommentRoute, { token: momo.token, data: scoreCommentData })).id, attached.id);
+const standalone = await call(scoreCommentRoute, { token: momo.token, data: { body: "这是普通评论" } });
+assert.equal(standalone.score, undefined);
+const discussion = await call(`posts/${score.id}/discussion`);
+assert.deepEqual(discussion.items.find(({ id }) => id === attached.id).score, scoreCommentData.score);
+assert.deepEqual((await call(route(score, "/me"), { token: momo.token })).commentedScores, [scoreCommentData.score]);
+const scoreList = await call(`posts?communityId=${community.id}`);
+assert.deepEqual(scoreList.items.find(({ id }) => id === score.id).scorePreview, { participants: 1, targets: [
+  { id: 1, label: "甲", count: 1, average: 10 }, { id: 2, label: "乙", count: 1, average: 6 },
+] });
+console.log("PASS multi-object scores: independently saved scores, attached and ordinary comments, list summary");
 
 const qa = await create("QNA", { topic: "如何验收", allowChange: false });
 const a1 = await call(`posts/${qa.id}/comments`, { token: momo.token, data: { body: "第一个回答" } });
@@ -71,8 +88,21 @@ await call(route(raffle, "/resolve"), { token: demo.token, data: {}, status: 409
 assert.equal((await call(route(raffle, "/participate"), { token: momo.token, data: { value: true } })).activity.statistics.participants, 1);
 assert.equal((await call(route(raffle, "/participate"), { token: momo.token, data: { value: true } })).activity.statistics.participants, 1);
 await call(route(prediction, "/resolve"), { token: demo.token, data: { optionId: 1 }, status: 409 });
+const predictionComments = `posts/${prediction.id}/comments`;
+const predictionCommentData = { body: "我看好这条路线", predictionOptionId: 1 };
+await call(predictionComments, { token: momo.token, data: predictionCommentData, status: 409 });
 await call(route(prediction, "/participate"), { token: momo.token, data: { value: [1] } });
+const predictionComment = await call(predictionComments, { token: momo.token, data: predictionCommentData });
+assert.deepEqual(predictionComment.prediction, { optionId: 1, label: "甲" });
+await call(predictionComments, { token: momo.token, data: { ...predictionCommentData, parentId: predictionComment.id }, status: 400 });
+const ordinaryPredictionComment = await call(predictionComments, { token: momo.token, data: { body: "竞猜帖的普通评论" } });
+assert.equal(ordinaryPredictionComment.prediction, undefined);
 assert.deepEqual((await call(route(prediction, "/participate"), { token: momo.token, data: { value: [2] } })).activity.myEntry, [2]);
+await call(predictionComments, { token: momo.token, data: predictionCommentData, status: 409 });
+const editedPredictionComment = await call(`comments/${predictionComment.id}`, { token: momo.token, method: "PATCH", data: { body: "补充我的理由" } });
+assert.deepEqual(editedPredictionComment.prediction, predictionComment.prediction);
+const predictionDiscussion = await call(`posts/${prediction.id}/discussion`);
+assert.deepEqual(predictionDiscussion.items.find(({ id }) => id === predictionComment.id).prediction, predictionComment.prediction);
 assert.equal((await call(route(prediction))).statistics, null);
 await new Promise((resolve) => setTimeout(resolve, Math.max(0, Date.parse(until) - Date.now() + 200)));
 const drawn = await call(route(raffle, "/resolve"), { token: demo.token, data: {} });
@@ -85,4 +115,7 @@ assert(notifications.items.some(({ kind, data }) => kind === "LOTTERY_RESULT" &&
 assert.equal((await call(route(prediction))).statistics.options[1].count, 1);
 await call(route(prediction, "/participate"), { token: momo.token, data: { value: [1] }, status: 409 });
 assert.equal((await call(route(prediction, "/resolve"), { token: demo.token, data: { optionId: 2 } })).result.optionId, 2);
+const afterClose = await call(predictionComments, { token: momo.token, data: { body: "截止后补充理由", predictionOptionId: 2 } });
+assert.deepEqual(afterClose.prediction, { optionId: 2, label: "乙" });
 console.log("PASS lottery and prediction: deadline gates, idempotent entry, winner notification, hidden totals and result");
+console.log("PASS prediction comments: own saved option, root-only, ordinary comments, snapshot after edits and new choice, closed activity");

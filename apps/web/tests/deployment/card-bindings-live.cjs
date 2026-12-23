@@ -1,3 +1,4 @@
+const { chooseDropdown } = require("../dropdown.cjs");
 /* Safe only on a disposable local stack: publishes a card on a seeded demo community. */
 const assert = require("node:assert/strict");
 const { chromium, expect } = require("@playwright/test");
@@ -31,8 +32,8 @@ async function run() {
     await page.goto(base + "/#/pages/community-admin/index?communityId=" + community.id);
     await page.getByRole("button", { name: "管理卡片", exact: true }).click();
     const binding = page.getByRole("group", { name: "真实数据绑定", exact: true }).first();
-    await binding.getByLabel("访问范围").selectOption("members");
-    await binding.getByLabel("实时数据源").selectOption("community");
+    await chooseDropdown(binding.getByRole("combobox", { name: "访问范围", exact: true }), "members");
+    await chooseDropdown(binding.getByRole("combobox", { name: "实时数据源", exact: true }), "community");
     const field = binding.getByRole("checkbox", { name: "成员数", exact: true });
     if (!(await field.isChecked())) await field.check();
     await binding.getByRole("button", { name: "预览真实数据" }).click();
@@ -82,7 +83,7 @@ async function run() {
     await request(announcementsPath + "/draft", { token, method: "PUT", data: { schema: announcements } });
     const originalPublicAnnouncements = await request(announcementsPath);
     assert(!originalPublicAnnouncements?.schema.cards.some(({ title }) => title.includes(marker)), "draft leaked");
-    await page.getByLabel("目标页面").selectOption("announcements");
+    await chooseDropdown(page.getByRole("combobox", { name: "目标页面", exact: true }), "announcements");
     await expect(page.getByLabel("只读卡片预览").getByRole("heading", { name: announcements.cards[0].title })).toBeVisible();
     await page.getByRole("button", { name: "读取预览数据", exact: true }).click();
     const editorPreview = page.getByLabel("只读卡片预览");
@@ -120,8 +121,8 @@ async function run() {
       await generated.getByRole("button", { name: "放弃草稿", exact: true }).click();
       await expect(generated).toHaveCount(0);
       console.log("LIVE CARD AI FIXTURE PASS: generate, visual phone preview, iterate relative to previous draft, discard without publishing");
-      const actionSelector = page.locator("select").filter({ has: page.locator('option[value="view-post"]') }).first();
-      await actionSelector.selectOption("browse-posts");
+      const actionSelector = page.getByRole("combobox", { name: "点击动作", exact: true }).first();
+      await chooseDropdown(actionSelector, "browse-posts");
       await page.getByRole("button", { name: "保存草稿", exact: true }).click();
       await expect.poll(async () => (await request(announcementsPath + "/draft", { token })).draftSchema.cards[0].action).toBe("browse-posts");
       await request(announcementsPath + "/action-suggestion", { token: outsider, method: "POST", code: 403,
@@ -134,17 +135,17 @@ async function run() {
       await expect(actionPreview.getByText("刷新数据", { exact: true })).toBeVisible();
       assert.equal((await request(announcementsPath + "/draft", { token })).draftSchema.cards[0].action, "browse-posts");
       await actionPreview.getByRole("button", { name: "应用到当前草稿", exact: true }).click();
-      await expect(actionSelector).toHaveValue("refresh");
+      await expect(actionSelector).toHaveText("刷新数据");
       assert.equal((await request(announcementsPath + "/draft", { token })).draftSchema.cards[0].action, "browse-posts");
       const target = page.getByLabel("目标页面");
-      await target.selectOption("home");
+      await chooseDropdown(target, "home");
       await expect(page.getByText("放弃未保存的改动？", { exact: true })).toBeVisible();
       await page.locator(".taro-model__cancel").click();
-      await expect(target).toHaveValue("announcements");
-      await expect(actionSelector).toHaveValue("refresh");
-      await target.selectOption("home");
+      await expect(target).toHaveText("社区公告页");
+      await expect(actionSelector).toHaveText("刷新数据");
+      await chooseDropdown(target, "home");
       await page.getByText("确认切换", { exact: true }).click();
-      await expect(target).toHaveValue("home");
+      await expect(target).toHaveText("社区首页");
       assert.equal((await request(announcementsPath + "/draft", { token })).draftSchema.cards[0].action, "browse-posts");
       console.log("LIVE CARD ACTION AI FIXTURE PASS: validated suggestion, local-only apply; cancel preserves unsaved changes, confirmed switch discards");
     }

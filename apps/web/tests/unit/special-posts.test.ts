@@ -27,7 +27,7 @@ const pollConfig: PollConfigInput = {
   allowChange: true, closesAt: null,
 };
 const scoreConfig: ScoreConfigInput = {
-  topic: "比较两条步道", targets: ["旧城线", "河堤线"], minScore: 0, maxScore: 8, instructions: "关注步行条件",
+  topic: "比较两条步道", targets: ["旧城线", "河堤线"], instructions: "关注步行条件",
   allowChange: false, closesAt: null,
 };
 
@@ -73,24 +73,26 @@ test("score validates a batch before writing and keeps independent partial recor
   const path = `/posts/${post.id}/score`;
   const rate = (scores: { targetId: number; score: number }[], alsoComment: boolean) =>
     write<SpecialParticipationResult<ScoreState>>("POST", path, { scores, alsoComment });
-  await assert.rejects(rate([{ targetId: 1, score: 9 }], false), { statusCode: 400 });
-  await rate([{ targetId: 1, score: 0 }], false);
+  for (const invalidScore of [0, 3, 12]) {
+    await assert.rejects(rate([{ targetId: 1, score: invalidScore }], false), { statusCode: 400 });
+  }
+  await rate([{ targetId: 1, score: 2 }], false);
   assert.equal((await read<ScoreState>(path)).summary.targets[1].average, null);
-  await assert.rejects(rate([{ targetId: 1, score: 3 }, { targetId: 2, score: 6 }], false), { statusCode: 409 });
-  assert.deepEqual((await read<ScoreState>(path)).myScores, [{ targetId: 1, score: 0 }]);
+  await assert.rejects(rate([{ targetId: 1, score: 4 }, { targetId: 2, score: 6 }], false), { statusCode: 409 });
+  assert.deepEqual((await read<ScoreState>(path)).myScores, [{ targetId: 1, score: 2 }]);
   assert.equal((await rate([{ targetId: 2, score: 8 }], true)).comment?.comment?.body, "打分：河堤线 8 分");
   assert.equal((await rate([{ targetId: 2, score: 8 }], true)).comment, null);
   await login("momo");
   const result = await rate([{ targetId: 1, score: 6 }], false);
   assert.equal(result.state.summary.participants, 2);
-  assert.equal(result.state.summary.targets[0].average, 3);
-  assert.deepEqual(result.state.summary.targets[0].distribution, [{ score: 0, count: 1 }, { score: 6, count: 1 }]);
+  assert.equal(result.state.summary.targets[0].average, 4);
+  assert.deepEqual(result.state.summary.targets[0].distribution, [{ score: 2, count: 1 }, { score: 6, count: 1 }]);
   const saved = state.specialPosts![post.id];
   saved.typeConfig.allowChange = true;
   await rate([{ targetId: 1, score: 8 }], false);
   const changed = await read<ScoreState>(path);
   assert.equal(changed.summary.targets[0].count, 2);
-  assert.equal(changed.summary.targets[0].average, 4);
+  assert.equal(changed.summary.targets[0].average, 5);
   saved.typeConfig.closesAt = new Date(Date.now() - 5000).toISOString();
   await assert.rejects(rate([{ targetId: 2, score: 6 }], false), { statusCode: 409 });
 });
@@ -122,18 +124,21 @@ test("draft serializers require deadlines for prediction and lottery while allow
   assert.equal(scoreInput(base).typeConfig.closesAt, null);
   assert.equal(qaInput(base).typeConfig.closesAt, null);
   assert.throws(() => predictionInput(base), { message: "请填写竞猜截止时间" });
-  const prediction = predictionInput({ ...base, opensAt: "", closesAt: future });
+  const prediction = predictionInput({ ...base, closesAt: future });
   assert.equal(prediction.postType, "PREDICTION");
   assert.equal(prediction.typeConfig.opensAt, null);
   assert.ok(prediction.typeConfig.closesAt);
-  assert.throws(() => lotteryInput({ ...base, prize: "手册", eligibility: "登录用户" }), { message: "请填写抽奖报名截止时间" });
+  assert.throws(() => lotteryInput({ ...base, prize: "手册" }), { message: "请填写抽奖报名截止时间" });
+  const lottery = lotteryInput({ ...base, prize: "手册", closesAt: future, eligibility: "   " });
+  assert.equal(lottery.postType, "LOTTERY");
+  assert.equal("eligibility" in lottery.typeConfig, false);
 });
 
 test("lottery results and notifications belong to entrants and cancelled activities reject entries", async () => {
   const { state, login, read, write } = setup();
   await login("demo");
   const lottery = await write<Post>("POST", "/posts", { ...content, postType: "LOTTERY",
-    typeConfig: { topic: "手册", prize: "路线手册", winnerCount: 1, minParticipants: 1, eligibility: "登录用户",
+    typeConfig: { topic: "手册", prize: "路线手册", winnerCount: 1, minParticipants: 1,
       allowChange: false, closesAt: new Date(Date.now() + 60_000).toISOString() } });
   await assert.rejects(write("POST", "/posts", { ...content, postType: "LOTTERY",
     typeConfig: { topic: "手册", prize: "路线手册", winnerCount: 1, minParticipants: 1, eligibility: "登录用户",

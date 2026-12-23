@@ -1,3 +1,4 @@
+import { chooseDropdown } from "../dropdown.cjs";
 import { expect, test } from "@playwright/test";
 
 for (const width of [375, 768, 1440]) {
@@ -19,7 +20,7 @@ for (const width of [375, 768, 1440]) {
     await page.reload();
     const editor = page.getByRole("region", { name: "回调编辑器" });
     await editor.getByLabel("回调名称").fill("暂缓开放");
-    await editor.getByRole("combobox", { name: "事件类型" }).selectOption("post.beforeView");
+    await chooseDropdown(editor.getByRole("combobox", { name: "事件类型" }), "post.beforeView");
     const script = editor.getByLabel("回调脚本");
     if (width === 375) {
       await script.fill("log {{post.id}}\nlog {{post.body}}");
@@ -72,7 +73,7 @@ for (const width of [375, 768, 1440]) {
       await editor.getByLabel("超时（ms）").fill("1");
       await editor.getByRole("button", { name: "试运行" }).click();
       await expect(editor.getByRole("region", { name: "试运行结果" })).toContainText("超时");
-      await logs.getByRole("combobox", { name: "日志状态" }).selectOption("TIMEOUT");
+      await chooseDropdown(logs.getByRole("combobox", { name: "日志状态" }), "TIMEOUT");
       await expect(logs.getByText(/试运行 · 超时/)).toBeVisible();
       await editor.getByRole("button", { name: "保存回调" }).click();
       await expect(editor.getByRole("heading", { name: /v2 · 已停用/ })).toBeVisible();
@@ -102,9 +103,9 @@ test("数据卡动作生成后可预览，发布前访客页面没有该数据�
   const draft = card.getByRole("region", { name: "生成建议" });
   await expect(draft).toContainText("公开帖子 ID");
   const action = card.getByRole("combobox", { name: "数据卡动作" });
-  await expect(action).toHaveValue("");
+  await expect(action).toHaveText("无动作");
   await draft.getByRole("button", { name: "填入编辑器" }).click();
-  await expect(action).toHaveValue("post-detail");
+  await expect(action).toHaveText("打开帖子详情");
   const preview = page.getByRole("region", { name: "帖子数据" });
   await preview.getByRole("button", { name: "城市漫游记录 25" }).click();
   await expect(preview.getByText("预览动作 · 打开帖子详情", { exact: true })).toBeVisible();

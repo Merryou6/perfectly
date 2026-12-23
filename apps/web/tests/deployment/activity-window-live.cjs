@@ -24,12 +24,12 @@ async function api(path, { token, data } = {}) {
     } });
     await page.goto(`${base}/#/pages/post-detail/index?id=${post.id}`);
     const activity = page.getByRole("region", { name: "竞猜", exact: true });
-    await expect(activity.getByRole("heading")).toContainText("未开始");
+    await expect(activity.getByText("竞猜 · 未开始", { exact: true })).toBeVisible();
     await expect(activity.getByRole("timer")).toContainText("距开始");
-    await expect(activity.getByRole("heading")).toContainText("进行中", { timeout: 9000 });
+    await expect(activity.getByText("竞猜 · 进行中", { exact: true })).toBeVisible({ timeout: 9000 });
     await expect(activity.getByRole("timer")).toContainText("距截止");
     await expect(activity.getByRole("button", { name: "登录后参与" })).toBeVisible();
-    await expect(activity.getByRole("heading")).toContainText("已结束", { timeout: 9500 });
+    await expect(activity.getByText("竞猜 · 已结束", { exact: true })).toBeVisible({ timeout: 9500 });
     await expect(activity.getByText("已截止，等待公布答案")).toBeVisible();
     await expect(activity.getByRole("button", { name: "登录后参与" })).toHaveCount(0);
     console.log("PASS visitor countdown and automatic scheduled → open → closed transitions");

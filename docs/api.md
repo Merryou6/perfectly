@@ -67,14 +67,18 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | 类型 | 配置和参与参数 |
 | --- | --- |
 | `POLL` | `{topic, options, maxChoices?, startsAt?, endsAt?, resultsAfterClose?}`。参与 `value` 为选项 ID 数组，可改票 |
-| `RATING` | `{topic, options, min?, max?, description?, startsAt?, endsAt?}`。参与 `value` 为 `{"1": 5, "2": 3}`，可分次修改各项 |
-| `LOTTERY` | `{prize, winnerCount, endsAt, startsAt?, memberOnly?}`。空请求即可参加，每人一次，截止后执行开奖 |
+| `RATING` | `{topic, options, description?, startsAt?, endsAt?, allowChange?}`。五颗星分别对应 2、4、6、8、10 分。参与 `value` 为 `{"1": 10, "2": 6}`，可分次为各对象打分 |
+| `LOTTERY` | `{prize, winnerCount, endsAt, startsAt?, memberOnly?, eligibility?}`。`eligibility` 是选填的活动说明，最多 240 字。符合 `memberOnly` 等报名条件的用户可直接报名，每人一次，截止后执行开奖 |
 | `QNA` | 正文为问题，回答使用评论接口。提问者在结算接口传 `{commentId}` 采纳可见一级回答 |
 | `PREDICTION` | `{topic, options, startsAt, endsAt}`，参与 `value` 为一个选项 ID，截止后通过 `{optionId}` 公布答案 |
 
 - `GET /posts/:id/special` 公开。带本人参与数据的版本为 `GET /posts/:id/special/me`。
 - 活动详情包含服务端时间、结果可见规则和公布的活跃账号中奖名单；竞猜在前端显示距开始或截止倒计时，到达边界后重新读取服务端状态。抽奖可限制已加入社区的成员报名。
 - `POST /posts/:id/special/participate` 接收 `{value?, includeComment?, comment?}`。投票或打分可显式选择附带评论：`includeComment: true` 无自定义文字时也生成选项或评分摘要；未选择且未发送自定义评论时不会写评论。评论与参与记录在同一事务中写入。
+- 打分帖可先用 `/special/participate` 提交单个对象的分数，再通过 `POST /posts/:id/comments` 附上 `{score: {targetId, score}}` 发布一级评论。服务端校验分数与本人当前记录一致。评论响应保留发布时的评分，编辑正文不会改写它。`GET /posts/:id/special/me` 对打分帖返回 `commentedScores`，记录各对象最近一次已发布或待审的附带评分。
+- 打分帖的列表项包含 `scorePreview`，提供参与人数及每个对象的名称、人数和均分。无评分时 `average` 为 `null`。
+- 竞猜帖可在提交预测后通过 `POST /posts/:id/comments` 发布附带选项的一级评论，请求额外传 `predictionOptionId`。服务端按同帖、本人当前预测校验，不匹配返回 `409`。评论响应以 `prediction: {optionId, label}` 返回发布时的选项，正文编辑或后续改选不会改写该记录。评论沿用原有的正文、附件、权限和审核规则，未传该字段时按普通评论保存。主动附评只公开评论所附的选项，竞猜统计仍遵循活动的可见性设置。
+- 打分帖的新建或编辑请求按固定分制保存，旧客户端传入的 `min`、`max` 不影响分制。新提交的评分只接受 2、4、6、8、10 分。历史评分和附评仍按存档分值读回。
 - `POST /posts/:id/special/resolve` 关闭投票或打分、采纳回答、开奖或公布竞猜结果。发布者可调用，问答采纳仅限提问者。
 - `POST /posts/:id/special/cancel` 取消尚未结算的活动。抽奖结果会通知参与者。
 

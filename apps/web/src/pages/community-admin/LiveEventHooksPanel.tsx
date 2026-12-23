@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import { confirmAction } from "@/services/navigation";
 import { AdminRead, useAdminRead } from "@/components/management/AdminUi";
@@ -26,10 +27,16 @@ export function LiveEventHooksPanel({ id }: { id: number }) {
   };
   return <AdminRead result={list}>{(hooks) => <AdminRead result={events}>{(definitions) => <>
     <div className="management-field"><label htmlFor="live-hook-choice">回调</label>
-      <select id="live-hook-choice" className="text-input" value={selected ?? ""} onChange={(e) => { select(Number(e.target.value) || undefined); remount((n) => n + 1); }}>
-        <option value="">新建回调</option>
-        {hooks.map((hook) => <option key={hook.id} value={hook.id}>{hook.name} · {hook.deletedAt ? "已删除" : hook.enabled ? "已启用" : "已停用"}</option>)}
-      </select>
+      <DropdownSelect
+        label="回调"
+        id="live-hook-choice"
+        value={selected ?? ""}
+        options={[
+          { value: "", label: "新建回调" },
+          ...(hooks.map((hook) => ({ value: hook.id, label: `${hook.name} · ${hook.deletedAt ? "已删除" : hook.enabled ? "已启用" : "已停用"}` }))),
+        ]}
+        onChange={(nextValue) => { select(Number(nextValue) || undefined); remount((n) => n + 1); }}
+      />
     </div>
     <HookEditor key={`${selected ?? "new"}:${editKey}`} id={id} events={definitions}
       hook={hooks.find((hook) => hook.id === selected)} onSave={save} onReload={() => { list.retry(); remount((n) => n + 1); }} />
@@ -61,10 +68,17 @@ function HookEditor({ id, events, hook, onSave, onReload }: {
   return <div className="hook-editor">
     <fieldset disabled={pending || archived}>
       <label className="management-field">回调名称<input className="text-input" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <label className="management-field">触发事件<select className="text-input" value={event} onChange={(e) => {
-        if (source === template(event)) setSource(template(e.target.value));
-        setEvent(e.target.value);
-      }}>{events.map(({ event }) => <option key={event} value={event}>{eventLabels[event] ?? event}</option>)}</select></label>
+      <label className="management-field">触发事件
+        <DropdownSelect
+          label="触发事件"
+          value={event}
+          options={events.map(({ event }) => ({ value: event, label: eventLabels[event] ?? event }))}
+          onChange={(nextValue) => {
+          if (source === template(event)) setSource(template(nextValue));
+          setEvent(nextValue);
+        }}
+        />
+      </label>
       <p className="account-field-hint">{definition?.description} 条件字段：{definition?.fields.map((field) => definition.fieldTypes?.[field] ? `${field} (${definition.fieldTypes[field]})` : field).join("、")}。可用动作：{definition?.actions.join("、")}。规则仅支持 JSON，不运行脚本。</p>
       <div className="management-field"><label htmlFor="live-hook-rule">回调规则（JSON）</label><textarea id="live-hook-rule" className="text-input" rows={9} value={source} onChange={(e) => setSource(e.target.value)} /></div>
       <div className="management-field"><label htmlFor="live-hook-sample">试运行样例（JSON）</label><textarea id="live-hook-sample" className="text-input" rows={3} value={sample} onChange={(e) => setSample(e.target.value)} /></div>

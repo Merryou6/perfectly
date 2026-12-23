@@ -1,3 +1,4 @@
+import { chooseDropdown } from "../dropdown.cjs";
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import type { MockScenario } from "../../src/mocks/transport";
@@ -139,7 +140,7 @@ for (const width of widths) {
       await preview.getByRole("button", { name: "桌面", exact: true }).click();
       await assertViewport(page, width);
       await preview.getByRole("button", { name: "自适应", exact: true }).click();
-      await page.getByLabel("卡片样式").selectOption("tinted");
+      await chooseDropdown(page.getByRole("combobox", { name: "卡片样式", exact: true }), "tinted");
       await page.getByLabel("选择背景图片").setInputFiles(resolve("tests/fixtures/sample-image.png"));
       await page.getByRole("button", { name: "使用此背景" }).click();
       await expect.poll(() => preview.locator("img.community-theme__background").evaluate((node: HTMLImageElement) =>

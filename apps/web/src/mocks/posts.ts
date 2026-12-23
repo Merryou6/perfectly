@@ -3,7 +3,7 @@ import { tagsIn, type MockState } from "./fixtures";
 import { effectiveRules } from "./community-admin";
 import { describeAttachments, readAttachmentInput } from "./files";
 import { interactionSummary } from "./interactions";
-import { parseSpecialPost, specialConfigText } from "./special-posts";
+import { parseSpecialPost, scoreSummary, specialConfigText } from "./special-posts";
 import { authorNotice, evaluateSubmission, recordSubmission } from "./moderation-engine";
 import { isReadyAttachment } from "../utils/attachments";
 import {
@@ -58,9 +58,17 @@ function describePost(state: MockState, post: Post, includeConfig = true) {
   };
   const tags = tagsIn(state, post.community.id);
   const typeConfig = includeConfig ? state.specialPosts?.[post.id]?.typeConfig : undefined;
+  const special = state.specialPosts?.[post.id];
+  const score = post.status === "PUBLISHED" && special?.postType === "SCORE" ? scoreSummary(state, post.id, special.typeConfig) : undefined;
   return {
     ...post, section, ...(post.attachments ? { attachments: describeAttachments(state, post.attachments, post.community.id) } : {}),
     ...(typeConfig ? { typeConfig } : {}),
+    ...(score && special?.postType === "SCORE" ? { scorePreview: {
+      participants: score.participants, targets: special.typeConfig.targets.map(({ id, label }) => {
+        const result = score.targets.find(({ targetId }) => targetId === id);
+        return { id, label, count: result?.count ?? 0, average: result?.average ?? null };
+      }),
+    } } : {}),
     ...(detail ? { community: { id: detail.id, name: detail.name, slug: detail.slug } } : {}),
     ...(post.tags ? { tags: post.tags.map((tag) => {
       const current = tags.find(({ id }) => id === tag.id) ?? tag;
@@ -113,7 +121,7 @@ function postPage(state: MockState, posts: Post[], query: URLSearchParams, owned
   const result = paginate(posts.sort((first, second) =>
     Date.parse(second.createdAt) - Date.parse(first.createdAt) || second.id - first.id,
   ), query);
-  return { ...result, items: result.items.map((post) => owned ? describeOwnedPost(state, post, false) : describePost(state, post, false)) };
+  return { ...result, items: result.items.map((post) => owned ? describeOwnedPost(state, post) : describePost(state, post)) };
 }
 
 function moderationText(title: string | null, text: string, special?: SpecialPostConfig) {

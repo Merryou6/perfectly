@@ -37,6 +37,12 @@ export class SpecialService {
     const own = user ? await this.prisma.specialParticipation.findUnique({
       where: { postId_userId: { postId: id, userId: user.sub } }, select: { value: true },
     }) : null;
+    const scoreComments = config.type === "RATING" && user && own ? await this.prisma.comment.findMany({
+      where: { postId: id, authorId: user.sub, scoreTargetId: { not: null }, status: { in: ["PUBLISHED", "PENDING"] } },
+      orderBy: { id: "asc" }, select: { scoreTargetId: true, scoreValue: true },
+    }) : [];
+    const commentedScores = new Map(scoreComments.flatMap(({ scoreTargetId, scoreValue }) =>
+      scoreTargetId !== null && scoreValue !== null ? [[scoreTargetId, scoreValue] as const] : []));
     const visibility = config.resultsVisibility ?? (config.type === "POLL" && config.resultsAfterClose ? "AFTER_CLOSE" : undefined);
     const statsAllowed = visibility === "AFTER_CLOSE" ? status === "CLOSED"
       : visibility === "AFTER_PARTICIPATION" ? Boolean(own) || status === "CLOSED" : true;
@@ -73,6 +79,7 @@ export class SpecialService {
     }) : [];
     return { ...state, status, result, statistics, serverTime: new Date(), resultsVisibility: visibility ?? "ALWAYS",
       commentsEnabled: post.commentsEnabled, membershipRequired, winnerProfiles, myEntry: own?.value ?? null,
+      ...(config.type === "RATING" && user ? { commentedScores: [...commentedScores].map(([targetId, score]) => ({ targetId, score })) } : {}),
       canParticipate: Boolean(user && status === "OPEN" && config.type !== "QNA" && !membershipRequired
         && post.community.status === "NORMAL" && post.section.status === "NORMAL" && !(own && (config.type === "LOTTERY" || (config.allowChange === false && config.type !== "RATING")))),
       canResolve: Boolean(manages && !state.cancelled && (config.type === "QNA" ? post.commentsEnabled : !state.closedAt
@@ -198,7 +205,7 @@ export class SpecialService {
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new BadRequestException("请提交评分对象与分数");
       const entries = Object.entries(input);
       if (!entries.length || entries.some(([id, score]) => !config.options.some((option) => String(option.id) === id)
-        || typeof score !== "number" || !Number.isInteger(score) || score < config.min || score > config.max)) {
+        || typeof score !== "number" || !Number.isInteger(score) || score < 2 || score > 10 || score % 2 !== 0)) {
         throw new BadRequestException("评分对象或分数不合法");
       }
       return { value: Object.fromEntries(entries), summary: entries.map(([id, score]) => `${config.options.find((option) => String(option.id) === id)?.label} ${score} 分`).join("、") };

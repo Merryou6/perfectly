@@ -13,9 +13,10 @@
    Rating card & live special panel (solid white grouped paper)
    ===================================================================== */
 .post-rating {
-  padding: 22px 24px;
+  padding: 24px 26px;
   border-radius: var(--r-card);
   background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px var(--hairline, var(--sep));
   color: var(--label-body);
   font-size: 14px;
   overflow-wrap: anywhere;
@@ -153,33 +154,8 @@
   white-space: nowrap;
 }
 
-.rating-select__native {
+.rating-select__control {
   min-width: 104px;
-  height: 36px;
-  padding: 0 32px 0 14px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background-color: var(--fill);
-  color: var(--label);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  transition: background-color 0.2s, box-shadow 0.2s;
-}
-
-.rating-select__native:hover:not(:disabled) {
-  background-color: var(--fill-press);
-}
-
-.rating-select__native:focus-visible {
-  outline: 2.5px solid var(--accent-text);
-  outline-offset: 2px;
-}
-
-.rating-select__native:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* Visual star row: hover fills hovered + preceding stars via row-reverse */
@@ -398,6 +374,582 @@
   border-top: 0.5px solid var(--sep);
 }
 
+.live-special__cancel:not(:disabled) {
+  color: var(--red);
+}
+
+/* =====================================================================
+   Special-post activity panels (poll, prediction, score, QA, lottery)
+   One frame: a header band with type/status, topic and rules on the left
+   and a time box on the right; the body below varies by type.
+   ===================================================================== */
+.post-interactions .activity-panel,
+.post-interactions .poll-panel {
+  --activity-ink: var(--accent-text);
+  --activity-tint: var(--accent-tint);
+  gap: 20px;
+  padding: 0 0 24px;
+  overflow: hidden;
+  background: var(--bg-elevated);
+}
+
+.post-interactions .activity-panel:has(.activity-heading--score),
+.post-interactions .activity-panel:has(.activity-heading--lottery) {
+  --activity-ink: #8a6a3f;
+  --activity-tint: #f7f2ea;
+}
+
+.post-interactions .activity-panel > :not(.activity-heading) {
+  margin-inline: 26px;
+}
+
+.activity-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px 28px;
+  padding: 22px 26px 20px;
+  border-bottom: 1px solid var(--hairline, var(--sep));
+  background: #fbfbfa;
+}
+
+.poll-heading__main {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.poll-heading .poll-heading__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--activity-ink, var(--accent-text));
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.activity-heading__icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--activity-tint, var(--accent-tint));
+}
+
+.activity-heading[data-open="false"] .poll-heading__status {
+  color: var(--label-3);
+}
+
+.activity-heading[data-open="false"] .activity-heading__icon {
+  background: var(--fill-2);
+}
+
+.post-interactions .poll-heading h2 {
+  margin: 0;
+  color: var(--label);
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.poll-heading p,
+.poll-actions p {
+  margin: 0;
+}
+
+.poll-heading__rules,
+.poll-actions__total {
+  color: var(--label-3);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.poll-heading__timing {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  color: var(--label-3);
+  font-size: 12.5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-special__timer {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--label-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-special__timer-label {
+  color: var(--label-3);
+  font-size: 12px;
+}
+
+.live-special__timer-value {
+  color: var(--label);
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+}
+
+.activity-note {
+  padding: 12px 14px;
+  border-radius: var(--r-field);
+  background: #fbfbfa;
+  box-shadow: inset 0 0 0 1px var(--hairline, var(--sep));
+  color: var(--label-body);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.activity-cta {
+  justify-self: stretch;
+  min-height: 46px;
+  font-size: 15px;
+}
+
+/* ---------- Poll & prediction options ---------- */
+.poll-form,
+.poll-options {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.poll-form {
+  gap: 18px;
+}
+
+.poll-option {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--sep);
+  border-radius: var(--r-group);
+  background: var(--bg-elevated);
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+
+.poll-option:has(input:disabled) {
+  cursor: default;
+}
+
+.poll-option:not([data-selected="true"], :has(input:disabled)):hover {
+  border-color: var(--sep-strong);
+  background: var(--bg-hover);
+}
+
+.poll-option[data-selected="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--bg-elevated));
+  background: color-mix(in srgb, var(--accent-tint) 55%, var(--bg-elevated));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-tint) 70%, transparent);
+}
+
+.poll-option[data-correct="true"] {
+  border-color: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 12%, transparent);
+}
+
+.poll-option__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+}
+
+.poll-option__row > input {
+  grid-column: 1;
+  grid-row: 1;
+  appearance: none;
+  border: 1.5px solid #c4c4c1;
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+
+.poll-option__row > input[type="radio"] {
+  border-radius: 50%;
+}
+
+.poll-option__row > input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--bg-elevated);
+}
+
+.poll-option__row > input:disabled {
+  cursor: default;
+}
+
+.poll-option__choice {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.poll-option__label {
+  min-width: 0;
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.poll-option__correct,
+.poll-option__mine,
+.poll-option__result {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.poll-option__correct {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ok) 12%, var(--bg-elevated));
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.poll-option__mine {
+  grid-column: 3;
+  grid-row: 1;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.poll-option__result {
+  grid-column: 4;
+  grid-row: 1;
+  gap: 8px;
+  color: var(--label-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.poll-option__result strong {
+  min-width: 3ch;
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.poll-option__track {
+  display: block;
+  overflow: hidden;
+  height: 6px;
+  margin-left: 30px;
+  border-radius: 999px;
+  background: #f0f0ee;
+}
+
+.poll-option__track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #b9b9b5;
+  transition: width 0.6s var(--ease);
+}
+
+.poll-option:is([data-selected="true"]) .poll-option__track > span {
+  background: var(--accent);
+}
+
+.poll-option[data-correct="true"] .poll-option__track > span {
+  background: var(--ok);
+}
+
+/* Two-option predictions read as a face-off on wider screens */
+@container activity (min-width: 560px) {
+  .activity-panel:has(.activity-heading--prediction) .poll-options:has(> .poll-option:nth-child(2):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.post-interactions .activity-panel {
+  container: activity / inline-size;
+}
+
+.poll-actions,
+.poll-actions__submit,
+.poll-management {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.poll-actions {
+  justify-content: space-between;
+  padding-top: 4px;
+}
+
+.poll-actions .primary-button {
+  min-width: 128px;
+  min-height: 42px;
+}
+
+.poll-actions__submit {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.poll-management {
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline, var(--sep));
+}
+
+.poll-management .poll-management__cancel {
+  color: var(--red);
+}
+
+/* ---------- QA thread ---------- */
+.qa-answers {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qa-answer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 16px 0;
+}
+
+.qa-answer + .qa-answer {
+  border-top: 1px solid var(--hairline, var(--sep));
+}
+
+.qa-answer:first-child {
+  padding-top: 0;
+}
+
+.qa-answer[data-accepted="true"] {
+  margin-bottom: 4px;
+  padding: 16px;
+  border-radius: var(--r-group);
+  background: color-mix(in srgb, var(--ok) 6%, var(--bg-elevated));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 22%, transparent);
+}
+
+.qa-answer[data-accepted="true"] + .qa-answer {
+  border-top: 0;
+}
+
+.qa-answer__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.qa-answer__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--label-3);
+  font-size: 12.5px;
+}
+
+.qa-answer__meta strong {
+  color: var(--label);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.qa-answer__accepted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.qa-answer__text {
+  color: var(--label-body);
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.qa-answer__accept {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.qa-empty {
+  padding: 18px 0;
+  color: var(--label-3);
+  font-size: 14px;
+  text-align: center;
+}
+
+.qa-compose {
+  display: grid;
+  gap: 10px;
+}
+
+.qa-compose .text-area {
+  margin: 0;
+  min-height: 110px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--sep-strong);
+}
+
+.qa-compose__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---------- Lottery ---------- */
+.lottery-prize {
+  display: grid;
+  gap: 6px;
+  padding: 22px 24px;
+  border-radius: var(--r-group);
+  background:
+    radial-gradient(120% 140% at 100% 0%, #f6efe3 0%, rgb(246 239 227 / 0%) 60%),
+    #fdfcfa;
+  box-shadow: inset 0 0 0 1px #ece4d6;
+}
+
+.lottery-prize__eyebrow {
+  color: var(--activity-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.lottery-prize strong {
+  color: var(--label);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.lottery-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  margin: 0;
+  border-radius: var(--r-group);
+  box-shadow: inset 0 0 0 1px var(--hairline, var(--sep));
+}
+
+.lottery-facts > div {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+}
+
+.lottery-facts > div + div {
+  border-left: 1px solid var(--hairline, var(--sep));
+}
+
+.lottery-facts dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--label-3);
+  font-size: 12px;
+}
+
+.lottery-facts dt svg {
+  color: var(--activity-ink);
+}
+
+.lottery-facts dd {
+  margin: 0;
+  color: var(--label-2);
+  font-size: 13px;
+}
+
+.lottery-facts dd strong {
+  margin-right: 2px;
+  color: var(--label);
+  font-size: 22px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.lottery-rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--label-3);
+  font-size: 13px;
+}
+
+.lottery-rule svg {
+  color: var(--activity-ink);
+}
+
+.lottery-note {
+  margin: 0;
+  color: var(--label-body);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.lottery-note span {
+  color: var(--label-3);
+}
+
+.lottery-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--r-field);
+  background: var(--fill-2);
+  color: var(--label-body);
+  font-weight: 600;
+}
+
+.lottery-result[data-winner="true"] {
+  background: #f7f2ea;
+  color: var(--activity-ink);
+}
+
 /* =====================================================================
    Comments section
    ===================================================================== */
@@ -466,6 +1018,31 @@
   display: none;
 }
 
+.prediction-comment {
+  min-width: 0;
+}
+
+.prediction-comment .comment-compose-trigger {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--label-2);
+  text-align: left;
+  white-space: normal;
+}
+
+.prediction-comment .comment-compose-trigger__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent-text);
+}
+
+.prediction-comment .comment-editor {
+  margin: 0;
+  border: 1px solid var(--sep);
+}
+
 .comment-notice {
   margin: 0 4px 12px;
   font-size: 13.5px;
@@ -477,6 +1054,7 @@
   padding: 18px 20px;
   border-radius: var(--r-group);
   background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px var(--hairline, var(--sep));
   animation: lg-rise 0.32s var(--ease);
 }
 
@@ -508,24 +1086,23 @@
   justify-content: flex-end;
 }
 
-/* Grouped comment list (solid white card) */
+/* Flat floor list: avatar column on the left, content column on the right */
 .comment-list {
   margin: 0;
   padding: 0;
-  border-radius: var(--r-card);
-  background: var(--bg-elevated);
   list-style: none;
-  overflow: hidden;
 }
 
 .comment-list:empty {
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
 }
 
 .comment-list__item {
+  --comment-indent: 48px;
   position: relative;
-  padding: 16px 20px 14px;
+  padding: 16px 4px 12px;
   scroll-margin-top: 84px;
 }
 
@@ -533,35 +1110,43 @@
   content: "";
   position: absolute;
   top: 0;
-  left: 62px;
+  left: calc(var(--comment-indent) + 4px);
   right: 0;
-  border-top: 0.5px solid var(--sep);
+  border-top: 1px solid var(--hairline, var(--sep));
 }
 
-/* Nested replies: indented with left 0.5px hairline, transparent surface */
+/* Nested replies sit inside the content column on a quiet tinted panel */
 .comment-list--replies {
-  margin: 6px 0 2px 42px;
-  padding: 0 0 0 14px;
-  border-left: 0.5px solid var(--sep-strong);
-  border-radius: 0;
-  background: transparent;
-  overflow: visible;
+  margin: 8px 0 4px var(--comment-indent);
+  padding: 2px 12px;
+  border-radius: 10px;
+  background: var(--fill-2);
 }
 
 .comment-list__item--reply {
-  padding: 10px 0 6px;
-}
-
-.comment-list__item--reply + .comment-list__item--reply {
-  border-top: 0.5px solid var(--sep);
+  --comment-indent: 38px;
+  padding: 10px 0 4px;
 }
 
 /* Align body, attachments, actions with author name */
 .comment-list__item > .comment-body,
+.comment-list__item > .comment-poll,
 .comment-list__item > .detail-restriction,
 .comment-list__item > .post-attachments,
 .comment-list__item > .interaction-actions {
-  margin-left: 42px;
+  margin-left: var(--comment-indent);
+}
+
+.comment-author__op {
+  align-self: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--accent-tint-2);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
 }
 
 .comment-deleted {
@@ -635,6 +1220,74 @@ button.comment-author__name:hover:not(:disabled) {
   overflow-wrap: anywhere;
 }
 
+.comment-poll {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 8px 0 0;
+  padding: 4px 8px;
+  border-radius: var(--r-field);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.comment-poll__label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.comment-poll__selection {
+  min-width: 0;
+}
+
+.comment-score {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+
+.comment-score__rating,
+.comment-score__stars,
+.comment-score__fill {
+  display: inline-flex;
+  align-items: center;
+}
+
+.comment-score__rating {
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.comment-score__stars,
+.comment-score__fill {
+  gap: 1px;
+}
+
+.comment-score__stars {
+  position: relative;
+}
+
+.comment-score__fill {
+  position: absolute;
+  inset: 0;
+}
+
+.comment-score__fill svg {
+  fill: currentColor;
+}
+
+.comment-score__value {
+  font-variant-numeric: tabular-nums;
+}
+
 .comment-attachments {
   margin-top: 10px;
 }
@@ -645,12 +1298,11 @@ button.comment-author__name:hover:not(:disabled) {
 
 .comment-ops {
   gap: 2px 4px;
-  margin-top: 6px;
-  margin-left: 34px;
+  margin-top: 4px;
 }
 
 .comment-list__item > .comment-ops {
-  margin-left: 34px;
+  margin-left: calc(var(--comment-indent) - 8px);
 }
 
 .post-comments .comment-ops .comment-action-btn {
@@ -720,13 +1372,64 @@ button.comment-author__name:hover:not(:disabled) {
 @media (max-width: 640px) {
   .post-interactions {
     gap: 14px;
-    padding: 0 12px;
-    margin-top: 14px;
+    padding: 0;
+    margin-top: 20px;
   }
 
   .post-rating {
     padding: 18px 16px;
     border-radius: var(--r-group);
+  }
+
+  .post-interactions .activity-panel,
+  .post-interactions .poll-panel {
+    gap: 16px;
+    padding: 0 0 18px;
+  }
+
+  .post-interactions .activity-panel > :not(.activity-heading) {
+    margin-inline: 16px;
+  }
+
+  .activity-heading {
+    padding: 18px 16px 16px;
+  }
+
+  .poll-heading__timing {
+    flex-basis: 100%;
+    grid-auto-flow: column;
+    justify-content: space-between;
+    align-items: end;
+    text-align: left;
+  }
+
+  .live-special__timer {
+    justify-items: start;
+  }
+
+  .post-interactions .poll-heading h2 {
+    font-size: 19px;
+  }
+
+  .lottery-prize {
+    padding: 18px;
+  }
+
+  .lottery-prize strong {
+    font-size: 21px;
+  }
+
+  .poll-option {
+    padding: 12px 14px;
+  }
+
+  .poll-option__track {
+    margin-left: 0;
+  }
+
+  .poll-option__row,
+  .poll-option__result {
+    gap: 8px;
   }
 
   .rating-head {
@@ -810,45 +1513,17 @@ button.comment-author__name:hover:not(:disabled) {
     border-radius: var(--r-group);
   }
 
-  .comment-list {
-    border-radius: var(--r-group);
-  }
-
   .comment-list__item {
-    padding: 14px 16px 12px;
-  }
-
-  .comment-list:not(.comment-list--replies) > .comment-list__item + .comment-list__item::before {
-    left: 58px;
-  }
-
-  .comment-list__item--reply {
-    padding: 10px 0 6px;
+    padding: 14px 0 10px;
   }
 
   .comment-list--replies {
-    margin: 6px 0 2px 16px;
-    padding-left: 12px;
+    padding: 2px 10px;
   }
 
-  .comment-list__item > .comment-body,
-  .comment-list__item > .detail-restriction,
-  .comment-list__item > .post-attachments {
-    margin-left: 42px;
-  }
-
-  .comment-list__item > .comment-ops {
-    margin-left: 34px;
-  }
-
-  .comment-list__item--reply > .comment-body,
-  .comment-list__item--reply > .detail-restriction,
-  .comment-list__item--reply > .post-attachments {
-    margin-left: 0;
-  }
-
-  .comment-list__item--reply > .comment-ops {
-    margin-left: -8px;
+  .comment-list__item--reply {
+    --comment-indent: 0px;
+    padding: 10px 0 4px;
   }
 
   .post-comments .comment-ops .comment-action-btn {

@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import type { BackendCommunityCard, CommunityCardBinding, CommunityCardDataSource } from "@perfectly/contracts";
 import { liveCardEditor, type LiveBindingResources, type LiveDataRows } from "@/services/live-cards";
@@ -38,37 +39,55 @@ export function LiveBindingFields({ card, resources, id, pageKey, update }: {
       onChange={(event) => update({ enabled: event.target.checked ? undefined : false })} /> 显示此卡片</label>
     <legend>真实数据绑定</legend>
     <label className="editor-field field-label">访问范围
-      <select className="text-input" value={card.access ?? "public"} onChange={(event) => {
+      <DropdownSelect
+        label="访问范围"
+        value={card.access ?? "public"}
+        options={[{ value: "public", label: "所有访客" }, { value: "members", label: "仅社区成员" }]}
+        onChange={(nextValue) => {
         setPreview(undefined); setError("");
-        update({ access: event.target.value === "members" ? "members" : "public" });
-      }}><option value="public">所有访客</option><option value="members">仅社区成员</option></select>
+        update({ access: nextValue === "members" ? "members" : "public" });
+      }}
+      />
     </label>
     <label className="editor-field field-label">实时数据源
-      <select className="text-input" value={binding?.source ?? ""} onChange={(event) => {
-        const source = event.target.value as CommunityCardDataSource | "";
+      <DropdownSelect
+        label="实时数据源"
+        value={binding?.source ?? ""}
+        options={[
+          { value: "", label: "不绑定" },
+          ...(Object.entries(sources).map(([value, name]) => ({ value, label: name }))),
+        ]}
+        onChange={(nextValue) => {
+        const source = nextValue as CommunityCardDataSource | "";
         setPreview(undefined); setError("");
         update({ binding: source ? { source, limit: 10 } : undefined, ...(card.action === "refresh" && !source ? { action: "browse-posts" } : {}) });
-      }}>
-        <option value="">不绑定</option>
-        {Object.entries(sources).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-      </select>
+      }}
+      />
     </label>
     {binding ? <>
       {needsResource ? <label className="editor-field field-label">数据资源
-        <select className="text-input" value={binding.resourceId ?? ""} onChange={(event) => set({ resourceId: Number(event.target.value) || undefined })}>
-          <option value="">请选择资源</option>
-          {binding.resourceId && !resourceList?.some(({ id }) => id === binding.resourceId)
-            ? <option value={binding.resourceId}>当前资源已不可用（{binding.resourceId}）</option> : null}
-          {resourceList?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
+        <DropdownSelect
+          label="数据资源"
+          value={binding.resourceId ?? ""}
+          options={[
+            { value: "", label: "请选择资源" },
+            ...(binding.resourceId && !resourceList?.some(({ id }) => id === binding.resourceId) ? [{ value: binding.resourceId, label: `当前资源已不可用（${binding.resourceId}）` }] : []),
+            ...(resourceList?.map(({ id, name }) => ({ value: id, label: name })) ?? []),
+          ]}
+          onChange={(nextValue) => set({ resourceId: Number(nextValue) || undefined })}
+        />
       </label> : null}
       {binding.source === "posts" ? <label className="editor-field field-label">限定分区
-        <select className="text-input" value={binding.sectionId ?? ""} onChange={(event) => set({ sectionId: Number(event.target.value) || undefined })}>
-          <option value="">全部分区</option>
-          {binding.sectionId && !resources?.sections.some(({ id }) => id === binding.sectionId)
-            ? <option value={binding.sectionId}>当前分区已不可用（{binding.sectionId}）</option> : null}
-          {resources?.sections.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
+        <DropdownSelect
+          label="限定分区"
+          value={binding.sectionId ?? ""}
+          options={[
+            { value: "", label: "全部分区" },
+            ...(binding.sectionId && !resources?.sections.some(({ id }) => id === binding.sectionId) ? [{ value: binding.sectionId, label: `当前分区已不可用（${binding.sectionId}）` }] : []),
+            ...(resources?.sections.map(({ id, name }) => ({ value: id, label: name })) ?? []),
+          ]}
+          onChange={(nextValue) => set({ sectionId: Number(nextValue) || undefined })}
+        />
       </label> : null}
       {binding.source === "posts" ? <label className="editor-field field-label">帖子关键词
         <input className="text-input" maxLength={80} value={binding.query ?? ""} placeholder="按标题或正文筛选"
@@ -79,9 +98,12 @@ export function LiveBindingFields({ card, resources, id, pageKey, update }: {
           onChange={(event) => set({ limit: Math.max(1, Math.min(20, Math.trunc(Number(event.target.value)) || 1)) })} />
       </label> : null}
       {(binding.source === "posts" || binding.source === "members") ? <label className="editor-field field-label">排列顺序
-        <select className="text-input" value={binding.order ?? "newest"} onChange={(event) => set({ order: event.target.value === "oldest" ? "oldest" : "newest" })}>
-          <option value="newest">最新在前</option><option value="oldest">最早在前</option>
-        </select>
+        <DropdownSelect
+          label="排列顺序"
+          value={binding.order ?? "newest"}
+          options={[{ value: "newest", label: "最新在前" }, { value: "oldest", label: "最早在前" }]}
+          onChange={(nextValue) => set({ order: nextValue === "oldest" ? "oldest" : "newest" })}
+        />
       </label> : null}
       <div className="management-actions" aria-label="显示字段">{fields[binding.source].map((field) => <label key={field}>
         <input type="checkbox" checked={(binding.fields ?? []).includes(field)} onChange={(event) => set({

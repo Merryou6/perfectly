@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useRef, useState } from "react";
 import type { EventHook, HookEventDefinition, HookInput, HookIssue, HookLog, HookRunStatus, HookSample } from "@perfectly/contracts";
 import { AdminRead, useAdminRead } from "@/components/management/AdminUi";
@@ -132,14 +133,17 @@ function HookEditor({ id, hook, events, onSaved, onDeleted, onTest, onPending }:
           <input className="text-input" maxLength={60} value={input.name} onChange={(event) => change({ name: event.target.value })} />
         </label>
         <label className="management-field">事件类型
-          <select className="text-input" value={definition.type} onChange={(event) => {
-            const next = events.find(({ type }) => type === event.target.value);
+          <DropdownSelect
+            label="事件类型"
+            value={definition.type}
+            options={events.map((event) => ({ value: event.type, label: event.label }))}
+            onChange={(nextValue) => {
+            const next = events.find(({ type }) => type === nextValue);
             if (!next) return;
             change({ eventType: next.type });
             setSample(JSON.stringify(next.sample, null, 2));
-          }}>
-            {events.map((event) => <option key={event.type} value={event.type}>{event.label}</option>)}
-          </select>
+          }}
+          />
         </label>
         <label className="management-field">超时（ms）
           <input className="text-input" type="number" min={1} max={3000} value={input.timeoutMs}
@@ -234,21 +238,31 @@ function HookLogs({ id, hooks, revision }: { id: number; hooks: EventHook[]; rev
     <h3>回调日志</h3>
     <div className="management-actions">
       <label className="management-field">日志状态
-        <select className="text-input" value={status} onChange={(event) => {
-          setStatus(event.target.value as HookRunStatus | ""); setPage(1);
-        }}>
-          <option value="">全部状态</option>
-          {Object.entries(statusNames).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-        </select>
+        <DropdownSelect
+          label="日志状态"
+          value={status}
+          options={[
+            { value: "", label: "全部状态" },
+            ...(Object.entries(statusNames).map(([code, label]) => ({ value: code, label }))),
+          ]}
+          onChange={(nextValue) => {
+          setStatus(nextValue as HookRunStatus | ""); setPage(1);
+        }}
+        />
       </label>
       <label className="management-field">日志回调
-        <select className="text-input" value={hookId ?? ""} onChange={(event) => {
-          setHookId(Number(event.target.value) || undefined); setPage(1);
-        }}>
-          <option value="">全部回调</option>
-          {hookId && !hooks.some(({ id }) => id === hookId) && <option value={hookId}>已删除回调 {hookId}</option>}
-          {hooks.map((hook) => <option key={hook.id} value={hook.id}>{hook.name}</option>)}
-        </select>
+        <DropdownSelect
+          label="日志回调"
+          value={hookId ?? ""}
+          options={[
+            { value: "", label: "全部回调" },
+            ...(hookId && !hooks.some(({ id }) => id === hookId) ? [{ value: hookId, label: `已删除回调 ${hookId}` }] : []),
+            ...(hooks.map((hook) => ({ value: hook.id, label: hook.name }))),
+          ]}
+          onChange={(nextValue) => {
+          setHookId(Number(nextValue) || undefined); setPage(1);
+        }}
+        />
       </label>
       <button type="button" className="secondary-button" onClick={logs.retry}>刷新日志</button>
     </div>

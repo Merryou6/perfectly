@@ -255,10 +255,11 @@
 .feed-content .community-hero {
   position: relative;
   isolation: isolate;
-  margin-bottom: 8px;
-  padding: 16px 24px;
+  margin: 8px 0 12px;
+  padding: 20px 24px;
   border-radius: var(--r-card);
   background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px var(--hairline, var(--sep));
   overflow: hidden;
 }
 
@@ -659,12 +660,11 @@
 }
 
 .section-overview {
-  margin: 0 0 10px;
-  padding: 12px 16px;
+  margin: 4px 0 16px;
+  padding: 14px 18px;
   border: 0;
-  border-radius: 16px;
-  background: var(--bg-elevated);
-  box-shadow: 0 0 0 0.5px var(--sep);
+  border-radius: var(--r-group);
+  background: var(--bg-inset);
   color: var(--label-2);
   font-size: 13px;
   line-height: 1.6;
@@ -687,26 +687,25 @@
   padding-left: 18px;
 }
 
-/* Unified white paper scroll for feed posts */
+/* Feed posts: an open list on the white canvas, divided by hairlines */
 .post-list {
   display: flex;
   flex-direction: column;
   gap: 0;
-  border-radius: 20px;
+  border-top: 1px solid var(--hairline, var(--sep));
+  border-bottom: 1px solid var(--hairline, var(--sep));
   background: var(--bg-elevated);
-  overflow: hidden;
-  box-shadow: 0 0 0 0.5px var(--sep);
 }
 
 .post-list .post-card {
-  padding: 12px 18px;
+  padding: 22px 8px 20px;
   border-radius: 0;
   background: transparent;
   transition: background-color 0.2s;
 }
 
 .post-list .post-card + .post-card {
-  border-top: 0.5px solid var(--sep);
+  border-top: 1px solid var(--hairline, var(--sep));
 }
 
 .post-list .post-card:hover {
@@ -1045,12 +1044,8 @@
     min-height: 38px;
   }
 
-  .post-list {
-    border-radius: 18px;
-  }
-
   .post-list .post-card {
-    padding: 16px;
+    padding: 18px 4px 16px;
   }
 }
 

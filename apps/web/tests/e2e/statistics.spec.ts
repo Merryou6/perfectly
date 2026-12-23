@@ -1,3 +1,5 @@
+import { chooseDropdown } from "../dropdown.cjs";
+import { chooseDate } from "../date-picker.cjs";
 import { expect, test } from "@playwright/test";
 
 for (const width of [375, 768, 1440]) {
@@ -23,10 +25,10 @@ for (const width of [375, 768, 1440]) {
       if (width === 1440) {
         await page.evaluate(() => window.perfectlyMock!.enqueue({ method: "GET", path: "/admin/statistics", delayMs: 600,
           failure: { status: 503, message: "旧范围的错误" } }));
-        await page.getByLabel("统计范围").selectOption("2");
+        await chooseDropdown(page.getByRole("combobox", { name: "统计范围", exact: true }), "2");
         await expect(page.getByText("正在加载", { exact: true })).toBeVisible();
       }
-      await page.getByLabel("统计范围").selectOption("1");
+      await chooseDropdown(page.getByRole("combobox", { name: "统计范围", exact: true }), "1");
     } else {
       await expect(page.getByLabel("统计范围")).toHaveCount(0);
     }
@@ -35,12 +37,12 @@ for (const width of [375, 768, 1440]) {
     const trend = report.getByRole("figure", { name: "发帖量每日趋势" });
     await expect(trend.locator(".statistics-point").nth(1)).toHaveText("12-020");
     await expect(trend.locator(".statistics-point").nth(2)).toHaveText("12-03缺失");
-    await page.getByLabel("概览日期").selectOption("2026-12-03");
+    await chooseDropdown(page.getByRole("combobox", { name: "概览日期", exact: true }), "2026-12-03");
     await expect(report.locator("dd", { hasText: "缺失" })).toHaveCount(4);
-    await page.getByLabel("趋势指标").selectOption("activeUsers");
+    await chooseDropdown(page.getByRole("combobox", { name: "趋势指标", exact: true }), "activeUsers");
     await expect(report.getByRole("figure", { name: "活跃用户每日趋势" }).locator(".statistics-point").last()).toHaveText("12-057");
-    await page.getByLabel("起始日期").fill("2026-12-04");
-    await page.getByLabel("截止日期").fill("2026-12-04");
+    await chooseDate(page, "起始日期", "2026-12-04");
+    await chooseDate(page, "截止日期", "2026-12-04");
     await page.evaluate(() => window.perfectlyMock!.enqueue({ method: "GET", path: "/admin/statistics",
       failure: { status: 503, message: "日统计暂不可用" } }));
     await page.getByRole("button", { name: "查询统计" }).click();
@@ -51,8 +53,8 @@ for (const width of [375, 768, 1440]) {
     await expect(report.locator("dd").last()).toHaveText("8 篇");
     await expect(trend.locator(".statistics-point")).toHaveText("12-048");
     await expect(details.getByRole("row").last().getByRole("cell").last()).toHaveText("8");
-    await page.getByLabel("起始日期").fill("2026-12-03");
-    await page.getByLabel("截止日期").fill("2026-12-03");
+    await chooseDate(page, "起始日期", "2026-12-03");
+    await chooseDate(page, "截止日期", "2026-12-03");
     await page.getByRole("button", { name: "查询统计" }).click();
     await expect(report.getByText("所选范围暂无统计快照")).toBeVisible();
     await expect(page.getByText("旧范围的错误")).toHaveCount(0);

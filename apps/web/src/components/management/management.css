@@ -187,10 +187,6 @@
   font-weight: 400;
 }
 
-.management-field select.text-input {
-  padding: 0 34px 0 12px;
-}
-
 .management-field input[type="color"] {
   width: 56px;
   height: 40px;

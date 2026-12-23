@@ -1,3 +1,4 @@
+const { chooseDropdown } = require("../dropdown.cjs");
 /* Run only against a disposable, seeded real database. Creates a unique QA account,
    rules, moderation records and a post; it does not run against production. */
 const assert = require("node:assert/strict");
@@ -66,7 +67,7 @@ async function run() {
     const memberRow = ownerPage.getByRole("listitem").filter({
       has: ownerPage.getByText("验收账号 " + tag + " · @" + username, { exact: true }),
     });
-    await memberRow.locator("select").selectOption("RESTRICT");
+    await chooseDropdown(memberRow.getByRole("combobox", { name: /^成员操作/ }), "RESTRICT");
     await memberRow.getByLabel("处理原因 " + username).fill("集成限制发帖");
     const [memberUpdate] = await Promise.all([
       ownerPage.waitForResponse((response) => response.request().method() === "PATCH" &&

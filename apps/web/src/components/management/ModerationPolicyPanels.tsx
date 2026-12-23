@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import type {
   CommunityModerationPolicy, ModerationPolicyAction, SensitiveWord, SensitiveWordAction, SensitiveWordInput,
@@ -39,11 +40,16 @@ function PolicyChoice({ label, value, showDefault = false, restrict = false, onC
   label: string; value: string; showDefault?: boolean; restrict?: boolean; onChange: (value: ModerationPolicyAction | "") => void;
 }) {
   return <label className="management-field">{label}
-    <select className="text-input" value={value} onChange={(event) => onChange(event.target.value as ModerationPolicyAction | "")}>
-      {showDefault ? <option value="">按默认规则转人工</option> : null}
-      {Object.entries(policyLabels).filter(([value]) => !restrict || value !== "REJECT").map(([value, label]) =>
-        <option key={value} value={value}>{label}</option>)}
-    </select>
+    <DropdownSelect
+      label={label}
+      value={value}
+      options={[
+        ...(showDefault ? [{ value: "", label: "按默认规则转人工" }] : []),
+        ...(Object.entries(policyLabels).filter(([value]) => !restrict || value !== "REJECT").map(([value, label]) =>
+        ({ value, label }))),
+      ]}
+      onChange={(nextValue) => onChange(nextValue as ModerationPolicyAction | "")}
+    />
   </label>;
 }
 
@@ -88,10 +94,14 @@ function WordForm({ word, save }: { word: SensitiveWord | null; save: (data: Sen
   return <AdminForm label="保存词条" save={() => save({ term, action, enabled })}>
     <label className="management-field">词条<input className="text-input" required maxLength={64} value={term}
       onChange={(event) => setData({ ...data, term: event.target.value })} /></label>
-    <label className="management-field">命中处理<select className="text-input" value={action}
-      onChange={(event) => setData({ ...data, action: event.target.value as SensitiveWordAction })}>
-      {Object.entries(wordLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-    </select></label>
+    <label className="management-field">命中处理
+      <DropdownSelect
+        label="命中处理"
+        value={action}
+        options={Object.entries(wordLabels).map(([value, label]) => ({ value, label }))}
+        onChange={(nextValue) => setData({ ...data, action: nextValue as SensitiveWordAction })}
+      />
+    </label>
     <label><input type="checkbox" checked={enabled} onChange={(event) => setData({ ...data, enabled: event.target.checked })} />启用词条</label>
   </AdminForm>;
 }

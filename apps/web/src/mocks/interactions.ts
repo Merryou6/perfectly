@@ -1,7 +1,7 @@
 import { notifyReply } from "./notification-events";
 import { dispatchHook } from "./event-hooks";
 import type {
-  Comment, CommentWriteResult, CreateCommentInput, InteractionPermission, Post, PostInteractionState,
+  Comment, CommentPrediction, CommentWriteResult, CreateCommentInput, InteractionPermission, Post, PostInteractionState,
   OwnCommentStatus, PostInteractionSummary, PostRatingState, RatingSummary, SubmitPostRatingInput, UpdateCommentInput, User,
 } from "@perfectly/contracts";
 import { isPublicComment, isReadableComment, rootAllowsReplies } from "./comment-visibility";
@@ -97,6 +97,8 @@ function describeComment(state: MockState, post: Post, comment: MockComment, use
       ...(author.avatarFileId !== undefined ? { avatarFileId: author.avatarFileId } : {}),
     } : null,
     body: deleted ? null : comment.body,
+    ...(!deleted && comment.score ? { score: comment.score } : {}),
+    ...(!deleted && comment.prediction ? { prediction: comment.prediction } : {}),
     attachments: deleted ? [] : describeAttachments(state, comment.attachments, post.community.id) ?? [],
     replyCount: repliesOf(state, comment, user?.id).length,
     actions: {
@@ -122,10 +124,11 @@ function readableTarget(state: MockState, comment: MockComment, user: User) {
   }
 }
 
-function readInput<T extends object>(context: MockContext, fields: Array<keyof T>) {
+function readInput<T extends object>(context: MockContext, fields: Array<keyof T>, optional: Array<keyof T> = []) {
   const data = body<T>(context.request);
   if (typeof data !== "object" || Array.isArray(data) ||
-      Object.keys(data).length !== fields.length || !fields.every((field) => Object.prototype.hasOwnProperty.call(data, field))) {
+      !Object.keys(data).every((field) => fields.includes(field as keyof T) || optional.includes(field as keyof T)) ||
+      !fields.every((field) => Object.prototype.hasOwnProperty.call(data, field))) {
     throw new MockError(400, "提交字段无效");
   }
   return data;
@@ -148,11 +151,35 @@ export function createDiscussionComment(
 ): CommentWriteResult {
   const { state } = context;
   requireCommentPermission(state, post, user);
+  if (data.score !== undefined) {
+    const { score } = data;
+    const current = state.targetScores?.[post.id]?.[user.id]?.find(({ targetId }) => targetId === score?.targetId);
+    if (post.postType !== "SCORE" || data.parentId !== null) throw new MockError(400, "只有打分帖的一级评论可以附带评分");
+    if (!score || typeof score !== "object" || Array.isArray(score) || Object.keys(score).length !== 2 ||
+        !Number.isInteger(score.targetId) || !Number.isInteger(score.score)) throw new MockError(400, "评分格式无效");
+    if (!current || current.score !== score.score) throw new MockError(409, "评分已变化，请刷新后再发布评论");
+    const prior = [...(state.comments ?? [])].reverse().find((item) => item.postId === post.id && item.authorId === user.id &&
+      item.score?.targetId === score.targetId && (item.status === "PUBLISHED" || item.status === "PENDING"));
+    if (prior?.score?.score === score.score) return { comment: describeComment(state, post, prior, user), commentCount: countComments(state, post.id) };
+  }
   if (data.parentId !== null) {
     if (typeof data.parentId !== "number") throw new MockError(400, "父评论 ID 无效");
     const root = findComment(state, positiveInt(data.parentId));
     if (root.postId !== post.id) throw new MockError(404, "回复目标不在当前帖子");
     if (root.parentId !== null || root.status !== "PUBLISHED") throw new MockError(409, "回复目标已不可用");
+  }
+  let prediction: CommentPrediction | undefined;
+  if (data.predictionOptionId !== undefined) {
+    const optionId = data.predictionOptionId;
+    const special = state.specialPosts?.[post.id];
+    if (post.postType !== "PREDICTION" || special?.postType !== "PREDICTION" || data.parentId !== null) {
+      throw new MockError(400, "只有竞猜帖的一级评论可以附带竞猜选项");
+    }
+    if (!Number.isInteger(optionId) || optionId < 1) throw new MockError(400, "竞猜选项格式无效");
+    if (state.predictionVotes?.[post.id]?.[user.id] !== optionId) throw new MockError(409, "请先提交该选项的预测，或刷新后再发布评论");
+    const option = special.typeConfig.options.find(({ id }) => id === optionId);
+    if (!option) throw new MockError(409, "竞猜选项已变化，请刷新后再发布评论");
+    prediction = { optionId, label: option.label };
   }
   const content = commentContent(state, post, user, data);
   const evaluation = evaluateSubmission(state, post.community.id, content.body ?? "",
@@ -160,6 +187,8 @@ export function createDiscussionComment(
   if (rejectOnModeration && evaluation.result === "REJECTED") throw new MockError(422, "附带评论未通过审核");
   const now = new Date().toISOString();
   const comment: MockComment = { ...content, id: state.nextId++, postId: post.id, authorId: user.id,
+    ...(data.score ? { score: data.score } : {}),
+    ...(prediction ? { prediction } : {}),
     parentId: data.parentId, status: evaluation.result, createdAt: now, updatedAt: now };
   (state.comments ??= []).push(comment);
   recordSubmission(state, "COMMENT", comment.id, evaluation);
@@ -215,7 +244,7 @@ export const interactionRoutes: MockRoute[] = [
     const { state, params } = context;
     const { user } = sessionAccount(context).account;
     const post = publicPost(state, positiveInt(params[1]));
-    const data = readInput<CreateCommentInput>(context, ["parentId", "body", "attachments"]);
+    const data = readInput<CreateCommentInput>(context, ["parentId", "body", "attachments"], ["score", "predictionOptionId"]);
     return createDiscussionComment(context, post, user, data);
   }],
   ["PATCH", /^\/comments\/(\d+)$/, (context): CommentWriteResult => {

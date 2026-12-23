@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import type { Comment, CommentWriteResult } from "@perfectly/contracts";
+import type { Comment, CommentPrediction, CommentWriteResult, InteractionPermission, ScoreValue } from "@perfectly/contracts";
+import { SquarePen } from "lucide-react";
 import { LiveAttachmentEditor, useLivePostMedia } from "@/components/media/LivePostMedia";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
 import { DriveFilePicker } from "@/components/media/DriveFile";
@@ -8,7 +9,15 @@ import { interactionsApi } from "@/services/api";
 import { characterCount } from "@/utils/account";
 import { isReadyAttachment } from "@/utils/attachments";
 
-export type CommentTarget = { kind: "root" } | { kind: "reply" | "edit"; comment: Comment };
+export type CommentTarget = { kind: "root" } | { kind: "reply" | "edit"; comment: Comment }
+  | { kind: "score"; label: string; score: ScoreValue }
+  | { kind: "prediction"; option: CommentPrediction };
+
+export interface AttachedCommentContext {
+  communityId: number;
+  maxLength: number;
+  permission: InteractionPermission;
+}
 
 interface Props {
   postId: number;
@@ -32,7 +41,8 @@ export function CommentEditor({ postId, communityId, target, maxLength, disabled
   const liveMedia = useLivePostMedia(communityId, "COMMENT");
   useEffect(() => { if (!__MOCK_MODE__ && existing?.liveAttachments) liveMedia.setFiles(existing.liveAttachments); }, [existing?.id]);
   const inputLabel = target.kind === "reply" ? `回复 ${target.comment.author?.displayName ?? "此评论"}`
-    : target.kind === "edit" ? "编辑评论" : "发表评论";
+    : target.kind === "edit" ? "编辑评论" : target.kind === "score" ? `评论 ${target.label}`
+    : target.kind === "prediction" ? `附带竞猜选项：${target.option.label}` : "发表评论";
   const length = characterCount(text);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -61,8 +71,10 @@ export function CommentEditor({ postId, communityId, target, maxLength, disabled
       const result = existing ? await interactionsApi.update(existing.id, content, controller.signal)
         : await interactionsApi.create(postId, {
           ...content, parentId: target.kind === "reply" ? target.comment.id : null,
+          ...(target.kind === "score" ? { score: target.score } : {}),
+          ...(target.kind === "prediction" ? { predictionOptionId: target.option.optionId } : {}),
         }, controller.signal);
-      onSaved(result);
+      if (!controller.signal.aborted) onSaved(result);
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "评论保存失败");
     } finally {
@@ -76,6 +88,7 @@ export function CommentEditor({ postId, communityId, target, maxLength, disabled
     <form className="comment-editor" onSubmit={(event) => void submit(event)}>
       <label className="field-label" htmlFor={inputId}>{inputLabel}</label>
       <textarea id={inputId} className="text-area comment-editor__textarea" rows={3} value={text} disabled={saving || disabled}
+        autoFocus={target.kind === "score" || target.kind === "prediction"}
         onChange={(event) => setText(event.target.value)} />
       <p className="muted comment-length">{length} / {maxLength} 字</p>
       {__MOCK_MODE__ ? <>
@@ -91,4 +104,23 @@ export function CommentEditor({ postId, communityId, target, maxLength, disabled
       </div>
     </form>
   );
+}
+
+export function PredictionComment({ postId, option, context, onSaved }: {
+  postId: number; option: CommentPrediction; context: AttachedCommentContext; onSaved: Props["onSaved"];
+}) {
+  const [editing, setEditing] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  return <div className="prediction-comment">
+    {editing ? <CommentEditor postId={postId} communityId={context.communityId} maxLength={context.maxLength}
+      target={{ kind: "prediction", option }} disabled={!context.permission.allowed} onCancel={() => setEditing(false)}
+      signal={(controller) => { pending.current = controller; }} onSaved={(result) => {
+        setEditing(false);
+        onSaved(result);
+      }} /> : <button type="button" className="comment-compose-trigger" onClick={() => setEditing(true)}>
+      <span className="comment-compose-trigger__text">写一条附带竞猜选项的评论</span>
+      <span className="comment-compose-trigger__icon" aria-hidden="true"><SquarePen size={16} /></span>
+    </button>}
+  </div>;
 }

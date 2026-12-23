@@ -33,6 +33,10 @@
   min-width: 0;
 }
 
+.post-search-form .dropdown-select {
+  width: 100%;
+}
+
 .post-search-form .text-input {
   min-width: 0;
   height: 42px;

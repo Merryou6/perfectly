@@ -1,8 +1,10 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import type { DailyMetrics, StatisticsReport } from "@perfectly/contracts";
 import { managedCommunities, readStatistics } from "@/services/management";
 import { AdminRead, useAdminRead } from "./AdminUi";
 import "./statistics.css";
+import { PollDeadlinePicker } from "@/components/special-posts/PollDeadlinePicker";
 
 const measures = [
   { key: "totalUsers", label: "用户总量", unit: "人" },
@@ -17,11 +19,17 @@ export function PlatformStatistics() {
   const [id, setId] = useState<number>();
   const choices = useAdminRead(managedCommunities, []);
   return <AdminRead result={choices}>{(items) => <>
-    <label className="management-field">统计范围<select className="text-input" value={id ?? ""}
-      onChange={(event) => setId(event.target.value ? Number(event.target.value) : undefined)}>
-      <option value="">全平台</option>
-      {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label>
+    <label className="management-field">统计范围
+      <DropdownSelect
+        label="统计范围"
+        value={id ?? ""}
+        options={[
+          { value: "", label: "全平台" },
+          ...(items.map((item) => ({ value: item.id, label: item.name }))),
+        ]}
+        onChange={(nextValue) => setId(String(nextValue) ? Number(nextValue) : undefined)}
+      />
+    </label>
     <StatisticsPanel communityId={id} />
   </>}</AdminRead>;
 }
@@ -45,10 +53,10 @@ export function StatisticsPanel({ communityId }: { communityId?: number }) {
       setError("");
       setRange({ ...draft });
     }}>
-      <label className="management-field">起始日期<input className="text-input" type="date" required value={draft.dateFrom}
-        onChange={(event) => setDraft({ ...draft, dateFrom: event.target.value })} /></label>
-      <label className="management-field">截止日期<input className="text-input" type="date" required value={draft.dateTo}
-        onChange={(event) => setDraft({ ...draft, dateTo: event.target.value })} /></label>
+      <PollDeadlinePicker label="起始日期" title="选择起始日期" hint="北京时间 · 必填" mode="date" allowClear={false}
+        value={draft.dateFrom} onChange={(dateFrom) => setDraft({ ...draft, dateFrom })} disabled={false} />
+      <PollDeadlinePicker label="截止日期" title="选择截止日期" hint="北京时间 · 必填" mode="date" allowClear={false}
+        value={draft.dateTo} onChange={(dateTo) => setDraft({ ...draft, dateTo })} disabled={false} />
       <button type="submit" className="primary-button">查询统计</button>
     </form>
     {error ? <p role="alert" className="form-error">{error}</p> : null}
@@ -81,17 +89,25 @@ function Report({ data }: { data: StatisticsReport }) {
     {data.source === "SERVICE" ? <p>总量是查询时的实际值。新增、活跃、发帖和评论按所选区间计算；活跃包含登录、发帖和评论。</p> : <p>{data.scope.communityId === null ? "用户总量取日末注册账号数，新增取当日注册人数。" :
       "用户总量取日末获准成员数，新增取当日首次获准人数。"}活跃按当天发布帖子或评论的用户去重。发帖量按当天发布的帖子计数。</p>}
     {!reported ? <p role="status">所选范围暂无统计快照</p> : <>
-      <label className="management-field">概览日期<select className="text-input" value={day}
-        onChange={(event) => setDay(event.target.value)}>
-        {data.days.map(({ date }) => <option key={date}>{date}</option>)}
-      </select></label>
+      <label className="management-field">概览日期
+        <DropdownSelect
+          label="概览日期"
+          value={day}
+          options={data.days.map(({ date }) => ({ value: date, label: date }))}
+          onChange={setDay}
+        />
+      </label>
       <dl className="statistics-summary">{visibleMeasures.map(({ key, label, unit }) => <div key={key}>
         <dt>{label}</dt><dd>{selected?.metrics?.[key] != null ? `${format.format(selected.metrics[key])} ${unit}` : "缺失"}</dd>
       </div>)}</dl>
-      <label className="management-field">趋势指标<select className="text-input" value={metric}
-        onChange={(event) => setMetric(event.target.value as keyof DailyMetrics)}>
-        {visibleMeasures.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
+      <label className="management-field">趋势指标
+        <DropdownSelect
+          label="趋势指标"
+          value={metric}
+          options={visibleMeasures.map(({ key, label }) => ({ value: key, label }))}
+          onChange={(nextValue) => setMetric(nextValue as keyof DailyMetrics)}
+        />
+      </label>
       <figure className="statistics-chart" aria-label={`${measure.label}每日趋势`}>
         <figcaption>{measure.label}每日趋势（{measure.unit}）</figcaption>
         {data.days.map(({ date, metrics }) => {

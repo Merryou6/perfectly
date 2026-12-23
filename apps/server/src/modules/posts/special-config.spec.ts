@@ -31,6 +31,15 @@ test("活动审核收集公开文案，不包含选项 ID、时间或控制字�
   assert.deepEqual(specialModerationText(null), []);
 });
 
+test("打分帖采用固定分制，兼容旧客户端传入的范围", () => {
+  const input = { topic: "打分主题", options: ["项目"] };
+  const config = parseSpecial("RATING", input)?.config;
+  assert.ok(config?.type === "RATING");
+  assert.equal(config.min, 2);
+  assert.equal(config.max, 10);
+  assert.deepEqual(parseSpecial("RATING", { ...input, min: 0, max: 100 })?.config, config);
+});
+
 test("竞猜和抽奖校验必填起止时间，投票打分问答允许留空截止时间", () => {
   const future = new Date(Date.now() + 3600_000).toISOString();
   assert.throws(

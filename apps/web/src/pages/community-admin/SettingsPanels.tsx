@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState, type ReactNode } from "react";
 import { type CommunityAdminDetail, type CommunitySettingsInput, type ConfigurablePostType,
   type ManagedSection, type ManagedTag, type SaveTagInput, type SectionStatus } from "@perfectly/contracts";
@@ -6,6 +7,7 @@ import { communityAdminApi } from "@/services/management";
 import { confirmAction } from "@/services/navigation";
 import { fullDate } from "@/utils/date";
 import { configurablePostTypes } from "@/utils/post-types";
+import { PollDeadlinePicker } from "@/components/special-posts/PollDeadlinePicker";
 
 export function CommunitySettingsForm({ initial, label = "保存社区资料", save, children }: {
   initial: CommunitySettingsInput; label?: string; save: (data: CommunitySettingsInput) => Promise<void>; children?: ReactNode;
@@ -86,12 +88,16 @@ function SectionEditor({ section, save }: {
       onChange={(event) => setDescription(event.target.value)} /></label>
     <label className="management-field">排序<input className="text-input" type="number" required min={0} max={9999} value={sortOrder}
       onChange={(event) => setSortOrder(Number(event.target.value))} /></label>
-    <label className="management-field">分区状态<select className="text-input" value={status}
-      onChange={(event) => setStatus(event.target.value as SectionStatus)}>
-      <option value="NORMAL">启用</option><option value="ARCHIVED">归档</option>
-    </select></label>
-    <label className="management-field">规则生效时间（北京时间）<input className="text-input" type="datetime-local" value={effectiveAt}
-      onChange={(event) => setEffectiveAt(event.target.value)} /></label>
+    <label className="management-field">分区状态
+      <DropdownSelect
+        label="分区状态"
+        value={status}
+        options={[{ value: "NORMAL", label: "启用" }, { value: "ARCHIVED", label: "归档" }]}
+        onChange={(nextValue) => setStatus(nextValue as SectionStatus)}
+      />
+    </label>
+    <PollDeadlinePicker label="规则生效时间（北京时间）" title="选择规则生效时间" hint="可留空" value={effectiveAt}
+      onChange={setEffectiveAt} disabled={false} />
     <label className="management-field management-wide">发帖说明（每行一条）<textarea className="text-input" value={guidelines}
       onChange={(event) => setGuidelines(event.target.value)} /></label>
     <div className="management-checks management-wide" role="group" aria-label="允许发布的帖子类型">
@@ -151,13 +157,21 @@ function TagEditor({ tag, save }: { tag?: ManagedTag; save: (data: SaveTagInput)
 function TagMerge({ tags, save }: { tags: ManagedTag[]; save: (targetId: number) => Promise<void> }) {
   const [target, setTarget] = useState("");
   return <AdminForm label="确认合并" save={async () => {
+    if (!target) throw new Error("请选择启用标签");
     if (!await confirmAction({ title: "合并标签", content: "已有帖子将改为引用目标标签。", confirmText: "合并" })) return false;
     await save(Number(target));
   }}>
-    <label className="management-field">目标标签<select className="text-input" required value={target}
-      onChange={(event) => setTarget(event.target.value)}>
-      <option value="">请选择启用标签</option>
-      {tags.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-    </select></label>
+    <label className="management-field">目标标签
+      <DropdownSelect
+        label="目标标签"
+        value={target}
+        required
+        options={[
+          { value: "", label: "请选择启用标签" },
+          ...(tags.map(({ id, name }) => ({ value: id, label: name }))),
+        ]}
+        onChange={(nextValue) => setTarget(String(nextValue))}
+      />
+    </label>
   </AdminForm>;
 }

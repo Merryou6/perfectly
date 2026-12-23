@@ -1,3 +1,4 @@
+const { chooseDropdown } = require("../dropdown.cjs");
 const assert = require("node:assert/strict");
 const { chromium } = require("@playwright/test");
 const { resolve } = require("node:path");
@@ -88,7 +89,7 @@ async function main() {
     await createChannel.click();
     await owner.getByLabel("频道名称").fill(text);
     await owner.getByRole("radio", { name: "文字频道", exact: true }).check();
-    await owner.getByLabel("谁可以进入").selectOption("public");
+    await chooseDropdown(owner.getByRole("combobox", { name: "谁可以进入", exact: true }), "public");
     const roomTicket = owner.waitForResponse((response) => /\/channels\/\d+\/ticket$/.test(new URL(response.url()).pathname));
     await owner.getByRole("button", { name: "创建频道" }).click();
     await owner.getByRole("heading", { name: text, exact: true }).waitFor();

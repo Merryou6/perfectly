@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import type { CommunityAdminMember, ManagedJoinRequest, ManageMemberInput, ReviewJoinInput } from "@perfectly/contracts";
 import { AdminForm, AdminPager, AdminRead, useAdminRead } from "@/components/management/AdminUi";
@@ -13,10 +14,15 @@ export function RequestsPanel({ id }: { id: number }) {
   const result = useAdminRead((signal) => communityAdminApi.requests(id, { page, status: status || undefined }, signal), [id, page, status]);
   return <>
     <label className="management-field">申请状态
-      <select className="text-input" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
-        <option value="">全部申请</option>
-        {Object.entries(statusText).filter(([value]) => value !== "LEFT").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
+      <DropdownSelect
+        label="申请状态"
+        value={status}
+        options={[
+          { value: "", label: "全部申请" },
+          ...(Object.entries(statusText).filter(([value]) => value !== "LEFT").map(([value, label]) => ({ value, label }))),
+        ]}
+        onChange={(nextValue) => { setStatus(nextValue); setPage(1); }}
+      />
     </label>
     <AdminRead result={result}>{(data) => <>
       {data.items.length ? <ul className="management-list">{data.items.map((item) => <li key={item.id}>
@@ -40,9 +46,12 @@ function ReviewForm({ item, save }: { item: ManagedJoinRequest; save: (data: Rev
   const [reason, setReason] = useState("");
   return <AdminForm label="提交审批" save={() => save({ decision, reason })}>
     <label className="management-field">审批结论 {item.user.username}
-      <select className="text-input" value={decision} onChange={(event) => setDecision(event.target.value as ReviewJoinInput["decision"])}>
-        <option value="APPROVE">批准</option><option value="REJECT">拒绝</option>
-      </select>
+      <DropdownSelect
+        label={`审批结论 ${item.user.username}`}
+        value={decision}
+        options={[{ value: "APPROVE", label: "批准" }, { value: "REJECT", label: "拒绝" }]}
+        onChange={(nextValue) => setDecision(nextValue as ReviewJoinInput["decision"])}
+      />
     </label>
     <label className="management-field">审批说明 {item.user.username}
       <input className="text-input" maxLength={255} required={decision === "REJECT"} value={reason} onChange={(event) => setReason(event.target.value)} />
@@ -88,10 +97,15 @@ function MemberForm({ item, save }: { item: CommunityAdminMember; save: (data: M
     await save({ action, reason });
   }}>
     <label className="management-field">成员操作 {item.user.username}
-      <select className="text-input" value={action} onChange={(event) => setAction(event.target.value as ManageMemberInput["action"])}>
-        {item.postingRestricted ? <option value="ALLOW">解除发帖限制</option> : <option value="RESTRICT">限制发帖</option>}
-        <option value="REMOVE">移除成员</option>
-      </select>
+      <DropdownSelect
+        label={`成员操作 ${item.user.username}`}
+        value={action}
+        options={[
+          ...(item.postingRestricted ? [{ value: "ALLOW", label: "解除发帖限制" }] : [{ value: "RESTRICT", label: "限制发帖" }]),
+          { value: "REMOVE", label: "移除成员" },
+        ]}
+        onChange={(nextValue) => setAction(nextValue as ManageMemberInput["action"])}
+      />
     </label>
     <label className="management-field">处理原因 {item.user.username}
       <input className="text-input" required maxLength={255} value={reason} onChange={(event) => setReason(event.target.value)} />

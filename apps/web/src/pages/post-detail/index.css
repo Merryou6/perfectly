@@ -128,28 +128,23 @@
 
 /* Reading layout: solid white paper card on #F2F2F7 grouped background */
 .detail-layout {
-  width: min(740px, calc(100% - 40px));
-  margin: 8px auto 0;
+  width: min(720px, calc(100% - 40px));
+  margin: 0 auto;
 }
 
+/* The article reads directly on the white canvas; interaction panels below
+   it keep hairline frames so the boundary stays clear. */
 .detail-article {
-  padding: 36px 44px 40px;
-  border-radius: var(--r-card);
-  background: var(--bg-elevated);
+  padding: 32px 0 32px;
+  border-bottom: 1px solid var(--hairline, var(--sep));
+  background: transparent;
   scroll-margin-top: 84px;
 }
 
-.detail-context {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 12px;
-  color: var(--label-2);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
+.detail-context::before {
+  content: "·";
+  margin: 0 6px;
+  color: var(--label-3);
 }
 
 .detail-context__community {
@@ -157,29 +152,23 @@
   font-weight: 600;
 }
 
-.detail-context__divider {
-  color: var(--label-3);
-}
-
 .detail-title {
   display: block;
-  margin: 0 0 20px;
+  margin: 0 0 14px;
   color: var(--label);
-  font-size: 38px;
+  font-size: 22px;
   font-weight: 700;
-  line-height: 1.18;
-  letter-spacing: -0.025em;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
 .detail-author {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 22px;
-  padding-bottom: 20px;
-  border-bottom: 0.5px solid var(--sep);
+  margin-bottom: 18px;
 }
 
 .detail-author__copy {
@@ -237,16 +226,16 @@ button.detail-author__name:hover:not(:disabled) {
 }
 
 .detail-tags {
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .detail-content {
   display: block;
   color: var(--label-body);
   font-family: var(--font-sans);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 400;
-  line-height: 1.85;
+  line-height: 1.8;
   letter-spacing: 0.01em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -332,25 +321,22 @@ button.detail-author__name:hover:not(:disabled) {
   }
 
   .detail-layout {
-    width: 100%;
+    width: calc(100% - 40px);
     margin-top: 0;
   }
 
   .detail-article {
-    padding: 22px 20px 28px;
-    border-radius: 0;
+    padding: 20px 0 24px;
   }
 
   .detail-title {
-    margin-bottom: 16px;
-    font-size: 28px;
-    line-height: 1.2;
+    margin-bottom: 12px;
+    font-size: 20px;
   }
 
   .detail-author {
     flex-wrap: wrap;
-    margin-bottom: 18px;
-    padding-bottom: 16px;
+    margin-bottom: 14px;
   }
 
   .detail-author__card {
@@ -358,7 +344,6 @@ button.detail-author__name:hover:not(:disabled) {
   }
 
   .detail-content {
-    font-size: 16.5px;
-    line-height: 1.85;
+    font-size: 16px;
   }
 }

@@ -1,3 +1,5 @@
+import { chooseDropdown } from "../dropdown.cjs";
+import { chooseDate } from "../date-picker.cjs";
 import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 import type { MockScenario } from "../../src/mocks/transport";
@@ -66,19 +68,19 @@ for (const width of [375, 768, 1440]) {
       await results.getByRole("button", { name: "重试" }).click();
       await expect(cards).toHaveCount(26);
 
-      await form.getByRole("combobox", { name: "社区", exact: true }).selectOption("1");
-      await form.getByRole("combobox", { name: "分区", exact: true }).selectOption("1");
+      await chooseDropdown(form.getByRole("combobox", { name: "社区", exact: true }), "1");
+      await chooseDropdown(form.getByRole("combobox", { name: "分区", exact: true }), "1");
       await form.getByRole("button", { name: "街巷", exact: true }).click();
       const walkingTag = form.getByRole("button", { name: "步行", exact: true });
       const unselectedBackground = await walkingTag.evaluate((tag) => getComputedStyle(tag).backgroundColor);
       await walkingTag.click();
       await expect(walkingTag).toHaveAttribute("aria-pressed", "true");
       await expect(walkingTag).not.toHaveCSS("background-color", unselectedBackground);
-      await form.getByLabel("开始日期").fill("2026-11-24");
-      await form.getByLabel("截止日期").fill("2026-11-23");
+      await chooseDate(page, "开始日期", "2026-11-24");
+      await chooseDate(page, "截止日期", "2026-11-23");
       await search.click();
       await expect(form.getByRole("alert")).toHaveText("截止日期不能早于起始日期");
-      await form.getByLabel("截止日期").fill("2026-11-24");
+      await chooseDate(page, "截止日期", "2026-11-24");
       const keyword = form.getByRole("searchbox", { name: "关键词" });
       await keyword.fill("旧街");
       await search.click();
@@ -102,6 +104,30 @@ for (const width of [375, 768, 1440]) {
       await expect(results.getByText("没有符合条件的帖子")).toBeVisible();
       await expect(results.getByText("过期检索失败")).toHaveCount(0);
       await assertViewport(page, width);
+    });
+
+    test("publish body scrolls without changing height", async ({ page, browser }) => {
+      test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
+      await signIn(page);
+      await page.locator(".compose-prompt").click();
+      const body = page.getByRole("textbox", { name: "正文", exact: true });
+      await expect(body).toBeEditable();
+      const readHeight = () => body.evaluate((element) => element.getBoundingClientRect().height);
+      const initialHeight = await readHeight();
+
+      for (const character of "abcde") {
+        await body.press(character);
+        expect(await readHeight()).toBe(initialHeight);
+      }
+      await expect(body).toHaveValue("abcde");
+
+      await body.fill("一段需要自动换行的正文".repeat(100));
+      expect(await readHeight()).toBe(initialHeight);
+      await body.press("Control+End");
+      await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+      await body.clear();
+      expect(await readHeight()).toBe(initialHeight);
     });
 
     test("publish tags, edit readback and delete confirmation", async ({ page }) => {

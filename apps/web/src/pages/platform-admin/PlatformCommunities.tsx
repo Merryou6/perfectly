@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useState } from "react";
 import Taro from "@tarojs/taro";
 import type { CommunityStatus, PlatformCommunityDetail, PlatformCommunityQuery } from "@perfectly/contracts";
@@ -22,11 +23,17 @@ export function PlatformCommunities() {
       <fieldset>
         <label className="management-field">社区名称或标识<input className="text-input" value={draft.keyword ?? ""}
           onChange={(event) => setDraft({ ...draft, keyword: event.target.value })} /></label>
-        <label className="management-field">社区状态<select className="text-input" value={draft.status ?? ""}
-          onChange={(event) => setDraft({ ...draft, status: event.target.value as CommunityStatus || undefined })}>
-          <option value="">全部状态</option>
-          {Object.entries(statusLabels).map(([status, label]) => <option value={status} key={status}>{label}</option>)}
-        </select></label>
+        <label className="management-field">社区状态
+          <DropdownSelect
+            label="社区状态"
+            value={draft.status ?? ""}
+            options={[
+              { value: "", label: "全部状态" },
+              ...(Object.entries(statusLabels).map(([status, label]) => ({ value: status, label }))),
+            ]}
+            onChange={(nextValue) => setDraft({ ...draft, status: nextValue as CommunityStatus || undefined })}
+          />
+        </label>
         <button type="submit" className="primary-button">查询社区</button>
         <button type="button" className="secondary-button" onClick={() => { setCreating(!creating); setSlug(""); setSelected(undefined); }}>
           {creating ? "取消创建" : "新建社区"}
@@ -111,10 +118,14 @@ function AppointmentForm({ save }: { save: (data: Parameters<typeof platformAdmi
   }}>
     <label className="management-field">管理员用户名<input className="text-input" maxLength={32} required value={username}
       onChange={(event) => setUsername(event.target.value)} /></label>
-    <label className="management-field">管理员调整<select className="text-input" value={action}
-      onChange={(event) => setAction(event.target.value as typeof action)}>
-      <option value="APPOINT">任命</option><option value="REVOKE">撤销</option>
-    </select></label>
+    <label className="management-field">管理员调整
+      <DropdownSelect
+        label="管理员调整"
+        value={action}
+        options={[{ value: "APPOINT", label: "任命" }, { value: "REVOKE", label: "撤销" }]}
+        onChange={(nextValue) => setAction(nextValue as typeof action)}
+      />
+    </label>
     <label className="management-field">调整原因<input className="text-input" required maxLength={255} value={reason}
       onChange={(event) => setReason(event.target.value)} /></label>
   </AdminForm>;

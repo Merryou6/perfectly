@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { Comment } from "@perfectly/contracts";
-import { ChevronDown } from "lucide-react";
+import type { Comment, PollConfig, ScoreConfig, ScoreValue } from "@perfectly/contracts";
+import { ChartNoAxesColumn, ChevronDown, Star, Target } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { LiveAttachment } from "@/components/media/LivePostMedia";
 import { MediaAttachment } from "@/components/media/MediaAttachment";
@@ -16,6 +16,9 @@ const pageSize = 20;
 
 interface Props {
   postId: number;
+  postAuthorId?: number;
+  pollOptions?: PollConfig["options"];
+  scoreConfig?: ScoreConfig;
   parentId?: number;
   revision: number;
   expanded: Set<number>;
@@ -25,6 +28,47 @@ interface Props {
   onEdit: (comment: Comment) => void;
   onRemove: (id: number) => void;
   onAccept?: (comment: Comment) => void;
+}
+
+function CommentBody({ body, pollOptions }: { body: string; pollOptions?: PollConfig["options"] }) {
+  // Existing vote comments store their selection as a final line of plain text.
+  const summary = pollOptions && /(?:^|\n)(?:已选择 |投票：)([^\n]+)$/.exec(body);
+  if (!summary || !pollOptions) return <p className="comment-body">{body}</p>;
+
+  const selection = summary[1];
+  const offsets = new Set([0]);
+  for (const { label } of pollOptions) {
+    for (const offset of [...offsets]) {
+      const part = offset ? `、${label}` : label;
+      if (selection.startsWith(part, offset)) offsets.add(offset + part.length);
+    }
+  }
+  if (!offsets.has(selection.length)) return <p className="comment-body">{body}</p>;
+
+  const text = body.slice(0, summary.index).trimEnd();
+  return <>
+    {text && <p className="comment-body">{text}</p>}
+    <p className="comment-poll"><span className="comment-poll__label"><ChartNoAxesColumn size={14} aria-hidden="true" />投票选项</span>
+      <span className="comment-poll__selection">{selection}</span></p>
+  </>;
+}
+
+function CommentScore({ rating, config }: { rating: ScoreValue; config?: ScoreConfig }) {
+  const label = config?.targets.find(({ id }) => id === rating.targetId)?.label ?? "打分对象";
+  const max = config && rating.score <= config.maxScore ? config.maxScore : undefined;
+  const filled = max ? Math.min(100, Math.max(0, rating.score / max * 100)) : 100;
+  const stars = Array.from({ length: max ? 5 : 1 }, (_, index) => <Star key={index} size={13} />);
+
+  return <p className="comment-poll comment-score">
+    <strong className="comment-poll__selection">{label}</strong>
+    <span className="comment-score__rating">
+      <span className="comment-score__stars" aria-hidden="true">
+        {stars}
+        <span className="comment-score__fill" style={{ clipPath: `inset(0 ${100 - filled}% 0 0)` }}>{stars}</span>
+      </span>
+      <span className="comment-score__value">{max ? `${rating.score} / ${max} 分` : `${rating.score} 分`}</span>
+    </span>
+  </p>;
 }
 
 export function CommentList(props: Props) {
@@ -89,18 +133,24 @@ export function CommentList(props: Props) {
               <>
                 {comment.author ? (
                   <div className="comment-author">
-                    <Avatar name={comment.author.displayName} src={comment.author.avatarUrl} fileId={comment.author.avatarFileId} size="small" />
+                    <Avatar name={comment.author.displayName} src={comment.author.avatarUrl} fileId={comment.author.avatarFileId} size={isReplyList ? "small" : "medium"} />
                     <div className="comment-author__meta">
                       {socialAvailable && viewerId ? <button type="button" className="text-button comment-author__name"
                         onClick={() => { if (comment.author) openPublicProfile(comment.author.id); }}>{comment.author.displayName}</button>
                         : <strong className="comment-author__name">{comment.author.displayName}</strong>}
+                      {props.postAuthorId !== undefined && comment.author.id === props.postAuthorId ? <span className="comment-author__op">楼主</span> : null}
                       <time dateTime={comment.createdAt}>{fullDate(comment.createdAt)}</time>
                     </div>
                   </div>
                 ) : null}
                 {comment.status === "PENDING" ? <p className="detail-restriction comment-badge comment-badge--pending">评论待审核，仅自己可见</p> : null}
                 {comment.accepted ? <p className="detail-restriction comment-badge comment-badge--accepted">已采纳</p> : null}
-                {comment.body ? <p className="comment-body">{comment.body}</p> : null}
+                {comment.body ? <CommentBody body={comment.body} pollOptions={isReplyList ? undefined : props.pollOptions} /> : null}
+                {comment.score && <CommentScore rating={comment.score} config={props.scoreConfig} />}
+                {comment.prediction && <p className="comment-poll">
+                  <span className="comment-poll__label"><Target size={14} aria-hidden="true" />竞猜选项</span>
+                  <span className="comment-poll__selection">{comment.prediction.label}</span>
+                </p>}
                 {comment.liveAttachments?.length ? <div className="post-attachments comment-attachments" aria-label="评论附件">
                   {comment.liveAttachments.map((file) => <LiveAttachment key={file.id} file={file} />)}
                 </div> : null}

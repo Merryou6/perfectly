@@ -116,6 +116,8 @@ function liveCommentWrite(data: LiveCommentWrite<CreateCommentInput | UpdateComm
     body: data.body ?? "",
     fileIds: data.fileIds ?? [],
     ...("parentId" in data && data.parentId !== null ? { parentId: data.parentId } : {}),
+    ...("score" in data && data.score ? { score: data.score } : {}),
+    ...("predictionOptionId" in data ? { predictionOptionId: data.predictionOptionId } : {}),
   };
 }
 

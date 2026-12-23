@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import type { CommunityDetail, CommunitySummary, ListPostsQuery, Post, PostTagOptions } from "@perfectly/contracts";
@@ -6,6 +7,7 @@ import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { PostResults } from "@/components/PostResults";
 import { TagChoices } from "@/components/PostTags";
+import { PollDeadlinePicker } from "@/components/special-posts/PollDeadlinePicker";
 import { communitiesApi, listAllCommunities, postExtensionsApi } from "@/services/api";
 import { backOrHome } from "@/services/navigation";
 import "./index.css";
@@ -127,19 +129,29 @@ function SearchForm() {
         </label>
         <label>
           <span className="field-label">社区</span>
-          <select className="text-input" value={filters.communityId} disabled={!directory}
-            onChange={(event) => chooseCommunity(Number(event.target.value))}>
-            <option value={0}>全部社区</option>
-            {directory?.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
-          </select>
+          <DropdownSelect
+            label="社区"
+            value={filters.communityId}
+            disabled={!directory}
+            options={[
+              { value: 0, label: "全部社区" },
+              ...(directory?.map(({ id, name }) => ({ value: id, label: name })) ?? []),
+            ]}
+            onChange={chooseCommunity}
+          />
         </label>
         <label>
           <span className="field-label">分区</span>
-          <select className="text-input" value={filters.sectionId} disabled={!options}
-            onChange={(event) => change({ sectionId: Number(event.target.value) })}>
-            <option value={0}>全部分区</option>
-            {options?.detail.sections.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
-          </select>
+          <DropdownSelect
+            label="分区"
+            value={filters.sectionId}
+            disabled={!options}
+            options={[
+              { value: 0, label: "全部分区" },
+              ...(options?.detail.sections.map(({ id, name }) => ({ value: id, label: name })) ?? []),
+            ]}
+            onChange={(nextValue) => change({ sectionId: nextValue })}
+          />
         </label>
         {directoryError ? (
           <div className="post-search-feedback">
@@ -147,16 +159,10 @@ function SearchForm() {
             <button type="button" className="text-button" onClick={() => setDirectoryAttempt(directoryAttempt + 1)}>重试社区列表</button>
           </div>
         ) : !directory ? <p className="post-search-feedback" role="status">正在加载社区列表</p> : null}
-        <label>
-          <span className="field-label">开始日期</span>
-          <input className="text-input" type="date" value={filters.dateFrom}
-            onChange={(event) => change({ dateFrom: event.target.value })} />
-        </label>
-        <label>
-          <span className="field-label">截止日期</span>
-          <input className="text-input" type="date" value={filters.dateTo}
-            onChange={(event) => change({ dateTo: event.target.value })} />
-        </label>
+        <PollDeadlinePicker label="开始日期" title="选择开始日期" hint="北京时间 · 可留空" mode="date"
+          value={filters.dateFrom} onChange={(dateFrom) => change({ dateFrom })} disabled={false} />
+        <PollDeadlinePicker label="截止日期" title="选择截止日期" hint="北京时间 · 可留空" mode="date"
+          value={filters.dateTo} onChange={(dateTo) => change({ dateTo })} disabled={false} />
         <p className="post-search-hint">按北京时间筛选，包含起止日期。</p>
         <fieldset className="post-search-tags">
           <legend className="field-label">标签</legend>

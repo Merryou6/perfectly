@@ -287,6 +287,10 @@ model Comment {
   authorId    Int                 @map("author_id")
   parentId    Int?                @map("parent_id")
   body        String              @db.Text
+  scoreTargetId Int?              @map("score_target_id")
+  scoreValue    Int?              @map("score_value")
+  predictionOptionId    Int?      @map("prediction_option_id")
+  predictionOptionLabel String?   @map("prediction_option_label") @db.VarChar(100)
   status      PostStatus          @default(PUBLISHED)
   createdAt   DateTime            @default(now()) @map("created_at")
   updatedAt   DateTime            @updatedAt @map("updated_at")
@@ -299,6 +303,7 @@ model Comment {
   @@index([postId, status, createdAt])
   @@index([parentId])
   @@index([authorId])
+  @@index([postId, authorId, scoreTargetId], map: "comment_post_author_score_target_idx")
   @@map("comment")
 }
 
