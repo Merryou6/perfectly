@@ -63,6 +63,15 @@ model User {
   passwordHash           String                 @map("password_hash") @db.VarChar(100)
   displayName            String                 @map("display_name") @db.VarChar(32)
   avatarUrl              String?                @map("avatar_url") @db.VarChar(255)
+  coverUrl               String?                @map("cover_url") @db.VarChar(255)
+  bio                    String?                @db.VarChar(160)
+  interests              Json?
+  website                String?                @db.VarChar(255) @ignore
+  birthDate              DateTime?              @map("birth_date") @db.Date
+  gender                 MemberGender?
+  pinnedPostId           Int?                   @map("pinned_post_id")
+  pinnedPost             Post?                  @relation("MemberPinnedPost", fields: [pinnedPostId], references: [id], onDelete: SetNull)
+  profileImages          ProfileImage[]
   role                   UserRole               @default(USER)
   status                 UserStatus             @default(ACTIVE)
   createdAt              DateTime               @default(now()) @map("created_at")
@@ -88,6 +97,24 @@ model User {
 
   @@index([status], map: "users_status_idx")
   @@map("user")
+}
+
+model ProfileImage {
+  id       String @id @db.Char(36)
+  userId   Int    @map("user_id")
+  kind     String @db.VarChar(8)
+  mimeType String @map("mime_type") @db.VarChar(32)
+  content  Bytes  @db.LongBlob
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind], map: "profile_image_user_kind_key")
+  @@map("profile_image")
+}
+
+enum MemberGender {
+  FEMALE
+  MALE
+  OTHER
 }
 
 model AuthSession {
@@ -194,6 +221,7 @@ model Section {
 }
 
 model Post {
+  pinnedBy            User[]          @relation("MemberPinnedPost")
   id              Int              @id @default(autoincrement())
   communityId     Int              @map("community_id")
   sectionId       Int              @map("section_id")

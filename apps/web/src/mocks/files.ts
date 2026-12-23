@@ -120,7 +120,8 @@ function readableFile(context: MockContext) {
     }
     return file;
   }
-  const published = state.accounts.some(({ user }) => user.avatarFileId === id && user.status === "ACTIVE") ||
+  const published = state.accounts.some(({ user, profile }) =>
+    (user.avatarFileId === id || profile?.coverFileId === id) && user.status === "ACTIVE") ||
     state.posts.some((post) => post.status === "PUBLISHED" &&
       state.communities.some((community) => community.id === post.community.id && community.status === "NORMAL") &&
       post.attachments?.some(({ fileId }) => fileId === id)) ||

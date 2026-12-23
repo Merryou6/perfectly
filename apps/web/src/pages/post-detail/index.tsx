@@ -6,9 +6,8 @@ import { Avatar } from "@/components/Avatar";
 import { LiveAttachment } from "@/components/media/LivePostMedia";
 import { MediaAttachment } from "@/components/media/MediaAttachment";
 import { postsApi, postExtensionsApi, interactionsAvailable } from "@/services/api";
-import { backOrHome, confirmAction, openPublicProfile, useSignedInRoute } from "@/services/navigation";
-import { socialAvailable } from "@/services/social";
-import { customizationAvailable } from "@/services/customization";
+import { backOrHome, confirmAction, openMemberProfile, useSignedInRoute } from "@/services/navigation";
+import { customizationApi, customizationAvailable, visibleProfileFields } from "@/services/customization";
 import { ApiError } from "@/services/transport";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
@@ -20,6 +19,19 @@ import { fullDate } from "@/utils/date";
 import { postRestriction } from "@/utils/posts";
 import { PostInteractions } from "./PostInteractions";
 import "./index.css";
+
+function AuthorCommunityProfile({ communityId, userId }: { communityId: number; userId: number }) {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void customizationApi.profileCard(communityId, userId, controller.signal).then((profile) => {
+      if (!controller.signal.aborted) setAvailable(visibleProfileFields(profile).length > 0);
+    }, () => {});
+    return () => controller.abort();
+  }, [communityId, userId]);
+  return available ? <button type="button" className="secondary-button detail-author__card" onClick={() =>
+    void Taro.navigateTo({ url: `/pages/customization/index?communityId=${communityId}&userId=${userId}` })}>社区资料卡片</button> : null;
+}
 
 export default function PostDetailPage() {
   const { params } = useRouter();
@@ -193,13 +205,14 @@ function PostDetail({ id, token, own = false, showComments = false }: {
           <>
             <View className="detail-article">
               <View className="detail-author">
-                <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="medium" />
+                <button className="detail-author__avatar" type="button" aria-label={"查看 " + post.author.displayName + " 的个人主页"}
+                  onClick={() => openMemberProfile(post.author.id)}>
+                  <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="medium" />
+                </button>
                 <View className="detail-author__copy">
-                  {socialAvailable && user ? (
-                    <button type="button" className="text-button detail-author__name" onClick={() => openPublicProfile(post.author.id)}>
-                      {post.author.displayName}
-                    </button>
-                  ) : <Text className="detail-author__name">{post.author.displayName}</Text>}
+                  <button type="button" className="text-button detail-author__name" onClick={() => openMemberProfile(post.author.id)}>
+                    {post.author.displayName}
+                  </button>
                   <Text className="detail-author__meta">@{post.author.username}
                     <Text className="detail-date">{fullDate(post.createdAt)}</Text>
                     <Text className="detail-context">
@@ -209,8 +222,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
                     </Text>
                   </Text>
                 </View>
-                {customizationAvailable ? <button type="button" className="secondary-button detail-author__card" onClick={() =>
-                  void Taro.navigateTo({ url: `/pages/customization/index?communityId=${post.community.id}&userId=${post.author.id}` })}>社区资料卡片</button> : null}
+                {customizationAvailable ? <AuthorCommunityProfile key={post.id} communityId={post.community.id} userId={post.author.id} /> : null}
               </View>
               {post.title ? <h1 className="detail-title">{post.title}</h1> : null}
 

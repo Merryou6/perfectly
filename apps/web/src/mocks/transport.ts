@@ -1,5 +1,6 @@
 import type { Transport, TransportRequest, TransportResponse } from "../services/transport";
 import { authRoutes } from "./auth";
+import { memberProfileRoutes } from "./member-profile";
 import { cardRoutes } from "./cards";
 import { communityRoutes } from "./communities";
 import { communityAdminRoutes } from "./community-admin";
@@ -20,7 +21,7 @@ import type { ModerationScenario } from "./moderation-engine";
 import { MockError } from "./router";
 import { wait } from "./wait";
 
-const routes = [...authRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
+const routes = [...authRoutes, ...memberProfileRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
   ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes,
   ...channelRoutes, ...customizationRoutes, ...eventHookRoutes, ...statisticsRoutes];
 

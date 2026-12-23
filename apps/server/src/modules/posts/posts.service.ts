@@ -12,6 +12,7 @@ import { CreatePostDto } from "./dto/create-post.dto";
 import { ListPostsDto } from "./dto/list-posts.dto";
 import { UpdatePostDto } from "./dto/update-post.dto";
 import { parseSpecial, specialModerationText } from "./special-config";
+import { publicAuthorPosts } from "./public-author-posts";
 
 const visibleComments: Prisma.CommentWhereInput = {
   status: "PUBLISHED",
@@ -54,6 +55,7 @@ export class PostsService {
     const keyword = query.keyword?.trim();
     const where: Prisma.PostWhereInput = {
       status: "PUBLISHED", communityId: query.communityId, sectionId: query.sectionId,
+      ...(query.authorId === undefined ? {} : publicAuthorPosts(query.authorId)),
       createdAt: dateRange(query.from, query.to),
       OR: keyword ? [{ title: { contains: keyword } }, { body: { contains: keyword } }] : undefined,
       AND: [...new Set(query.tags)].map((tagId) => ({ tags: { some: { tagId } } })),

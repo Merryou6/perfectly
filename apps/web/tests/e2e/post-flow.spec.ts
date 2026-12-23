@@ -166,6 +166,7 @@ for (const width of [375, 768, 1440]) {
       await assertViewport(page, width);
       await detail.getByRole("button", { name: "返回" }).click();
       await page.getByRole("button", { name: /^个人中心，/ }).click();
+      await page.getByRole("button", { name: "账号设置" }).click();
       await page.getByRole("button", { name: "我的帖子" }).click();
       const mine = page.getByRole("region", { name: "本人帖子" });
       await assertViewport(page, width);

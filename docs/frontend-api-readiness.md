@@ -9,7 +9,9 @@
 | 浏览器续期 | `POST /auth/refresh` | `BrowserSessionInput → AuthSession` | 对应会话 Cookie | 已实现，校验 Cookie、账号和会话，签发新的访问令牌 | 模拟、真实 H5 |
 | 当前用户 | `GET /auth/me` | `— → User` | 已登录 | 已实现，`AuthService.getProfile` 查询有效用户，`JwtAuthGuard` 检查会话 | 模拟 · 待联调 |
 | 退出 | `POST /auth/logout` | `BrowserSessionInput? → null` | Bearer 令牌或对应会话 Cookie | 已实现，撤销当前会话 | 模拟、真实 H5 |
-| 修改资料 | `PATCH /users/me` | `UpdateProfileInput → User` | 已登录 | 已实现，`UserService.updateProfile` 更新本人资料，`UpdateProfileDto` 只允许昵称和头像地址 | FE-02 个人中心、导航和帖子作者资料通过模拟验收 · 待联调 |
+| 基础资料兼容接口 | `PATCH /users/me` | `UpdateProfileInput → User` | 已登录 | `UserService.updateProfile` 支持昵称和历史头像地址 | 新编辑页走下列主页接口 |
+| 公开主页、编辑、置顶 | `GET /users/:id/profile`、`GET/PATCH /users/me/profile`、`PATCH /users/me/profile/pin` | `PublicMemberProfile / OwnMemberProfile`；编辑提交 `EditMemberProfileInput` 和两张可选图片，置顶提交 `ProfilePinInput` | 访客可读公开资料，仅本人可读完整出生日期和保存 | `MemberProfileService` 校验生日和性别，账号 ID 只读，置顶校验帖子归属与公开状态 | 真实 H5、模拟 |
+| 主页帖子与图片 | `GET /posts?authorId=:id`、`GET /users/profile-images/:id` | `PageResult<Post>`、图片字节 | 公开 | 查询作者公开帖子及活跃账号所用图片，头像地址沿用公开用户摘要 | 真实 H5、模拟 |
 | 修改密码 | `PATCH /users/me/password` | `ChangePasswordInput → AuthSession` | 已登录 | 已实现，`AuthService.changePassword` 更新密码并撤销旧会话 | FE-02 新会话替换和旧令牌失效通过模拟验收 · 待联调 |
 | 社区列表 | `GET /communities` | `PaginationQuery → PageResult<CommunitySummary>` | 公开 | 已实现，`CommunityService.list` 查询正常社区及计数 | 模拟 · 待联调 |
 | 社区与分区 | `GET /communities/:id` | 路径 ID → `CommunityDetail` | 公开 | 已实现，`CommunityService.get` 查询正常社区与启用分区 | 模拟 · 待联调 |
@@ -27,7 +29,7 @@
 | 发布卡片 | `POST /communities/:id/pages/:pageKey/publish` | `PublishPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.publish` 校验并生成发布版本 | 模拟 · 待联调 |
 | 回滚卡片 | `POST /communities/:id/pages/:pageKey/rollback` | `RollbackPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.rollback` 读取历史版本并生成新版本 | 模拟 · 待联调 |
 | 文件上传配置、写入与读取 | `GET /files/upload-policy`、`POST /files`、`GET /files/:id`、`GET /files/:id/content` | `UploadPolicy / UploadResult / FileSummary / 媒体字节` | 上传需登录，读取按文件引用范围 | FE-04 仅模拟，后端待实现 | 模拟 · 待后端 |
-| 文件头像、帖子附件 | `PATCH /users/me`、`POST /posts`、`PATCH /posts/:id` | `avatarFileId`、`PostAttachmentInput[]` | 本人文件或可保留的旧引用 | 现有头像地址与文字操作已实现，新增字段仅模拟 | 模拟 · 待后端 |
+| FE-04 历史模拟文件头像及附件 | `PATCH /users/me`、`POST /posts`、`PATCH /posts/:id` | `avatarFileId`、`PostAttachmentInput[]` | 本人文件或可保留的旧引用 | 模拟原协议。真实头像由主页编辑接口上传，真实附件见 API 文档 | 模拟 |
 | 组合检索 | `GET /posts` | `ListPostsQuery → PageResult<Post>` | 公开 | 已有 `ListPostsDto` 只支持社区、分区和分页，关键词、日期与标签仅模拟 | 模拟 · 待后端 |
 | 本人帖子和详情 | `GET /posts/mine`、`GET /posts/mine/:id` | `PaginationQuery → PageResult<Post>`、路径 ID → `Post` | 已登录，仅本人 | `PostsController` 无本人查询路由 | 模拟 · 待后端 |
 | 标签选择与写入 | `GET /communities/:id/tags`、`POST /posts`、`PATCH /posts/:id` | `PostTagOptions`、`tagIds`、`Post.tags` | 标签公开，关联需发帖或编辑权限 | 未提供标签查询与关联处理 | 模拟 · 待后端 |
@@ -37,7 +39,7 @@
 | 同社区评论图片 | `GET /files/upload-policy?purpose=COMMENT`、`POST /files`、`GET /files/:id/content` | `UploadPolicy / UploadResult / 媒体字节`，上传表单含 `communityId` | 本人上传，公开引用可读，限制社区与就绪状态 | 文件服务及评论附件关系均待实现 | 模拟 · 待后端 |
 | 普通帖子评分 | `POST /posts/:id/rating` | `SubmitPostRatingInput → PostRatingState` | 登录且响应允许评分 | 无评分路由或评分数据模型 | 模拟 · 待后端 |
 
-FE-04 使用模拟文件策略、二进制存储和视频状态。当前真实模式保留文字发帖和头像地址编辑，文件入口随真实协议接入。下载地址解析、文字频道和语音信令分别在 FE-16、FE-17 和 FE-22 登记。未注册的模拟请求会直接报错。
+FE-04 历史验收使用模拟文件策略、二进制存储和视频状态。真实文件流程以 API 文档和联调状态为准。未注册的模拟请求会直接报错。
 
 可在模拟 H5 选择 `apps/web/tests/fixtures` 中的 PNG 和 WebM。上传后的实际字节保存在当前模拟会话标识对应的 IndexedDB 中，刷新后可以从帖子和头像读回。重置模拟数据时移除该标识下的上传内容。可对 `POST /files` 注入 `media: { processingError: "样本无法转码" }`、`media: { availability: "QUARANTINED" }` 或 `media: { contentError: 410 }` 复现失败。模拟只改变视频状态，浏览器解码原始上传文件并从中提取封面。
 
@@ -73,7 +75,7 @@ FE-09 的 `/management/moderation`、社区审核策略、平台及社区词条�
 
 模拟会话和业务数据存于当前标签页的 `sessionStorage`。刷新可读回写入结果，在浏览器控制台执行 `await window.perfectlyMock.reset()` 可恢复初始数据并退出模拟账号。单次请求场景可通过 `await window.perfectlyMock.enqueue({ method: "GET", path: "/posts", delayMs: 500, failure: { status: 503, message: "列表暂不可用" } })` 注入。路径带查询串时按完整路径匹配。场景也支持 `failure: "network"` 或 `"timeout"`，只填 `delayMs` 可检查加载、响应乱序以及请求返回前的权限变化。
 
-模拟 H5 支持通过 `localhost`、`127.0.0.1` 或开发服务器输出的局域网 HTTP 地址访问。模拟账号保存 SHA-256 摘要，旧标签页中的明文模拟密码在首次读取时迁移为同一摘要格式。注册表单仅提交用户名和密码，昵称默认取用户名。个人中心支持 HTTP(S) 和站内头像地址，也可选择并上传头像图片后保存资料。图片加载失败时显示昵称首字。
+模拟 H5 支持通过 `localhost`、`127.0.0.1` 或开发服务器输出的局域网 HTTP 地址访问。模拟账号保存 SHA-256 摘要，旧标签页中的明文模拟密码在首次读取时迁移为同一摘要格式。注册表单仅提交用户名和密码，昵称默认取用户名。本人从公开主页进入「编辑主页」上传并裁剪头像和封面。头像读取失败时显示昵称首字，旧链接头像仍可读。
 
 ## FE-10 主题与卡片
 

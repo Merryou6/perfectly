@@ -163,10 +163,10 @@ async function signIn(page, user, secret) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage(); page.setDefaultTimeout(15_000);
     const session = await signIn(page, username, changedPass);
-    await route(page, "/pages/profile/index");
+    await route(page, "/pages/profile-edit/index");
     await page.getByLabel("昵称", { exact: true }).fill("浏览器资料 " + id);
     await page.getByRole("button", { name: "保存资料", exact: true }).click();
-    await expect(page.getByRole("region", { name: "当前账号" }).getByText("浏览器资料 " + id, { exact: true })).toBeVisible();
+    await expect.poll(async () => (await request("users/" + user.id + "/profile")).displayName).toBe("浏览器资料 " + id);
     await route(page, `/pages/feed/index?communityId=${c.id}&sectionId=${section.id}`);
     await expect(page.getByRole("heading", { name: release + " / " + sectionLabel, exact: true })).toBeVisible();
     await expect(page.getByText(guideline, { exact: true })).toBeVisible();

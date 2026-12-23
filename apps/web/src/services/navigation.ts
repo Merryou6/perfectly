@@ -6,6 +6,8 @@ import { useAuthStore } from "../store/auth";
 export const HOME_PATH = "/pages/feed/index";
 const LOGIN_PATH = "/pages/login/index";
 export const PROFILE_PATH = "/pages/profile/index";
+export const MEMBER_PROFILE_PATH = "/pages/member-profile/index";
+export const EDIT_PROFILE_PATH = "/pages/profile-edit/index";
 export const MY_POSTS_PATH = "/pages/my-posts/index";
 export const MY_COMMENTS_PATH = "/pages/my-comments/index";
 export const SEARCH_PATH = "/pages/search/index";
@@ -15,6 +17,7 @@ const returnParams: Record<string, readonly string[]> = {
   "/pages/community-admin/index": ["communityId", "tab"],
   [PLATFORM_MANAGEMENT_PATH]: [],
   [PROFILE_PATH]: [],
+  [EDIT_PROFILE_PATH]: [],
   [MY_POSTS_PATH]: [],
   [MY_COMMENTS_PATH]: [],
   [SOCIAL_PATH]: ["tab", "userId"],
@@ -26,6 +29,14 @@ const returnParams: Record<string, readonly string[]> = {
 
 export function openPublicProfile(userId: number) {
   void Taro.navigateTo({ url: `${SOCIAL_PATH}?userId=${userId}` });
+}
+
+export function memberProfilePath(userId: number) {
+  return MEMBER_PROFILE_PATH + "?userId=" + userId;
+}
+
+export function openMemberProfile(userId: number) {
+  void Taro.navigateTo({ url: memberProfilePath(userId) });
 }
 
 export function openLogin() {

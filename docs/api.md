@@ -15,7 +15,14 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `POST /auth/logout` | 使用 Bearer 令牌，或提交 `{sessionId}` 并携带对应的浏览器会话 Cookie；撤销会话并移除对应 Cookie |
 | `GET /users/:id`、`GET /users/search?keyword=...` | 公开个人资料及登录后的用户名或昵称搜索，仅返回公开字段 |
 | `PATCH /users/me` | 本人，提交 `{displayName?, avatarUrl?}`。头像地址可置空 |
+| `GET /users/:id/profile` | 公开主页，返回用户 ID、头像、用户名、昵称、简介、兴趣、生日月日 `birthday`、性别、封面和当前可公开的置顶帖 ID。停用账号不可读 |
+| `GET /users/me/profile` | 本人读取编辑资料，在公开字段之外返回完整出生日期 `birthDate` |
+| `PATCH /users/me/profile` | 本人提交 `multipart/form-data`。`profile` 为 JSON 文本，含 `displayName`、`bio`、`interests`，并可选填 `birthDate`、`gender`、`removeAvatar`、`removeCover`。图片字段为 `avatar`、`cover`，文字资料与图片一起保存，返回本人资料 |
+| `PATCH /users/me/profile/pin` | 本人提交 `{postId}` 置顶自己的一篇已发布帖子，`null` 取消置顶。主页不返回已不可公开的置顶帖 |
+| `GET /users/profile-images/:id` | 读取活跃账号当前使用的头像或封面图片 |
 | `PATCH /users/me/password` | 本人，提交 `{oldPassword, newPassword}` |
+
+个人主页的简介最多 160 字，兴趣最多 5 项，每项最多 16 字。生日使用 `YYYY-MM-DD`，不得晚于当前日期，公开响应只返回 `MM-DD`。性别可填 `FEMALE`、`MALE` 或 `OTHER`，生日和性别均可用 `null` 清空。用户 ID 由服务器注册时分配，资料接口禁止修改。头像、封面接受 JPEG、PNG、WebP，每张不超过 5 MiB。原有资料接口可继续保存链接头像，主页和作者信息兼容已有链接。
 
 登录、注册和改密返回 `{ token, expiresIn, user }`。`user.role` 保存平台角色，`user.moderationRole` 和 `user.communityIds` 提供审核菜单所需的管理身份和作用域。退出撤销当前会话，改密撤销全部旧会话并签发新会话。同一账号连续登录失败 5 次后锁定 15 分钟。密码要求至少 8 字符，UTF-8 编码至多 72 字节，至少包含两类字母、数字或符号。
 
@@ -45,7 +52,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 | 方法和路径 | 权限与参数 |
 | --- | --- |
-| `GET /posts` | 公开，支持 `communityId`、`sectionId`、`keyword`、`tags=1,2`、`from`、`to`。条件取交集，关键词匹配标题或正文 |
+| `GET /posts` | 公开，支持 `communityId`、`sectionId`、`authorId`、`keyword`、`tags=1,2`、`from`、`to`。条件取交集，关键词匹配标题或正文 |
 | `GET /posts/:id` | 公开，仅展示已发布内容 |
 | `GET /posts/mine`、`GET /posts/mine/:id` | 作者查看自己的公开、待审和隐藏帖子 |
 | `POST /posts` | 登录，提交 `{communityId, sectionId, title?, body?, tagIds?, fileIds?, commentsEnabled?, ratingEnabled?, postType?, special?}` |

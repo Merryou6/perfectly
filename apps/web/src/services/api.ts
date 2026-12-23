@@ -60,12 +60,14 @@ type PublishData<T> = T & { fileIds?: string[] };
 function postRequest(options: Parameters<typeof request<Post>>[0]) {
   return __MOCK_MODE__ ? request<Post>(options) : request<LivePost>(options).then(fromLivePost);
 }
-function postPage(path: string, auth = false) {
-  return __MOCK_MODE__ ? request<PageResult<Post>>({ path, auth })
-    : request<PageResult<LivePost>>({ path, auth }).then((result) => ({ ...result, items: result.items.map(fromLivePost) }));
+function postPage(path: string, auth = false, signal?: AbortSignal) {
+  return __MOCK_MODE__ ? request<PageResult<Post>>({ path, auth, signal })
+    : request<PageResult<LivePost>>({ path, auth, signal }).then((result) => ({ ...result, items: result.items.map(fromLivePost) }));
 }
 
 export const postsApi = {
+  author: (authorId: number, query: PaginationQuery, signal?: AbortSignal) =>
+    postPage("/posts" + queryString({ ...query, authorId }), false, signal),
   list: (query: Pick<ListPostsQuery, "page" | "pageSize" | "communityId" | "sectionId"> = {}) =>
     postPage(`/posts${queryString(query)}`),
   get: (id: number, signal?: AbortSignal) => postRequest({ path: `/posts/${id}`, auth: true, signal }),

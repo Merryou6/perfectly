@@ -364,6 +364,13 @@ export default function FeedPage() {
                               </span>
                             </button>
                           ) : null}
+                          {customizationAvailable && membership.viewer?.membership?.status === "APPROVED" ? (
+                            <button type="button" className="secondary-button community-tool" onClick={() =>
+                              void Taro.navigateTo({ url: `/pages/customization/index?communityId=${community.id}&mine=1` })}>
+                              <span className="community-tool__icon" aria-hidden="true"><Users size={15} /></span>
+                              <span className="community-tool__copy"><span className="community-tool__title">我的社区资料</span></span>
+                            </button>
+                          ) : null}
                           {(pageKey === "announcements" || !__MOCK_MODE__ || feed.announcementsAvailable) ? (
                             <button type="button" className="secondary-button community-tool" onClick={() =>
                               void Taro.navigateTo({

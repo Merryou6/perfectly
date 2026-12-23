@@ -1,4 +1,5 @@
 import { chooseDropdown } from "../dropdown.cjs";
+import { chooseDate } from "../date-picker.cjs";
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import type { MockScenario } from "../../src/mocks/transport";
@@ -202,7 +203,8 @@ for (const width of widths) {
       const profileLink = page.getByRole("button", { name: /^个人中心，/ });
       const logout = page.getByRole("button", { name: "退出登录", exact: true });
       const nickname = page.getByLabel("昵称", { exact: true });
-      const avatar = page.getByLabel("头像地址", { exact: true });
+      const birthday = page.getByRole("button", { name: /^生日 / });
+      const gender = page.getByRole("combobox", { name: "性别", exact: true });
       const save = page.getByRole("button", { name: "保存资料", exact: true });
       const oldPassword = page.getByLabel("原密码", { exact: true });
       const newPassword = page.getByLabel("新密码", { exact: true });
@@ -210,12 +212,7 @@ for (const width of widths) {
       const sessionKey = "perfectly_mock_session";
       const testPassword = "demo12345";
       const replacementPassword = "changed12345";
-      const avatarUrl = "/fe02-avatar.svg";
-      const displayName = `新的作者昵称 ${width}`;
-      await page.route(`**${avatarUrl}`, (route) => route.fulfill({
-        contentType: "image/svg+xml",
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="teal"/></svg>',
-      }));
+      const displayName = "新的作者昵称 " + width;
 
       await page.getByRole("button", { name: "登录", exact: true }).click();
       await page.getByRole("button", { name: "注册", exact: true }).click();
@@ -265,31 +262,32 @@ for (const width of widths) {
       await page.getByRole("button", { name: "登录", exact: true }).click();
       await signIn(page, "demo");
       await profileLink.click();
-      await expect(page.getByRole("heading", { name: "个人中心" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "林晚", exact: true })).toBeVisible();
       await assertViewport(page, width);
       await expect(page.getByText("@demo", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "编辑主页" }).click();
       await expect(page.getByLabel(/角色|账号状态|用户名/)).toHaveCount(0);
-      await expect(save).toBeDisabled();
-
+      await expect(page.getByLabel("外部链接", { exact: true })).toHaveCount(0);
+      await expect(page.locator(".profile-editor__account-id")).toContainText("用户ID");
+      await expect(page.getByLabel("用户ID", { exact: true })).toHaveCount(0);
       await nickname.fill(" ");
       await save.click();
-      await expect(page.getByRole("alert")).toContainText("昵称长度");
+      await expect(page.getByRole("alert")).toContainText("昵称需要");
       await nickname.fill(displayName);
-      await avatar.fill("invalid avatar");
-      await save.click();
-      await expect(page.getByRole("alert")).toContainText("HTTP 或 HTTPS");
-      await avatar.fill(avatarUrl);
-      await fault(page, { method: "PATCH", path: "/users/me", delayMs: 450, failure: "network" });
+      await chooseDate(page, "生日", "2000-02-29");
+      await chooseDropdown(gender, "OTHER");
+      await fault(page, { method: "PATCH", path: "/users/me/profile", delayMs: 450, failure: "network" });
       await save.click();
       await expect(nickname).toBeDisabled();
-      await expect(updatePassword).toBeDisabled();
       await expect(page.getByRole("alert")).toHaveText("网络请求失败，请稍后重试");
       await expect(nickname).toHaveValue(displayName);
-      await expect(avatar).toHaveValue(avatarUrl);
+      await expect(birthday).toHaveText("2000年2月29日");
       await save.click();
-      await expect(page.locator(".profile-identity strong")).toHaveText(displayName);
-      await expect(page.locator(".profile-identity img")).toHaveAttribute("src", avatarUrl);
-      await expect.poll(() => page.locator(".profile-identity img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(32);
+      await expect(page.getByRole("heading", { name: displayName, exact: true })).toBeVisible();
+      await expect(page.getByText("生日 2月29日", { exact: true })).toBeVisible();
+      await expect(page.getByText("性别 其他", { exact: true })).toBeVisible();
+      await expect(page.getByText("2000-02-29", { exact: true })).toHaveCount(0);
+      await page.getByRole("button", { name: "账号设置" }).click();
 
       await oldPassword.fill(testPassword);
       await newPassword.fill("lowercase");
@@ -321,24 +319,18 @@ for (const width of widths) {
       await signIn(page, "demo", testPassword);
       await expect(page.getByRole("alert")).toHaveText("用户名或密码错误");
       await signIn(page, "demo", replacementPassword);
-      await expect(nickname).toHaveValue(displayName);
-      await expect(avatar).toHaveValue(avatarUrl);
-      await page.getByRole("button", { name: "返回", exact: true }).click();
-      await expect(profileLink).toHaveAccessibleName(`个人中心，${displayName}`);
-      await expect(profileLink.locator("img")).toHaveAttribute("src", avatarUrl);
+      await expect(page.getByRole("region", { name: "当前账号" })).toContainText(displayName);
+      await page.goto("/");
+      await expect(profileLink).toHaveAccessibleName("个人中心，" + displayName);
       const post = page.locator(".post-card").filter({ hasText: "城市漫游记录 25" });
       await expect(post.locator(".post-card__name")).toHaveText(displayName);
-      await expect(post.locator("img")).toHaveAttribute("src", avatarUrl);
       await post.click();
       await expect(page.locator(".detail-author__name")).toHaveText(displayName);
-      await expect(page.locator(".detail-author img")).toHaveAttribute("src", avatarUrl);
-
-      await page.getByRole("button", { name: "返回", exact: true }).click();
-      await profileLink.click();
-      await avatar.fill("");
-      await save.click();
-      await expect(page.locator(".profile-identity img")).toHaveCount(0);
+      await page.locator(".detail-author__avatar").click();
+      await expect(page.getByRole("heading", { name: displayName, exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "账号设置" }).click();
       await page.locator(".profile-identity").getByRole("button", { name: "退出登录" }).click();
+      await page.goto("/");
       await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
       await page.goto("/#/pages/profile/index");
       await expect(login).toBeVisible();
@@ -525,7 +517,7 @@ test("protected routes restore after a retry and only return to registered pages
     return sessionStorage.getItem("perfectly_mock_session");
   });
   await page.reload();
-  await expect(page.getByLabel("昵称")).toHaveValue("林晚");
+  await expect(page.getByRole("region", { name: "当前账号" })).toContainText("林晚");
   expect(await page.evaluate(() => sessionStorage.getItem("perfectly_mock_data_v1"))).not.toContain("demo12345");
   expect(await page.evaluate(() => sessionStorage.getItem("perfectly_mock_session"))).toBe(legacyStorage);
 
@@ -549,7 +541,7 @@ test("protected routes restore after a retry and only return to registered pages
   await expect(page.getByText("暂时无法恢复登录状态")).toBeVisible();
   await expect(login).toHaveCount(0);
   await page.getByRole("button", { name: "重试" }).click();
-  await expect(page.getByLabel("昵称")).toHaveValue("林晚");
+  await expect(page.getByRole("region", { name: "当前账号" })).toContainText("林晚");
   await page.getByRole("button", { name: "退出登录" }).click();
   await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
   await page.goto("/#/pages/login/index?returnTo=https%3A%2F%2Fexample.invalid");

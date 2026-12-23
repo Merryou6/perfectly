@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Taro from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
 import { Bell, LogIn, LogOut, PenLine, Plus, Search, Shield } from "lucide-react";
-import { HOME_PATH, openLogin, PLATFORM_MANAGEMENT_PATH, PROFILE_PATH, SEARCH_PATH, SOCIAL_PATH } from "@/services/navigation";
+import { HOME_PATH, openLogin, openMemberProfile, PLATFORM_MANAGEMENT_PATH, SEARCH_PATH, SOCIAL_PATH } from "@/services/navigation";
 import { managementAvailable } from "@/services/management";
 import { socialApi, socialAvailable } from "@/services/social";
 import { useAuthStore } from "@/store/auth";
@@ -113,7 +113,7 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
                 <button
                   type="button"
                   className="app-header__profile"
-                  onClick={() => void Taro.navigateTo({ url: PROFILE_PATH })}
+                  onClick={() => openMemberProfile(user.id)}
                   disabled={signingOut}
                   aria-label={`个人中心，${user.displayName}`}
                 >

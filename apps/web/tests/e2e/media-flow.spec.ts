@@ -178,15 +178,20 @@ for (const width of [375, 768, 1440]) {
 test("avatar upload and isolated media failures", async ({ page }) => {
   await signIn(page);
   await page.getByRole("button", { name: /^个人中心，/ }).click();
-  await expect(page.getByLabel("选择头像图片")).toBeEnabled();
-  await page.getByLabel("选择头像图片").setInputFiles(image);
-  await expect(page.getByRole("list", { name: "头像上传" }).getByText("已上传")).toBeVisible();
+  await page.getByRole("button", { name: "编辑主页" }).click();
+  await page.getByLabel("上传头像", { exact: true }).setInputFiles(image);
+  await page.getByRole("button", { name: "应用裁剪" }).click();
+  await page.getByLabel("上传封面", { exact: true }).setInputFiles(image);
+  await page.getByRole("button", { name: "应用裁剪" }).click();
   await page.getByRole("button", { name: "保存资料", exact: true }).click();
-  await expect(page.locator(".profile-identity img")).toHaveAttribute("src", /^blob:/);
-  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(page.locator(".member-hero__avatar img")).toHaveAttribute("src", /^blob:/);
+  await expect(page.locator(".member-hero__cover img")).toHaveAttribute("src", /^blob:/);
+  await page.reload();
+  await expect(page.locator(".member-hero__cover img")).toHaveAttribute("src", /^blob:/);
+  await page.goto("/");
   await expect(page.locator(".app-header__profile img")).toHaveAttribute("src", /^blob:/);
   await page.reload();
-  await expect.poll(() => page.locator(".app-header__profile img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(160);
+  await expect.poll(() => page.locator(".app-header__profile img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(100);
 
   await page.locator(".compose-prompt").click();
   const picker = page.getByLabel("图片", { exact: true });

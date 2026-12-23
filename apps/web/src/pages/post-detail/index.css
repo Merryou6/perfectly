@@ -180,6 +180,8 @@
   min-width: 0;
 }
 
+.detail-author__avatar { display: block; flex: none; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+
 .detail-author__name {
   color: var(--label);
   font-size: 15px;

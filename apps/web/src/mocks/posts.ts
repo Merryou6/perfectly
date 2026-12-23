@@ -8,7 +8,7 @@ import { authorNotice, evaluateSubmission, recordSubmission } from "./moderation
 import { canSubmitAttachment } from "../utils/attachments";
 import {
   activeSectionOf, archivedPostSection, body, canManage, communityById, dateFilter, inputText, membershipOf, MockError, paginate,
-  optionalViewer, positiveInt, publicPost, sessionAccount, type MockContext, type MockRoute,
+  isPublicPost, optionalViewer, positiveInt, publicPost, sessionAccount, type MockContext, type MockRoute,
 } from "./router";
 import { dispatchHook } from "./event-hooks";
 
@@ -132,6 +132,7 @@ function moderationText(title: string | null, text: string, special?: SpecialPos
 export const postRoutes: MockRoute[] = [
   ["GET", /^\/communities\/(\d+)\/tags$/, ({ state, params }) => postTagOptions(state, positiveInt(params[1]))],
   ["GET", /^\/posts$/, ({ state, query }) => {
+    const authorId = query.has("authorId") ? positiveInt(query.get("authorId")) : null;
     const communityId = query.has("communityId") ? positiveInt(query.get("communityId")) : null;
     const sectionId = query.has("sectionId") ? positiveInt(query.get("sectionId")) : null;
     if (communityId !== null) communityById(state, communityId);
@@ -147,7 +148,8 @@ export const postRoutes: MockRoute[] = [
     const inRange = dateFilter(query);
     return postPage(state, state.posts.filter((post) =>
       post.status === "PUBLISHED" &&
-      activeSectionOf(state, post.community.id, post.section.id) &&
+      (authorId === null ? activeSectionOf(state, post.community.id, post.section.id) :
+        post.author.id === authorId && isPublicPost(state, post) && state.accounts.some(({ user }) => user.id === authorId && user.status === "ACTIVE")) &&
       (communityId === null || post.community.id === communityId) &&
       (sectionId === null || post.section.id === sectionId) &&
       (!keyword || post.title?.toLowerCase().includes(keyword) || post.body.toLowerCase().includes(keyword)) &&

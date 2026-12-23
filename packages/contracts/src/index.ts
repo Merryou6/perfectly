@@ -94,6 +94,36 @@ export interface UpdateProfileInput {
   avatarFileId?: number | null;
 }
 
+export type MemberGender = "FEMALE" | "MALE" | "OTHER";
+
+export interface PublicMemberProfile extends UserSummary {
+  bio: string | null;
+  interests: string[];
+  birthday: string | null;
+  gender: MemberGender | null;
+  coverUrl: string | null;
+  coverFileId?: number | null;
+  pinnedPostId: number | null;
+}
+
+export interface OwnMemberProfile extends PublicMemberProfile {
+  birthDate: string | null;
+}
+
+export interface EditMemberProfileInput {
+  displayName: string;
+  bio: string;
+  interests: string[];
+  birthDate?: string | null;
+  gender?: MemberGender | null;
+  removeAvatar?: boolean;
+  removeCover?: boolean;
+}
+
+export interface ProfilePinInput {
+  postId: number | null;
+}
+
 export interface ChangePasswordInput {
   oldPassword: string;
   newPassword: string;
@@ -344,6 +374,7 @@ export interface UpdatePostInput {
 }
 
 export interface ListPostsQuery extends PaginationQuery {
+  authorId?: number;
   communityId?: number;
   sectionId?: number;
   keyword?: string;

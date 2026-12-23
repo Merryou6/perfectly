@@ -132,6 +132,25 @@
   font-variant-numeric: tabular-nums;
 }
 
+.poll-deadline__period, .poll-deadline__period label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.poll-deadline__period input {
+  width: 58px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border: 1px solid var(--sep-strong);
+  border-radius: var(--r-field);
+  background: var(--bg-elevated);
+  color: var(--label);
+  text-align: center;
+  font: inherit;
+}
+
 .poll-deadline__icon,
 .poll-deadline__day {
   display: grid;

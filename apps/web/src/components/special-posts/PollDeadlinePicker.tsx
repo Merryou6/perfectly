@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { fullDate } from "@/utils/date";
+import { DropdownSelect } from "../DropdownSelect";
 
 const weekdays = ["一", "二", "三", "四", "五", "六", "日"];
 const dayOffsets: Record<string, number | undefined> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
@@ -17,7 +18,7 @@ function shiftDays(date: Date, days: number) {
 
 export function PollDeadlinePicker({ value, onChange, disabled, label = "截止时间", title = "投票截止时间",
   hint = "本地时间 · 可留空", mode = "datetime", allowClear = true, futureOnly = false, required = false,
-  minDate, maxDate }: {
+  minDate, maxDate, showYearMonth = false }: {
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
@@ -30,6 +31,7 @@ export function PollDeadlinePicker({ value, onChange, disabled, label = "截止�
   required?: boolean;
   minDate?: string;
   maxDate?: string;
+  showYearMonth?: boolean;
 }) {
   const hintId = useId();
   const dialogId = useId();
@@ -43,6 +45,7 @@ export function PollDeadlinePicker({ value, onChange, disabled, label = "截止�
   const [hour, setHour] = useState("");
   const [minute, setMinute] = useState("");
   const [error, setError] = useState("");
+  const [yearInput, setYearInput] = useState<string>();
 
   useLayoutEffect(() => {
     if (focusDay.current) cursorButton.current?.focus({ preventScroll: true });
@@ -51,6 +54,9 @@ export function PollDeadlinePicker({ value, onChange, disabled, label = "截止�
 
   const today = shiftDays(new Date(), 0);
   const month = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  const minKey = futureOnly ? [minDate, dateKey(today)].filter(Boolean).sort().at(-1) : minDate;
+  const minMonth = minKey?.slice(0, 7);
+  const maxMonth = maxDate?.slice(0, 7);
   const firstDay = shiftDays(month, -((month.getDay() + 6) % 7));
   const entries = Array.from({ length: 42 }, (_, index) => shiftDays(firstDay, index));
   const displayedValue = value && Number.isFinite(parseValue(value).getTime())
@@ -64,10 +70,15 @@ export function PollDeadlinePicker({ value, onChange, disabled, label = "截止�
 
   function show() {
     const now = Date.now();
-    const initial = parseValue(value);
+    let initial = parseValue(value);
     if (!Number.isFinite(initial.getTime()) || (futureOnly && initial.getTime() <= now)) {
       initial.setTime(now);
-      initial.setMinutes(60, 0, 0);
+      if (mode === "datetime") initial.setMinutes(60, 0, 0);
+    }
+    if (showYearMonth) {
+      const key = dateKey(initial);
+      if (minKey && key < minKey) initial = parseValue(minKey);
+      else if (maxDate && key > maxDate) initial = parseValue(maxDate);
     }
     const initialDay = shiftDays(initial, 0);
     setDay(initialDay);
@@ -75,6 +86,7 @@ export function PollDeadlinePicker({ value, onChange, disabled, label = "截止�
     setHour(mode === "datetime" ? twoDigits(initial.getHours()) : "");
     setMinute(mode === "datetime" ? twoDigits(initial.getMinutes()) : "");
     setError("");
+    setYearInput(undefined);
     focusDay.current = true;
     dialog.current?.showModal();
     setOpen(true);
@@ -86,7 +98,23 @@ export function PollDeadlinePicker({ value, onChange, disabled, label = "截止�
 
   function changeMonth(offset: number) {
     const next = new Date(month.getFullYear(), month.getMonth() + offset, 1);
+    setYearInput(undefined);
     setCursor(futureOnly && next < today ? today : next);
+  }
+
+  function monthDisabled(date: Date) {
+    const key = dateKey(date).slice(0, 7);
+    return Boolean((minMonth && key < minMonth) || (maxMonth && key > maxMonth));
+  }
+
+  function changeYear(value: string) {
+    setYearInput(value);
+    if (value.length !== 4 || Number(value) < 1000) return;
+    const requested = new Date(Number(value), month.getMonth(), 1);
+    const requestedMonth = dateKey(requested).slice(0, 7);
+    const boundary = minMonth && requestedMonth < minMonth ? minMonth : maxMonth && requestedMonth > maxMonth ? maxMonth : undefined;
+    if (boundary && boundary.slice(0, 4) !== value) return;
+    setCursor(boundary ? parseValue(boundary + "-01") : requested);
   }
 
   function moveDay(event: KeyboardEvent<HTMLButtonElement>) {
@@ -126,7 +154,6 @@ export function PollDeadlinePicker({ value, onChange, disabled, label = "截止�
 
   const cursorKey = dateKey(cursor);
   const selectedKey = dateKey(day);
-  const minKey = futureOnly ? [minDate, dateKey(today)].filter(Boolean).sort().at(-1) : minDate;
   function dayDisabled(entry: Date) {
     const key = dateKey(entry);
     return Boolean((minKey && key < minKey) || (maxDate && key > maxDate));
@@ -152,11 +179,23 @@ export function PollDeadlinePicker({ value, onChange, disabled, label = "截止�
           </button>
         </header>
         <div className="poll-deadline__month">
-          <button type="button" className="poll-deadline__icon" aria-label="上个月" disabled={futureOnly && month <= today} onClick={() => changeMonth(-1)}>
+          <button type="button" className="poll-deadline__icon" aria-label="上个月"
+            disabled={(futureOnly && month <= today) || (showYearMonth && monthDisabled(new Date(month.getFullYear(), month.getMonth() - 1, 1)))}
+            onClick={() => changeMonth(-1)}>
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
-          <span aria-live="polite">{month.getFullYear()}年{month.getMonth() + 1}月</span>
-          <button type="button" className="poll-deadline__icon" aria-label="下个月" onClick={() => changeMonth(1)}>
+          {showYearMonth ? <div className="poll-deadline__period">
+            <label><input aria-label="年份" inputMode="numeric" maxLength={4}
+              value={yearInput ?? String(month.getFullYear())}
+              onChange={(event) => changeYear(event.target.value.replace(/[^0-9]/g, ""))}
+              onBlur={() => setYearInput(undefined)} />年</label>
+            <DropdownSelect label="月份" value={month.getMonth() + 1}
+              options={Array.from({ length: 12 }, (_, index) => ({ value: index + 1, label: (index + 1) + "月",
+                disabled: monthDisabled(new Date(month.getFullYear(), index, 1)) }))}
+              onChange={(value) => setCursor(new Date(month.getFullYear(), value - 1, 1))} />
+          </div> : <span aria-live="polite">{month.getFullYear()}年{month.getMonth() + 1}月</span>}
+          <button type="button" className="poll-deadline__icon" aria-label="下个月"
+            disabled={showYearMonth && monthDisabled(new Date(month.getFullYear(), month.getMonth() + 1, 1))} onClick={() => changeMonth(1)}>
             <ChevronRight size={18} aria-hidden="true" />
           </button>
         </div>

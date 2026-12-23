@@ -1,7 +1,7 @@
 import type {
   Comment, CommunityDetail, CommunityModerationPolicy, CommunityPageSchema, CommunityViewerState, ManagementRecord, ModerationAuditEntry,
   PageVersionSummary, Post, PostTag, ScheduledPostingRules, ScoreValue, SectionSummary, SensitiveWord, SpecialPostConfig, User,
-  QaAnswer,
+  OwnMemberProfile, QaAnswer,
 } from "@perfectly/contracts";
 import type { MockFile } from "./files";
 import type { ModerationHistory } from "./moderation-engine";
@@ -32,6 +32,7 @@ const fixturePasswordHash = "51459c23ca91ebce271449dd8b5c26751c99039c2ae4c628067
 export interface MockAccount {
   user: User;
   passwordHash: string;
+  profile?: Pick<OwnMemberProfile, "bio" | "interests" | "birthDate" | "gender" | "coverFileId" | "pinnedPostId">;
 }
 
 export interface MockPage {

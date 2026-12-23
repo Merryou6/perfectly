@@ -43,6 +43,7 @@ for (const width of [375, 768, 1440]) {
       console.log(`${browser.browserType().name()} ${browser.version()}, ${width}px`);
       await signIn(page, "demo");
       await page.getByRole("button", { name: /^个人中心，/ }).click();
+      await page.getByRole("button", { name: "账号设置" }).click();
       await page.getByRole("button", { name: "好友与通知", exact: true }).click();
       await expect(page.getByText("还没有好友", { exact: true })).toBeVisible();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);

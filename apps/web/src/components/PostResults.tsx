@@ -6,12 +6,13 @@ import { PageState } from "./PageState";
 import { PostCard } from "./PostCard";
 import "./PostResults.css";
 
-export function PostResults({ label, empty, readPage, onOpen, renderStatus }: {
+export function PostResults({ label, empty, readPage, onOpen, renderStatus, excludedPostId }: {
   label: string;
   empty: string;
   readPage: (page: number, pageSize: number) => Promise<PageResult<Post>>;
   onOpen: (post: Post) => void;
   renderStatus?: (post: Post) => ReactNode;
+  excludedPostId?: number;
 }) {
   const [result, setResult] = useState<PageResult<Post> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,6 +54,7 @@ export function PostResults({ label, empty, readPage, onOpen, renderStatus }: {
   const loadMore = () => {
     if (result && !inFlight.current) void load(result.page + 1);
   };
+  const items = result?.items.filter((post) => post.id !== excludedPostId) ?? [];
 
   return (
     <section className="post-results" aria-label={label} aria-busy={loading}>
@@ -63,7 +65,7 @@ export function PostResults({ label, empty, readPage, onOpen, renderStatus }: {
         <>
           <p className="post-results__count">共 {result.total} 篇帖子</p>
           <ul className="post-results__list">
-            {result.items.map((post) => (
+            {items.map((post) => (
               <li key={post.id}>
                 {renderStatus?.(post)}
                 <PostCard post={post} onOpen={onOpen} active={visible} />
