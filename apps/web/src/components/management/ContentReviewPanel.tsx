@@ -130,7 +130,9 @@ function ReviewForm({ item, save }: { item: ModerationItemDetail; save: (verdict
   const [reason, setReason] = useState("");
   return <AdminForm label="提交处置" save={async () => {
     if (verdict !== "PASS" && !await confirmAction({
-      title: verdicts[verdict] + types[item.type], content: "确认后更新用户可见状态并记录原因。", confirmText: "确认处置",
+      title: verdicts[verdict] + types[item.type],
+      content: `社区 #${item.communityId} · ${item.title || types[item.type]} #${item.id}（@${item.author.username}）。确认后更新用户可见状态并记录原因。`,
+      confirmText: "确认处置",
     })) return false;
     await save(verdict, reason);
   }}>

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { setTimeout as delay } from "node:timers/promises";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { dateRange, pagination } from "../../common/query";
 import type { Prisma } from "../../generated/prisma/client";
@@ -152,6 +153,18 @@ export class PostsService {
     return response;
   }
 
+  // Only retry rolled-back writes. Moderation evaluation and callbacks run once per request.
+  private async createTransaction<T>(write: (tx: Prisma.TransactionClient) => Promise<T>) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.prisma.$transaction(write, { isolationLevel: "Serializable" });
+      } catch (error) {
+        if (!(error instanceof Error) || !("code" in error) || error.code !== "P2034" || attempt >= 3) throw error;
+        await delay((10 + Math.random() * 20) * 2 ** attempt);
+      }
+    }
+  }
+
   async create(authorId: number, user: AuthUser, dto: CreatePostDto) {
     const title = dto.title?.trim() || null;
     const body = dto.body?.trim() ?? "";
@@ -173,7 +186,7 @@ export class PostsService {
     const ref = { authorId, communityId: dto.communityId, sectionId: dto.sectionId, targetType: "POST" as const };
     const decision = await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name), directMedia: files,
       activityText: specialModerationText(special?.config) });
-    const result = await this.prisma.$transaction(async (tx) => {
+    const result = await this.createTransaction(async (tx) => {
       const currentSection = await tx.section.findFirst({
         where: { id: dto.sectionId, communityId: dto.communityId, status: "NORMAL", community: { status: "NORMAL" } },
         include: { community: true },
@@ -195,9 +208,9 @@ export class PostsService {
         },
         select: postSelect,
       });
-      await this.moderation.record(tx, { ...ref, targetId: post.id }, effectiveDecision);
+      await this.moderation.record(tx, { ...ref, targetId: post.id }, effectiveDecision, "create");
       return serializePost(post);
-    }, { isolationLevel: "Serializable" });
+    });
     if (result.status === "PUBLISHED") {
       await this.hooks.dispatch(dto.communityId, "AFTER_POST_PUBLISH", {
         actor: user, post: { id: result.id, authorId, postType },

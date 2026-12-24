@@ -179,12 +179,15 @@ export class ModerationService {
     return statusByVerdict[decision.verdict];
   }
 
-  async record(tx: Prisma.TransactionClient, ref: ContentRef, decision: Decision) {
+  async record(tx: Prisma.TransactionClient, ref: ContentRef, decision: Decision, mode: "create" | "upsert" = "upsert") {
     const status = decision.verdict;
-    const current = await tx.moderationTarget.upsert({
+    const data = { ...ref, status, source: decision.source, hitRules: decision.hitRules };
+    // Newly allocated IDs have no prior target. Avoid a serializable upsert's
+    // range locks on missing keys when posts and comments arrive together.
+    const current = mode === "create" ? await tx.moderationTarget.create({ data }) : await tx.moderationTarget.upsert({
       where: { targetType_targetId: { targetType: ref.targetType, targetId: ref.targetId } },
       update: { status, source: decision.source, hitRules: decision.hitRules, latestAiId: null },
-      create: { ...ref, status, source: decision.source, hitRules: decision.hitRules },
+      create: data,
     });
     const aiResult = decision.ai ? await tx.aiReviewResult.create({
       data: { ...decision.ai, moderationId: current.id, targetId: ref.targetId, targetType: ref.targetType },

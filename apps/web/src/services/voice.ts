@@ -42,6 +42,7 @@ export async function joinVoice(channelId: number, controller: AbortController, 
   const removedPeers = new Set<string>();
   let input: VoiceInput | undefined;
   let micRequest: AbortController | undefined;
+  let inputDevice: string | undefined;
   let signaling: Signaling | undefined;
   let joined = false;
   let speaking = false;
@@ -126,7 +127,11 @@ export async function joinVoice(channelId: number, controller: AbortController, 
   }
 
   async function startMicrophone() {
-    if (signal.aborted || micRequest) return;
+    if (signal.aborted) return;
+    const nextDevice = callbacks.getSettings().inputDevice;
+    if (micRequest && nextDevice === inputDevice) return;
+    if (micRequest) stopMicrophone();
+    inputDevice = nextDevice;
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("当前页面无法访问麦克风，请用 HTTPS 或 localhost 打开");
     const request = new AbortController();
     micRequest = request;

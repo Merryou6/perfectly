@@ -19,15 +19,18 @@ function validBirthDate(value: string) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-export function profileInputError(input: EditMemberProfileInput) {
-  if (!input.displayName.trim() || characterCount(input.displayName) > 32) return "昵称需要 1 到 32 个字符";
-  if (characterCount(input.bio) > maxBioLength) return "个人简介最多 160 字";
+export function profileFieldError(input: EditMemberProfileInput) {
+  if (!input.displayName.trim() || characterCount(input.displayName) > 32) return { field: "displayName", message: "昵称需要 1 到 32 个字符" };
+  if (characterCount(input.bio) > maxBioLength) return { field: "bio", message: "个人简介最多 160 字" };
   if (input.interests.length > maxInterests || input.interests.some((tag) => characterCount(tag) > maxInterestLength)) {
-    return "最多填写 5 个兴趣，每个最多 16 字";
+    return { field: "interests", message: "最多填写 5 个兴趣，每个最多 16 字" };
   }
-  if (input.birthDate != null && !validBirthDate(input.birthDate)) return "请输入有效的生日，日期不能晚于今天";
-  if (input.gender != null && !Object.prototype.hasOwnProperty.call(genderLabels, input.gender)) return "请选择有效的性别";
-  return "";
+  if (input.birthDate != null && !validBirthDate(input.birthDate)) return { field: "birthDate", message: "请输入有效的生日，日期不能晚于今天" };
+  if (input.gender != null && !Object.prototype.hasOwnProperty.call(genderLabels, input.gender)) return { field: "gender", message: "请选择有效的性别" };
+}
+
+export function profileInputError(input: EditMemberProfileInput) {
+  return profileFieldError(input)?.message ?? "";
 }
 
 export function profileImageUrl(value?: string | null) {

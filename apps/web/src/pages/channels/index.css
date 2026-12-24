@@ -101,6 +101,7 @@
 .channel-list small { margin-left: auto; white-space: nowrap; }
 .channel-list .channel-entry:hover:not(:disabled), .channel-group-heading > button:first-child:hover { background: var(--fill); }
 .channel-list .channel-entry[aria-current="true"] { background: var(--accent-tint); color: var(--accent-text); font-weight: 650; }
+.channel-entry__hint { color: var(--label-2); font-size: 12px; }
 .channel-entry__voice { color: var(--ok); }
 .channel-voice-roster { list-style: none; margin: 0 0 4px; padding: 0 6px 0 30px; }
 .channel-voice-roster li { display: flex; align-items: center; gap: 8px; min-height: 28px; padding-inline: 4px; border-radius: var(--r-field); color: var(--label-2); font-size: 12px; }
@@ -423,6 +424,9 @@
   padding: 12px 0;
 }
 .voice-setting + .voice-setting { border-top: 1px solid var(--sep); }
+.voice-device { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 6px; font-weight: 600; }
+.voice-device select { min-width: 0; width: 100%; padding: 7px 10px; min-height: 44px; border: 1px solid #808da0; border-radius: 8px; font: inherit; font-weight: 400; background: var(--bg-elevated); color: var(--label); }
+.voice-device small { color: var(--label-2); font-weight: 400; }
 .voice-setting > label { font-weight: 600; }
 .voice-setting__value, .voice-setting small { color: var(--label-2); }
 .voice-setting__slider, .voice-setting > :is(input, small) { grid-column: 1 / -1; }

@@ -51,22 +51,24 @@ export function DropdownSelect<const T extends readonly DropdownOption<string | 
       if (!trigger.current || !list.current) return;
       const gap = 8;
       const bounds = trigger.current.getBoundingClientRect();
-      const viewportWidth = document.documentElement.clientWidth;
-      const viewportHeight = document.documentElement.clientHeight;
-      if (bounds.bottom <= 0 || bounds.top >= viewportHeight) {
+      const viewport = window.visualViewport;
+      const viewportWidth = viewport?.width ?? document.documentElement.clientWidth;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportBottom = viewportTop + (viewport?.height ?? document.documentElement.clientHeight);
+      if (bounds.bottom <= viewportTop || bounds.top >= viewportBottom) {
         setCursor(null);
         return;
       }
       const width = Math.min(Math.max(bounds.width, 176), viewportWidth - gap * 2);
       const alignedLeft = align === "right" ? bounds.right - width : bounds.left;
       const left = Math.max(gap, Math.min(alignedLeft, viewportWidth - width - gap));
-      const spaceAbove = bounds.top - gap * 2;
-      const spaceBelow = viewportHeight - bounds.bottom - gap * 2;
+      const spaceAbove = bounds.top - viewportTop - gap * 2;
+      const spaceBelow = viewportBottom - bounds.bottom - gap * 2;
       const above = spaceBelow < Math.min(list.current.scrollHeight + 2, 264) && spaceAbove > spaceBelow;
       setPlacement({ above, style: {
         width, left,
         top: above ? undefined : bounds.bottom + gap,
-        bottom: above ? viewportHeight - bounds.top + gap : undefined,
+        bottom: above ? document.documentElement.clientHeight - bounds.top + gap : undefined,
         maxHeight: Math.max(0, Math.min(264, above ? spaceAbove : spaceBelow)),
       } });
     }
@@ -82,10 +84,14 @@ export function DropdownSelect<const T extends readonly DropdownOption<string | 
 
     positionList();
     window.addEventListener("resize", positionList);
+    window.visualViewport?.addEventListener("resize", positionList);
+    window.visualViewport?.addEventListener("scroll", positionList);
     window.addEventListener("scroll", positionOnScroll, true);
     document.addEventListener("pointerdown", dismissOutside, true);
     return () => {
       window.removeEventListener("resize", positionList);
+      window.visualViewport?.removeEventListener("resize", positionList);
+      window.visualViewport?.removeEventListener("scroll", positionList);
       window.removeEventListener("scroll", positionOnScroll, true);
       document.removeEventListener("pointerdown", dismissOutside, true);
     };
@@ -111,6 +117,7 @@ export function DropdownSelect<const T extends readonly DropdownOption<string | 
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.nativeEvent.isComposing) return;
     const position = enabledOptions.indexOf(active);
     switch (event.key) {
       case "ArrowDown":

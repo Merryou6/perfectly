@@ -513,52 +513,6 @@
   pointer-events: auto;
 }
 
-.section-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
-  padding: 4px;
-  border-radius: var(--r-ctl);
-  background: var(--bg-elevated);
-  scrollbar-width: none;
-  border: 1px solid var(--sep);
-}
-
-.section-filter::-webkit-scrollbar {
-  display: none;
-}
-
-.section-filter__item {
-  min-height: 32px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: transparent;
-  color: var(--label);
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.2s, transform 0.35s var(--spring);
-}
-
-.section-filter__item:hover {
-  background: var(--fill-2);
-}
-
-.section-filter__item:active {
-  transform: scale(0.95);
-}
-
-.section-filter__item[aria-current="true"] {
-  background: var(--accent-tint);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-
 .compose-prompt {
   display: inline-flex;
   align-items: center;
@@ -769,6 +723,24 @@
   }
 }
 
+.feed-discussion .feed-toolbar {
+  background: var(--bg-elevated);
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--sep);
+}
+
+.feed-discussion .section-filter {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (hover: none) {
+  .feed-discussion .post-list.dc-list-summary .post-card:hover {
+    background: transparent;
+  }
+}
+
 /* =====================================================================
    Tablet (641px - 900px)
    ===================================================================== */
@@ -968,10 +940,28 @@
     gap: 8px;
   }
 
-  .section-filter__item {
-    min-height: 32px;
-    padding: 0 12px;
-    font-size: 13px;
+  .feed-discussion .feed-toolbar {
+    flex-wrap: nowrap;
+  }
+
+  .feed-discussion .section-filter__item {
+    min-height: 44px;
+  }
+
+  .feed-discussion .compose-prompt:not(:disabled) {
+    flex: none;
+    min-height: 44px;
+    width: auto;
+    padding-inline: 6px;
+    gap: 3px;
+    box-shadow: none;
+  }
+
+  .feed-discussion .compose-prompt__text { color: var(--accent-text); }
+  .feed-discussion .feed-toolbar:has(.compose-prompt:disabled) { flex-wrap: wrap; }
+  .feed-discussion .compose-prompt:disabled .compose-prompt__text {
+    white-space: normal;
+    color: var(--label-2);
   }
 
   .compose-prompt {
@@ -988,5 +978,26 @@
 @media (prefers-reduced-motion: reduce) {
   .spin {
     animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .feed-shell .dc-page .dc-actions {
+    padding: 10px 12px;
+    gap: 6px 12px;
+  }
+
+  .feed-shell .dc-page .dc-actions button { min-height: 44px; }
+
+  .feed-shell .dc-actions .community-membership {
+    padding: 0;
+    background: transparent;
+    color: var(--label-2);
+    font-weight: 500;
+  }
+
+  .feed-shell .dc-actions .community-membership-group {
+    flex: 1 1 auto;
+    justify-content: space-between;
   }
 }

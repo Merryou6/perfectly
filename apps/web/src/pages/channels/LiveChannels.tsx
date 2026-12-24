@@ -11,6 +11,7 @@ import { createVoiceMesh, type Presence, type Signal } from "@/services/voice-me
 import { useAuthStore } from "@/store/auth";
 import { ChannelAttachment } from "./ChannelAttachment";
 import { RoomAudio } from "./ChannelAudio";
+import { useMessageScroll } from "./useMessageScroll";
 import { ChannelComposer } from "./ChannelComposer";
 import { ChannelMessageHeader } from "./ChannelMessageHeader";
 import { VoiceMembers, type VoiceLifecycle } from "./VoiceMembers";
@@ -42,7 +43,7 @@ function socketUrl(route: string, token: string) {
 
 type VoiceSession = {
   socket: WebSocket; id?: string; mesh?: ReturnType<typeof createVoiceMesh>; joined: boolean; canWrite: boolean;
-  micRequest?: AbortController; input?: VoiceInput;
+  micRequest?: AbortController; input?: VoiceInput; inputDevice?: string;
   userId?: number;
   speakingEvents?: boolean;
 };
@@ -53,6 +54,7 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
   const root = `/communities/${communityId}/channels/${channel.id}`;
   const user = useAuthStore((auth) => auth.user);
   const [items, setItems] = useState<Message[]>([]);
+  const scroll = useMessageScroll(items);
   const [draft, setDraft] = useState("");
   const [count, setCount] = useState(0);
   const [people, setPeople] = useState<Presence[]>([]);
@@ -101,7 +103,10 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
       if (current.micRequest) stopMic(current);
       return;
     }
-    if (current.micRequest) return;
+    const nextDevice = voiceSettings.current?.inputDevice;
+    if (current.micRequest && nextDevice === current.inputDevice) return;
+    if (current.micRequest) stopMic(current);
+    current.inputDevice = nextDevice;
     if (!navigator.mediaDevices?.getUserMedia) { setError("当前页面无法访问麦克风，请用 HTTPS 或 localhost 打开"); return; }
     const request = new AbortController();
     current.micRequest = request;
@@ -136,7 +141,8 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
   useEffect(() => {
     const current = session.current;
     if (current && settings) void syncMic(current);
-  }, [settings?.microphoneMuted]);
+  }, [settings?.microphoneMuted, settings?.inputDevice]);
+  useEffect(() => { voiceLifecycle?.onInputError(error); }, [error]);
   useEffect(() => {
     if (settings) session.current?.input?.update(settings);
   }, [settings]);
@@ -297,6 +303,7 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
         data: editId ? payload : { ...payload, clientRequestId: outgoing.current.id }, signal: control.signal,
       });
       outgoing.current = undefined;
+      if (!editId && row.status === "PUBLISHED") scroll.onSent();
       if (row.status === "PUBLISHED") merge([row], !messageUpdatesDuringSend.current.has(row.id));
       else setNotice(row.status === "PENDING" ? "消息已提交审核，暂未公开" : "消息未公开");
       if (row.status !== "PUBLISHED" && editId) setItems((current) => current.filter(({ id }) => id !== editId));
@@ -314,7 +321,7 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
     older.current = control; setLoadingOlder(true);
     try {
       const result = await history(control.signal, next);
-      if (!control.signal.aborted) applyHistory(result);
+      if (!control.signal.aborted) { scroll.beforePrepend(); applyHistory(result); }
     } catch (err) {
       if (!control.signal.aborted) setError(err instanceof Error ? err.message : "无法读取历史消息");
     } finally {
@@ -347,7 +354,7 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
     {state === "CLOSED" ? <button type="button" className="secondary-button" disabled={pending || loadingOlder} onClick={() => setAttempt(attempt + 1)}>重连</button> : null}
     {channel.type !== "VOICE" ? <>
       {next ? <button type="button" className="secondary-button" disabled={loadingOlder || state !== "READY"} onClick={() => void loadOlder()}>加载更早消息</button> : null}
-      <div className="channel-messages" aria-label="频道消息">
+      <div ref={scroll.list} className="channel-messages" aria-label="频道消息"><div>
         {items.map((row) => <article className={`channel-message${row.author.id === userId ? " channel-message--own" : ""}`} key={row.id}>
           <Avatar size="small" name={row.author.displayName} src={row.author.avatarUrl} fileId={row.author.avatarFileId} />
           <div>
@@ -361,7 +368,7 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
           {row.attachments?.map((file) => <ChannelAttachment key={`${file.id}:${file.url}`} path={root} file={file} />)}
           </div>
         </article>)}
-      </div>
+      </div></div>
       {removeId ? <AdminForm label="确认移除" save={async () => {
         const body = reason.trim();
         if (!body) throw new Error("请填写移除原因");

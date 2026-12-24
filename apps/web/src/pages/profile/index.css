@@ -32,7 +32,7 @@
 }
 
 .profile-topbar h1 {
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -95,7 +95,7 @@
 }
 
 .profile-identity__actions .secondary-button {
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 14px;
   font-size: 13.5px;
 }
@@ -120,14 +120,14 @@
   margin: 2px 0 0;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .profile-identity {
     flex-wrap: wrap;
   }
 
   .profile-identity__actions {
     flex-basis: 100%;
-    padding-top: 14px;
+    padding-top: 12px;
     border-top: 0.5px solid var(--sep);
   }
 }
@@ -155,7 +155,7 @@
   }
 
   .profile-identity__actions .secondary-button {
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 12px;
   }
 }

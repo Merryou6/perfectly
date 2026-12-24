@@ -19,7 +19,14 @@ body:has(> .dc-editor[open]) > .taro_router { overflow:clip; }
 .dc-editor :is(.dc-panel,.dc-bar,.dc-scope,.dc-confirm) :is(select,textarea,input:not([type=checkbox],[type=range])) { font:inherit; color:#1d2b41; border:1px solid #ccd6e0; border-radius:7px; background:white; padding:6px 8px; line-height:1.4; min-height:34px; max-width:100%; width:100%; }
 .dc-editor :is(.dc-bar,.dc-scope) select { width:auto; max-width:160px; }
 .dc-editor .dc-notice { padding:6px 18px; background:#fff5dd; color:#785115; max-height:94px; overflow:auto; overflow-wrap:anywhere; flex:none; }
-.dc-notice button:last-child { margin-left:auto; }
+.dc-notice button[aria-label="关闭提示"] { margin-left:auto; }
+.dc-editor .dc-panel .dc-history > button[aria-pressed] {
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 10px 12px;
+}
+.dc-history small { font-size: 12px; font-weight: 400; }
 .dc-work { display:grid; flex:1 1 0; min-height:0; grid-template-columns:clamp(254px,21vw,336px) minmax(0,1fr) clamp(242px,20vw,316px); }
 .dc-tools,.dc-props { min-width:0; background:white; overscroll-behavior:contain; }
 .dc-tools { display:flex; flex-direction:column; border-right:1px solid #dce2eb; overflow:hidden; }

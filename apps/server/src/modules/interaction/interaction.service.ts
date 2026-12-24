@@ -209,7 +209,7 @@ export class InteractionService {
         attachments: { create: fileIds.map((fileId, displayOrder) => ({ fileId, displayOrder })) } },
       include: commentInclude,
     });
-    await this.moderation.record(tx, { ...ref, targetId: comment.id }, decision);
+    await this.moderation.record(tx, { ...ref, targetId: comment.id }, decision, "create");
     if (comment.status === "PUBLISHED") await this.moderation.notifyCommentPublished(tx, post, comment, parent);
     return publicComment(comment);
   }

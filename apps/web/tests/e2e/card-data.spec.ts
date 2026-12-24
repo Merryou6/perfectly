@@ -11,7 +11,11 @@ for(const width of [375,768,1440]) {
     const editor=page.locator(".dc-editor");
     await tool(page,"组件库");
     await editor.locator(".dc-library").getByText("自定义字段展示").click();
-    await expect(editor.locator(".dc-notice")).toContainText("fieldIds");
+    const fieldIssue = editor.locator('.dc-notice button[data-issue-path$=".props.fieldIds"]');
+    await expect(fieldIssue).toHaveText("首页 · 自定义字段展示，请选择要展示的字段");
+    await expect(editor.locator(".dc-notice")).not.toContainText("document.pages");
+    await fieldIssue.click();
+    await expect(editor.locator(".dc-props").getByLabel("常走路线")).toBeVisible();
     await clickEditor(page,"撤销");
     await tool(page,"组件库");
     await editor.locator(".dc-library").getByText("帖子列表").click();

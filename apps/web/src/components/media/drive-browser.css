@@ -66,17 +66,18 @@
 .drive-results { padding: 8px 16px; margin: 0; color: #374763; background: #f5f7fb; white-space: pre-line; max-height: 130px; overflow: auto; }
 .drive-file-area { grid-row: 4; min-width: 0; min-height: 0; overflow: auto; }
 .drive-file-labels, .drive-rows > li { display: grid; grid-template-columns: 24px minmax(140px, 2fr) minmax(68px, .42fr) minmax(85px, .55fr) minmax(125px, .8fr) 34px; align-items: center; gap: 9px; padding: 5px 14px; }
+.drive-file-labels.is-grid { grid-template-columns: 24px minmax(0, 1fr); }
 .drive-file-labels { position: sticky; top: 0; z-index: 1; background: var(--community-surface, #fff); border-bottom: 1px solid var(--drive-border); color: #56657a; min-height: 34px; font-size: 12px; }
 .drive-rows > li { min-height: 49px; border-bottom: 1px solid var(--drive-border); }
 .drive-rows > li:hover, .drive-grid > li:hover { background: #f8faff; }
 .drive-rows > li.is-selected, .drive-grid > li.is-selected { background: var(--drive-selected); }
 .drive-row__name { display: flex; gap: 10px; align-items: center; width: 100%; min-width: 0; padding: 5px 0; border: 0; color: inherit; text-align: left; background: transparent; }
-.drive-row__summary { display: grid; min-width: 0; gap: 2px; }
+.drive-row__summary { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; gap: 2px; }
 .drive-row__summary strong, .drive-row__summary small, .drive-column { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drive-row__summary strong { font-size: 14px; font-weight: 600; }
-.drive-row__long-name { display: flex; }
+.drive-row__long-name { display: flex; min-width: 0; max-width: 100%; }
 .drive-row__long-name span:first-child { overflow: hidden; text-overflow: ellipsis; }
-.drive-row__long-name span:last-child { flex: none; }
+.drive-row__long-name span:last-child { flex: none; max-width: 65%; overflow: hidden; text-overflow: ellipsis; }
 .drive-row__summary small, .drive-column { font-size: 12px; color: #536277; }
 .drive-row__summary small.drive-row__mobile { display: none; }
 .drive-entry-icon { display: grid; flex: none; place-items: center; color: #5176a5; }
@@ -89,7 +90,7 @@
 .drive-grid input[type=checkbox] { left: 8px; }
 .drive-grid .drive-row__menu { inset-inline-end: 4px; }
 .drive-grid .drive-column { display: none; }
-.drive-grid .drive-row__name { display: grid; align-items: start; }
+.drive-grid .drive-row__name { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .drive-grid .drive-entry-icon { position: relative; min-height: 85px; background: #f3f6fb; }
 .drive-grid .drive-entry-icon > svg { width: 30px; height: 30px; }
 .drive-grid__media { position: absolute; inset: 0; display: grid; place-items: center; }
@@ -103,11 +104,14 @@
 .drive-jobs li { display: grid; padding: 9px; gap: 4px; border-top: 1px solid var(--drive-border); }
 .drive-jobs strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drive-jobs li button { justify-self: start; }
-.drive-dialog { width: min(90vw, 480px); padding: 0; max-height: 90dvh; border: 1px solid #dce4ef; border-radius: 9px; color: #223248; background: white; }
+.drive-dialog { margin: auto; width: min(90vw, 480px); padding: 0; max-height: 90dvh; border: 1px solid #dce4ef; border-radius: 9px; color: #223248; background: white; }
 .drive-dialog::backdrop { background: rgb(13 24 44 / 44%); }
 .drive-dialog__body > header { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 9px 14px; border-bottom: 1px solid #e5eaf1; }
+.drive-dialog__body > header .icon-button { flex: 0 0 44px; }
 .drive-dialog__body h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
-.drive-dialog__form { display: grid; gap: 10px; padding: 14px; }
+.drive-dialog__form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; }
+.drive-dialog__form :is(label, input, fieldset, button) { min-width: 0; overflow-wrap: anywhere; }
+.drive-dialog__form .drive-remove { color: var(--red); }
 .drive-dialog__form fieldset { display: grid; gap: 8px; border: 1px solid #e5eaf1; }
 .drive-dialog__form label { display: grid; gap: 5px; }
 .drive-dialog__form fieldset label { display: flex; align-items: center; }
@@ -121,18 +125,27 @@
   .drive-sidebar-fold { display: none !important; }
   .drive-sidebar-toggle, .drive-sidebar-scrim { display: inline-flex !important; }
   .drive-sidebar { visibility: hidden; position: absolute; z-index: 5; inset: 0 auto 0 0; width: min(250px, 82vw); }
-  .drive-sidebar.is-open { visibility: visible; }
+  .drive-sidebar.is-open, .drive-workspace.is-folded .drive-sidebar.is-open { visibility: visible; }
+  .drive-sidebar :is(.drive-sidebar__section button, .drive-tree__label) { min-height: 44px; }
   .drive-sidebar-scrim { position: absolute; z-index: 4; inset: 0; border: 0; background: rgb(20 35 54 / 28%); }
 }
 @media (max-width: 600px) {
   .drive-workspace { min-height: 350px; }
   .drive-toolbar, .drive-footer { padding-inline: 8px; gap: 4px; }
-  .drive-toolbar:has(.primary-button)::after { content: ""; flex-basis: 100%; order: 2; }
-  .drive-search { flex-basis: 116px; order: 3; max-width: none; min-width: 100px; }
+  .drive-toolbar { padding-block: 6px; }
+  .drive-toolbar select { margin-inline-start: auto; }
+  .drive-row__name { gap: 7px; }
+  .drive-row__menu { width: 40px; min-width: 40px; }
+  .drive-search { flex-basis: 100%; order: 6; max-width: none; min-width: 0; min-height: 40px; border-color: #808da0; }
+  .drive-search input { font-size: 16px; }
+  .drive-search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
   .drive-toolbar select { order: 4; max-width: 75px; }
   .drive-toolbar :is(.drive-order, [aria-label="列表"], [aria-label="网格"]) { order: 5; width: 33px; min-width: 33px; height: 40px; }
   .drive-toolbar :is(.secondary-button, .primary-button) { min-height: 40px; padding-inline: 7px; }
-  .drive-file-labels, .drive-rows > li { grid-template-columns: 22px minmax(0, 1fr) 34px; gap: 5px; padding-inline: 8px; }
+  .drive-toolbar .drive-new-folder { width: 40px; }
+  .drive-toolbar .drive-new-folder span { display: none; }
+  .drive-toolbar select { padding-inline: 4px; }
+  .drive-file-labels, .drive-rows > li { grid-template-columns: 22px minmax(0, 1fr) 40px; gap: 5px; padding-inline: 8px; }
   .drive-column, .drive-file-labels span:nth-child(n+3):nth-child(-n+5) { display: none; }
   .drive-row__summary small.drive-row__mobile { display: inline; }
   .drive-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 7px; }

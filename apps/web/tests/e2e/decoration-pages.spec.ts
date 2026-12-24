@@ -90,6 +90,13 @@ test("16种组件逐项配置、移动、复制、隐藏、删除，保存后核
   for (const [type,name] of entries) {
     await test.step("添加并配置"+name,async()=>{
       await add(page,name);
+      if (type === "leaderboard") {
+        const notice = page.locator(".dc-notice");
+        await expect(notice).toContainText("沿河散步 · 排行榜，请选择榜单");
+        await expect(notice).not.toContainText("document.pages");
+        await notice.getByRole("button", { name: /请选择榜单/ }).click();
+        await expect(field(props,"选择榜单")).toBeVisible();
+      }
       await field(props,"标题").fill("河畔"+name);
       await field(props,"显示标题").check();
       await configure(props,type);

@@ -22,6 +22,22 @@ const clone = (doc:DecorationDocument) => structuredClone(doc);
 function initial(s:DecorationDraftState) {return s.draft??s.current?.document??classicDecoration();}
 function revision(s:DecorationDraftState) {return {expectedRevision:s.revision,baseVersionId:s.currentVersionId};}
 function message(e:unknown){return e instanceof Error?e.message:"操作失败，请重试";}
+const missingBinding: Partial<Record<DecorationBlockType, string>> = {
+  leaderboard: "请选择榜单", fields: "请选择要展示的字段", post: "请选择帖子",
+  image: "请选择图片", carousel: "请添加轮播内容", button: "请选择跳转目标",
+};
+function issueLabel(doc: DecorationDocument, issue: DecorationIssue) {
+  const page = doc.pages.find(item => item.pageKey === issue.pageKey);
+  const block = issue.blockId && page?.blocks[issue.blockId];
+  const section = issue.path.split(".")[1];
+  const sections: Record<string, string> = {
+    theme: "主题", background: "背景装饰", pages: "页面", navigation: "社区导航",
+    postDefaults: "帖子样式", sectionOverrides: "分区样式", homePageKey: "首页",
+  };
+  const where = [page?.name || sections[section], block && (block.title || names[block.type])].filter(Boolean);
+  const action = block && issue.code === "UNBOUND" ? missingBinding[block.type] : undefined;
+  return (where.length ? where.join(" · ") + "，" : "") + (action || issue.message);
+}
 function Launch({community,onDirty,onExit}:{community:CommunityAdminDetail;onDirty:(v:boolean)=>void;onExit:()=>void}) {
   const [saved,set]=useState<DecorationDraftState>();
   const [error,fail]=useState(""); const [retry,reload]=useState(0);
@@ -176,9 +192,9 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
         <button disabled={!candidate.changes.length} onClick={()=>{update(candidate.document);generation.current=candidate.generationId;choose(candidate.document.homePageKey);}}>应用候选</button>
         <button onClick={()=>{propose(undefined);setPreview("edit");}}>放弃候选</button></>}
     </div>,
-    "历史版本":<div className="dc-fields">{!history.length && <p>暂未发布版本</p>}{history.map(v=><button key={v.versionId} aria-pressed={old?.versionId===v.versionId} onClick={()=>task("读取版本",async()=>{
+    "历史版本":<div className="dc-fields dc-history">{!history.length && <p>暂未发布版本</p>}{history.map(v=><button key={v.versionId} aria-pressed={old?.versionId===v.versionId} onClick={()=>task("读取版本",async()=>{
       const record=await api.version(v.versionId); inspect(record);propose(undefined);setPreview("member");choose(record.document.homePageKey);
-    })}>第{v.versionNo}版 · {v.changeSummary}<small>{new Date(v.createdAt).toLocaleString()} · 操作者{v.createdById}</small></button>)}
+    })}><span>第{v.versionNo}版 · {v.changeSummary}</span><small>{new Date(v.createdAt).toLocaleString("zh-CN", { hour12: false })} · 操作者{v.createdById}</small></button>)}
     {!!more && <button onClick={()=>task("加载中",async()=>{const r=await api.versions(more);setHistory([...history,...r.items]);setMore(r.total>r.page*r.pageSize?more+1:null);})}>加载更多</button>}
     {old && <><p>{old.changes.join("、")}</p><button onClick={()=>request("rollback")}>回滚到此版本</button><button onClick={()=>{update(old.document);setSource(old.versionId);}}>复制为本地草稿</button></>}
     </div>,
@@ -219,9 +235,11 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
       <button className="primary-button" disabled={!!busy||readOnly||(!dirty&&!saved.draft)} onClick={()=>request("publish")}>发布</button>
     </header>
     {(notice||error||problems.length>0) && <div className="dc-notice" role={error?"alert":"status"}>{error||notice}
-      {problems.slice(0,3).map((p,i)=><button key={i} onClick={()=>{if(p.pageKey)choose(p.pageKey);if(p.blockId)select(p.blockId);}}>{p.path} · {p.message}</button>)}
+      {problems.slice(0,3).map((p,i)=>p.pageKey && !readOnly
+        ? <button key={i} data-issue-path={p.path} onClick={()=>{choose(p.pageKey!);if(p.blockId)select(p.blockId);}}>{issueLabel(doc,p)}</button>
+        : <span key={i}>{issueLabel(doc,p)}</span>)}
       {conflict && <button onClick={()=>task("读取最新草稿",async()=>{const latest=await api.draft();setSaved(latest);mark(false);tell("已更新修订号，本地修改保留。可撤销本地修改或重新保存。");})}>保留本地修改并读取最新版本</button>}
-      <button aria-label="关闭提示" onClick={()=>{fail("");tell("");}}><X size={16}/></button></div>}
+      {(error || notice) && <button aria-label="关闭提示" onClick={()=>{fail("");tell("");}}><X size={16}/></button>}</div>}
     <div className="dc-work">
       <aside className="dc-tools" data-open={drawer==="tools"}><div className="dc-tools-tabs">{tabs.map(t=><button key={t} aria-pressed={t===tab} onClick={()=>{open(t);if(old||candidate)closePreview();}}>{t}</button>)}</div>
         <div className="dc-panel" key={tab}><h3>{tab}</h3>{tools}</div></aside>

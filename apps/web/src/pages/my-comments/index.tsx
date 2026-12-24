@@ -6,6 +6,7 @@ import { interactionsApi } from "@/services/api";
 import { MY_COMMENTS_PATH, useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
 import { fullDate } from "@/utils/date";
+import "./index.css";
 
 export default function MyCommentsPage() {
   const signedIn = useSignedInRoute(MY_COMMENTS_PATH);
@@ -20,14 +21,17 @@ function OwnComments() {
   const result = useAdminRead((signal) => interactionsApi.mine({ page }, signal), [page]);
   return <section className="management-panel" aria-label="评论状态">
     <AdminRead result={result}>{(data) => <>
-      {data.items.length ? <ul className="management-list">{data.items.map((item) => <li key={item.id}>
-        <strong>{item.postTitle || `帖子 #${item.postId}`}</strong>
-        <p>{fullDate(item.createdAt)} · {item.moderation.reason}</p>
-        {item.body ? <p className="management-content">{item.body}</p> : null}
-        {item.publicPost ? <button type="button" className="secondary-button"
-          onClick={() => void Taro.navigateTo({ url: `/pages/post-detail/index?id=${item.postId}` })}>打开帖子</button> : null}
+      {data.items.length ? <ul className="own-comments">{data.items.map((item) => <li key={item.id}>
+        <p className="own-comments__meta"><time dateTime={item.createdAt}>{fullDate(item.createdAt)}</time> · {item.moderation.reason}</p>
+        {item.body ? <p className="own-comments__body">{item.body}</p> : null}
+        <div className="own-comments__source">
+          <span>{item.postTitle || `帖子 #${item.postId}`}</span>
+          {item.publicPost ? <button type="button" className="text-button"
+            onClick={() => void Taro.navigateTo({ url: `/pages/post-detail/index?id=${item.postId}&comments=1` })}>打开帖子</button>
+            : <span>原帖暂不可读</span>}
+        </div>
       </li>)}</ul> : <p role="status">还没有评论</p>}
-      <AdminPager result={data} onPage={setPage} />
+      {data.total > data.pageSize || page > 1 ? <AdminPager result={data} onPage={setPage} /> : null}
     </>}</AdminRead>
   </section>;
 }

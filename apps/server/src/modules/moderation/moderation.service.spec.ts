@@ -29,6 +29,22 @@ function setup(transcript: () => string, words = [rule], mode: ModerationMode = 
   return { service, transcribe, generate };
 }
 
+test("新帖与新评论直接创建审核目标，编辑仍复用已有审核目标", async () => {
+  const { service } = setup(() => "", [], "PASS");
+  const moderationTarget = { create: mock.fn(() => ({ id: 2 })), upsert: mock.fn(() => ({ id: 2 })) };
+  const moderationRecord = { create: mock.fn() };
+  const tx = { moderationTarget, moderationRecord } as unknown as Parameters<ModerationService["record"]>[0];
+  for (const targetType of ["POST", "COMMENT"] as const) {
+    const target = { ...ref, targetType, targetId: 12 };
+    const decision = await service.evaluate(target, { body: "正常内容" });
+    await service.record(tx, target, decision, "create");
+    await service.record(tx, target, decision);
+  }
+  assert.equal(moderationTarget.create.mock.callCount(), 2);
+  assert.equal(moderationTarget.upsert.mock.callCount(), 2);
+  assert.equal(moderationRecord.create.mock.callCount(), 4);
+});
+
 test("固定人工和放行均优先查词库且跳过模型与语音转写", async () => {
   const manual = setup(() => "不应执行", [rule], "MANUAL");
   const pass = setup(() => "不应执行", [rule], "PASS");

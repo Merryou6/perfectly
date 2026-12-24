@@ -12,6 +12,7 @@ import {
 import { communitiesApi, listAllCommunities, postsApi, postExtensionsApi } from "@/services/api";
 import { backOrHome, useSignedInRoute } from "@/services/navigation";
 import { DropdownSelect } from "@/components/DropdownSelect";
+import { useDraftGuard } from "@/components/useDraftGuard";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { TagChoices } from "@/components/PostTags";
@@ -27,7 +28,7 @@ import { useAuthStore } from "@/store/auth";
 import { communityPosting } from "@/utils/community-posting";
 import { ApiError } from "@/services/transport";
 import { postRestriction } from "@/utils/posts";
-import type { PostTag, PostTagOptions, SpecialPostType } from "@perfectly/contracts";
+import type { Post, PostTag, PostTagOptions, SpecialPostType } from "@perfectly/contracts";
 import { LiveAttachmentEditor, useLivePostMedia } from "@/components/media/LivePostMedia";
 import type {
   CommunityDetail,
@@ -60,7 +61,9 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   const [permissionError, setPermissionError] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  type ErrorField = "title" | "body" | "special" | "general";
+  const [error, setFeedback] = useState<{ field: ErrorField; message: string }>();
+  const setError = (message: string, field: ErrorField = "general") => setFeedback(message ? { field, message } : undefined);
   const [loadError, setLoadError] = useState("");
   const [tagOptions, setTagOptions] = useState<PostTagOptions | null>(null);
   const [originalTags, setOriginalTags] = useState<PostTag[]>([]);
@@ -69,6 +72,23 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   const liveMedia = useLivePostMedia(communityId);
   const submittingRef = useRef(false);
   const loadVersion = useRef(0);
+  const original = useRef<Post>();
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const was = original.current;
+  const dirty = title !== (was?.title ?? "") || body !== (was?.body ?? "") ||
+    tagIds.join() !== originalTags.map((tag) => tag.id).join() ||
+    specialTypes.some((type) => typeDrafts[type] && JSON.stringify(typeDrafts[type]) !== JSON.stringify(specialPosts[type].empty())) ||
+    uploads.items.length !== (was?.attachments?.length ?? 0) || uploads.items.some(({ file, altText }, i) =>
+      file?.id !== was?.attachments?.[i]?.fileId || altText !== (was?.attachments?.[i]?.altText ?? "")) ||
+    Boolean(liveMedia.phase) || liveMedia.files.map((file) => file.id).join() !== (was?.liveAttachments ?? []).map((file) => file.id).join();
+  const leave = useDraftGuard(dirty && !submitting, "帖子");
+
+  useEffect(() => {
+    if (!error || !errorRef.current) return;
+    errorRef.current.focus({ preventScroll: true });
+    errorRef.current.scrollIntoView({ block: "center" });
+  }, [error]);
+  const feedback = error ? <p className="form-error publish-error" tabIndex={-1} ref={errorRef} role="alert">{error.message}</p> : null;
 
   useEffect(() => {
     void initialize();
@@ -97,6 +117,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
         }
         await loadCommunity(post.community.id, post.section.id, version, true);
         if (version !== loadVersion.current) return;
+        original.current = post;
         setTitle(post.title || "");
         setBody(post.body);
         setEditingType(post.postType);
@@ -211,12 +232,12 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
     }
     const hasReadyAttachment = uploadsAvailable ? uploads.hasReadyAttachment : liveMedia.files.length > 0;
     if (!body.trim() && !hasReadyAttachment) {
-      setError(uploadsAvailable ? "请填写正文或添加至少一个已就绪的附件，视频需等待处理完成" : "请填写正文或添加至少一个已就绪的附件");
+      setError(uploadsAvailable ? "请填写正文或添加至少一个已就绪的附件，视频需等待处理完成" : "请填写正文或添加至少一个已就绪的附件", "body");
       return;
     }
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      setError("请填写标题");
+      setError("请填写标题", "title");
       return;
     }
     if (!communityId || !sectionId) {
@@ -231,8 +252,10 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
     submittingRef.current = true;
     setSubmitting(true);
     setError("");
+    let field: ErrorField = "special";
     try {
       const special = registration && draft ? registration.serialize(draft) : undefined;
+      field = "general";
       const content = {
         title: trimmedTitle,
         body: body.replace(/\r\n?/g, "\n").trim(),
@@ -258,8 +281,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
       if (err instanceof ApiError && err.statusCode === 403) {
         setCanPost(false);
         setPermissionError(err.message);
-      } else setError(err instanceof Error ? err.message : "发布失败，请稍后重试");
-    } finally {
+      } else setError(err instanceof Error ? err.message : "发布失败，请稍后重试", field);
       submittingRef.current = false;
       setSubmitting(false);
     }
@@ -285,7 +307,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
     <CommunitySurface id={community?.canReadContent ? community.id : undefined}>
     <PageFrame className="publish-page">
       <View className="publish-topbar">
-        <button type="button" className="icon-button raised-surface publish-topbar__close" onClick={backOrHome} aria-label="返回">
+        <button type="button" className="icon-button raised-surface publish-topbar__close" disabled={submitting} onClick={() => void leave(backOrHome)} aria-label="返回">
           <X size={18} aria-hidden="true" />
         </button>
         <View className="publish-topbar__heading">
@@ -367,6 +389,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                     <Text className="publish-count publish-count--title">{title.length} / 100</Text>
                   </View>
 
+                  {error?.field === "title" ? feedback : null}
                   <View className="publish-field publish-field--content">
                     <textarea
                       className="text-area publish-textarea"
@@ -382,6 +405,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                     </View>
                   </View>
 
+                  {error?.field === "body" ? feedback : null}
                   {activeSection && !isEditing ? (
                     <View className="publish-type-row">
                       <div className="publish-type-field">
@@ -403,6 +427,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                   {isEditing && isSpecialType(editingType) ? (
                     <p className="publish-editing-type">{specialPosts[editingType].label} · 类型配置已随原帖保存</p>
                   ) : null}
+                  {error?.field === "special" ? feedback : null}
                   {Editor && draft && selectedSpecial ? <Editor value={draft} disabled={submitting || !canPost}
                     update={(patch) => setTypeDrafts((current) => ({ ...current, [selectedSpecial]: { ...draft, ...patch } }))} /> : null}
 
@@ -426,7 +451,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                     </section>
                   )}
 
-                  {error ? <View className="form-error publish-error" role="alert">{error}</View> : null}
+                  {error?.field === "general" ? feedback : null}
                 </View>
 
                 <View className="publish-footer raised-surface">

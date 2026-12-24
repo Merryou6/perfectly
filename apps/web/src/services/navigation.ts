@@ -109,6 +109,72 @@ export function canManageCommunity(
     (membership?.role === "ADMIN" && membership.status === "APPROVED");
 }
 
-export async function confirmAction(options: Parameters<typeof Taro.showModal>[0]) {
-  return (await Taro.showModal(options)).confirm;
+let confirmationId = 0;
+
+interface Confirmation {
+  title: string;
+  content: string;
+  confirmText?: string;
+  cancelText?: string;
+  confirmColor?: string;
+}
+
+export function confirmAction({ title, content, confirmText = "确定", cancelText = "取消", confirmColor }: Confirmation) {
+  const trigger = document.activeElement;
+  const dialog = document.createElement("dialog");
+  dialog.className = "action-confirm";
+  dialog.setAttribute("aria-label", title);
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  const description = document.createElement("p");
+  description.id = "confirm-" + ++confirmationId;
+  description.textContent = content;
+  dialog.setAttribute("aria-describedby", description.id);
+
+  const actions = document.createElement("form");
+  actions.method = "dialog";
+  const cancel = document.createElement("button");
+  cancel.type = "submit";
+  cancel.autofocus = true;
+  cancel.value = "cancel";
+  cancel.className = "secondary-button taro-model__cancel";
+  cancel.textContent = cancelText;
+  const confirm = document.createElement("button");
+  confirm.type = "submit";
+  confirm.value = "confirm";
+  confirm.className = "primary-button taro-model__confirm";
+  const label = document.createElement("span");
+  label.textContent = confirmText;
+  confirm.append(label);
+  if (confirmColor || /删除|退出|停用|禁用|移出|解除|放弃|撤销|归档/.test(title)) {
+    confirm.classList.add("action-confirm__danger");
+  }
+  actions.append(cancel, confirm);
+  dialog.append(heading, description, actions);
+  document.body.append(dialog);
+  return new Promise<boolean>((resolve) => {
+    const dismiss = () => dialog.close("cancel");
+    const unsubscribe = useAuthStore.subscribe((state, previous) => {
+      if (state.token !== previous.token) dismiss();
+    });
+    window.addEventListener("hashchange", dismiss);
+    dialog.onclick = (event) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss();
+    };
+    dialog.onclose = () => {
+      unsubscribe();
+      window.removeEventListener("hashchange", dismiss);
+      dialog.remove();
+      resolve(dialog.returnValue === "confirm");
+      // Some callers disable the submitting button until their promise settles.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && trigger instanceof HTMLElement && trigger.isConnected) {
+          trigger.focus({ preventScroll: true });
+        }
+      });
+    };
+    dialog.showModal();
+  });
 }

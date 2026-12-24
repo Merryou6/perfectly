@@ -52,6 +52,7 @@ for (const width of [375, 768, 1440]) {
       await expect(page.getByRole("region", { name: "公开资料" })).toContainText("@momo");
       await page.getByRole("button", { name: "发送好友申请" }).click();
       await expect(page.getByText("待处理", { exact: true })).toBeVisible();
+      await expect(page.getByText("已发送好友申请，等待对方回应")).toBeVisible();
       await expect(page.getByRole("button", { name: "发送好友申请" })).toHaveCount(0);
 
       await signOut(page);

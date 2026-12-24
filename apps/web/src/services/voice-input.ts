@@ -26,7 +26,10 @@ export async function openVoiceInput(
   }
   signal.addEventListener("abort", close, { once: true });
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    const { inputDevice } = getSettings();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: inputDevice ? { deviceId: { exact: inputDevice } } : true, video: false,
+    });
     if (signal.aborted) {
       stream.getTracks().forEach((track) => track.stop());
       signal.throwIfAborted();
