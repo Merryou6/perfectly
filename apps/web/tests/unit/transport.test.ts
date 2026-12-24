@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type {
-  AuthSession, Comment, CommentWriteResult, CommunityPageDraftState, CommunitySummary, CommunityViewerState, CreateCommentInput,
-  PageResult, Post, PostInteractionState, PublishedCommunityPage, UploadResult, User,
+  AuthSession, Comment, CommentWriteResult, CommunitySummary, CommunityViewerState, CreateCommentInput,
+  PageResult, Post, PostInteractionState, UploadResult, User,
 } from "@perfectly/contracts";
 import { createFixtures } from "../../src/mocks/fixtures";
 import { createMockTransport, UnhandledMockRequest } from "../../src/mocks/transport";
@@ -397,29 +397,24 @@ test("profile updates use a field whitelist and password changes revoke every ol
   assert.deepEqual((await mock.login("demo", newPassword)).user, updated);
 });
 
-test("card drafts are isolated from published versions and permissions are scoped", async () => {
+test("旧卡片接口保留成员准入，读取为空，停用操作不更改装修", async () => {
   const mock = client();
   const { request } = mock;
   const path = "/communities/1/pages/home";
+  await assert.rejects(request({ path }), { statusCode: 403 });
   await mock.login("demo");
-  await assert.rejects(request({ path: `${path}/draft`, auth: true }), { statusCode: 403 });
-  await request({ path: "/communities/2/pages/home/draft", auth: true });
+  assert.equal(await request({ path, auth: true }), null);
+  await assert.rejects(request({ path: path + "/draft", auth: true }), { statusCode: 403 });
+  await assert.rejects(request({ path: path + "/cards/feed/data", auth: true }), { statusCode: 410 });
   await mock.login("momo");
-  const original = await request<PublishedCommunityPage>({ path, auth: true });
-  const schema = structuredClone(original.schema);
-  schema.cards[0].title = "草稿标题";
-  await request({ path: `${path}/draft`, auth: true, method: "PUT", data: { schema } });
-  assert.deepEqual(await request({ path, auth: true }), original);
-  const next = await request<CommunityPageDraftState>({
-    path: `${path}/publish`, method: "POST", auth: true, data: { schema },
-  });
-  assert.equal(next.published?.versionNo, 2);
-  assert.equal((await request<PublishedCommunityPage>({ path, auth: true })).schema.cards[0].title, "草稿标题");
-  const rollback = await request<CommunityPageDraftState>({
-    path: `${path}/rollback`, method: "POST", auth: true, data: { versionId: next.versions[1].id },
-  });
-  assert.equal(rollback.published?.versionNo, 3);
-  assert.deepEqual(rollback.published?.schema, original.schema);
+  const current = () => request({ path: "/communities/1/decoration/draft", auth: true });
+  const before = await current();
+  for (const [method, suffix] of [["GET", "draft"], ["PUT", "draft"], ["POST", "publish"], ["POST", "rollback"],
+    ["POST", "drafts"], ["POST", "preview-data"], ["POST", "cards/feed/action"], ["GET", "card-data/feed"]] as const) {
+    await assert.rejects(request({ path: path + "/" + suffix, method, auth: true }), { statusCode: 410 });
+  }
+  await assert.rejects(request({ path: "/community-pages/301/versions/401", auth: true }), { statusCode: 410 });
+  assert.deepEqual(await current(), before);
 });
 
 test("fault scenarios are one-shot and unregistered requests fail closed", async () => {

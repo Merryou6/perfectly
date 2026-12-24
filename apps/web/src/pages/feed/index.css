@@ -263,10 +263,6 @@
   overflow: hidden;
 }
 
-.feed-content .community-hero.community-theme {
-  border-radius: var(--r-card);
-}
-
 .community-hero__inner {
   position: relative;
   z-index: 1;
@@ -404,56 +400,6 @@
   border-radius: var(--r-field);
 }
 
-/* Photo banner variant when CommunityBackground img is rendered */
-.community-hero:has(> img.community-theme__background) {
-  display: flex;
-  align-items: flex-end;
-  min-height: 200px;
-  padding: 24px 22px 18px;
-  border-radius: 20px;
-  background: #676767;
-  box-shadow: none;
-}
-
-.community-hero:has(> img.community-theme__background)::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0 0;
-  z-index: 0;
-  height: 70%;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.56), rgba(0, 0, 0, 0));
-  pointer-events: none;
-}
-
-.community-hero:has(> img.community-theme__background) > img.community-theme__background {
-  opacity: 1;
-  object-position: 50% 62%;
-  border-radius: inherit;
-}
-
-.community-hero:has(> img.community-theme__background) .community-hero__title {
-  color: #ffffff;
-  font-size: 32px;
-}
-
-.community-hero:has(> img.community-theme__background) .community-hero__description,
-.community-hero:has(> img.community-theme__background) .community-meta,
-.community-hero:has(> img.community-theme__background) .community-stat strong,
-.community-hero:has(> img.community-theme__background) .community-membership-feedback {
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.community-hero:has(> img.community-theme__background) .community-membership {
-  background: rgba(255, 255, 255, 0.22);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  color: #ffffff;
-}
-
-.community-hero:has(> img.community-theme__background) .community-hero__actions .secondary-button {
-  background: rgba(255, 255, 255, 0.2);
-  color: #ffffff;
-}
 .feed-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -980,18 +926,8 @@
     border-radius: var(--r-card);
   }
 
-  .community-hero:has(> img.community-theme__background) {
-    min-height: 164px;
-    padding: 18px 16px 14px;
-    border-radius: 18px;
-  }
-
   .community-hero__title {
     font-size: 22px;
-  }
-
-  .community-hero:has(> img.community-theme__background) .community-hero__title {
-    font-size: 26px;
   }
 
   .community-hero__description {

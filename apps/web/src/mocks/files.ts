@@ -113,10 +113,7 @@ function readableFile(context: MockContext) {
   }
   if (file.purpose === "COMMUNITY_BACKGROUND") {
     const community = communityById(state, positiveInt(file.communityId));
-    const published = Object.entries(state.pages).some(([key, page]) =>
-      key.startsWith(`${community.id}:`) && page.versions[0]?.schema.theme.backgroundFileId === id);
-    if (!(published && canReadCommunity(state, community.id, optionalViewer(context))) && (!context.request.headers.Authorization ||
-        !canManage(state, community.id, sessionAccount(context).account.user))) {
+    if (!canManage(state, community.id, sessionAccount(context).account.user)) {
       throw new MockError(403, "没有背景文件访问权限");
     }
     return file;
@@ -182,16 +179,6 @@ export function avatarFileId(state: MockState, value: unknown, userId: number) {
   const file = resolveFile(state, id);
   if (file.ownerId !== userId || file.purpose !== "AVATAR") throw new MockError(403, "不能使用此头像文件");
   if (file.summary.availability !== "AVAILABLE") throw new MockError(409, "头像文件不可用");
-  return id;
-}
-
-export function communityBackgroundId(state: MockState, value: unknown, communityId: number) {
-  const id = positiveInt(value);
-  const file = resolveFile(state, id);
-  if (file.purpose !== "COMMUNITY_BACKGROUND" || file.communityId !== communityId) {
-    throw new MockError(403, "不能引用此社区背景");
-  }
-  if (file.summary.availability !== "AVAILABLE") throw new MockError(422, "背景文件不可用");
   return id;
 }
 

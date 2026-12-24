@@ -1,13 +1,13 @@
 import type {
-  Comment, CommunityDetail, CommunityModerationPolicy, CommunityPageSchema, CommunityViewerState, ManagementRecord, ModerationAuditEntry,
-  PageVersionSummary, Post, PostTag, ScheduledPostingRules, ScoreValue, SectionSummary, SensitiveWord, SpecialPostConfig, User,
+  Comment, CommunityDetail, CommunityModerationPolicy, CommunityViewerState, ManagementRecord, ModerationAuditEntry,
+  Post, PostTag, ScheduledPostingRules, ScoreValue, SectionSummary, SensitiveWord, SpecialPostConfig, User,
   OwnMemberProfile, QaAnswer,
 } from "@perfectly/contracts";
 import type { MockFile } from "./files";
 import type { ModerationHistory } from "./moderation-engine";
 import type { MockNotification } from "./notification-events";
 import type { MockFriendship } from "./social";
-import type { CardGenerationAudit, Channel, ChannelGroup, ChannelMessage, CustomField, CustomFieldValue, GeneratedCardDraft, Leaderboard } from "@perfectly/contracts";
+import type { Channel, ChannelGroup, ChannelMessage, CustomField, CustomFieldValue, Leaderboard } from "@perfectly/contracts";
 import type { CommunityAnnouncement, EventHook, HookLog } from "@perfectly/contracts";
 import { makeDefaultMockChannels } from "./channel-defaults";
 
@@ -33,13 +33,6 @@ export interface MockAccount {
   user: User;
   passwordHash: string;
   profile?: Pick<OwnMemberProfile, "bio" | "interests" | "birthDate" | "gender" | "coverFileId" | "pinnedPostId">;
-}
-
-export interface MockPage {
-  id: number;
-  draft: CommunityPageSchema;
-  draftGeneration?: CardGenerationAudit;
-  versions: Array<{ summary: PageVersionSummary; schema: CommunityPageSchema }>;
 }
 
 export type MockComment = Omit<Comment, "author" | "replyCount" | "actions"> & { authorId: number };
@@ -83,8 +76,6 @@ export interface MockState {
   cloudModerationPolicies?: Record<number, CommunityModerationPolicy>;
   sensitiveWords?: Partial<Record<number | "platform", SensitiveWord[]>>;
   rejectedSubmissions?: Record<number, ModerationAuditEntry[]>;
-  pages: Record<string, MockPage>;
-  cardGenerations?: Record<string, GeneratedCardDraft[]>;
   hooks?: EventHook[];
   hookLogs?: Record<number, HookLog[]>;
   publishedAnnouncements?: Record<number, Array<{ announcement: CommunityAnnouncement; actorId: number; clientRequestId: string }>>;
@@ -103,18 +94,6 @@ export function viewerKey(communityId: number, userId: number) {
 
 export function tagsIn(state: MockState, communityId: number) {
   return (state.tags ??= {})[communityId] ??= (fixturePostTags[communityId] ?? []).map((tag) => ({ ...tag }));
-}
-
-export function starterSchema(community: CommunityDetail): CommunityPageSchema {
-  return {
-    version: 1,
-    theme: { accent: "forest" },
-    cards: [
-      { id: "welcome", type: "hero", title: community.name, body: community.description, action: null },
-      { id: "overview", type: "stats", title: "社区概览", body: "浏览成员与帖子数据", action: null },
-      { id: "join", type: "action", title: "加入讨论", body: "在社区里分享你的近况", action: "publish-post" },
-    ],
-  };
 }
 
 export function createFixtures(): MockState {
@@ -217,7 +196,6 @@ export function createFixtures(): MockState {
     },
   );
   posts[0].tags = [...(posts[0].tags ?? []), fixturePostTags[1][6]];
-  const draft = starterSchema(communities[0]);
   let channelFixtureId = 700;
   const defaultRooms = communities.map(({ id }) => makeDefaultMockChannels(id, () => channelFixtureId++));
   const customFields: CustomField[] = [
@@ -254,17 +232,6 @@ export function createFixtures(): MockState {
       26: { memberCommentsOnly: true },
     },
     mutedCommenters: { "1:9": true },
-    pages: {
-      "1:home": {
-        id: 301, draft, versions: [{
-          schema: draft,
-          summary: {
-            id: 401, versionNo: 1, status: "PUBLISHED", changeSummary: "初始发布",
-            createdBy: { id: 2, displayName: "莫默" }, publishedAt: fixtureTime, createdAt: fixtureTime,
-          },
-        }],
-      },
-    },
     channelGroups: defaultRooms.flatMap(({ groups }) => groups),
     channels: defaultRooms.flatMap(({ channels }) => channels), channelMessages: [], customFields, customFieldValues,
     leaderboards: [{ id: 901, communityId: 1, name: "步行次数榜", description: "按成员填写的步行次数排序。", fieldId: 802, period: "MONTH", sort: "DESC", limit: 10, active: true }],

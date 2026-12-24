@@ -1,7 +1,10 @@
 import type {
   HookEventDefinition, HookEventType, HookIssue, HookOperation, HookRun, HookSample,
 } from "@perfectly/contracts";
-import { objectValue } from "../utils/community-cards";
+
+function objectValue(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
 
 const generalFields = ["community.id", "community.name", "user.id", "user.displayName", "occurredAt"];
 const postFields = ["post.id", "post.title"];
