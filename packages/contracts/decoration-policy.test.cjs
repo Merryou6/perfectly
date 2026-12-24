@@ -33,3 +33,22 @@ test('所有数值边界',()=>{
     for(const v of [min,max,min-1,max+1]){set(v);assert.equal(decorationIssues(d).length===0,v>=min&&v<=max,name+'='+v)}
   }
 });
+
+test('导航染色按整数校验，旧快照与显式默认值等价',()=>{
+  const {decorationChanges}=require('./decoration-policy.cjs');
+  const old=classicDecoration();
+  delete old.theme.navigationTintPercent;
+  const next=classicDecoration();
+  assert.equal(next.theme.navigationTintPercent,42);
+  assert.deepEqual(decorationIssues(old),[]);
+  assert.deepEqual(decorationChanges(old,next),[]);
+  for(const value of [0,70,100]){
+    next.theme.navigationTintPercent=value;
+    assert.deepEqual(decorationIssues(next),[]);
+    assert.deepEqual(decorationChanges(old,next),['导航染色比例 42% → '+value+'%']);
+  }
+  for(const value of [null,'42',-1,101,1.5,false]){
+    next.theme.navigationTintPercent=value;
+    assert.equal(decorationIssues(next)[0].path,'document.theme.navigationTintPercent');
+  }
+});

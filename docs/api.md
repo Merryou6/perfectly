@@ -244,3 +244,9 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 保存和发布示例依次为 `{ "document": <完整配置>, "expectedRevision":0, "baseVersionId":null }` 与 `{"expectedRevision":1,"baseVersionId":null,"changeSummary":"路线页","operationId":"publish-walks-001"}`。成功返回修订2和第1版。相同发布重试返回原结果。其他编辑仍提交修订0得到409。错误保留 data:null、requestId，非成员403附 communityAccessRequired，资源不可见404，失效素材400附 issues（如 path 为 document.background.media.fileId），配置超256KiB返回413，模型不可用503。
 
 数值单位为像素，颜色为六位十六进制。定位、遮罩、浓度、染色、强度、透明度、缩放、亮度和饱和度用百分数，旋转用度，行高与速度用倍数，轮播间隔用秒。省略手机顺序继承默认，手机素材显式 null 隐藏。未绑定的启用组件可存草稿，发布前须补齐。列表默认按最新在前，同值按编号降序。评论 floorNo 由同帖一级评论的编号顺序确定，楼主为第一楼，删除与审核不重排。
+
+### 社区装修快照扩展
+
+装修的草稿、预览、发布、历史、回滚及成员投影沿用版本1。社区级`theme.navigationTintPercent`为可选整数，范围0至100，缺省42。显式0有效，缺省与42比较等价。非法输入定位到`document.theme.navigationTintPercent`。AI保留原比例。旧主题接口只写原有三项。取样、临时地址和玻璃材质由浏览器处理。
+
+`background.fade`可选`none/top/bottom/sides/radial`。页面可在`colors`中覆盖`primary/background/panel/text`。组件支持`showBorder`和模板来源`origin: {template,id}`。新增图文`image-text`、简介`intro`、视频展示`videos`、链接导航`links`、频道`channel`和云盘`drive`。视频按可读附件类型先过滤后分页，沿用帖子列表查询。频道可绑定本社区可用频道，未指定时打开目录。入口动作由服务端按当前版本和权限解析。

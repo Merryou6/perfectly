@@ -8,7 +8,7 @@ export type DecorationToken = 'heading' | 'text' | 'muted' | 'link' | 'surface' 
   'hover' | 'pressed' | 'focus' | 'selected' | 'selectedText' | 'buttonText' | 'pinned' | 'featured' | 'author' | 'admin' | 'tag';
 export interface DecorationTheme {
   mode: 'LIGHT' | 'DARK' | 'SYSTEM'; primary: string; secondary: string; background: string; panel: string; text: string;
-  intensity: number; tint: number; light: Partial<Record<DecorationToken,string>>; dark: Partial<Record<DecorationToken,string>>;
+  intensity: number; tint: number; navigationTintPercent?: number; light: Partial<Record<DecorationToken,string>>; dark: Partial<Record<DecorationToken,string>>;
   font: 'system' | 'serif' | 'sans'; fontSize: number; weight: number; lineHeight: number;
   density: 'compact' | 'normal' | 'relaxed'; width: number; gap: number; button: 'round' | 'square' | 'pill';
   tag: 'round' | 'square' | 'pill'; radius: number; border: number; shadow: number; opacity: number; glass: number;
@@ -20,6 +20,7 @@ export type AssetRef = DecorationAssetSource & {
   offsetX?: number; offsetY?: number; scale?: number; mobile?: DecorationAssetSource | null;
 };
 export interface DecorationBackground {
+  fade?: 'none' | 'top' | 'bottom' | 'sides' | 'radial';
   fill: 'solid' | 'linear' | 'radial'; colors: string[]; angle: number;
   media?: AssetRef | null; poster?: AssetRef | null; scroll: 'fixed' | 'scroll' | 'parallax';
   mask: string; maskOpacity: number; presence: number; blur: number; brightness: number; saturation: number;
@@ -35,6 +36,12 @@ export interface DecorationFeedOptions {
 }
 export interface DecorationProps {
   'rich-text': { text?: string; description?: boolean; runs?: Array<{text: string; bold?: boolean; italic?: boolean} | {asset: AssetRef}> };
+  'image-text': { asset?: AssetRef; text?: string; direction?: 'left' | 'right' | 'top' };
+  intro: { text?: string };
+  videos: DecorationFeedOptions;
+  links: { source?: 'navigation' | 'custom'; links?: DecorationNav[] };
+  channel: { label?: string; channelId?: number };
+  drive: { label?: string };
   image: { asset?: AssetRef }; button: { label?: string; target?: DecorationTarget }; divider: { thickness?: number };
   carousel: { slides?: AssetRef[]; interval?: number }; cover: { asset?: AssetRef; height?: number; description?: boolean; navigation?: boolean };
   announcements: { limit?: number }; stats: { fields?: ('members' | 'posts' | 'sections')[] }; members: { limit?: number };
@@ -47,12 +54,14 @@ export type DecorationBlockType = keyof DecorationProps;
 export type DecorationVariant = DecorationList | 'list' | 'single' | 'horizontal' | 'vertical' | 'cover' | 'default';
 export type DecorationBlock = { [K in DecorationBlockType]: {
   id: string; type: K; enabled?: boolean; access?: DecorationAccess; title?: string; showTitle?: boolean;
+  origin?: { template: DecorationTemplate; id: string }; showBorder?: boolean;
   material?: 'inherit' | 'solid' | 'transparent' | 'glass'; hideWhenEmpty?: boolean; variant?: DecorationVariant;
   props?: DecorationProps[K];
 } }[DecorationBlockType];
 export interface DecorationMobileOverride { hidden?: boolean; variant?: DecorationVariant; asset?: AssetRef; slides?: AssetRef[] }
 export interface DecorationPage {
   pageKey: string; name: string; access?: DecorationAccess; order: string[]; blocks: Record<string, DecorationBlock>;
+  colors?: Partial<Pick<DecorationTheme,'background'|'panel'|'text'|'primary'>>;
   background?: AssetRef | null; mobile?: { order?: string[]; overrides?: Record<string, DecorationMobileOverride> };
 }
 export interface DecorationPostRules { list: DecorationList; detail: DecorationDetail; width?: number; density?: 'compact' | 'normal' | 'relaxed'; mediaHeight?: number; showAuthor?: boolean }

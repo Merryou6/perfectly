@@ -132,3 +132,5 @@ JS回调按共享契约和事件目录实现，移除试运行，前置异常阻
 ## 社区装修
 
 成员、管理、模拟与真实路径见[接口说明](api.md#社区装修快照)和[联动验收](community-joint-verification.md)。旧成员页面返回空值，其他旧卡片操作鉴权后返回410。
+
+社区装修完整配置沿用`/communities/:communityId/decoration`。共享校验覆盖22种组件、页面颜色、渐隐、模板来源及`theme.navigationTintPercent`（0至100的整数，缺省42）。导航五点取样与版本比较由前端计算，AI、回滚及兼容写入遵循[快照扩展](api.md#社区装修快照扩展)。

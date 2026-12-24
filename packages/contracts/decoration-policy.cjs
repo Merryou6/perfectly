@@ -11,7 +11,7 @@ function classicDecoration() {
   return {
     kind:'community-decoration', schemaVersion:1, algorithmVersion:1, template:'classic',
     theme:{ mode:'SYSTEM', primary:'#1764cc', secondary:'#31704a', background:'#f5f7fa', panel:'#ffffff', text:'#172333',
-      intensity:50, tint:5, light:{}, dark:{}, font:'system', fontSize:16, weight:400, lineHeight:1.6,
+      intensity:50, tint:5, navigationTintPercent:42, light:{}, dark:{}, font:'system', fontSize:16, weight:400, lineHeight:1.6,
       density:'normal', width:1120, gap:16, button:'round', tag:'pill', radius:12, border:1, shadow:5, opacity:100, glass:0 },
     background:{fill:'solid', colors:['#f5f7fa'], angle:135, scroll:'scroll', mask:'#000000', maskOpacity:0,
       presence:100,blur:0,brightness:100,saturation:100,layers:{},effect:'none',speed:1,density:30,strength:35},
@@ -22,7 +22,7 @@ function classicDecoration() {
   };
 }
 const decorationRanges = {
-  fontSize:[14,24],weight:[300,900],lineHeight:[1.2,2.4],width:[480,1600],gap:[0,48],radius:[0,48],border:[0,4],
+  navigationTintPercent:[0,100],fontSize:[14,24],weight:[300,900],lineHeight:[1.2,2.4],width:[480,1600],gap:[0,48],radius:[0,48],border:[0,4],
   angle:[0,360],blur:[0,40],brightness:[0,200],saturation:[0,200],speed:[0,3],scale:[10,400],
   offsetX:[-1000,1000],offsetY:[-1000,1000],height:[80,800],mediaHeight:[80,800],limit:[1,50],interval:[2,30],thickness:[1,8],
 };
@@ -50,14 +50,15 @@ const access = choice('members admins');
 const palette = object(optFields(named('heading text muted link surface raised divider border hover pressed focus selected selectedText buttonText pinned featured author admin tag',color)));
 const shape = choice('round square pill');
 const density = choice('compact normal relaxed');
-const theme = object({mode:choice('LIGHT DARK SYSTEM'), ...named('primary secondary background panel text',color),
+const template = choice('classic tactical city film sakura reading');
+const theme = object({navigationTintPercent:optional(value=>Number.isInteger(value) && value>=0 && value<=100),mode:choice('LIGHT DARK SYSTEM'), ...named('primary secondary background panel text',color),
   light:palette,dark:palette,font:choice('system sans serif'),density,button:shape,tag:shape,
   ...numbers('intensity tint fontSize weight lineHeight width gap radius border shadow opacity glass')});
 const source = value=>Object.hasOwn(value,'builtin')?{builtin:choice('map film sakura tactical paper classic')}:
   {fileId:v=>typeof v==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(v),kind:choice('IMAGE VIDEO')};
 const asset = {select:v=>object({...source(v),...optFields({alt:text(200),fit:choice('cover contain original scale tile'),
   ...numbers('x y offsetX offsetY scale'),mobile:nullable({select:m=>object(source(m))})})})};
-const background = object({fill:choice('solid linear radial'),colors:list(color,8,1),media:optional(nullable(asset)),poster:optional(nullable(asset)),
+const background = object({fade:optional(choice('none top bottom sides radial')),fill:choice('solid linear radial'),colors:list(color,8,1),media:optional(nullable(asset)),poster:optional(nullable(asset)),
   scroll:choice('fixed scroll parallax'),mask:color,layers:object(optFields(named('left right texture corner floating cover',asset))),
   effect:choice('none snow sakura particles gradient'),...numbers('angle maskOpacity presence blur brightness saturation speed density strength')});
 const url = v=>{try{ return text(2048,1)(v)&&/^https?:\/\//i.test(v)&&!!new URL(v).hostname }catch{return false}};
@@ -71,21 +72,23 @@ const nav = list(object({id:key,title:text(60,1),icon:optional(key),hidden:optio
 const feed = {sectionId:id,tagIds:list(id,20),sort:choice('newest oldest comments'),media:choice('all image video mixed'),query:text(100),...numbers('limit'),paginate:bool};
 const props = {
   'rich-text':{text:text(8000),description:bool,runs:list({select:v=>Object.hasOwn(v,'asset')?object({asset}):object({text:text(8000),bold:optional(bool),italic:optional(bool)})},100)},
+  'image-text':{asset,text:text(8000),direction:choice('left right top')},intro:{text:text(2000)},
+  videos:feed,links:{source:choice('navigation custom'),links:nav},channel:{label:text(60),channelId:id},drive:{label:text(60)},
   image:{asset},button:{label:text(60),target},divider:numbers('thickness'),carousel:{slides:list(asset,20),...numbers('interval')},
   cover:{asset,...numbers('height'),description:bool,navigation:bool},announcements:numbers('limit'),stats:{fields:list(choice('members posts sections'),3)},
   members:numbers('limit'),'post-list':feed,post:{postId:id},gallery:feed,sections:{targetBlockId:key},shortcuts:{source:choice('navigation custom'),links:nav},
   leaderboard:{leaderboardId:id,...numbers('limit'),avatar:bool,value:bool,podium:bool},fields:{fieldIds:list(id,30),subject:choice('self member'),userId:id},
 };
-const variants = {'post-list':'compact summary grid stream',gallery:'compact summary grid stream',announcements:'list single',shortcuts:'horizontal vertical cover',sections:'horizontal vertical',stats:'compact list',members:'list grid'};
+const variants = {videos:'grid stream',links:'horizontal vertical cover','post-list':'compact summary grid stream',gallery:'compact summary grid stream',announcements:'list single',shortcuts:'horizontal vertical cover',sections:'horizontal vertical',stats:'compact list',members:'list grid'};
 const variant = type=>choice('default '+(Object.hasOwn(variants,type)?variants[type]:''));
-const block = {select:v=>object({id:key,type:choice(Object.keys(props).join(' ')),...optFields({enabled:bool,access,title:text(80),showTitle:bool,
+const block = {select:v=>object({id:key,type:choice(Object.keys(props).join(' ')),...optFields({enabled:bool,access,title:text(80),showTitle:bool,showBorder:bool,origin:object({template,id:key}),
   material:choice('inherit solid transparent glass'),hideWhenEmpty:bool,variant:variant(v.type),props:object(optFields(Object.hasOwn(props,v.type)?props[v.type]:{}))})})};
 const order = list(key,60);
-const page = object({pageKey,name:text(40,1),access:optional(access),order,blocks:dictionary(key,block,60),background:optional(nullable(asset)),
+const page = object({colors:optional(object(optFields(named('primary background panel text',color)))),pageKey,name:text(40,1),access:optional(access),order,blocks:dictionary(key,block,60),background:optional(nullable(asset)),
   mobile:optional(object(optFields({order,overrides:dictionary(key,object(optFields({hidden:bool,variant:text(20),asset,slides:list(asset,20)})),60)})))});
 const rules = {list:choice('compact summary grid stream'),detail:choice('modern classic article media'),...optFields({...numbers('width mediaHeight'),density,showAuthor:bool})};
 const schema = object({kind:v=>v==='community-decoration',schemaVersion:v=>v===1,algorithmVersion:v=>v===1,
-  template:choice('classic tactical city film sakura reading'),theme,background,homePageKey:pageKey,navigation:nav,pages:list(page,20,1),postDefaults:object(rules),
+  template,theme,background,homePageKey:pageKey,navigation:nav,pages:list(page,20,1),postDefaults:object(rules),
   sectionOverrides:dictionary(k=>/^[1-9]\d*$/.test(k)&&id(+k),object({...rules,list:optional(rules.list),detail:optional(rules.detail)}),200)});
 
 function check(rule,v,path,fail){
@@ -131,15 +134,15 @@ function decorationIssues(doc){
     }
     for(const [id,m] of Object.entries(p.mobile?.overrides||{})){
       const b=p.blocks[id];
-      if(!b||(m.variant!==undefined&&!variant(b.type)(m.variant))||(m.asset&&!['image','cover'].includes(b.type))||(m.slides&&b.type!=='carousel'))fail(base+'.mobile.overrides.'+id,'手机配置与组件不匹配');
+      if(!b||(m.variant!==undefined&&!variant(b.type)(m.variant))||(m.asset&&!['image','cover','image-text'].includes(b.type))||(m.slides&&b.type!=='carousel'))fail(base+'.mobile.overrides.'+id,'手机配置与组件不匹配');
     }
     for(const [id,b] of Object.entries(p.blocks)){
       const path=base+'.blocks.'+id;const a=b.props||{};
       if(b.id!==id)fail(path+'.id','组件编号不一致');
-      if(a.targetBlockId&&!['post-list','gallery'].includes(p.blocks[a.targetBlockId]?.type))fail(path+'.props.targetBlockId','请关联本页列表');
+      if(a.targetBlockId&&!['post-list','gallery','videos'].includes(p.blocks[a.targetBlockId]?.type))fail(path+'.props.targetBlockId','请关联本页列表');
       link(a.target,path+'.props.target'); if(a.links)links(a.links,path+'.props.links');
       if(b.enabled===false)continue;
-      const required={image:'asset',button:'target',carousel:'slides',post:'postId',leaderboard:'leaderboardId',fields:'fieldIds'}[b.type];
+      const required={'image-text':'asset',image:'asset',button:'target',carousel:'slides',post:'postId',leaderboard:'leaderboardId',fields:'fieldIds'}[b.type];
       if(required&&(!a[required]||a[required].length===0))fail(path+'.props.'+required,'请补全组件配置','UNBOUND');
       if(a.subject==='member'&&!a.userId)fail(path+'.props.userId','请选择成员','UNBOUND');
     }
@@ -152,13 +155,17 @@ function decorationChanges(before,after){
   const canonical=value=>JSON.stringify(value,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
     ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
   const compare=(name,a,b)=>{if(canonical(a)!==canonical(b))changes.push(name)};
-  for(const [k,label] of Object.entries({template:'模板',theme:'外观',background:'背景与装饰',navigation:'社区导航',homePageKey:'首页',postDefaults:'帖子样式',sectionOverrides:'分区样式'}))compare(label,before[k],after[k]);
+  const { navigationTintPercent:from=42, ...previousTheme }=before.theme;
+  const { navigationTintPercent:to=42, ...nextTheme }=after.theme;
+  if(from!==to)changes.push('导航染色比例 '+from+'% → '+to+'%');
+  compare('外观',previousTheme,nextTheme);
+  for(const [k,label] of Object.entries({template:'模板',background:'背景与装饰',navigation:'社区导航',homePageKey:'首页',postDefaults:'帖子样式',sectionOverrides:'分区样式'}))compare(label,before[k],after[k]);
   compare('页面顺序',before.pages.map(p=>p.pageKey),after.pages.map(p=>p.pageKey));
   for(const old of before.pages)if(!after.pages.some(p=>p.pageKey===old.pageKey))changes.push('移除页面 '+old.name);
   for(const p of after.pages){
     const old=before.pages.find(x=>x.pageKey===p.pageKey);
     if(!old)changes.push('新增页面 '+p.name);
-    for(const [k,label] of Object.entries({name:'名称',access:'可见范围',background:'素材',order:'组件顺序',mobile:'手机设置'}))compare(p.name+' · '+label,old?.[k],p[k]);
+    for(const [k,label] of Object.entries({name:'名称',access:'可见范围',background:'素材',colors:'页面配色',order:'组件顺序',mobile:'手机设置'}))compare(p.name+' · '+label,old?.[k],p[k]);
     for(const id of new Set([...Object.keys(old?.blocks||{}),...p.order])){
       const b=p.blocks[id],prev=old?.blocks[id];const name=p.name+' · '+(b?.title||prev?.title||id);
       compare(name+(!b?' 已移除':!prev?' 已添加':' 已修改'),prev,b);
