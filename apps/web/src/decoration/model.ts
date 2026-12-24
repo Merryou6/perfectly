@@ -28,7 +28,7 @@ export function createBlock(type: DecorationBlockType, id = uid()): Block {
     channel:{label:"社区频道"}, drive:{label:"社区云盘"}, videos:{limit:9,paginate:true},
     gallery: { media: "image" }, fields: { subject: "self" },
   };
-  return { id, type, variant:type==="gallery"?"grid":type==="videos"?"stream":undefined, props: initial[type] ?? {}, showTitle: ["members", "gallery", "fields", "leaderboard"].includes(type), title: names[type] } as Block;
+  return { id, type, ...(type==="gallery"?{variant:"grid"}:type==="videos"?{variant:"stream"}:{}), props: initial[type] ?? {}, showTitle: ["members", "gallery", "fields", "leaderboard"].includes(type), title: names[type] } as Block;
 }
 export function insertBlock(page: Page, block: Block) {
   page.blocks[block.id] = block;

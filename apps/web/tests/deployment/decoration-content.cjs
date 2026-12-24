@@ -6,7 +6,7 @@ const { randomUUID } = require('node:crypto');
 const { readFileSync, mkdirSync } = require('node:fs');
 const assert = require('node:assert/strict');
 const base=process.env.PERFECTLY_LIVE_BASE;
-const dir='.local/content';
+const dir=process.env.DECORATION_EVIDENCE || '.local/content';
 async function run(){
   assert.equal(process.env.PERFECTLY_LIVE_DISPOSABLE,'yes');
   assert.equal(new URL(base).hostname,'127.0.0.1');
