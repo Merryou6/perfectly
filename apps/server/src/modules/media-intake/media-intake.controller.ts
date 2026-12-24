@@ -38,6 +38,14 @@ class UploadDto {
   originalId?: string;
 
   @IsOptional()
+  @IsUUID()
+  folderId?: string;
+
+  @IsOptional()
+  @IsUUID("4")
+  uploadId?: string;
+
+  @IsOptional()
   @IsIn(["POST", "COMMENT", "CLOUD", "CHANNEL"])
   purpose?: "POST" | "COMMENT" | "CLOUD" | "CHANNEL";
 }
@@ -50,7 +58,7 @@ export class MediaIntakeController {
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(UploadAdmissionInterceptor, FileInterceptor("file", {
     storage: diskUploadStorage,
-    limits: { fileSize: MAX_UPLOAD_BYTES + 1, files: 1, fields: 6, parts: 8, fieldSize: 256, fieldNameSize: 32 },
+    limits: { fileSize: MAX_UPLOAD_BYTES + 1, files: 1, fields: 8, parts: 10, fieldSize: 256, fieldNameSize: 32 },
   }))
   upload(
     @CurrentUser() user: AuthUser, @Body() dto: UploadDto,
@@ -60,6 +68,8 @@ export class MediaIntakeController {
       doodle: dto.doodle ?? false,
       reusable: dto.reusable ?? false,
       originalId: dto.originalId,
+      folderId: dto.folderId,
+      uploadId: dto.uploadId,
       reviewType: dto.purpose === "COMMENT" ? "COMMENT_ATTACHMENT" : "FILE",
     });
   }

@@ -216,8 +216,12 @@ test("drive scope, quota, unlinked file bytes and timed downloads", async (t) =>
   await assert.rejects(guest.read(`/files/${privateFile.id}/download?communityId=1`), { statusCode: 403 });
   await assert.rejects(member.write("POST", "/posts", { communityId: 1, sectionId: 1, body: "", attachments: [{ fileId: privateFile.id }] }), { statusCode: 409 });
   state.files![privateFile.id].summary.size = publicFiles.quota.maxBytes;
-  await assert.rejects(upload(), { statusCode: 413 });
+  const whilePrivateIsFull = await upload();
   state.files![privateFile.id].summary.size = privateFile.size;
+  state.files![file.id].summary.size = publicFiles.quota.maxBytes;
+  await assert.rejects(upload(), { statusCode: 409 });
+  state.files![file.id].summary.size = file.size;
+  await member.write("DELETE", "/communities/1/files/" + whilePrivateIsFull.id);
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(original.expiresAt) + 1 });
   await assert.rejects(member.read(original.url), { statusCode: 410 });
   t.mock.timers.reset();

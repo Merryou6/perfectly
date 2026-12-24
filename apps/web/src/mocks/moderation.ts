@@ -7,6 +7,7 @@ import type {
 import { moderationModes, moderationRuleLength, moderationRuleLimit } from "@perfectly/contracts/moderation-policy";
 import { bool, fields, requireCommunityAdmin, requirePlatformAdmin, requiredText, userSummary } from "./admin-support";
 import { describeAttachments, moderationFile } from "./files";
+import { driveCapacityReason, mockDriveHasRoom, rejectPendingDriveFiles, reserveMockDriveFile } from "./drive";
 import { recordEvent } from "./channels";
 import type { MockState } from "./fixtures";
 import { addAudit, historyKey, historyOf, policyOf, previewSubmission, wordKey, wordsOf } from "./moderation-engine";
@@ -187,15 +188,29 @@ export const moderationRoutes: MockRoute[] = [
     const { item, user } = scopedTarget(context, type, id);
     const { verdict, revision, reason: raw } = fields<ReviewContentInput>(context, "verdict", "revision", "reason");
     if (item.revision !== revision || !allowedFor(item.status).includes(verdict)) throw new MockError(409, "内容已有变化，请重新读取");
-    const reason = requiredText(raw, 255, "处理原因");
+    let reason = requiredText(raw, 255, "处理原因");
     const stateByVerdict = { PASS: "PUBLISHED", REJECT: "REJECTED", HIDE: "HIDDEN", DELETE: "DELETED", RESTORE: "PUBLISHED" } as const;
     const history = ((state.moderationHistory ??= {})[historyKey(type, id)] ??= { audit: [], reviews: [] });
-    const status = stateByVerdict[verdict];
-    addAudit(state, history, { source: "MANUAL", verdict, reason, actor: { id: user.id, displayName: user.displayName },
+    let status: ModerationContentStatus = stateByVerdict[verdict];
+    const driveFile = type === "FILE" ? state.files![id] : undefined;
+    const capacityRejected = Boolean(driveFile && status === "PUBLISHED" && !mockDriveHasRoom(state, driveFile));
+    if (capacityRejected) {
+      status = "HIDDEN";
+      reason = driveCapacityReason;
+      if (driveFile?.driveError === reason) return detail(state, item);
+    }
+    addAudit(state, history, { source: capacityRejected ? "RULE" : "MANUAL", verdict: capacityRejected ? "HIDE" : verdict, reason, actor: { id: user.id, displayName: user.displayName },
       matches: [], modelReviewId: history.reviews.at(-1)?.id ?? null });
     history.notice = { reason, result: status };
-    if (type === "FILE") {
-      state.files![id].summary.reviewStatus = status;
+    if (driveFile) {
+      if (status === "PUBLISHED" && (driveFile.summary.reviewStatus === "HIDDEN" || driveFile.summary.reviewStatus === "REJECTED")) {
+        driveFile.summary.name = reserveMockDriveFile(state, driveFile.communityId!, driveFile.driveParentId, driveFile.summary.name);
+      }
+      driveFile.summary.reviewStatus = status;
+      driveFile.driveError = status === "HIDDEN" || status === "REJECTED" ? reason : undefined;
+      if (status === "DELETED") driveFile.summary.availability = "DELETED";
+      if (status === "PUBLISHED") rejectPendingDriveFiles(state, driveFile.communityId!);
+      notify(state, driveFile.ownerId, { kind: "MODERATION_RESULT", title: "文件审核结果", message: reason, target: null });
       for (const message of state.channelMessages ?? []) {
         if (message.status === "PUBLISHED" && message.attachments?.some(({ fileId }) => fileId === id)) recordEvent(state, message);
       }

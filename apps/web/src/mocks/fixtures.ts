@@ -59,6 +59,7 @@ export interface MockState {
   friendships?: MockFriendship[];
   notifications?: MockNotification[];
   files?: Record<number, MockFile>;
+  driveFolders?: Record<string, import("./drive").MockDriveFolder>;
   viewers: Record<string, CommunityViewerState>;
   posts: Post[];
   specialPosts?: Record<number, SpecialPostConfig>;

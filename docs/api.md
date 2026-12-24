@@ -97,7 +97,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 | 方法和路径 | 权限与参数 |
 | --- | --- |
-| `POST /files` | 登录，`multipart/form-data`，字段 `file, communityId, shared?, doodle?, reusable?, purpose?` |
+| `POST /files` | 登录，`multipart/form-data`，字段 `file, communityId, shared?, doodle?, reusable?, purpose?, folderId?, uploadId?` |
 | `GET /files?communityId=:id` | 仅成员，分页列出当前社区通过审核的共享文件 |
 | `GET /files/:id` | 上传者或有权限用户，查询处理进度与审核状态 |
 | `GET /files/:id/content`、`GET /files/:id/download` | 按社区成员身份和文件可见状态校验。已加入成员可通过 `GET /files/:id/access` 获取供媒体元素加载的短期地址，读取时复核会话和成员资格 |
@@ -109,7 +109,25 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 文件 ID 为 UUID，独立审核对象使用响应的整数 `moderationId`。单文件上限为 200 MiB（209,715,200 字节），音频文件无单独时长限制。直传校验媒体扩展名、内容头与 MIME。图片支持 PNG、JPEG、GIF、WebP，视频支持 MP4、MOV、M4V、WebM，音频支持 MP3、M4A、WAV、OGG、Opus 和录音 WebM。使用 `shared=true` 或 `purpose=CLOUD` 上传到社区云盘，要求具备社区上传权限。云盘接收任意文件类型，未识别为支持媒体的文件按普通附件下载。
 
-帖子和频道消息通过 `fileIds` 引用媒体直传附件或同社区的云盘文件。上传者可引用已处理、待审核的云盘文件作为唯一附件，其他账号仅可新增引用已通过审核的共享文件。帖子只有附件时需要填写标题，并遵守分区规则。附件响应含 `reviewStatus` 与 `shared`。待审、驳回或删除时无法读取内容。文件审核处置后，已有引用的已发布频道消息通过 `message.updated` 广播最新附件状态。移除引用保留云盘文件，审核通过的云盘文件仍可公开下载。
+帖子、评论和频道消息通过 `fileIds` 引用媒体直传附件或同社区的云盘文件。上传者可引用已处理、待审核的云盘文件作为唯一附件，其他账号仅可新增引用已通过审核的共享文件。帖子只有附件时需要填写标题，并遵守分区规则。附件响应含 `reviewStatus` 与 `shared`。待审、驳回或删除时无法读取内容。文件审核处置后，已有引用的已发布频道消息通过 `message.updated` 广播最新附件状态。移除引用保留云盘文件，审核通过的云盘文件仍可由已批准成员下载。
+
+### 云盘目录接口
+
+目录及文件条目 ID 为 UUID，文件实体的 `file.id` 用于 `/files` 接口和 `fileIds` 引用。所有目录接口要求已批准加入指定社区。未加入的社区管理账号仍可使用独立的素材管理接口。更改目录结构、目录权限及删除目录要求社区管理权限。普通成员可在直接父目录授权时建子目录，可整理本人已公开的文件或撤回本人待审文件。
+
+| 接口 | 输入与返回 |
+| --- | --- |
+| `GET /communities/:id/drive` | `folderId` 缺省选根目录。`view` 支持 `FOLDER/RECENT/MINE/CATEGORY/SEARCH`。支持 `fileId`、`keyword`、`category`、`reviewStatus`、`sortBy`、`order`、`page`、`pageSize`。返回 `items/total/page/pageSize`、当前目录路径、操作能力与用量。 |
+| `GET /communities/:id/drive/folders` | 按 `parentId` 查询下一级目录，缺省查询根的直接子目录。返回 ID、名称与是否有子目录。 |
+| `POST /communities/:id/drive/folders` | 提交 `name` 和可选 `parentId`，返回新目录。 |
+| `GET/PUT /communities/:id/drive/folders/:folderId/policy` | 返回或提交 `mode` 与 `userIds`。模式为 `ADMIN_ONLY/ALL_MEMBERS/SELECTED_USERS`。 |
+| `PATCH /communities/:id/drive/entries/:entryId` | 提交新 `name` 或目标 `parentId`，移动可用 `onConflict=AUTO_RENAME/SKIP`。返回最终名称、父目录及是否跳过。 |
+| `GET /communities/:id/drive/folders/:folderId/deletion-preview` | 读取递归删除范围、待审数、可释放字节数与 `revision`。 |
+| `DELETE /communities/:id/drive/folders/:folderId` | 提交预览返回的 `revision`。范围变化返回409并要求重新确认。 |
+
+上传可通过 `POST /files` 的表单字段 `folderId` 指定共享文件目标，缺省目标为根目录。客户端可用UUID v4格式的 `uploadId` 提前确定文件编号，取消或断线后先以该编号查询，重试复用已有记录。10GiB社区用量只统计 `READY + PUBLISHED` 的共享文件，待审文件不预占配额。上传前按原始大小检查，公开前按处理后的实际大小复核。审核时放不下的文件进入「我的上传」的驳回状态。目录、待审和已公开文件共享同一名称空间。移动、改名和删除均保留原文件引用编号。
+
+目录授权使用 `GET /users/search?keyword=…&driveCommunityId=…` 查找可加入自定义名单的账号。该模式要求请求者是已批准加入的社区管理员，排除已有该社区管理权限的账号。
 
 `status` 是文件处理状态 `PROCESSING`、`READY`、`FAILED`、`DELETED`。云盘文件的 `reviewStatus` 保存独立审核结果。新上传的直传媒体处理完成后，`reviewStatus=PUBLISHED` 表示文件自身可随内容发布，其他用户能否读取仍取决于它关联的内容。音视频上传返回文件 ID 和 `PROCESSING`，客户端轮询 `GET /files/:id` 直到状态为 `READY` 或 `FAILED`。后台任务保存在 MySQL，原文件进入 `UPLOAD_DIR`。重启后可重新领取队列中的任务，中断的处理中任务会在领取租约到期后恢复。视频经 FFmpeg 处理为浏览器可播放的 MP4，读取支持 Range。源文件为涂鸦时可声明 `doodle=true`、`reusable=true`。删除、隐藏、独立审核未通过的文件在附件响应中返回 `available=false, url=null`。
 

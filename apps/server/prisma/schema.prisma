@@ -87,6 +87,7 @@ model User {
   loginLockedUntil       DateTime?              @map("login_locked_until")
   comments               Comment[]
   files                  DriveFile[]
+  driveEntries           DriveEntry[]
   notifications          Notification[]
   participations         SpecialParticipation[]
   messages               ChannelMessage[]
@@ -148,6 +149,7 @@ model Community {
   posts                Post[]
   pages                CommunityPage[]
   files                DriveFile[]
+  driveEntries         DriveEntry[]
   moderationPolicy     ModerationPolicy?
   cloudModerationPolicy CloudModerationPolicy?
   theme                Json?
@@ -347,10 +349,54 @@ enum FileStatus {
   DELETED
 }
 
+enum DriveFolderMode {
+  ADMIN_ONLY
+  SELECTED_USERS
+  ALL_MEMBERS
+}
+
+enum DriveCategory {
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  ARCHIVE
+  OTHER
+}
+
+model DriveEntry {
+  id          String         @id @default(uuid()) @db.VarChar(36)
+  communityId Int            @map("community_id")
+  parentId    String?        @map("parent_id") @db.VarChar(36)
+  fileId      String?        @unique @map("file_id") @db.VarChar(36)
+  ownerId     Int?           @map("owner_id")
+  isRoot      Boolean?       @map("is_root")
+  name        String         @db.VarChar(255)
+  nameKey     String?        @map("name_key") @db.VarChar(255)
+  folderMode  DriveFolderMode @default(ADMIN_ONLY) @map("folder_mode")
+  allowedUsers Json?         @map("allowed_users")
+  removedAt   DateTime?      @map("removed_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  community   Community      @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  file        DriveFile?     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  owner       User?          @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  parent      DriveEntry?    @relation("DriveParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children    DriveEntry[]   @relation("DriveParent")
+
+  @@unique([communityId, isRoot])
+  @@unique([parentId, nameKey])
+  @@index([communityId, removedAt])
+  @@index([ownerId])
+  @@map("drive_entry")
+}
+
 model DriveFile {
   id              String                     @id @db.VarChar(36)
   moderationId    Int                        @unique @default(autoincrement()) @map("moderation_id")
   reviewStatus    PostStatus                 @default(PUBLISHED) @map("review_status")
+  firstPublishedAt DateTime?                 @map("first_published_at")
+  driveCategory   DriveCategory?             @map("drive_category")
   communityId     Int                        @map("community_id")
   uploaderId      Int                        @map("uploader_id")
   name            String                     @db.VarChar(255)
@@ -375,6 +421,7 @@ model DriveFile {
   posts           PostAttachment[]
   comments        CommentAttachment[]
   messages        ChannelMessageAttachment[]
+  driveEntry      DriveEntry?
 
   @@index([communityId, shared, status, createdAt])
   @@index([uploaderId])

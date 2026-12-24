@@ -38,7 +38,8 @@ export function AttachmentEditor({ uploads, single = false, disabled = false, la
     <div className="attachment-editor">
       {part !== "items" && (cloudCommunityId !== undefined ? <AttachmentToolbar disabled={disabled || !uploads.policy}
         onMedia={uploads.add} onCloud={cloudCommunityId ? (files) => uploads.addCloud(files, cloudCommunityId) : undefined}
-        drive={<DriveFilePicker communityId={cloudCommunityId} disabled={disabled} onSelect={uploads.addReference} />} doodle={doodle}
+        drive={<DriveFilePicker communityId={cloudCommunityId} disabled={disabled || uploads.uploading} remaining={uploads.maxFiles - uploads.items.length}
+          excluded={uploads.items.flatMap(item => item.file ? [String(item.file.id)] : [])} onConfirm={uploads.addReferences} />} doodle={doodle}
       /> : <div className="attachment-picker-row">
         <label className="attachment-picker">
           <Paperclip size={16} aria-hidden="true" />

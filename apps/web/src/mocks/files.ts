@@ -9,6 +9,7 @@ import { canSubmitAttachment, isReadyAttachment } from "../utils/attachments";
 import { wait } from "./wait";
 import { videoPoster } from "../utils/video-poster";
 import { evaluateSubmission, recordSubmission } from "./moderation-engine";
+import { mockDriveRoutes, driveQuota, mockDriveUsage, reserveMockDriveFile, mockDriveFolder, mockDriveRoot, rejectPendingDriveFiles } from "./drive";
 
 export interface MockFile {
   summary: FileSummary;
@@ -20,6 +21,9 @@ export interface MockFile {
   contentError?: number;
   processingMs?: number;
   private?: boolean;
+  driveParentId?: string;
+  driveUpdatedAt?: number;
+  driveError?: string;
 }
 
 export interface MediaScenario {
@@ -31,10 +35,7 @@ export interface MediaScenario {
 }
 
 const { maxUploadBytes: MAX_UPLOAD_BYTES } = uploadPolicy;
-const driveQuota = 512 * 1024 ** 2;
-const driveUsage = (state: MockState, communityId: number) => Object.values(state.files ?? {})
-  .filter((file) => file.purpose === "DRIVE" && file.communityId === communityId && file.summary.availability !== "DELETED")
-  .reduce((total, file) => total + file.summary.size, 0);
+const driveUsage = mockDriveUsage;
 const drivePublic = (file: MockFile) => file.purpose === "DRIVE" && !file.private && file.summary.availability === "AVAILABLE"
   && (!file.summary.reviewStatus || file.summary.reviewStatus === "PUBLISHED");
 const downloadTickets = new WeakMap<MockState, Map<string, { id: number; communityId: number; expiry: number }>>();
@@ -265,6 +266,7 @@ async function hasFileHeader(file: File) {
 }
 
 export const fileRoutes: MockRoute[] = [
+  ...mockDriveRoutes,
   ["GET", /^\/files\/reusable-doodles$/, (context) => {
     const { user } = sessionAccount(context).account;
     return reusableDoodles(context.state, (id) => canReadCommunity(context.state, id, user));
@@ -277,6 +279,8 @@ export const fileRoutes: MockRoute[] = [
     const purpose = uploadPurpose(request.data.get("purpose"));
     const community = purpose === "COMMENT" || purpose === "COMMUNITY_BACKGROUND" || purpose === "DRIVE" || purpose === "CHANNEL"
       ? communityById(state, positiveInt(request.data.get("communityId"))) : undefined;
+    const folderId = request.data.get("folderId");
+    if (folderId && (typeof folderId !== "string" || purpose !== "DRIVE")) throw new MockError(400, "直传附件不能指定云盘目录");
     const checkUploadPermission = () => {
       const { user } = sessionAccount(context).account;
       if (!community) return;
@@ -285,8 +289,7 @@ export const fileRoutes: MockRoute[] = [
       if (purpose === "COMMUNITY_BACKGROUND" && !manager) {
         throw new MockError(403, "没有修改该社区背景的权限");
       }
-      if (purpose === "DRIVE" && !manager &&
-          membershipOf(state, community.id, user.id)?.status !== "APPROVED") {
+      if (purpose === "DRIVE" && membershipOf(state, community.id, user.id)?.status !== "APPROVED") {
         throw new MockError(403, "只有社区成员可以上传文件");
       }
     };
@@ -315,8 +318,9 @@ export const fileRoutes: MockRoute[] = [
     checkOriginal();
     const checkQuota = () => {
       if (purpose === "DRIVE" && community && driveUsage(state, community.id) + file.size > driveQuota) {
-        throw new MockError(413, "社区云盘剩余容量不足");
+        throw new MockError(409, "社区云盘剩余容量不足");
       }
+      if (community && purpose === "DRIVE") mockDriveFolder(state, community.id, typeof folderId === "string" ? folderId : undefined);
     };
     checkQuota();
 
@@ -349,11 +353,14 @@ export const fileRoutes: MockRoute[] = [
         const assessment = evaluateSubmission(state, community.id, file.name + " " + mimeType, false, context.moderationScenario, "CLOUD");
         summary.reviewStatus = recordSubmission(state, "FILE", id, assessment);
         if (summary.reviewStatus === "REJECTED") throw new MockError(422, "文件未通过审核", true);
+        summary.name = reserveMockDriveFile(state, community.id, typeof folderId === "string" ? folderId : undefined, file.name);
       }
       (state.files ??= {})[id] = {
         ...mediaScenario, summary, purpose, ownerId: account.user.id, uploadedAt: Date.now(),
         ...(community ? { communityId: community.id } : {}),
+        ...(community && purpose === "DRIVE" ? { driveParentId: typeof folderId === "string" ? folderId : mockDriveRoot(community.id).id } : {}),
       };
+      if (purpose === "DRIVE" && community && summary.reviewStatus === "PUBLISHED") rejectPendingDriveFiles(state, community.id);
       request.onProgress?.(100);
       return { file: summary };
     } catch (error) {
@@ -384,11 +391,12 @@ export const fileRoutes: MockRoute[] = [
   }],
   ["DELETE", /^\/communities\/(\d+)\/files\/(\d+)$/, (context) => {
     const community = communityById(context.state, positiveInt(context.params[1]));
+    requireCommunityContent(context, community.id);
     const account = sessionAccount(context).account;
     const file = resolveFile(context.state, positiveInt(context.params[2]));
     if (file.purpose !== "DRIVE" || file.communityId !== community.id) throw new MockError(404, "文件不存在");
     if (file.ownerId !== account.user.id && !canManage(context.state, community.id, account.user)) throw new MockError(403, "没有删除云盘文件的权限");
-    file.summary = { ...file.summary, availability: "DELETED" };
+    file.summary = { ...file.summary, availability: "DELETED", reviewStatus: "DELETED" };
     return null;
   }],
   ["GET", /^\/files\/(\d+)\/download$/, (context) => {
@@ -420,7 +428,10 @@ export const fileRoutes: MockRoute[] = [
   ["GET", /^\/files\/(\d+)$/, (context) => describeFile(readableFile(context))],
   ["GET", /^\/files\/(\d+)\/content$/, (context) => {
     const file = readableFile(context);
-    if (file.purpose === "DRIVE") throw new MockError(403, "请先申请下载地址");
+    if (file.purpose === "DRIVE") {
+      if (context.query.get("preview") !== "1" || file.summary.kind === "FILE" || !drivePublic(file)) throw new MockError(403, "请先申请下载地址");
+      return readFileContent(file, "original", context.media, context.request.signal!);
+    }
     return knownFileContent(context, file);
   }],
 ];

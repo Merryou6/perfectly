@@ -4,6 +4,7 @@ import bcrypt from "bcrypt";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../src/generated/prisma/client.js";
 import { defaultChannelGroups } from "../src/modules/channel/default-channels";
+import { DRIVE_ROOT } from "../src/modules/file/drive-storage";
 
 loadEnv({ path: path.resolve(process.cwd(), "../../.env") });
 
@@ -69,6 +70,7 @@ async function main() {
       name: "城市漫游",
       slug: "city-walk",
       channelGroups: { create: defaultChannelGroups },
+      driveEntries: { create: DRIVE_ROOT },
       description: "记录街道、光影和城市里不急着被定义的小事。",
       ownerId: momo.id,
       joinApprovalRequired: false,
@@ -89,6 +91,7 @@ async function main() {
       name: "胶片与光",
       slug: "film-and-light",
       channelGroups: { create: defaultChannelGroups },
+      driveEntries: { create: DRIVE_ROOT },
       description: "关于拍摄、冲洗、构图和一台旧相机的日常。",
       ownerId: demo.id,
       joinApprovalRequired: true,
