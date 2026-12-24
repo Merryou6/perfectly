@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "types": "./src/index.ts",
-  "typesVersions": { "*": { "moderation-policy": ["moderation-policy.d.cts"] } },
+  "typesVersions": { "*": { "hook-catalog": ["hook-catalog.d.cts"], "moderation-policy": ["moderation-policy.d.cts"] } },
   "exports": {
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./hook-catalog": { "types": "./hook-catalog.d.cts", "default": "./hook-catalog.cjs" },
     "./upload-policy.json": "./upload-policy.json",
     "./moderation-policy": { "types": "./moderation-policy.d.cts", "default": "./moderation-policy.cjs" }
   },

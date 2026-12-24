@@ -1,3 +1,4 @@
+import { useCommunityPresence } from "@/services/presence";
 import { LiveCommunityDrive } from "./LiveCommunityDrive";
 import { useEffect, useState } from "react";
 import { useDidShow, useRouter } from "@tarojs/taro";
@@ -16,6 +17,7 @@ import "./index.css";
 export default function CommunityFilesPage() {
   const { params } = useRouter();
   const id = Number(params.communityId);
+  useCommunityPresence(id);
   const token = useAuthStore((state) => state.token);
   return <ManagementFrame title="社区云盘">
     {driveAvailable && Number.isSafeInteger(id) && id > 0 ? (__MOCK_MODE__ ? <Drive key={`${id}:${token}`} communityId={id} signedIn={Boolean(token)} />

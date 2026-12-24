@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtModule } from "@nestjs/jwt";
-import { AuthSessionEvents } from "./auth-session.events";
 import { AuthController } from "./auth.controller";
 import { ACCESS_TOKEN_SECONDS, AuthService } from "./auth.service";
 import { JwtAuthGuard } from "./jwt-auth.guard";
@@ -18,7 +17,7 @@ import { BrowserSessionCookies } from "./browser-session-cookies";
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, AuthSessionEvents, BrowserSessionCookies],
-  exports: [JwtModule, JwtAuthGuard, AuthService, AuthSessionEvents, BrowserSessionCookies],
+  providers: [AuthService, JwtAuthGuard, BrowserSessionCookies],
+  exports: [JwtModule, JwtAuthGuard, AuthService, BrowserSessionCookies],
 })
 export class AuthModule {}

@@ -1,3 +1,4 @@
+import { useCommunityPresence } from "@/services/presence";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
@@ -85,6 +86,8 @@ function PostDetail({ id, token, own = false, showComments = false }: {
 }) {
   const { user, loading: restoringSession } = useAuthStore();
   const [post, setPost] = useState<Post | null>(null);
+  useCommunityPresence(own ? undefined : post?.community.id);
+  const [visitId] = useState(() => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [unavailable, setUnavailable] = useState(false);
@@ -116,7 +119,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
     setDenied(false);
     setGatedCommunityId(undefined);
     try {
-      const result = own ? await postExtensionsApi.ownDetail(id, controller.signal) : await postsApi.get(id, controller.signal);
+      const result = own ? await postExtensionsApi.ownDetail(id, controller.signal) : await postsApi.get(id, controller.signal, visitId);
       if (!current(controller)) return;
       if (!own && result.status !== "PUBLISHED") {
         setPost(null);

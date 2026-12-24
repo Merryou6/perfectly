@@ -30,7 +30,10 @@ createServer(async (request, response) => {
       result = { riskLevel: input.body?.includes("fixture-high-risk") ? "HIGH" : input.body?.includes("fixture-medium-risk") ? "MEDIUM" : "LOW", labels: ["fixture"],
         recommendation: "REVIEW", rationale: "本机协议夹具测试" };
     } else if (model === "fixture-hooks") {
-      result = { summary: "联调回调草稿", unsupported: [], program: { when: [], actions: [{ type: "ANNOUNCE", text: "夹具生成的公告（未发布）" }] } };
+      if (input.request === "fixture-unavailable") return send({ error: "test failure" }, 503);
+      if (input.request === "fixture-invalid") result = { summary: "语法错误", unsupported: [], script: "if (*)" };
+      else if (input.event?.event === "AFTER_POST_VIEW") result = { summary: "阅读奖励", unsupported: [], script: "user.fields.coins += 5" };
+      else result = { summary: "联调回调草稿", unsupported: [], script: 'community.publishAnnouncement("夹具生成的公告（未发布）")' };
     } else if (model === "fixture-cards" && input.purpose === "card-action") {
       result = { action: "refresh", summary: "仅刷新所绑定数据", unsupported: [] };
     } else if (model === "fixture-cards") {

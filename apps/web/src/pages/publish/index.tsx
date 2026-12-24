@@ -1,3 +1,4 @@
+import { useCommunityPresence } from "@/services/presence";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import { Input, Text, View } from "@tarojs/components";
@@ -46,6 +47,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   const { token, user } = useAuthStore();
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
+  useCommunityPresence(community?.canReadContent ? community.id : undefined);
   const [communityId, setCommunityId] = useState(Number(router.params.communityId || 0));
   const [sectionId, setSectionId] = useState(Number(router.params.sectionId || 0));
   const [title, setTitle] = useState("");

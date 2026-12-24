@@ -1,3 +1,4 @@
+import { HookService } from "../hooks/hook.service";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomInt } from "node:crypto";
 import { PermissionService } from "../../common/permissions/permission.service";
@@ -27,7 +28,7 @@ function lifecycle(state: { startsAt: Date | null; endsAt: Date | null; closedAt
 export class SpecialService {
   constructor(
     private readonly prisma: PrismaService, private readonly comments: InteractionService,
-    private readonly permissions: PermissionService,
+    private readonly permissions: PermissionService, private readonly hooks: HookService,
   ) {}
 
   async details(id: number, user?: AuthUser) {
@@ -96,7 +97,7 @@ export class SpecialService {
     const { value, summary } = this.participation(config, dto.value);
     const commentText = dto.comment?.trim();
     if ((dto.includeComment || commentText) && !["POLL", "RATING"].includes(config.type)) throw new BadRequestException("此活动类型不支持随参与提交评论");
-    const prepared = (dto.includeComment || commentText) ? await this.comments.prepare(user, post, { body: commentText ? `${commentText}\n${summary}` : summary }) : null;
+    const prepared = (dto.includeComment || commentText) ? await this.comments.prepare(user, post, { body: commentText ? `${commentText}\n${summary}` : summary }, commentText ?? "") : null;
     const entry = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, id);
       const current = await this.load(tx, id);
@@ -111,7 +112,7 @@ export class SpecialService {
       }
       const where = { postId_userId: { postId: id, userId: user.sub } };
       const previous = await tx.specialParticipation.findUnique({ where });
-      if (previous && config.type === "LOTTERY") return { participation: previous, comment: null };
+      if (previous && config.type === "LOTTERY") return { participation: previous, comment: null, first: false };
       if (previous && config.allowChange === false) {
         if (config.type !== "RATING") throw new ConflictException("此活动不允许修改已提交的选择");
         if (Object.keys(value as object).some((item) => Object.hasOwn(previous.value as object, item))) {
@@ -123,14 +124,18 @@ export class SpecialService {
         where, create: { postId: id, userId: user.sub, value: merged }, update: { value: merged },
       });
       const comment = prepared ? await this.comments.insert(tx, user, current.post, prepared) : null;
-      return { participation, comment };
+      return { participation, comment, first: !previous };
     });
-    if (entry.comment) this.comments.commentPublished(user, post, entry.comment);
-    return { ...entry, activity: await this.details(id, user) };
+    if (entry.first) {
+      const event = ({ POLL: "AFTER_VOTE", RATING: "AFTER_RATE", PREDICTION: "AFTER_PREDICTION_JOIN", LOTTERY: "AFTER_LOTTERY_JOIN" } as const)[config.type];
+      await this.hooks.dispatch(post.communityId, event, { actor: user, post });
+    }
+    if (entry.comment) await this.comments.commentPublished(user, post, entry.comment, commentText ?? "");
+    return { participation: entry.participation, comment: entry.comment, activity: await this.details(id, user) };
   }
 
   async resolve(user: AuthUser, id: number, dto: ResolveSpecialDto, cancel = false) {
-    await this.prisma.$transaction(async (tx) => {
+    const accepted = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, id);
       const { post, state } = await this.load(tx, id);
       if (post.authorId !== user.sub) {
@@ -154,8 +159,9 @@ export class SpecialService {
         }
         const answer = await tx.comment.findFirst({ where: { id: dto.commentId ?? 0, postId: id, parentId: null, status: "PUBLISHED", authorId: { not: post.authorId } } });
         if (!answer) throw new BadRequestException("请选择本帖下可见的回答");
+        if (previous?.commentId === answer.id) return;
         await tx.specialPost.update({ where: { postId: id }, data: { result: { commentId: answer.id } } });
-        return;
+        return { post, answer };
       }
       if (state.closedAt) throw new ConflictException("结果已公布");
       if ((config.type === "LOTTERY" || config.type === "PREDICTION") && lifecycle(state) !== "CLOSED") {
@@ -185,6 +191,9 @@ export class SpecialService {
         });
       }
       await tx.specialPost.update({ where: { postId: id }, data: { closedAt: new Date(), result } });
+    });
+    if (accepted) await this.hooks.dispatch(accepted.post.communityId, "AFTER_ANSWER_ACCEPTED", {
+      actor: { sub: accepted.answer.authorId }, post: accepted.post, comment: accepted.answer,
     });
     return this.details(id, user);
   }

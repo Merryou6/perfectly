@@ -105,8 +105,7 @@ export function FieldDefinitionForm({ field, save, cancel, onDirty }: {
         disabled={Boolean(field)}
         options={Object.entries(types).map(([value, label]) => ({ value, label }))}
         onChange={(nextValue) => {
-          update({ type: nextValue as CustomFieldType, limits: {},
-            editPermissions: { ...draft.editPermissions, hook: nextValue === "NUMBER" && draft.editPermissions.hook } });
+          update({ type: nextValue as CustomFieldType, limits: {} });
           setDefault("");
       }}
       />
@@ -124,11 +123,11 @@ export function FieldDefinitionForm({ field, save, cancel, onDirty }: {
       <span id="field-edit-permissions">值编辑权限</span>
       <div className="management-checks">
         {fieldEditors.map(([key, label]) => <label key={key}>
-          <input type="checkbox" checked={draft.editPermissions[key]} disabled={key === "hook" && draft.type !== "NUMBER"}
+          <input type="checkbox" checked={draft.editPermissions[key]}
             onChange={(event) => update({ editPermissions: { ...draft.editPermissions, [key]: event.target.checked } })} />{label}
         </label>)}
       </div>
-      <small id="field-edit-permissions-hint">{draft.type === "NUMBER" ? "用户本人只能编辑自己的值。全部取消后，字段值只读。" : "回调只支持修改数值字段。"}</small>
+      <small id="field-edit-permissions-hint">用户本人只能编辑自己的值。全部取消后，字段值只读。</small>
     </div>
     {__MOCK_MODE__ ? <label><input type="checkbox" checked={draft.required} onChange={(event) => update({ required: event.target.checked })} /> 必填</label> : null}
     {draft.type === "TEXT" ? <label className="management-field">最大字数<input className="text-input" type="number" min={1} max={__MOCK_MODE__ ? 1000 : 500}

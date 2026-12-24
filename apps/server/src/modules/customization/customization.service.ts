@@ -36,7 +36,6 @@ export class CustomizationService {
           throw new BadRequestException("已建立的字段不能更换类型或标识");
         }
         const kind = existing?.kind ?? dto.kind!;
-        if (dto.hookEditable && kind !== "NUMBER") throw new BadRequestException("回调只能修改数值字段");
         const limits = fieldConstraints(kind, dto.constraints === undefined ? existing?.constraints : dto.constraints);
         const defaultValue = dto.defaultValue === undefined ? existing?.defaultValue : dto.defaultValue;
         if (defaultValue !== null && defaultValue !== undefined) validFieldValue(kind, limits, defaultValue);

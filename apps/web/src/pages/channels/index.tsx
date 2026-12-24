@@ -1,3 +1,4 @@
+import { useCommunityPresence } from "@/services/presence";
 import { useState } from "react";
 import { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
 import { ManagementFrame } from "@/components/management/AdminUi";
@@ -17,6 +18,7 @@ export default function ChannelsPage() {
   const signedIn = useSignedInRoute("/pages/channels/index", params);
   const token = useAuthStore((state) => state.token);
   const communityId = Number(params.communityId);
+  useCommunityPresence(signedIn ? communityId : undefined);
   const [visible, setVisible] = useState(true);
   useDidHide(() => setVisible(false));
   useDidShow(() => setVisible(true));

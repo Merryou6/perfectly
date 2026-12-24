@@ -1,3 +1,4 @@
+import { useCommunityPresence } from "@/services/presence";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Taro, { useDidShow, useRouter } from "@tarojs/taro";
 import { ArrowLeft, ChartNoAxesCombined, Contact, History, Inbox, Layers3, Megaphone, Menu,
@@ -19,7 +20,6 @@ import { ThemeSettings } from "../customization/ThemeSettings";
 import { CommunitySettingsForm, SectionsPanel, TagsPanel } from "./SettingsPanels";
 import { MemberPanel, RequestsPanel } from "./MembersPanels";
 import { EventHooksPanel } from "./EventHooksPanel";
-import { LiveEventHooksPanel } from "./LiveEventHooksPanel";
 import { ReviewWorkspace, type ReviewMemory } from "./ReviewWorkspace";
 import { PublishAnnouncementPanel } from "./PublishAnnouncementPanel";
 import { ModerationPolicyWorkspace } from "./ModerationPolicyWorkspace";
@@ -87,6 +87,7 @@ function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab,
   const { id } = choice;
   const user = useAuthStore(state => state.user);
   const detail = useAdminRead(signal => communityAdminApi.detail(id, signal), [id]);
+  useCommunityPresence(detail.data?.id);
   const active = (detail.data ?? choice).status === "NORMAL";
   const initialTab = requestedTab === "card" ? "fields" : requestedTab;
   const [tab, setTab] = useState<Tab>(initialTab && available(initialTab, active) ? initialTab : "moderation");
@@ -211,7 +212,7 @@ function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab,
                 setTab("moderation");
               })} />}
             {tab === "records" && <ManagementRecords read={records} />}
-            {tab === "hooks" && (__MOCK_MODE__ ? <EventHooksPanel id={id} /> : <LiveEventHooksPanel id={id} />)}
+            {tab === "hooks" && <EventHooksPanel id={id} onDirty={setDirty} />}
             {tab === "statistics" && <StatisticsPanel communityId={id} />}
           </section>}
         </AdminRead>

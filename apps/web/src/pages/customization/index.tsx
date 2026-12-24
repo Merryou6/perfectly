@@ -1,3 +1,4 @@
+import { useCommunityPresence } from "@/services/presence";
 import { useState } from "react";
 import Taro, { useDidShow, useRouter } from "@tarojs/taro";
 import { AdminRead, ManagementFrame, useAdminRead } from "@/components/management/AdminUi";
@@ -20,6 +21,7 @@ export default function CustomizationPage() {
   const mine = params.mine === "1";
   const token = useAuthStore((state) => state.token);
   const userId = useAuthStore((state) => state.user?.id);
+  useCommunityPresence(communityId);
   const valid = Number.isSafeInteger(communityId) && communityId > 0;
   return <ManagementFrame title={manage ? "自定义字段与排行榜管理" : mine ? "我的社区资料" : target ? "社区资料卡片" : "社区排行榜"}>
     {!customizationAvailable || !valid || (target !== undefined && (!Number.isSafeInteger(target) || target < 1))

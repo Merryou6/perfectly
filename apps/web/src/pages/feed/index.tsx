@@ -1,3 +1,4 @@
+import { useCommunityPresence } from "@/services/presence";
 import { CommunityAnnouncements } from "./CommunityAnnouncements";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
@@ -46,6 +47,7 @@ export default function FeedPage() {
     }
   });
   const canRead = Boolean(community?.canReadContent && membership.viewer?.membership?.status === "APPROVED");
+  useCommunityPresence(canRead ? community?.id : undefined);
   const approved = membership.viewer?.membership?.status === "APPROVED";
   useEffect(() => {
     if (community && approved && !community.canReadContent) {

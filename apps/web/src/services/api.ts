@@ -70,7 +70,7 @@ export const postsApi = {
     postPage("/posts" + queryString({ ...query, authorId }), true, signal),
   list: (query: Pick<ListPostsQuery, "page" | "pageSize" | "communityId" | "sectionId"> = {}) =>
     postPage(`/posts${queryString(query)}`, true),
-  get: (id: number, signal?: AbortSignal) => postRequest({ path: `/posts/${id}`, auth: true, signal }),
+  get: (id: number, signal?: AbortSignal, visitId?: string) => postRequest({ path: `/posts/${id}` + (visitId ? `?visitId=${encodeURIComponent(visitId)}` : ""), auth: true, signal }),
   create: (data: PublishData<CreatePostInput>) => {
     if (__MOCK_MODE__) return postRequest({ path: "/posts", method: "POST", data, auth: true });
     const { postType, typeConfig, attachments, ...fields } = data;

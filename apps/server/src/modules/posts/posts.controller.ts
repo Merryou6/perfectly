@@ -40,9 +40,9 @@ export class PostsController {
   }
 
   @Get(":id")
-  async get(@Param("id", ParseIntPipe) id: number, @Headers("authorization") authorization?: string) {
+  async get(@Param("id", ParseIntPipe) id: number, @Query("visitId") visitId?: string, @Headers("authorization") authorization?: string) {
     const viewer = await this.auth.optional(authorization);
-    return this.postsService.get(id, undefined, viewer);
+    return this.postsService.get(id, undefined, viewer, visitId);
   }
 
   @Post()

@@ -1,3 +1,5 @@
+import { HookService } from "../hooks/hook.service";
+import { clearMemberFields, readMemberFields } from "../customization/hook-fields";
 import {
   BadRequestException,
   Injectable,
@@ -69,7 +71,7 @@ function toSummary(community: CommunityRow): CommunitySummary {
 
 @Injectable()
 export class CommunityService {
-  constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionService) {}
+  constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionService, private readonly hooks: HookService) {}
 
   async list(query: ListCommunitiesDto) {
     const page = query.page ?? 1;
@@ -168,7 +170,8 @@ export class CommunityService {
     user: AuthUser,
     dto: JoinCommunityDto,
   ): Promise<JoinCommunityResult> {
-    return this.prisma.$transaction(async (tx) => {
+    let joined = false;
+    const result = await this.prisma.$transaction<JoinCommunityResult>(async (tx) => {
       await lockCommunity(tx, communityId);
       const community = await tx.community.findUniqueOrThrow({ where: { id: communityId } });
       if (community.status !== "NORMAL") throw new BadRequestException("社区当前不接受加入申请");
@@ -194,6 +197,7 @@ export class CommunityService {
         update: { role, status, joinedAt }, select,
       });
       if (approved) {
+        joined = true;
         await tx.communityJoinRequest.updateMany({ where: pending, data: { status: "CANCELLED" } });
         return { membership, posting: postingCapability(user, community, membership), joinRequest: null };
       }
@@ -205,13 +209,18 @@ export class CommunityService {
         joinRequest: { id: request.id, status: request.status, createdAt: request.createdAt.toISOString() },
       };
     });
+    if (joined) await this.hooks.dispatch(communityId, "AFTER_MEMBER_JOIN", { actor: user });
+    return result;
   }
 
   async leave(communityId: number, user: AuthUser) {
-    return this.prisma.$transaction(async (tx) => {
+    const snapshot = await this.prisma.$transaction(async (tx) => {
       await lockCommunity(tx, communityId);
       const community = await tx.community.findUniqueOrThrow({ where: { id: communityId } });
       if (community.ownerId === user.sub) throw new BadRequestException("社区所有者不能退出");
+      const member = await tx.communityMember.count({ where: { communityId, userId: user.sub, status: "APPROVED" } });
+      const before = member ? await readMemberFields(tx, communityId, user.sub) : undefined;
+      if (before) await clearMemberFields(tx, communityId, user.sub);
       await tx.communityMember.updateMany({
         where: { communityId, userId: user.sub, status: { in: ["APPROVED", "PENDING"] } },
         data: { status: "LEFT", role: "MEMBER" },
@@ -220,7 +229,9 @@ export class CommunityService {
         where: { communityId, userId: user.sub, status: "PENDING" },
         data: { status: "CANCELLED" },
       });
-      return null;
-    });
+      return before;
+    }, { isolationLevel: "ReadCommitted" });
+    if (snapshot) await this.hooks.dispatch(communityId, "AFTER_MEMBER_LEAVE", { actor: user, snapshot });
+    return null;
   }
 }

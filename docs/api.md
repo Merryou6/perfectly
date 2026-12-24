@@ -171,7 +171,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `GET /communities/:id/leaderboards`、`GET /communities/:id/leaderboards/:boardId` | 成员可读取社区榜单。成员版为 `/leaderboards/member` 及 `/leaderboards/:boardId/member` |
 | `GET /communities/:id/manage/leaderboards`、`POST /communities/:id/leaderboards`、`PATCH /communities/:id/leaderboards/:boardId`、`DELETE /communities/:id/leaderboards/:boardId` | 管理员维护榜单，字段必须是本社区启用的公开数值字段。配置 `{name,description?,fieldId,direction?,limit?,active?,public?}` |
 
-成员本人通过 `memberEditable` 获准编辑自己的值，社区管理员通过 `adminEditable` 获准编辑成员的值，回调通过 `hookEditable` 获准更新当前事件成员的数值字段。权限独立，任意组合均可，三项关闭时字段值只读。管理员编辑自己的值时，满足本人或管理员任一授权即可。更新字段定义时，省略的权限保留原值。
+成员本人通过 `memberEditable` 获准编辑自己的值，社区管理员通过 `adminEditable` 获准编辑成员的值，回调通过 `hookEditable` 获准更新当前事件成员的数值、文本、布尔或日期字段。权限独立，任意组合均可，三项关闭时字段值只读。管理员编辑自己的值时，满足本人或管理员任一授权即可。更新字段定义时，省略的权限保留原值。
 
 新增字段或成员加入时，系统按字段定义提供默认值。已有成员和新成员在无单独字段值时使用字段当前的默认值，清空单独值后恢复继承。排行榜和绑定该字段的社区卡片也读取默认值。排行榜将数值 `0` 计入排序，跳过没有可用数值的成员。
 
@@ -183,11 +183,14 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 ## 事件回调
 
-`GET /hooks/events` 返回事件、字段与动作清单。社区管理员可用 `GET /communities/:id/hooks` 和 `POST /communities/:id/hooks` 查看或建立回调，提交 `{name,event,program}`。通过 `PATCH /hooks/:id` 编辑，或提交 `{enabled:true,version}` 启用；修改配置后需重新启用。已停用规则可用 `DELETE /hooks/:id?version=...` 归档，日志保留；版本冲突返回 409。未保存的规则可用 `POST /communities/:id/hooks/preview` 提交 `{event,program,context}`，仅返回匹配和动作，不写入执行业务。验证接口为 `POST /hooks/:id/validate`，试运行为 `POST /hooks/:id/test`，接收 `{context}`，执行记录由 `GET /hooks/:id/runs` 分页返回。自然语言生成使用 `POST /communities/:id/hooks/generate`，提交 `{event,prompt}`，只返回草稿。公告由成员通过 `GET /communities/:id/announcements?page=1&pageSize=5` 读取，按 ID 倒序返回 `PageResult<CommunityAnnouncement>`。每项包含 `id`、完整纯文本 `text` 和 ISO 时间 `createdAt`。社区首页取前三项，弹窗复用该接口逐页浏览，正文直接使用列表已返回的内容。
+登录后通过 `GET /hooks/events` 读取事件、参数、方法、时机与示例。管理接口仅本社区管理者可用，按共享契约 `event-hooks.ts` 和 `hook-catalog.cjs` 返回。旧JSON规则归档，日志与公告保留。
 
-回调字段标明值类型和触发时机；`actor.signedIn` 是布尔值，`actor.communityRole` 仅暴露角色（非已加入成员为 null）。通过成员校验的读帖请求才触发帖子访问回调。预演不会写公告或个人字段。回调使用受控 JSON，支持 `USER_ONLINE`、`BEFORE_POST_VIEW`、`AFTER_POST_VIEW`、`AFTER_POST_PUBLISH`、`AFTER_COMMENT`。例如 `{"when":[{"field":"actor.id","op":"eq","value":7}],"actions":[{"type":"INCREMENT","fieldKey":"points","amount":1}]}`。访问前事件仅可用 `DENY`，其他事件可发布 `ANNOUNCE` 或 `INCREMENT` 已开放的数值字段。每次最多 8 个条件与 5 个动作，同一事件最多启用 8 个回调。试运行已保存规则仅写入执行日志。写动作有事务超时与频率限制，同一个回调 5 秒内最多执行一次写动作。
-
-`BEFORE_POST_VIEW` 是帖子详情接口的访问前回调，不是内容保密设置。它不会从公开列表、搜索、卡片移除帖子，也不改变已公开附件或讨论的读取规则。需要下架内容时，请使用审核/下架操作。
+- `GET /communities/:id/hooks` 按ID升序读取未删除脚本。通过 `POST /communities/:id/hooks` 提交 `{"name":"阅读奖励","event":"AFTER_POST_VIEW","script":"user.fields.coins += 5"}`，新建默认停用。脚本是16KiB以内的同步JS函数体。
+- `PATCH /hooks/:id` 提交以上三项和 `version` 保留当前启用状态，或仅提交 `{"enabled":true,"version":1}`。启用上限为每社区每事件8条，版本冲突或超限返回409。停用后可用 `DELETE /hooks/:id?version=2` 归档。
+- `POST /communities/:id/hooks/generate` 提交 `{event,prompt}`，描述1至500字符，返回未保存的 `{script,summary,unsupported}`。模型不可用返回503，手工编辑不依赖模型。
+- `GET /hooks/:id/runs?page=1&pageSize=20` 倒序返回分页日志。可查版本、成员、事件、耗时、日志、错误位置及SUCCESS、DENIED、ERROR或TIMEOUT。每条脚本各自提交。前置返回false保留该条修改并拒绝业务，前置异常回滚该条并拒绝，后置异常回滚该条后继续。
+- `GET /posts/:id?visitId=...` 由成员前端对每次主动访问生成一次编号。重试使用相同编号，重新鉴权后在单个API实例短期合并。访问前规则只限制详情，不改变列表、搜索与摘要。拒绝返回403及提示文本。
+- `POST /communities/:id/presence-ticket` 签发短期社区订阅票据。通过 `/ws/communities/:id/presence` 接收 `community.broadcast` 和本人会话的 `hook.alert`。离线不补发，公告另从 `GET /communities/:id/announcements?page=1&pageSize=5` 按ID倒序读取。
 
 ## 实时频道
 
@@ -195,7 +198,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 管理员用 `POST /communities/:id/channels` 提交 `{groupId,name,description?,kind?,memberOnly?,active?}` 创建频道，`groupId` 必须属于当前社区。频道类型为 `TEXT` 或 `VOICE`，省略 `kind` 时默认 `TEXT`。通过 `PATCH /communities/:id/channels/:channelId` 更新频道设置。登录后可通过 `GET /communities/:id/channels` 获取有权访问的开放频道，`GET /communities/:id/channel-directory` 返回 `{community,groups,items,canManage}`，每个频道带有 `groupId`。管理员可查看空分组和已关闭频道，其他账号只会收到包含可访问频道的分组。
 
-频道文字记录通过 `GET /communities/:id/channels/:channelId/messages?pageSize=30` 按消息 ID 倒序读取，将响应的 `nextBeforeId` 作为下一次请求的 `beforeId`。为 null 表示没有更早的公开消息。仍支持原有 `page` 分页，但不能同时指定 `page` 与 `beforeId`。可用同路径 `POST` 提交 `{body?,fileIds?}`，正文和附件至少提供一种。作者可 `PATCH /communities/:id/channels/:channelId/messages/:messageId` 编辑。频道附件通过 `POST /files` 以 `purpose=CHANNEL` 上传，最多 20 个附件。使用返回的 URL 携带 Bearer 令牌读取，支持 Range。通过 `POST /communities/:id/channels/:channelId/messages/:messageId/remove` 处置消息。
+频道文字记录通过 `GET /communities/:id/channels/:channelId/messages?pageSize=30` 按消息 ID 倒序读取，将响应的 `nextBeforeId` 作为下一次请求的 `beforeId`。为 null 表示没有更早的公开消息。仍支持原有 `page` 分页，但不能同时指定 `page` 与 `beforeId`。可用同路径 `POST` 提交 `{body?,fileIds?,clientRequestId?}`，正文和附件至少提供一种。发送新消息可带1至64字符的客户端请求编号，单实例在2分钟内按社区、频道、用户和请求编号合并相同内容的重试，同一编号提交其他内容返回409。作者可 `PATCH /communities/:id/channels/:channelId/messages/:messageId` 编辑。频道附件通过 `POST /files` 以 `purpose=CHANNEL` 上传，最多 20 个附件。使用返回的 URL 携带 Bearer 令牌读取，支持 Range。通过 `POST /communities/:id/channels/:channelId/messages/:messageId/remove` 处置消息。
 
 `GET /communities/:id/channel-voice-roster` 按频道 ID 返回可进入的开放语音频道的在线成员，每项包含 `user` 和 `muted`。同一账号在同一频道只列一次，任一会话开启麦克风时 `muted` 为 false。尚未加入语音的连接不会列出。
 

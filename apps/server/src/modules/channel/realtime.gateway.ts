@@ -1,3 +1,4 @@
+import { PresenceService } from "../hooks/presence.service";
 import { HttpException, Injectable, Logger, type OnModuleDestroy } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
@@ -18,7 +19,7 @@ export class RealtimeGateway implements OnModuleDestroy {
   private readonly logger = new Logger(RealtimeGateway.name);
   private timer?: NodeJS.Timeout;
 
-  constructor(private readonly channels: ChannelService) {}
+  constructor(private readonly channels: ChannelService, private readonly subscriptions: PresenceService) {}
 
   attach(server: Server, origins: string[]) {
     server.on("upgrade", (request, socket: Duplex, head) => {
@@ -28,6 +29,12 @@ export class RealtimeGateway implements OnModuleDestroy {
         url = new URL(request.url ?? "/", "http://localhost");
       } catch {
         socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+        return;
+      }
+      const presence = /^\/ws\/communities\/(\d+)\/presence$/.exec(url.pathname);
+      if (presence && (!request.headers.origin || origins.includes(request.headers.origin))) {
+        void this.subscriptions.upgrade(request, socket, head, url.searchParams.get("ticket") ?? "", Number(presence[1]))
+          .catch(() => socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"));
         return;
       }
       const match = /^\/ws\/communities\/(\d+)\/channels\/(\d+)$/.exec(url.pathname);
