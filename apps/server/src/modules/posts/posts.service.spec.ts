@@ -41,6 +41,46 @@ function setup(status: "PUBLISHED" | "DELETED" = "PUBLISHED") {
   return { service: new PostsService(prisma, new PermissionService(prisma), {} as FileService, moderation as unknown as ModerationService, {} as HookService), post, moderation };
 }
 
+test("发帖事务遇到死锁只重做已回滚的写入，审核计算和发布回调各执行一次", async () => {
+  const events: string[] = [];
+  const hooks = { dispatch: async (_id: number, event: string) => { events.push(event); } };
+  const community = { id: communityId };
+  const section = { id: 1, community, postingRules: null };
+  const tx = {
+    section: { findFirst: async () => section },
+    post: { create: async () => ({ id: postId, status: "PUBLISHED", tags: [], attachments: [], _count: { comments: 0 } }) },
+  };
+  let attempts = 0;
+  let conflict = Object.assign(new Error("write conflict"), { code: "P2034" });
+  const evaluate = mock.fn(() => ({}));
+  const moderation = {
+    evaluate, forSection: () => ({}), contentStatus: () => "PUBLISHED",
+    record: async () => { if (++attempts !== 3) throw conflict; },
+  };
+  const prisma = {
+    ...tx, community: { findUnique: async () => community },
+    $transaction: async (fn: (client: typeof tx) => unknown, options: { isolationLevel: string }) => {
+      assert.equal(options.isolationLevel, "Serializable");
+      return fn(tx);
+    },
+  };
+  const service = new PostsService(prisma as unknown as PrismaService,
+    { assertCanPost: async () => undefined } as unknown as PermissionService,
+    { attachable: async () => [] } as unknown as FileService,
+    moderation as unknown as ModerationService, hooks as unknown as HookService);
+  const create = () => service.create(author.sub, author, { communityId, sectionId: section.id, title: "河畔", body: "步行路线" });
+  assert.equal((await create()).id, postId);
+  assert.equal(attempts, 3);
+  assert.equal(evaluate.mock.callCount(), 1);
+  assert.deepEqual(events, ["BEFORE_POST_PUBLISH", "AFTER_POST_PUBLISH"]);
+  await assert.rejects(create(), conflict);
+  assert.equal(attempts, 7);
+  conflict = Object.assign(new Error("other error"), { code: "P2002" });
+  await assert.rejects(create(), conflict);
+  assert.equal(attempts, 8);
+  assert.equal(events.filter(event => event === "AFTER_POST_PUBLISH").length, 1);
+});
+
 test("普通用户不能修改或删除他人的帖子", async () => {
   const { service, post } = setup();
 
