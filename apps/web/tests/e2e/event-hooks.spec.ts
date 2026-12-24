@@ -99,7 +99,7 @@ test("装修预览只显示帖子，不触发阅读回调，未发布的修改�
   const reads=()=>page.evaluate(()=>JSON.stringify(JSON.parse(sessionStorage.getItem("perfectly_mock_data_v1")!).hookLogs??{}));
   const before=await reads();await editor.getByLabel("预览视角").selectOption("member");
   await editor.locator(".post-card").first().click();
-  await expect(editor.locator(".dc-notice")).toContainText("城市漫游记录 25");
+  await expect(editor.locator(".dc-post-preview .detail-title")).toContainText("城市漫游记录 25");
   expect(await reads()).toBe(before);
   await editor.getByText("返回编辑").click();await editor.getByText("保存草稿",{exact:true}).click();
   await expect(editor.locator(".dc-bar")).toContainText("已保存未发布");
