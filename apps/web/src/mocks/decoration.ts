@@ -33,8 +33,9 @@ function mockDecoration(c: MockContext) {
   else if (!manager) throw new MockError(403,"需要社区管理权限");
   const store = (state.decorations ??= {})[id] ??= { versions:[],operations:{},state:{communityId:id,revision:0,currentVersionId:null,baseVersionId:null,current:null,draft:null,updatedAt:null,updatedById:null,changes:[],issues:[]} } as Store;
   const s = store.state;
-  const current = s.current?.document ?? classicDecoration();
-  const appearance = (d:DecorationDocument) => ({communityId:id,versionId:s.currentVersionId,versionNo:s.current?.versionNo ?? 0,
+  const damaged = !!s.current && decorationIssues(s.current.document).length>0;
+  const current = damaged ? classicDecoration() : s.current?.document ?? classicDecoration();
+  const appearance = (d:DecorationDocument) => ({damaged,communityId:id,versionId:s.currentVersionId,versionNo:s.current?.versionNo ?? 0,
     template:d.template,algorithmVersion:d.algorithmVersion,theme:d.theme,background:d.background,postDefaults:d.postDefaults,sectionOverrides:d.sectionOverrides});
   const posts = state.posts.filter(p=>p.community.id === id && isPublicPost(state,p));
   const members = state.accounts.filter(a=>canReadCommunity(state,id,a.user)).map(({user:{id,displayName,avatarUrl}})=>({id,displayName,avatarUrl}));
@@ -66,8 +67,9 @@ function mockDecoration(c: MockContext) {
     return {...paginate(rows,new URLSearchParams({page:String(n),pageSize:String(limit)})),hidden:!!b.hideWhenEmpty && !rows.length};
   }
   if (suffix === "/appearance") return appearance(current);
-  if (!suffix) return {...appearance(current),...project(current,c.query.get("pageKey")??undefined,manager)};
+  if (!suffix) return {...appearance(current),...project(current,damaged ? undefined : c.query.get("pageKey")??undefined,manager)};
   if (block) {
+    if(damaged)throw new MockError(409,"装修配置不可用");
     const input = body<{itemId?:string;versionId:number|null}>(c.request);
     if (method === "GET" ? c.query.get("versionId")!==String(s.currentVersionId??"default") : input.versionId!==s.currentVersionId) throw new MockError(409,"装修版本已更新，请刷新");
     const view = project(current,block[1],manager);

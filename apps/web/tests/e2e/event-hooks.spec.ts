@@ -90,29 +90,20 @@ for (const width of [375, 768, 1440]) {
   });
 }
 
-test("数据卡动作生成后可预览，发布前访客页面没有该数据卡", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByLabel("用户名", { exact: true }).fill("momo");
-  await page.getByLabel("密码", { exact: true }).fill("demo12345");
-  await page.locator(".auth-submit").click();
+test("装修预览只显示帖子，不触发阅读回调，未发布的修改不出现在成员页", async ({ page }) => {
+  await page.goto("/");await page.getByRole("button", { name: "登录", exact: true }).click();
+  await page.getByLabel("用户名",{exact:true}).fill("momo");await page.getByLabel("密码",{exact:true}).fill("demo12345");await page.locator(".auth-submit").click();
   await openCommunityCards(page);
-  await page.getByRole("button", { name: "数据卡", exact: true }).click();
-  const card = page.locator(".editor-card").last();
-  await card.getByText("自然语言生成动作", { exact: true }).click();
-  await card.getByLabel("生成要求").fill("打开帖子详情");
-  await card.getByRole("button", { name: "生成建议" }).click();
-  const draft = card.getByRole("region", { name: "生成建议" });
-  await expect(draft).toContainText("公开帖子 ID");
-  const action = card.getByRole("combobox", { name: "数据卡动作" });
-  await expect(action).toHaveText("无动作");
-  await draft.getByRole("button", { name: "填入编辑器" }).click();
-  await expect(action).toHaveText("打开帖子详情");
-  const preview = page.getByRole("region", { name: "帖子数据" });
-  await preview.getByRole("button", { name: "城市漫游记录 25" }).click();
-  await expect(preview.getByText("预览动作 · 打开帖子详情", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "保存草稿" }).click();
-  await expect(page.getByText("草稿已保存", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "返回社区", exact: true }).click();
-  await expect(preview).toHaveCount(0);
+  const editor=page.locator(".dc-editor");
+  await editor.locator(".dc-template").nth(2).getByText("仅外观").click();
+  const reads=()=>page.evaluate(()=>JSON.stringify(JSON.parse(sessionStorage.getItem("perfectly_mock_data_v1")!).hookLogs??{}));
+  const before=await reads();await editor.getByLabel("预览视角").selectOption("member");
+  await editor.locator(".post-card").first().click();
+  await expect(editor.locator(".dc-notice")).toContainText("城市漫游记录 25");
+  expect(await reads()).toBe(before);
+  await editor.getByText("返回编辑").click();await editor.getByText("保存草稿",{exact:true}).click();
+  await expect(editor.locator(".dc-bar")).toContainText("已保存未发布");
+  await editor.getByRole("button",{name:"退出装修"}).click();
+  await page.getByRole("button",{name:"返回社区",exact:true}).click();
+  await expect(page.locator(".dc-classic")).toBeVisible();await expect(page.locator(".dc-city")).toHaveCount(0);
 });

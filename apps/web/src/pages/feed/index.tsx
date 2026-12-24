@@ -181,7 +181,7 @@ export default function FeedPage() {
                           )}
                         </section>;
   const toolbar = community && <div className="dc-actions">
-    {(discussion || view?.page.pageKey!==view?.homePageKey || !view?.navigation.some(x=>x.target.type==="discussion") || !view?.page.order.some(id=>view.page.blocks[id].type==="shortcuts")) && <button className="secondary-button" onClick={()=>discussion || view?.page.pageKey!==view?.homePageKey ? showPage(community.id) : showSection(null)}>
+    {!feed.sectionUnavailable && (discussion || view?.page.pageKey!==view?.homePageKey || !view?.navigation.some(x=>x.target.type==="discussion") || !view?.page.order.some(id=>view.page.blocks[id].type==="shortcuts")) && <button className="secondary-button" onClick={()=>discussion || view?.page.pageKey!==view?.homePageKey ? showPage(community.id) : showSection(null)}>
       {discussion || view?.page.pageKey!==view?.homePageKey ? "返回社区主页" : "全部讨论"}
     </button>}
     {!discussion && community.sections.length>0 && <button className="compose-prompt" disabled={!canPost} onClick={openPublish}><PenLine size={14}/>{canPost ? "发布帖子" : posting.reason}</button>}
@@ -286,7 +286,7 @@ export default function FeedPage() {
             ) : community && view ? (
               <Surface appearance={view} mobile={mobile} active={visible} media={discussion ? undefined : view.page.background}>
                 {feed.error && <PageState kind="error" title={feed.error.message} retry={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}
-                {discussion ? <div className="dc-page">{toolbar}<div className="dc-block">
+                {discussion ? <div className="dc-page">{toolbar}<div className="dc-block"><h1 className="community-hero__title">{community.name}</h1>
                 <div className="feed-toolbar">
                       <nav className="section-filter" aria-label="社区分区">
                         <button type="button" className="section-filter__item" aria-current={sectionId === null ? "true" : undefined}
@@ -312,7 +312,7 @@ export default function FeedPage() {
 
                     {feed.sectionUnavailable ? (
                       <PageState kind="error" title="分区不存在或已停用"
-                        action={{ label: "返回社区主页", run: () => showSection(null) }} />
+                        action={{ label: "返回社区主页", run: () => showPage(community.id) }} />
                     ) : (
                       <>
                         {currentSection ? (

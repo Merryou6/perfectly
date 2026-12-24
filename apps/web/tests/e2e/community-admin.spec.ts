@@ -198,8 +198,8 @@ test("低高度侧栏可用键盘访问，旧工具页回到审核，文件审�
   await expect(entries.last()).toBeInViewport({ ratio: 0.95 });
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "操作记录" })).toBeVisible();
-  await openAdminPage(page, "社区卡片");
-  await expect(page.getByRole("region", { name: "社区卡片", exact: true }).getByRole("button", { name: "保存草稿" })).toBeVisible();
+  await openAdminPage(page, "社区装修");
+  await expect(page.getByRole("dialog", { name: "社区装修", exact: true }).getByRole("button", { name: "保存草稿" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "目标页面" })).toHaveCount(0);
   await page.goto("about:blank");
   await page.goto("/#/pages/community-admin/index?communityId=1&tab=tools");
