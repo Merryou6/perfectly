@@ -208,7 +208,7 @@ export class PostsService {
         },
         select: postSelect,
       });
-      await this.moderation.record(tx, { ...ref, targetId: post.id }, effectiveDecision);
+      await this.moderation.record(tx, { ...ref, targetId: post.id }, effectiveDecision, "create");
       return serializePost(post);
     });
     if (result.status === "PUBLISHED") {
