@@ -21,7 +21,7 @@ export function select<T extends string>(label:string,value:string|undefined,ite
 }
 export function range(key:string,label:string,value:number,change:(v:number)=>void) {
   const [min,max] = decorationRanges[key];
-  return <label key={key} className="dc-range"><span>{label}</span><output>{value}</output><input type="range" min={min} max={max} step={["speed","lineHeight"].includes(key)?0.1:key==="weight"?100:1} value={value} onChange={e=>change(Number(e.target.value))}/></label>;
+  return <label key={key} className="dc-range"><span>{label}</span><output>{value}</output><input aria-label={label} type="range" min={min} max={max} step={["speed","lineHeight"].includes(key)?0.1:key==="weight"?100:1} value={value} onChange={e=>change(Number(e.target.value))}/></label>;
 }
 export function Color({label,value,change,reset}:{label:string;value:string;change:(v:string)=>void;reset?:()=>void}) {
   const [text,set] = useState(value);
@@ -51,19 +51,23 @@ export function Resource({id,label,kind,value,pick,multiple}:{id:number;label:st
 }
 const builtins = {map:"路线地图",film:"胶片风景",sakura:"樱花枝",tactical:"斜纹",paper:"纸张",classic:"浅色波纹"};
 export function Asset({id,label,value,change}:{id:number;label:string;value?:AssetRef|null;change:(asset?:AssetRef)=>void}) {
-  const [drive,set] = useState(Boolean(value?.fileId));
+  const [drive,set] = useState(false);
+  const [mobileDrive,setMobileDrive] = useState(false);
+  const chooseDrive = drive || !!value?.fileId;
+  const chooseMobileDrive = mobileDrive || !!value?.mobile?.fileId;
+  useEffect(()=>{set(false);setMobileDrive(false);},[id,value?.fileId,value?.builtin]);
   return <Section title={label}>
-    {select("素材来源",drive?"drive":value?.builtin??"",{"":"无",...builtins,drive:"社区云盘"},key=>{
+    {select("素材来源",chooseDrive?"drive":value?.builtin??"",{"":"无",...builtins,drive:"社区云盘"},key=>{
       set(key==="drive"); if(key!=="drive") change(key ? {builtin:key} : undefined);
     })}
-    {drive && <Resource id={id} kind="assets" label="素材" value={value?.fileId} pick={item=>change(item?.kind?{fileId:String(item.id),kind:item.kind}:undefined)}/>}
+    {chooseDrive && <Resource id={id} kind="assets" label="素材" value={value?.fileId} pick={item=>change(item?.kind?{fileId:String(item.id),kind:item.kind}:undefined)}/>}
     {value && <>{field("替代文字",value.alt,v=>change({...value,alt:v}))}
       {select("裁剪",value.fit??"cover",{cover:"铺满",contain:"完整",tile:"平铺",original:"原始",scale:"比例缩放"},fit=>change({...value,fit}))}
       {(["x","y","offsetX","offsetY","scale"] as const).map((key,i)=>range(key,["水平位置","垂直位置","横向偏移","纵向偏移","缩放比例"][i],value[key]??[50,50,0,0,100][i],v=>change({...value,[key]:v})))}
-      {select("手机显示",value.mobile===null?"hide":value.mobile?.builtin??(value.mobile?.fileId?"drive":""),{"":"继承",hide:"隐藏",...builtins,drive:"社区云盘"},key=>{
-        if(key==="drive")set(true);else change({...value,mobile:key==="hide"?null:key?{builtin:key}:undefined});
+      {select("手机显示",chooseMobileDrive?"drive":value.mobile===null?"hide":value.mobile?.builtin??"",{"":"继承",hide:"隐藏",...builtins,drive:"社区云盘"},key=>{
+        setMobileDrive(key==="drive");if(key!=="drive")change({...value,mobile:key==="hide"?null:key?{builtin:key}:undefined});
       })}
-      {drive && <Resource id={id} kind="assets" label="手机素材" value={value.mobile?.fileId} pick={item=>change({...value,mobile:item?.kind?{fileId:String(item.id),kind:item.kind}:undefined})}/>}
+      {chooseMobileDrive && <Resource id={id} kind="assets" label="手机素材" value={value.mobile?.fileId} pick={item=>change({...value,mobile:item?.kind?{fileId:String(item.id),kind:item.kind}:undefined})}/>}
     </>}
   </Section>;
 }

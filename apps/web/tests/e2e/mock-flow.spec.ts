@@ -1,7 +1,7 @@
 import { chooseDropdown } from "../dropdown.cjs";
 import { chooseDate } from "../date-picker.cjs";
 import { expect, test, type Page } from "@playwright/test";
-import { firstCardTitle, openCommunityCards } from "./admin-navigation";
+import { clickEditor, tool, openCommunityCards } from "./admin-navigation";
 import { resolve } from "node:path";
 import type { MockScenario } from "../../src/mocks/transport";
 
@@ -130,71 +130,51 @@ for (const width of widths) {
       await page.getByRole("button", { name: "登录", exact: true }).click();
       await signIn(page, "momo");
       await openCommunityCards(page);
-      await expect(page.getByText("发布效果预览", { exact: true })).toBeVisible();
-      await assertViewport(page, width);
-      const title = `社区卡片草稿 ${width}`;
-      const cardTitle = firstCardTitle(page);
-      await cardTitle.fill(title);
-      await expect(page.locator(".card-editor-preview").getByText(title, { exact: true })).toBeVisible();
-      const preview = page.locator(".card-editor-preview");
-      await preview.getByRole("button", { name: "手机", exact: true }).click();
-      await expect(preview.locator(".card-page")).toHaveCSS("grid-template-columns", /^[\d.]+px$/);
-      await preview.getByRole("button", { name: "平板", exact: true }).click();
-      await expect(preview.locator(".card-page")).toHaveCSS("grid-template-columns", /^[\d.]+px [\d.]+px$/);
-      await preview.getByRole("button", { name: "桌面", exact: true }).click();
-      await assertViewport(page, width);
-      await preview.getByRole("button", { name: "自适应", exact: true }).click();
-      await chooseDropdown(page.getByRole("combobox", { name: "卡片样式", exact: true }), "tinted");
-      await page.getByLabel("选择背景图片").setInputFiles(resolve("tests/fixtures/sample-image.png"));
-      await page.getByRole("button", { name: "使用此背景" }).click();
-      await expect.poll(() => preview.locator("img.community-theme__background").evaluate((node: HTMLImageElement) =>
-        node.naturalWidth)).toBe(160);
-      const action = preview.getByRole("button", { name: "查看", exact: true });
-      if (await action.count()) {
-        await action.first().click();
-        await expect(page.getByText(/预览动作/)).toBeVisible();
-        await expect(page.getByText("社区卡片编辑器", { exact: true })).toBeVisible();
+      const click=(name:string)=>clickEditor(page,name);
+      const editor=page.locator(".dc-editor");
+      page.on("dialog",d=>d.accept());
+      await assertViewport(page,width);
+      await tool(page,"模板");
+      const template=editor.locator(".dc-template").filter({hasText:"城市漫游"});
+      await template.getByText("整套应用").click();
+      await expect(editor.locator(".dc-city")).toBeVisible();
+      for (const [device,size] of [["手机",375],["平板",768],["桌面",1440]] as const) {
+        await click(device+"预览");
+        await expect.poll(()=>editor.locator(".dc-canvas").evaluate(node=>node.clientWidth)).toBe(size);
       }
-      await page.getByRole("button", { name: "保存草稿", exact: true }).click();
-      await expect(page.getByText("草稿已保存", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "返回社区", exact: true }).click();
-      await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
-      await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+      await editor.getByLabel("预览视角").selectOption("guest");
+      await expect(editor.locator(".dc-guest")).toContainText("你还没有加入社区");
+      await editor.getByLabel("预览视角").selectOption("edit");
+      await click("保存草稿");
+      await expect(editor.locator(".dc-bar")).toContainText("已保存未发布");
+      await click("退出装修");
+      await page.getByRole("button",{name:"返回社区",exact:true}).click();
+      await expect(page.locator(".dc-classic")).toBeVisible();
       await openCommunityCards(page);
-      await expect(cardTitle).toHaveValue(title);
-      await page.getByLabel("发布说明").fill("调整城市漫游首页");
-      await fault(page, { method: "POST", path: "/communities/1/pages/home/publish", failure: { status: 503, message: "发布暂时失败" } });
-      await page.getByRole("button", { name: "发布", exact: true }).click();
-      await page.getByText("确认发布", { exact: true }).click();
-      await expect(page.getByText("发布暂时失败", { exact: true })).toBeVisible();
-      await expect(page.getByText(/线上 v1/)).toBeVisible();
-      await expect(cardTitle).toHaveValue(title);
-      await page.getByRole("button", { name: "发布", exact: true }).click();
-      await page.getByText("确认发布", { exact: true }).click();
-      await expect(page.getByText(/线上 v2/)).toBeVisible();
-      await page.getByRole("button", { name: "查看 v2 差异" }).click();
-      await expect(page.getByRole("region", { name: "版本差异" })).toContainText(title);
-      await expect(page.getByText("调整城市漫游首页", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "返回社区", exact: true }).click();
-      await expect(page.getByText(title, { exact: true })).toBeVisible();
-      await expect.poll(() => page.locator("img.community-theme__background").evaluate((node: HTMLImageElement) =>
-        node.naturalWidth)).toBe(160);
+      await expect(editor.locator(".dc-city")).toBeVisible();
+      await fault(page,{method:"POST",path:"/communities/1/decoration/publish",failure:{status:503,message:"发布暂时失败"}});
+      await click("发布");await click("确认发布");
+      await expect(editor.locator(".dc-confirm")).toContainText("发布暂时失败");
+      await expect(editor.locator(".dc-city")).toBeVisible();
+      await click("确认发布");
+      await expect(editor.locator(".dc-bar")).toContainText("线上版本 1");
+      await tool(page,"模板");await editor.locator(".dc-template").filter({hasText:"胶片摄影"}).getByText("整套应用").click();
+      await click("发布");await click("确认发布");
+      await expect(editor.locator(".dc-bar")).toContainText("线上版本 2");
+      await tool(page,"历史版本");
+      await editor.getByRole("button",{name:/^第1版/}).click();
+      await expect(editor.locator(".dc-city")).toBeVisible();
+      await fault(page,{method:"POST",path:"/communities/1/decoration/rollback",failure:{status:503,message:"回滚暂时失败"}});
+      await click("回滚到此版本");await click("确认回滚");
+      await expect(editor.locator(".dc-confirm")).toContainText("回滚暂时失败");
+      await click("确认回滚");
+      await expect(editor.locator(".dc-bar")).toContainText("线上版本 3");
+      await click("退出装修");await page.getByRole("button",{name:"返回社区",exact:true}).click();
+      await expect(page.locator(".dc-city")).toBeVisible();
+      await expect(page.locator(".dc-cover img")).toHaveJSProperty("complete",true);
       await page.getByRole("button", { name: /^街角书架/ }).click();
       await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
-      await expect(page.locator(".card-page")).toHaveCount(0);
-      await expect(page.locator("img.community-theme__background")).toHaveCount(0);
-      await page.getByRole("button", { name: /^城市漫游/ }).click();
-      await openCommunityCards(page);
-      await fault(page, { method: "POST", path: "/communities/1/pages/home/rollback", failure: { status: 503, message: "回滚暂时失败" } });
-      await page.getByRole("button", { name: "回滚", exact: true }).click();
-      await page.getByText("回滚", { exact: true }).last().click();
-      await expect(page.getByText("回滚暂时失败", { exact: true })).toBeVisible();
-      await expect(page.getByText(/线上 v2/)).toBeVisible();
-      await page.getByRole("button", { name: "回滚", exact: true }).click();
-      await expect(page.getByText("回滚到 v1", { exact: true })).toBeVisible();
-      await page.getByText("回滚", { exact: true }).last().click();
-      await expect(page.getByText(/线上 v3/)).toBeVisible();
-      await expect(cardTitle).toHaveValue("城市漫游");
+      await expect(page.locator(".dc-city")).toHaveCount(0);
     });
 
     test("register, restore, update profile and replace password session", async ({ page, browser }) => {
@@ -420,30 +400,22 @@ for (const width of widths) {
   });
 }
 
-test("published card and theme failures leave the community usable", async ({ page }) => {
-  await page.getByRole("button", { name: "登录", exact: true }).click();
-  await signIn(page, "momo");
-  await openCommunityCards(page);
-  await page.getByRole("button", { name: "恢复默认主题" }).click();
-  await page.getByLabel("显示此卡片").last().uncheck();
-  await page.getByRole("button", { name: "发布", exact: true }).click();
-  await page.getByText("确认发布", { exact: true }).click();
-  await expect(page.getByText(/线上 v2/)).toBeVisible();
-  await page.evaluate(() => {
-    const key = "perfectly_mock_data_v1";
-    const data = JSON.parse(sessionStorage.getItem(key)!);
-    const { schema } = data.pages["1:home"].versions[0];
-    schema.theme.backgroundFileId = 999_999;
-    schema.cards[1].type = "unknown";
-    sessionStorage.setItem(key, JSON.stringify(data));
+test("damaged decoration falls back to a discussion without overwriting history", async ({ page }) => {
+  await page.getByRole("button",{name:"登录",exact:true}).click();await signIn(page,"momo");
+  await openCommunityCards(page);await tool(page,"模板");
+  await page.locator(".dc-template").nth(2).getByText("仅外观").click();
+  await clickEditor(page,"发布");await clickEditor(page,"确认发布");
+  await expect(page.locator(".dc-bar")).toContainText("线上版本 1");
+  await page.evaluate(()=>{
+    const key="perfectly_mock_data_v1";const state=JSON.parse(sessionStorage.getItem(key)!);
+    state.decorations[1].state.current.document.pages[0].blocks.cover.type="unknown";
+    sessionStorage.setItem(key,JSON.stringify(state));
   });
-  await page.goto("/");
-  await expect(page.getByText("此卡片暂不可用")).toBeVisible();
-  await expect(page.locator(".card-page").getByText("城市漫游", { exact: true })).toBeVisible();
-  await expect(page.locator(".page-card__action")).toHaveCount(0);
-  await expect(page.locator("img.community-theme__background")).toHaveCount(0);
+  await page.goto("/");await page.reload();
   await expect(page.locator(".post-list")).toBeVisible();
   await expect(page.locator(".compose-prompt")).toHaveText("发布帖子");
+  await expect(page.locator(".dc-cover")).toHaveCount(0);
+  expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("perfectly_mock_data_v1")!).decorations[1].state.current.document.pages[0].blocks.cover.type)).toBe("unknown");
 });
 
 test("permission scope, stale response, session invalidation and reset", async ({ page }) => {
@@ -464,8 +436,9 @@ test("permission scope, stale response, session invalidation and reset", async (
   await expect(page.getByRole("button", { name: "社区管理", exact: true })).toBeVisible();
   await expect(page.getByText("第一次自己冲洗黑白胶卷", { exact: true })).toBeVisible();
 
-  await fault(page, { method: "GET", path: "/communities/2/pages/home/draft", failure: { status: 401, message: "失效" } });
-  await openCommunityCards(page);
+  await fault(page, { method: "GET", path: "/communities/2/decoration/draft", failure: { status: 401, message: "失效" } });
+  await page.getByRole("button",{name:"社区管理",exact:true}).click();
+  await page.getByRole("button",{name:"社区装修",exact:true}).click();
   await expect(page.locator(".auth-submit")).toBeVisible();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("perfectly_mock_session"))).toBeNull();
   await page.evaluate(() => window.perfectlyMock!.reset());

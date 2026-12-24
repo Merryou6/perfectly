@@ -106,3 +106,5 @@
   .dc-editor .dc-bar .dc-size { margin:0 0 0 auto; }
   .dc-work:has([data-open=true]) .dc-viewport { margin-bottom:0; flex:0 1 calc(42% - 54px); }
 }
+.dc-editor[open] :is(.dc-bar,.dc-scope) > select[aria-label] { width:auto; max-width:180px; }
+@media(max-width:640px){ .dc-editor[open] .dc-bar > select[aria-label] { max-width:94px; } }

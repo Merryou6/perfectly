@@ -9,10 +9,21 @@ export async function openAdminPage(page: Page, name: string) {
 
 export async function openCommunityCards(page: Page) {
   await page.getByRole("button", { name: "社区管理", exact: true }).click();
-  await openAdminPage(page, "社区卡片");
+  await openAdminPage(page, "社区装修");
+  await page.locator(".dc-editor").waitFor();
 }
 
-export function firstCardTitle(page: Page) {
-  return page.locator(".editor-card").first().locator(".editor-field")
-    .filter({ has: page.getByText("标题", { exact: true }) }).getByRole("textbox");
+export async function tool(page:Page,name:string){
+  const open = page.getByRole("button",{name:"工具与模板",exact:true});
+  if(await open.isVisible())await open.click();
+  await page.locator(".dc-tools-tabs").getByRole("button",{name,exact:true}).click();
+}
+export const clickEditor = (page:Page,name:string) => page.locator("dialog.dc-editor").getByRole("button",{name,exact:true}).click();
+export async function loginEditor(page:Page){
+  await page.goto("/");
+  await page.getByRole("button", { name: "登录", exact:true }).click();
+  await page.getByLabel("用户名", { exact: true }).fill("momo");
+  await page.getByLabel("密码", { exact: true }).fill("demo12345");
+  await page.locator(".auth-submit").click();
+  await openCommunityCards(page);
 }
