@@ -84,6 +84,19 @@ export default function FeedPage() {
       return;
     }
     setReturnCount((count) => count + 1);
+    // A hidden Taro page misses popstate. An explicit deep link can target a
+    // different section, while a regular back action should keep loaded pages.
+    const [path, query] = location.hash.slice(1).split("?");
+    const target = new URLSearchParams(query);
+    const id = routeId(target.get("communityId") ?? undefined);
+    if (path === HOME_PATH && id !== null) {
+      const section = routeId(target.get("sectionId") ?? undefined);
+      const key = section !== null ? "discussion" : target.get("pageKey") || "";
+      if (id !== communityId || section !== currentSectionId || key !== (selection.current.pageKey ?? "")) {
+        void feed.loadCommunity(id, section, false, key);
+        return;
+      }
+    }
     if (communityId !== null) void feed.loadCommunity(communityId, currentSectionId, Boolean(community));
   });
   useDidHide(() => setVisible(false));
@@ -307,7 +320,7 @@ export default function FeedPage() {
             ) : community && view ? (
               <Surface appearance={view} mobile={mobile} active={visible && !switching} media={discussion ? undefined : view.page.background}>
                 {feed.error && <PageState kind="error" title={feed.error.message} retry={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}
-                {discussion ? <div className="dc-page">{toolbar}<div className="dc-block"><h1 className="community-hero__title">{community.name}</h1>
+                {discussion ? <div className="dc-page feed-discussion">{toolbar}<div className="dc-block"><h1 className="community-hero__title">{community.name}</h1>
                 <div className="feed-toolbar">
                       <nav className="section-filter" aria-label="社区分区">
                         <button type="button" className="section-filter__item" aria-current={sectionId === null ? "true" : undefined}

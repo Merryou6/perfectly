@@ -769,6 +769,24 @@
   }
 }
 
+.feed-discussion .feed-toolbar {
+  background: var(--bg-elevated);
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--sep);
+}
+
+.feed-discussion .section-filter {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (hover: none) {
+  .feed-discussion .post-list.dc-list-summary .post-card:hover {
+    background: transparent;
+  }
+}
+
 /* =====================================================================
    Tablet (641px - 900px)
    ===================================================================== */
@@ -966,6 +984,30 @@
     top: var(--topbar-h);
     flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .feed-discussion .feed-toolbar {
+    flex-wrap: nowrap;
+  }
+
+  .feed-discussion .section-filter__item {
+    min-height: 44px;
+  }
+
+  .feed-discussion .compose-prompt:not(:disabled) {
+    flex: none;
+    min-height: 44px;
+    width: auto;
+    padding-inline: 6px;
+    gap: 3px;
+    box-shadow: none;
+  }
+
+  .feed-discussion .compose-prompt__text { color: var(--accent-text); }
+  .feed-discussion .feed-toolbar:has(.compose-prompt:disabled) { flex-wrap: wrap; }
+  .feed-discussion .compose-prompt:disabled .compose-prompt__text {
+    white-space: normal;
+    color: var(--label-2);
   }
 
   .section-filter__item {
