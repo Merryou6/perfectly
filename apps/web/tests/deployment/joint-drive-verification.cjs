@@ -135,7 +135,7 @@ async function permissions(actors) {
   return c;
 }
 
-async function fillQuota(c, url) {
+async function fillQuota(c, url, available = 1) {
   const dbUrl = new URL(url);
   assert.equal(dbUrl.hostname, "127.0.0.1");
   assert.match(dbUrl.pathname, /^\/perfectly_test_[a-z0-9_]+$/);
@@ -147,7 +147,7 @@ async function fillQuota(c, url) {
     const source = await db.community.findUnique({ where: { slug: c.slug } });
     assert.equal(source?.id, c.id);
     const staged = [];
-    for (let left = maxBytes - 1; left > 0;) {
+    for (let left = maxBytes - available; left > 0;) {
       const size = Math.min(left, 200 * mib);
       staged.push({ id: randomUUID(), name: "容量夹具-" + (staged.length + 1), communityId: c.id,
         uploaderId: source.ownerId, size, mimeType: "text/plain", kind: "FILE", status: "READY", shared: true, reviewStatus: "PUBLISHED" });
@@ -462,4 +462,5 @@ async function main() {
   if (!only || only === "browser") await browserChecks(actors);
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { api, login, community, joinMember, files, fillQuota, sendFile, signIn, browse, put, post, patch, maxBytes };
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });

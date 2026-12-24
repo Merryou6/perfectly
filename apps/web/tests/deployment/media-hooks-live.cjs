@@ -34,9 +34,23 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
   const demo = await api("/auth/login", { data: { username: "demo", password: "demo12345" } });
   const { id } = (await api("/communities")).items.find(({ slug }) => slug === "city-walk");
   const name = "回调验收" + runId;
+  const decoration = '/communities/' + id + '/decoration';
+  const token = owner.token;
+  const initial = await api(decoration+'/draft',{token});
+  const home = (await api(decoration,{token})).page;
+  let temporary;
+  const revision = state=>({expectedRevision:state.revision,baseVersionId:state.currentVersionId});
   const browser = await chromium.launch({ executablePath: process.env.PERFECTLY_E2E_EXECUTABLE,
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
   try {
+    // A published gallery or reading template may intentionally omit announcements.
+    if (!Object.values(home.blocks).some(b=>b.type==='announcements' && b.access!=='admins' && !home.mobile?.overrides?.[b.id]?.hidden)) {
+      assert.equal(initial.draft,null);
+      assert.ok(initial.currentVersionId);
+      const document = require('@perfectly/contracts/decoration-policy').classicDecoration();
+      const saved = await api(decoration+'/draft',{token,method:'PUT',data:{...revision(initial),document}});
+      temporary = await api(decoration+'/publish',{token,data:{...revision(saved),operationId:'news-'+runId,changeSummary:'验证回调公告展示'}});
+    }
     const community = await api("/communities/" + id, { token: owner.token });
     const section = community.sections.find(({ name }) => name === "日常") ?? community.sections[0];
     const context = await browser.newContext({ permissions: ["microphone"] });
@@ -145,6 +159,12 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
     console.log("PASS real hook save, enable, event, announcement, archived logs and access/version checks");
   } finally {
     await browser.close();
+    if (temporary) {
+      const restored = await api(decoration+'/rollback',{token,data:{...revision(temporary),targetVersionId:initial.currentVersionId,
+        operationId:'restore-'+runId,changeSummary:'还原公告验收前版本'}});
+      assert.deepEqual(restored.current.document,initial.current.document);
+      console.log('PASS 公告验收还原原装修', initial.currentVersionId, restored.currentVersionId);
+    }
     const leftover = (await api(`/communities/${id}/hooks`, { token: owner.token })).find(item => item.name === name);
     if (leftover) {
       const disabled = leftover.enabled ? await api(`/hooks/${leftover.id}`, { token: owner.token, method: "PATCH",
