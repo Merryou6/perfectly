@@ -8,10 +8,18 @@ export function useCommunityFileUrl(fileId?: string, manage = false) {
   useEffect(() => {
     if (!fileId || !token) return;
     const controller = new AbortController();
+    let objectUrl: string | undefined;
     void communityFileUrl(fileId, controller.signal, manage).then((url) => {
+      if (url.startsWith("blob:")) {
+        if (controller.signal.aborted) return URL.revokeObjectURL(url);
+        objectUrl = url;
+      }
       if (!controller.signal.aborted) setResource({ id: fileId, token, url, manage });
     }, () => {});
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
   }, [fileId, token, manage]);
   return resource?.id === fileId && resource?.token === token && resource.manage === manage ? resource.url : null;
 }

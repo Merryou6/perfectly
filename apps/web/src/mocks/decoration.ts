@@ -4,6 +4,30 @@ import { body, communityById, canManage, canReadCommunity, isPublicPost, MockErr
 import { leaderboardResult } from "./customization";
 import { tagsIn, type MockState } from "./fixtures";
 
+import type { MockFile } from "./files";
+
+// Keep numeric fixture keys in IndexedDB and use stable UUIDs in decoration documents.
+const assetKey = (id:number) => "00000000-0000-4000-8000-" + String(id).padStart(12,"0");
+function availableAsset(file?:MockFile) {
+  if (!file || !file.communityId || file.purpose!=="DRIVE" || file.private || file.processingError || file.contentError) return;
+  const f=file.summary;
+  if (f.availability!=="AVAILABLE" || (f.reviewStatus && f.reviewStatus!=="PUBLISHED")) return;
+  if (f.kind!=="IMAGE" && f.kind!=="VIDEO") return;
+  if (f.video && Date.now()<file.uploadedAt+(file.processingMs??2400)) return;
+  return {id:assetKey(f.id),name:f.name,kind:f.kind} satisfies DecorationResource;
+}
+function checkAssets(state:MockState,communityId:number,value:unknown) {
+  if (!value || typeof value!=="object") return;
+  if ("fileId" in value && typeof value.fileId==="string") {
+    const file=state.files?.[Number(value.fileId.slice(-12))];
+    const item=availableAsset(file);
+    if (file?.communityId!==communityId || item?.id!==value.fileId || !("kind" in value) || item.kind!==value.kind) {
+      throw new MockError(422,"装修素材已不可用，请重新选择社区云盘文件");
+    }
+  }
+  for (const child of Object.values(value)) checkAssets(state,communityId,child);
+}
+
 type Store = { state: DecorationDraftState; versions: DecorationRelease[]; operations: Record<string,string> };
 type WithStore = MockState & { decorations?: Record<number,Store> };
 function project(doc: DecorationDocument, key: string | undefined, admin: boolean) {
@@ -91,8 +115,8 @@ function mockDecoration(c: MockContext) {
       case "channels": rows=state.channels?.filter(inCommunity)??[];break;
       case "leaderboards": rows=state.leaderboards?.filter(b=>inCommunity(b)&&b.active)??[];break;
       case "assets": for (const file of Object.values(state.files??{})) {
-        const f=file.summary;
-        if (file.communityId===id && !file.private && file.purpose==="DRIVE" && f.availability==="AVAILABLE" && (!f.reviewStatus||f.reviewStatus==="PUBLISHED") && (f.kind==="IMAGE"||f.kind==="VIDEO")) rows.push({id:String(f.id),name:f.name,kind:f.kind});
+        const item=availableAsset(file);
+        if (item && file.communityId===id) rows.push(item);
       } break;
     }
     return paginate(rows.filter(x=>x.name.includes(c.query.get("query")??"")),c.query);
@@ -141,6 +165,7 @@ function mockDecoration(c: MockContext) {
     if (!document) throw new MockError(422,"缺少草稿或历史版本");
     const problem=decorationIssues(document)[0];
     if(problem) throw new MockError(422,problem.path+" · "+problem.message);
+    checkAssets(state,id,document);
     const version:DecorationRelease = { communityId:id,versionId:state.nextId++,versionNo:store.versions.length+1,document:structuredClone(document),
       sourceVersionId:source?.versionId??null,createdAt:new Date().toISOString(),createdById:user.id,changes:decorationChanges(current,document),changeSummary:input.changeSummary,issues:[] };
     store.versions.unshift(version); s.current=version; s.currentVersionId=s.baseVersionId=version.versionId; s.draft=null;s.changes=[];
@@ -150,6 +175,14 @@ function mockDecoration(c: MockContext) {
   return s;
 }
 export const decorationRoutes: MockRoute[] = [
+  ["GET",/^\/files\/00000000-0000-4000-8000-(\d{12})\/access$/,async c=>{
+    const file=c.state.files?.[Number(c.params[1])];
+    if (!file?.communityId || !availableAsset(file)) throw new MockError(404,"装修素材不可用");
+    requireCommunityContent(c,file.communityId);
+    const content=await c.media.get(file.summary.id);
+    if (!content) throw new MockError(404,"云盘文件内容不存在");
+    return content;
+  }],
   ["GET",/^\/communities\/(\d+)\/decoration(\/(?:appearance|draft|resources|versions(?:\/\d+)?|pages\/[\w-]+\/blocks\/[\w-]+\/data))?$/,mockDecoration],
   ["POST",/^\/communities\/(\d+)\/decoration(\/(?:publish|rollback|preview|generate|pages\/[\w-]+\/blocks\/[\w-]+\/action))$/,mockDecoration],
   ["PUT",/^\/communities\/(\d+)\/decoration(\/draft)$/,mockDecoration],
