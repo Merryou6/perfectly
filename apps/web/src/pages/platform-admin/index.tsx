@@ -13,6 +13,7 @@ import { PlatformTags } from "./PlatformTags";
 import { PlatformUsers } from "./PlatformUsers";
 import { PlatformCommunities } from "./PlatformCommunities";
 import { PlatformStatistics } from "@/components/management/StatisticsPanel";
+import "./index.css";
 
 const tabs = [
   { id: "users", label: "用户管理" },
@@ -38,7 +39,7 @@ export default function PlatformAdminPage() {
 
 function PlatformAdmin() {
   const [tab, setTab] = useState<typeof tabs[number]["id"]>("users");
-  return <>
+  return <div className="platform-workspace">
     <AdminTabs tabs={visibleTabs} selected={tab} onSelect={setTab} />
     <section className="management-panel" aria-label={tabs.find(({ id }) => id === tab)?.label}>
       <h2>{tabs.find(({ id }) => id === tab)?.label}</h2>
@@ -50,7 +51,7 @@ function PlatformAdmin() {
       {tab === "words" ? <SensitiveWordsPanel scope="platform" /> : null}
       {tab === "statistics" ? <PlatformStatistics /> : null}
     </section>
-  </>;
+  </div>;
 }
 
 function PlatformModeration() {

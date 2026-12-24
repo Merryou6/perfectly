@@ -47,8 +47,12 @@ export function EventHooksPanel({ id, onDirty }: { id: number; onDirty: (dirty: 
         <Editor key={selected} id={id} events={events} hook={hook} pending={pending} busy={busy} setDirty={setDirty} status={status}
           setStatus={setStatus} save={row => {
             result.setData({ events, hooks: row ? (hook ? hooks.map(h => h.id === row.id ? row : h) : [...hooks, row]) : hooks.filter(h => h !== hook) });
-            select(row?.id); filter(""); setDirty(false);
-            if (!row) requestAnimationFrame(() => start.current?.focus());
+            select(row?.id); filter("");
+            // 启停只更新已保存的版本，编辑器仍可能有未提交的改动。
+            if (!row) {
+              setDirty(false);
+              requestAnimationFrame(() => start.current?.focus());
+            }
           }} />}
     </div>;
   }}</AdminRead>;
@@ -113,11 +117,13 @@ function Editor({ id, events, hook, pending, busy, setDirty, save, status, setSt
           save(row); setName(row.name); setStatus(row.enabled ? "已保存并生效" : "已保存，当前未启用");
         })}>保存回调</button>
         {hook && <button className="secondary-button" disabled={!hook.enabled && dirty} onClick={() => void run(async () => {
-          if (!hook.enabled && !await confirmAction({ title: "启用此回调？", content: "下次触发该事件时将执行已保存的脚本。" })) return;
+          if (!hook.enabled && !await confirmAction({
+            title: "启用此回调？", content: `下次触发「${definition.label}」时，将执行「${hook.name}」已保存的脚本。`,
+          })) return;
           save(await api.toggle(hook)); setStatus(hook.enabled ? "回调已停用" : "回调已启用");
         })}>{hook.enabled ? "停用回调" : "启用回调"}</button>}
         {hook && !hook.enabled && <button className="text-button" onClick={() => void run(async () => {
-          if (!await confirmAction({ title: "删除回调？", content: "删除后保留历史日志。" })) return;
+          if (!await confirmAction({ title: "删除回调？", content: `删除「${hook.name}」后将保留历史日志。${dirty ? "未保存的修改将丢失。" : ""}` })) return;
           await api.remove(hook); setStatus("回调已删除"); save();
         })}>删除回调</button>}
       </div>
