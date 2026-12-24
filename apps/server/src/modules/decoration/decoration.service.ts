@@ -24,6 +24,11 @@ function conflict():never{throw new ConflictException('装修版本已变化，�
 export class DecorationService {
   constructor(private readonly db:PrismaService,private readonly permissions:PermissionService){}
 
+  private readonly generations=new Map<string,string>();
+  rememberGeneration(id:number,actor:number,key:string,model:string){
+    if(this.generations.size>=1000)this.generations.delete(this.generations.keys().next().value!);
+    this.generations.set([id,actor,key].join('/'),model);
+  }
   async manager(communityId:number,user:AuthUser,tx:Tx=this.db){
     await this.permissions.assertCanManageCommunity(user,communityId,tx);
     const community=await tx.community.findUnique({where:{id:communityId},select:{id:true,name:true,description:true}});
@@ -79,7 +84,7 @@ export class DecorationService {
       }
       const updated=await tx.communityDecoration.update({where:{id:row.id},include:{currentVersion:true},data:{
         draft:draft?json(draft.document):Prisma.DbNull,revision:{increment:1},updatedById:user.sub,baseVersionId:row.currentVersionId,
-        draftSourceId:draft?.sourceVersionId??null,draftModel:null,
+        draftSourceId:draft?.sourceVersionId??null,draftModel:draft?.generationId?this.generations.get([id,user.sub,draft.generationId].join('/'))??null:null,
       }});
       return this.state(tx,id,updated);
     });

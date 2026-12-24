@@ -1,3 +1,5 @@
+import { DecorationGenerator } from './decoration-generator.service';
+import { GenerateDto } from './decoration.dto';
 import { RequireCommunityContent } from '../../common/permissions/community-content.guard';
 import { DecorationReader } from './decoration-reader.service';
 import { ViewDto, PreviewDto, ResourcesDto, ActionDto, DataDto, AppearanceDto } from './decoration.dto';
@@ -11,7 +13,8 @@ const CommunityId=()=>Param('communityId',ParseIntPipe);
 @Controller('communities/:communityId/decoration')
 @UseGuards(JwtAuthGuard)
 export class DecorationController {
-  constructor(private readonly service:DecorationService,private readonly reader:DecorationReader){}
+  constructor(private readonly service:DecorationService,private readonly reader:DecorationReader,private readonly generator:DecorationGenerator){}
+  @Post('generate') generate(@CommunityId() id:number,@CurrentUser() user:AuthUser,@Body() input:GenerateDto){return this.generator.generate(id,user,input)}
   @Get() @RequireCommunityContent() view(@CommunityId() id:number,@CurrentUser() user:AuthUser,@Query() q:ViewDto){return this.reader.view(id,user,q.pageKey)}
   @Get('appearance') @RequireCommunityContent() appearance(@CommunityId() id:number,@Query() q:AppearanceDto){return this.reader.appearance(id,q.sectionId)}
   @Get('resources') resources(@CommunityId() id:number,@CurrentUser() user:AuthUser,@Query() q:ResourcesDto){return this.reader.resources(id,user,q)}

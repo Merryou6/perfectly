@@ -1,3 +1,4 @@
+import { DecorationGenerator } from './decoration-generator.service';
 import { DecorationReader } from './decoration-reader.service';
 import { PostsModule } from '../posts/posts.module';
 import { Module } from '@nestjs/common';
@@ -7,5 +8,5 @@ import { CustomizationModule } from '../customization/customization.module';
 import { DecorationService } from './decoration.service';
 import { DecorationController } from './decoration.controller';
 
-@Module({imports:[PostsModule,AuthModule,AiModule,CustomizationModule],controllers:[DecorationController],providers:[DecorationService,DecorationReader],exports:[DecorationService]})
+@Module({imports:[PostsModule,AuthModule,AiModule,CustomizationModule],controllers:[DecorationController],providers:[DecorationGenerator,DecorationService,DecorationReader],exports:[DecorationService]})
 export class DecorationModule {}
