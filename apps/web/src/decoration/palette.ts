@@ -1,37 +1,6 @@
-type RGB = [number, number, number];
-
-function rgb(hex: string): RGB {
-  const n = parseInt(hex.slice(1), 16);
-  return [n >> 16, (n >> 8) & 255, n & 255];
-}
-function hex(values: number[]) {
-  return "#" + values.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
-}
-export function blend(base: string, color: string, amount: number) {
-  const next = rgb(color);
-  return hex(rgb(base).map((v, i) => v + (next[i] - v) * amount));
-}
-function luminance(color: string) {
-  const [r, g, b] = rgb(color).map((c) => c / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-export function contrast(a: string, b: string) {
-  const x = luminance(a) + 0.05;
-  const y = luminance(b) + 0.05;
-  return Math.max(x / y, y / x);
-}
-export function readable(color: string, background: string, minimum = 4.5) {
-  if (contrast(color, background) >= minimum) return color;
-  const target = luminance(background) > 0.179 ? "#000000" : "#ffffff";
-  let low = 0, high = 1;
-  for (let i = 0; i < 10; i++) {
-    const mid = (low + high) / 2;
-    if (contrast(blend(color, target, mid), background) >= minimum) high = mid;
-    else low = mid;
-  }
-  return blend(color, target, high);
-}
-
+import { blend, contrast, readable, hex, rgb, luminance } from '@perfectly/contracts/decoration-colors';
+export { blend, contrast, readable };
+type RGB=[number,number,number];
 // Quantize before merging near neighbours, so a photograph costs at most 4096 bins.
 export function samplePalettes(pixels: Uint8ClampedArray) {
   const bins = new Map<number, { sums: RGB; weight: number }>();
