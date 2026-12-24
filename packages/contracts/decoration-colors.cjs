@@ -61,12 +61,13 @@ function themeColors(theme, systemDark) {
   return { dark, tokens, accent, background, problems };
 }
 
-function contrastIssues(theme){
-  return [false,true].flatMap(systemDark=>{
+function contrastIssues(theme,pages=[]){
+  const pageProblems=pages.flatMap((page,index)=>page.colors ? contrastIssues({...theme,...page.colors}).map(issue=>({...issue,pageKey:page.pageKey,path:`document.pages.${index}.colors`})) : []);
+  return pageProblems.concat([false,true].flatMap(systemDark=>{
     if(theme.mode!=='SYSTEM'&&systemDark!==(theme.mode==='DARK'))return [];
     const {dark,problems}=themeColors(theme,systemDark);
     return problems.map(({token,ratio,to})=>({code:'CONTRAST',path:'document.theme.'+(dark?'dark':'light')+'.'+token,
       message:'文字或控件对比度为'+ratio.toFixed(2)+'，建议改为'+to}));
-  });
+  }));
 }
 module.exports={themeColors,contrastIssues,readable,contrast,blend,hex,rgb,luminance};

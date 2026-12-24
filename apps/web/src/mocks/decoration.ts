@@ -1,5 +1,6 @@
 import { cityAnnouncements } from './communities';
 import type { DecorationDocument, DecorationDraftState, DecorationRelease, DecorationBlock, DecorationPreviewInput, DecorationResource, SaveDecoration, RollbackDecoration, GenerateDecoration, DecorationPage } from "@perfectly/contracts";
+import { contrastIssues } from "@perfectly/contracts/decoration-colors";
 import { classicDecoration, decorationChanges, decorationIssues } from "@perfectly/contracts/decoration-policy";
 import { body, communityById, canManage, canReadCommunity, isPublicPost, MockError, paginate, requireCommunityContent, sessionAccount, type MockContext, type MockRoute } from "./router";
 import { leaderboardResult } from "./customization";
@@ -180,17 +181,19 @@ function mockDecoration(c: MockContext) {
     const issues = draft ? decorationIssues(draft) : [];
     const invalid=issues.find(issue=>issue.code!=="UNBOUND");
     if (invalid) throw new MockError(422,invalid.path+" · "+invalid.message);
-    s.draft=draft; s.issues=issues; s.changes=draft ? decorationChanges(current,draft) : [];
+    s.sourceVersionId=draft ? input.sourceVersionId??null : null;
+    s.draft=draft; s.issues=draft ? [...issues,...contrastIssues(draft.theme,draft.pages)] : issues; s.changes=draft ? decorationChanges(current,draft) : [];
   } else {
     const source = suffix==="/rollback" ? store.versions.find(v=>v.versionId===input.targetVersionId) : undefined;
+    if (suffix==="/rollback" && s.draft) throw new MockError(409,"请先发布或放弃已保存的草稿");
     const document = suffix==="/rollback" ? source?.document : s.draft;
     if (!document) throw new MockError(422,"缺少草稿或历史版本");
-    const problem=decorationIssues(document)[0];
+    const problem=decorationIssues(document)[0]??contrastIssues(document.theme,document.pages)[0];
     if(problem) throw new MockError(422,problem.path+" · "+problem.message);
     checkAssets(state,id,document);
     const version:DecorationRelease = { communityId:id,versionId:state.nextId++,versionNo:store.versions.length+1,document:structuredClone(document),
-      sourceVersionId:source?.versionId??null,createdAt:new Date().toISOString(),createdById:user.id,changes:decorationChanges(current,document),changeSummary:input.changeSummary,issues:[] };
-    store.versions.unshift(version); s.current=version; s.currentVersionId=s.baseVersionId=version.versionId; s.draft=null;s.changes=[];
+      sourceVersionId:source?.versionId??s.sourceVersionId??null,createdAt:new Date().toISOString(),createdById:user.id,changes:decorationChanges(current,document),changeSummary:input.changeSummary,issues:[] };
+    store.versions.unshift(version); s.current=version; s.currentVersionId=s.baseVersionId=version.versionId; s.draft=null;s.sourceVersionId=null;s.changes=[];
     store.operations[input.operationId]=JSON.stringify(input);
   }
   s.revision++; s.updatedAt=new Date().toISOString(); s.updatedById=user.id;

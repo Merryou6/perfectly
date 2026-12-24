@@ -2,6 +2,8 @@ import { useMemo, useEffect, useState, useRef, type ReactNode } from "react";
 import type { CommunityAnnouncement, CommunityDetail, DecorationBlock as Block, DecorationDocument, DecorationView, DecorationTarget, DecorationData, DecorationNav, Post, AssetRef } from "@perfectly/contracts";
 import { Archive, ExternalLink, HardDrive, MessageCircle, RefreshCcw, Trophy } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
+import { LiveAttachment } from "@/components/media/LivePostMedia";
+import { MediaAttachment } from "@/components/media/MediaAttachment";
 import { Avatar } from "@/components/Avatar";
 import { CommunityAnnouncements } from "@/pages/feed/CommunityAnnouncements";
 import { decorationApi } from "@/services/decoration";
@@ -30,14 +32,39 @@ function Slides({ slides, interval, mobile, preview, active }: { slides: AssetRe
     <div className="dc-slide-controls"><button onClick={()=>set(i=>(i+slides.length-1)%slides.length)}>上一张</button>
       <button onClick={()=>pause(x=>!x)}>{paused ? "继续轮播" : "暂停轮播"}</button><button onClick={()=>set(i=>(i+1)%slides.length)}>下一张</button></div></div>;
 }
+function ListMedia({post,active,video}:{post:Post;active:boolean;video:boolean}) {
+  const root=useRef<HTMLDivElement>(null);
+  const [near,setNear]=useState(false);
+  const live=post.liveAttachments?.find(f=>f.kind==="VIDEO");
+  const file=post.attachments?.find(a=>a.file.kind===(video?"VIDEO":"IMAGE") && a.file.availability==="AVAILABLE");
+  useEffect(()=>{
+    if(!active || !root.current)return;
+    const observer=new IntersectionObserver(([entry])=>setNear(entry.isIntersecting),{rootMargin:"100px"});
+    observer.observe(root.current);
+    return ()=>observer.disconnect();
+  },[active]);
+  if(!file && !(video && live))return null;
+  return <div className="dc-list-media" ref={root} onPlayCapture={event=>{
+    const player=event.target;
+    if(player instanceof HTMLVideoElement)document.querySelectorAll<HTMLVideoElement>(".dc-list-media video").forEach(other=>{
+      if(player!==other)other.pause();
+    });
+  }}>
+    {active && near && (file ? <MediaAttachment active file={file.file} altText={file.altText}/> : <LiveAttachment file={live!}/>)}
+  </div>;
+}
 function Rows({block,rows,props,filter}:{block:Block;rows:DecorationData["items"];props:Props;filter?:number}) {
   const {view,active,onTarget} = props;
-  if (block.type === "post-list" || block.type === "gallery" || block.type === "post") {
+  if (block.type === "post-list" || block.type === "gallery" || block.type === "videos" || block.type === "post") {
     const id = block.type === "post" ? undefined : filter ?? block.props?.sectionId;
     const variant = block.variant ?? (id && view.sectionOverrides[id]?.list) ?? view.postDefaults.list;
     return <div className={"post-list dc-list-"+variant}>{rows.map(row=>{
       const post = __MOCK_MODE__ ? row as unknown as Post : fromLivePost(row as unknown as LivePost);
-      return <PostCard key={post.id} post={post} active={active} onOpen={p=>onTarget({type:"post",id:p.id})}/>;
+      const card=<PostCard key={post.id} post={post} active={active} onOpen={p=>onTarget({type:"post",id:p.id})}/>;
+      if (block.type!=="videos" && block.type!=="gallery" && variant!=="stream")return card;
+      const hasVideo=post.liveAttachments?.some(f=>f.kind==="VIDEO") || post.attachments?.some(a=>a.file.kind==="VIDEO");
+      const video=block.type==="videos" || (!!hasVideo && (block.type!=="gallery" || block.props?.media!=="image"));
+      return <div key={post.id} className="dc-media-entry"><ListMedia post={post} active={active} video={video}/>{card}</div>;
     })}</div>;
   }
   return <ul className="dc-rows">{rows.map((item,i)=>{
@@ -58,7 +85,32 @@ function PreviewAnnouncements({document,communityId,pageKey,block,limit}:{docume
   },[document,pageKey,block.id]);
   return <CommunityAnnouncements id={communityId} load={load} refreshKey={0} hideWhenEmpty={block.hideWhenEmpty} previewLimit={limit}/>;
 }
-function DataBlock({block,props,filter}:{block:Block;props:Props;filter?:number}) {
+// A request belongs only to this mounted page and this projection. An individual
+// list may change its filter without cancelling another list's pending read.
+function pageReads() {
+  const pending=new Map<string,{controller:AbortController; data:Promise<DecorationData>; users:number}>();
+  return (key:string,signal:AbortSignal,read:(signal:AbortSignal)=>Promise<DecorationData>)=>{
+    let entry=pending.get(key);
+    if(!entry){
+      const controller=new AbortController();
+      const data=read(controller.signal).finally(()=>{
+        if(pending.get(key)?.controller===controller)pending.delete(key);
+      });
+      entry={controller,data,users:0};
+      pending.set(key,entry);
+    }
+    const shared=entry;
+    shared.users++;
+    signal.addEventListener("abort",()=>{
+      if(--shared.users===0 && pending.get(key)===shared){
+        pending.delete(key);
+        shared.controller.abort();
+      }
+    },{once:true});
+    return shared.data;
+  };
+}
+function DataBlock({block,props,filter,read}:{block:Block;props:Props;filter?:number;read:ReturnType<typeof pageReads>}) {
   const {view,preview,active,refresh,community} = props;
   const ref = useRef<HTMLDivElement>(null);
   const [near,setNear] = useState(false);
@@ -76,12 +128,12 @@ function DataBlock({block,props,filter}:{block:Block;props:Props;filter?:number}
     if(!near || !active) return;
     const abort = new AbortController();
     const api = decorationApi(community.id);
-    const load = async (n:number) => {
-      if(!preview) return api.data(view,block.id,n,filter,abort.signal);
-      const result = await api.preview({document:preview,perspective:"member",pageKey:view.page.pageKey,blockId:block.id,page:n,sectionId:filter},abort.signal);
+    const load = (n:number) => read(JSON.stringify([block.type,block.access,block.hideWhenEmpty,block.props,filter,n]),abort.signal,async signal=>{
+      if(!preview) return api.data(view,block.id,n,filter,signal);
+      const result = await api.preview({document:preview,perspective:"member",pageKey:view.page.pageKey,blockId:block.id,page:n,sectionId:filter},signal);
       if (!result.data) throw new Error("当前视角无法读取此组件");
       return result.data;
-    };
+    });
     setBusy(true);fail("");
     const start = rows && page === rows.page + 1 ? page : 1;
     void Promise.all(Array.from({length:page-start+1},(_,i)=>load(start+i))).then(parts=>{
@@ -93,12 +145,12 @@ function DataBlock({block,props,filter}:{block:Block;props:Props;filter?:number}
       fail(e.message);
     }).finally(()=>{if(!abort.signal.aborted)setBusy(false);});
     return ()=>abort.abort();
-  },[near,active,community.id,preview,view.versionId,view.page.pageKey,block.id,page,retry,refresh,filter]);
-  if(rows?.hidden && !error) return null;
+  },[near,active,community.id,preview,view.versionId,view.page.pageKey,block.id,page,retry,refresh,filter,read]);
+  if(rows?.hidden && !error) return <div ref={ref} hidden className="dc-empty-data"/>;
   return <div ref={ref} className="dc-data" aria-busy={busy}>
     {rows?.items.length ? <Rows block={block} rows={rows.items} props={props} filter={filter}/> : !error && <p>{busy||!near ? "正在加载" : block.type==="post-list" ? "这个社区还没有帖子" : "暂无可展示的内容"}</p>}
     <div className="dc-data-footer">{error ? <div role="alert">{error} <button className="secondary-button" onClick={()=>bump(n=>n+1)}>重试</button></div> :
-      rows && rows.total > rows.items.length && (block.type === "post-list" || block.type === "gallery") && block.props?.paginate !== false && <button className="secondary-button" disabled={busy} onClick={()=>setPage(n=>n+1)}>{busy ? "正在加载" : "加载更多"}</button>}
+      rows && rows.total > rows.items.length && (block.type === "post-list" || block.type === "gallery" || block.type === "videos") && block.props?.paginate !== false && <button className="secondary-button" disabled={busy} onClick={()=>setPage(n=>n+1)}>{busy ? "正在加载" : "加载更多"}</button>}
     </div>
   </div>;
 }
@@ -113,6 +165,7 @@ export function DecorationPage(props:Props) {
   const [filters,setFilters] = useState<Record<string,number|undefined>>({});
   const [error,setError] = useState("");
   const page = view.page;
+  const read=useMemo(pageReads,[community.id,view.versionId,page.pageKey,preview,props.refresh,active]);
   const motion = useMotion(active);
   const picture = {mobile,manage:!!preview,animate:motion};
   function render(b:Block) {
@@ -123,6 +176,15 @@ export function DecorationPage(props:Props) {
     };
     switch(b.type) {
       case "rich-text": return <div className="dc-rich">{b.props?.description ? community.description : b.props?.text}{b.props?.runs?.map((run,i)=>"asset" in run ? <Picture key={i} {...picture} asset={run.asset}/> : <span key={i} style={{fontWeight:run.bold?700:undefined,fontStyle:run.italic?"italic":undefined}}>{run.text}</span>)}</div>;
+      case "intro":return <p className="dc-rich">{b.props?.text || community.description || "社区暂未填写简介"}</p>;
+      case "image-text":return <div className="dc-pair" data-direction={b.props?.direction}>
+        <Picture {...picture} asset={b.props?.asset}/><p className="dc-rich">{b.props?.text}</p></div>;
+      case "channel":case "drive": {
+        const channel=b.type==="channel";
+        const target:DecorationTarget=channel && b.props?.channelId ? {type:"channel",id:b.props.channelId} : {type:channel?"channels":"drive"};
+        const Icon=channel?MessageCircle:HardDrive;
+        return <button type="button" className="community-tool" onClick={()=>run(target)}><Icon size={16}/>{b.props?.label || (channel?"社区频道":"社区云盘")}</button>;
+      }
       case "image": return <Picture {...picture} asset={b.props?.asset}/>;
       case "button": return <button type="button" className="primary-button" onClick={()=>b.props?.target && run(b.props.target)}>{b.props?.label||"打开"}</button>;
       case "divider": return <hr style={{borderWidth:(b.props?.thickness??1)+"px 0 0"}}/>;
@@ -139,7 +201,7 @@ export function DecorationPage(props:Props) {
       </div>;
       case "announcements":return preview ? <PreviewAnnouncements document={preview} pageKey={page.pageKey} communityId={community.id} block={b} limit={b.variant==="single" ? 1 : b.props?.limit??3}/> : <CommunityAnnouncements id={community.id} refreshKey={props.refresh} hideWhenEmpty={b.hideWhenEmpty} previewLimit={b.variant==="single" ? 1 : b.props?.limit??3}/>;
       case "stats":return <div className="dc-stats">{(b.props?.fields??["members","posts","sections"]).map(field=><div key={field}><strong>{{members:community.memberCount,posts:community.postCount,sections:community.sections.length}[field]}</strong>{{members:"成员",posts:"帖子",sections:"分区"}[field]}</div>)}</div>;
-      case "shortcuts":return links(b.props?.source==="custom" ? b.props.links??[] : view.navigation,run,b.variant);
+      case "links":case "shortcuts":return links(b.props?.source==="custom" ? b.props.links??[] : view.navigation,run,b.variant);
       case "sections": {
         const target = b.props?.targetBlockId;
         const selected = target && !props.defaultList ? filters[target] : props.section;
@@ -150,7 +212,7 @@ export function DecorationPage(props:Props) {
         };
         return <nav className="section-filter" aria-label="社区分区">{[{id:0,name:"全部"},...community.sections].map(s=><button key={s.id} type="button" className="section-filter__item" aria-current={(selected??0)===s.id?"true":undefined} onClick={()=>select(s.id||undefined)}>{s.name}</button>)}</nav>;
       }
-      default: return b.type === "post-list" && props.defaultList ? props.defaultList : <DataBlock key={b.id+":"+filters[b.id]} props={props} block={b} filter={filters[b.id]}/>;
+      default: return b.type === "post-list" && props.defaultList ? props.defaultList : <DataBlock read={read} key={b.id+":"+filters[b.id]} props={props} block={b} filter={filters[b.id]}/>;
     }
   }
   const order = mobile && page.mobile?.order || page.order;
@@ -160,7 +222,7 @@ export function DecorationPage(props:Props) {
       const b = effectiveBlock(page,id,mobile);
       if (!b || (!wrap && b.enabled===false)) return null;
       const hidden = b.enabled===false ? "此组件已停用或在当前设备上隐藏" : wrap && (page.access==="admins" || b.access==="admins") ? "仅管理员可见，成员预览不读取此组件" : null;
-      const node = <section className={"dc-block dc-block-"+b.type} key={id} data-block={id} data-material={b.material} data-disabled={!!hidden || undefined}>
+      const node = <section className={"dc-block dc-block-"+b.type} key={id} data-block={id} data-border={b.showBorder} data-material={b.material} data-variant={b.variant} data-disabled={!!hidden || undefined}>
         {b.showTitle && <h2>{b.title || names[b.type]}</h2>}{hidden ? <p>{hidden}</p> : render(b)}
       </section>;
       return wrap ? wrap(b,node,index) : index===0 && b.type==="cover" ? <div className="dc-intro" key={id}>{node}{actions}</div> : node;

@@ -3,6 +3,7 @@ import { classicDecoration } from "@perfectly/contracts/decoration-policy";
 
 export const names: Record<DecorationBlockType, string> = {
   "rich-text": "富文本", image: "图片", button: "按钮", divider: "分隔线", carousel: "轮播图",
+  "image-text": "图文", intro: "社区简介", videos: "视频展示", links: "链接导航", channel: "频道入口", drive: "云盘入口",
   cover: "社区封面", announcements: "公告", stats: "社区统计", members: "成员列表",
   "post-list": "帖子列表", post: "指定帖子", gallery: "媒体展厅", sections: "分区导航", shortcuts: "快捷入口",
   leaderboard: "排行榜", fields: "自定义字段展示",
@@ -14,6 +15,7 @@ export const lists = { compact: "紧凑列表", summary: "图文列表", grid: "
 export const details = { modern: "现代社区", classic: "经典贴吧", article: "长文阅读", media: "媒体展示" };
 export const variants: Partial<Record<DecorationBlockType, Partial<Record<DecorationVariant, string>>>> = {
   "post-list": lists, gallery: {grid:lists.grid,stream:lists.stream}, sections:{horizontal:"横排",vertical:"纵排"},stats:{compact:"紧凑",list:"列表"},members:{grid:"网格",list:"列表"}, announcements: { list: "列表", single: "单行摘要" },
+  videos: {grid:lists.grid,stream:lists.stream}, links: { horizontal: "横排", vertical: "纵排", cover: "融入封面" },
   shortcuts: { horizontal: "横排", vertical: "纵排", cover: "融入封面" },
 };
 export function uid() { return "b" + crypto.randomUUID().slice(0, 12); }
@@ -22,9 +24,11 @@ export function createBlock(type: DecorationBlockType, id = uid()): Block {
   const initial: Partial<Record<DecorationBlockType, Block["props"]>> = {
     "rich-text": { text: "欢迎来到社区" }, image: { asset }, carousel: { slides: [asset, { builtin: "sakura" }] },
     button: { label: "全部讨论", target: { type: "discussion" } }, shortcuts: { source: "navigation" },
-    gallery: { media: "mixed" }, fields: { subject: "self" },
+    "image-text": {asset,text:"欢迎来到社区",direction:"left"}, links:{source:"navigation"},
+    channel:{label:"社区频道"}, drive:{label:"社区云盘"}, videos:{limit:9,paginate:true},
+    gallery: { media: "image" }, fields: { subject: "self" },
   };
-  return { id, type, props: initial[type] ?? {}, showTitle: ["members", "gallery", "fields", "leaderboard"].includes(type), title: names[type] } as Block;
+  return { id, type, variant:type==="gallery"?"grid":type==="videos"?"stream":undefined, props: initial[type] ?? {}, showTitle: ["members", "gallery", "fields", "leaderboard"].includes(type), title: names[type] } as Block;
 }
 export function insertBlock(page: Page, block: Block) {
   page.blocks[block.id] = block;
@@ -58,7 +62,7 @@ export function pageTargets(page: Page) {
   const targets: DecorationTarget[] = [];
   for (const block of Object.values(page.blocks)) {
     if (block.type === "button" && block.props?.target) targets.push(block.props.target);
-    if (block.type === "shortcuts") targets.push(...(block.props?.links ?? []).map(x => x.target));
+    if (block.type === "shortcuts" || block.type === "links") targets.push(...(block.props?.links ?? []).map(x => x.target));
   }
   return targets;
 }
@@ -75,7 +79,7 @@ export function copyPage(original: Page, pageKey = uid()): Page {
   copy.blocks = Object.fromEntries(Object.values(copy.blocks).map(block => {
     block.id = mapped(block.id);
     if (block.type === "sections" && block.props?.targetBlockId) block.props.targetBlockId = mapped(block.props.targetBlockId);
-    if (block.type === "shortcuts") block.props?.links?.forEach(item => item.id = uid());
+    if (block.type === "shortcuts" || block.type === "links") block.props?.links?.forEach(item => item.id = uid());
     return [block.id,block];
   }));
   return copy;
@@ -131,5 +135,42 @@ export function template(key: DecorationTemplate): Document {
 }
 export function applyLook(current: Document, key: DecorationTemplate) {
   const next = template(key);
-  return { ...current, template:key, background:next.background, theme:{...next.theme,light:current.theme.light,dark:current.theme.dark} };
+  return { ...current, template:key, background:next.background, theme:{...next.theme,navigationTintPercent:current.theme.navigationTintPercent,light:current.theme.light,dark:current.theme.dark} };
+}
+
+export function applyComposition(current: Document, pageKey: string, key:DecorationTemplate) {
+  const next=structuredClone(current);
+  const page=next.pages.find(p=>p.pageKey===pageKey)!;
+  const source=template(key).pages[0];
+  const original=[...page.order];
+  const mapped=new Map<string,string>();
+  for (const id of source.order) {
+    const seed=source.blocks[id];
+    const existing=original.find(k=>{
+      const block=page.blocks[k];
+      if(block.type!==seed.type) return false;
+      if(block.origin) return block.origin.template===key && block.origin.id===id;
+      return k===id && current.template===key;
+    });
+    if(existing) {
+      mapped.set(id,existing);
+      continue;
+    }
+    const block=structuredClone(seed);
+    block.id=uid();
+    block.origin={template:key,id};
+    mapped.set(id,block.id);
+    insertBlock(page,block);
+  }
+  for(const [id,instance] of mapped) {
+    const block=page.blocks[instance];
+    if(original.includes(instance)) continue;
+    const seed=source.blocks[id];
+    if(block.type==="sections" && seed.type==="sections" && seed.props?.targetBlockId) {
+      block.props={targetBlockId:mapped.get(seed.props.targetBlockId)};
+    }
+  }
+  const arranged=[...mapped.values()];
+  page.order=[...arranged,...original.filter(id=>!arranged.includes(id))];
+  return next;
 }

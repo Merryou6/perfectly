@@ -13,7 +13,7 @@ export function rejectIssues(issues: DecorationIssue[]) {
 export function checkDocument(d: DecorationDocument) {
   const issues=decorationIssues(d);
   rejectIssues(issues.filter(i=>i.code!=='UNBOUND'));
-  return [...issues,...contrastIssues(d.theme)];
+  return [...issues,...contrastIssues(d.theme,d.pages)];
 }
 export function validDocument(d:unknown): d is DecorationDocument {
   return !decorationIssues(d).some(i=>i.code!=='UNBOUND');
