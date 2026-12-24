@@ -2,6 +2,8 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { openAsBlob } from "node:fs";
 
+const MODEL_REQUEST_TIMEOUT_MS = 60_000;
+
 export class AiRequestError extends Error {
   constructor(readonly status: "TIMEOUT" | "ERROR" | "INVALID_OUTPUT" | "FALLBACK", message: string) {
     super(message);
@@ -24,7 +26,7 @@ export class AiService {
     const key = this.config.get<string>("AI_API_KEY");
     const model = this.config.get<string>("AI_TRANSCRIPTION_MODEL");
     if (!base || !model) throw new AiRequestError("FALLBACK", "未配置语音转写服务");
-    const signal = AbortSignal.timeout(20_000);
+    const signal = AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS);
     try {
       const form = new FormData();
       form.set("model", model);
@@ -51,7 +53,7 @@ export class AiService {
     const { modelName } = this.metadata(purpose);
     if (!base || modelName === "unconfigured") throw new AiRequestError("FALLBACK", "未配置模型服务");
     const images = typeof imageDataUrl === "string" ? [imageDataUrl] : imageDataUrl ?? [];
-    const signal = AbortSignal.timeout(8_000);
+    const signal = AbortSignal.timeout(MODEL_REQUEST_TIMEOUT_MS);
     try {
       const response = await fetch(`${base.replace(/\/+$/, "")}/chat/completions`, {
         method: "POST", redirect: "error", signal,

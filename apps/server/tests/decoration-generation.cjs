@@ -19,7 +19,12 @@ const assert=require('node:assert/strict');
     const denied=await generate('all','调整平台导航宽度');
     assert.deepEqual(denied.document,document);assert.ok(denied.unsupported.length);
     await generate('theme','fixture-invalid',400);
-    await generate('theme','fixture-timeout',503);
+    const started = performance.now();
+    const timeout = await generate('theme','fixture-timeout',503);
+    const elapsed = performance.now() - started;
+    assert.equal(timeout.message, '模型调用超时');
+    assert.ok(elapsed >= 59_000, '模型请求过早超时');
+    console.log('模型超时耗时（毫秒）', Math.round(elapsed));
   }
   assert.deepEqual(await api(root+'/draft',user),state);
   console.log('候选生成不改变服务器草稿与发布版本');

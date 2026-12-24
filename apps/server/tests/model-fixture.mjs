@@ -37,7 +37,12 @@ createServer(async (request, response) => {
     } else if (model === 'fixture-cards' && input.purpose === 'community-decoration') {
       const {document,scope,prompt,pageKey,blockId}=input;
       const page=document.pages.find(p=>p.pageKey===pageKey)??document.pages[0];
-      if(prompt.includes('fixture-timeout'))await new Promise(resolve=>setTimeout(resolve,9000));
+      // Keep the request open past the API's one-minute deadline.
+      if (prompt.includes('fixture-timeout')) {
+        const timer = setTimeout(() => send({ error: 'fixture deadline exceeded' }, 504), 65_000);
+        response.once('close', () => clearTimeout(timer));
+        return;
+      }
       result={document,unsupported:[]};
       if(prompt.includes('fixture-invalid'))document.platform={width:999};
       else if(prompt.includes('平台'))result.unsupported.push('平台导航尺寸不能修改');
