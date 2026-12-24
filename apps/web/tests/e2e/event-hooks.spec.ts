@@ -1,6 +1,6 @@
 import { chooseDropdown } from "../dropdown.cjs";
 import { expect, test } from "@playwright/test";
-import { openCommunityCards } from "./admin-navigation";
+import { openAdminPage, openCommunityCards } from "./admin-navigation";
 
 for (const width of [375, 768, 1440]) {
   test(`回调编辑、启停与帖子反馈（${width}px）`, async ({ page, browser }) => {
@@ -34,6 +34,7 @@ for (const width of [375, 768, 1440]) {
     await editor.getByRole("button", { name: "保存回调" }).click();
     await expect(editor.getByText("版本 1 · 已停用")).toBeVisible();
     await editor.getByRole("button", { name: "启用回调" }).click();
+    await expect(page.getByRole("dialog", { name: "启用此回调？" })).toContainText("暂缓开放");
     await page.getByText("确定", { exact: true }).click();
     await expect(editor.getByText("版本 2 · 已启用")).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -42,9 +43,14 @@ for (const width of [375, 768, 1440]) {
     await page.goto(management); await page.reload();
     await page.getByRole("button", { name: "暂缓开放", exact: true }).click();
     await expect(editor.getByText(/已拦截/).first()).toBeVisible();
+    await editor.getByLabel("回调名称").fill("暂缓开放（待保存）");
     await editor.getByRole("button", { name: "停用回调" }).click();
     await expect(editor.getByText("版本 3 · 已停用")).toBeVisible();
+    await openAdminPage(page, "社区资料");
+    await page.getByRole("button", { name: "继续编辑" }).click();
+    await expect(editor.getByLabel("回调名称")).toHaveValue("暂缓开放（待保存）");
     await editor.getByRole("button", { name: "删除回调" }).click();
+    await expect(page.getByRole("dialog", { name: "删除回调？" })).toContainText(/暂缓开放.*历史日志/);
     await page.getByText("确定", { exact: true }).click();
     await expect(page.getByText("回调已删除")).toBeVisible();
     await page.getByRole("button", { name: "新建回调" }).click();

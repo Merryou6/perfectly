@@ -107,6 +107,22 @@ for (const width of [375, 768, 1440]) {
       expect(failures).toEqual([]);
     });
 
+    test("失效榜单切回全部榜单保留输入，资料卡提示无效成员", async ({ page }) => {
+      await login(page, "demo");
+      const path = "/#/pages/customization/index?communityId=1";
+      await page.goto(path + "&leaderboardId=9999999");
+      await expect(page.getByText("该排行榜暂不可用")).toBeVisible();
+      await page.getByLabel("步行次数").fill("0");
+      await page.getByRole("button", { name: "查看全部排行榜" }).click();
+      await expect(page.getByRole("heading", { name: "步行次数榜" })).toBeVisible();
+      await expect(page.getByLabel("步行次数")).toHaveValue("0");
+      await page.goto(path + "&userId=0");
+      await expect(page.getByRole("alert")).toContainText("成员编号无效");
+      await page.goto(path + "&mine=1");
+      await expect(page.getByRole("heading", { name: "我的社区资料" })).toHaveCount(1);
+      await expect(page.getByLabel("步行次数")).toBeVisible();
+    });
+
     test("community profiles show public fields automatically and rankings use defaults", async ({ page }) => {
       const failures = monitor(page);
       await login(page, "demo");

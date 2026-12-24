@@ -1,0 +1,62 @@
+.platform-workspace > .management-tabs {
+  flex-wrap: wrap;
+}
+
+.platform-workspace .management-panel .management-panel {
+  margin: 20px 0 0;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--sep);
+  border-radius: 0;
+}
+
+.platform-workspace h3[tabindex] {
+  margin-top: 0;
+  scroll-margin-top: 20px;
+  font-size: 17px;
+}
+
+.platform-workspace .management-form fieldset > .poll-deadline {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.platform-workspace .management-actions[data-single-page="true"] > button {
+  display: none;
+}
+
+@media (min-width: 720px) {
+  .platform-workspace .management-form:has(.poll-deadline) fieldset {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(128px, .6fr);
+    align-items: end;
+  }
+
+  .platform-workspace .management-form:has(.poll-deadline) fieldset:has(> .management-field:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .platform-workspace .management-form:has(.poll-deadline) fieldset > button {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .platform-workspace > .management-tabs > button.secondary-button {
+    flex: 1 0 auto;
+    min-height: 44px;
+    padding: 0 8px;
+  }
+
+  .platform-workspace .statistics-filters {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .platform-workspace > .management-tabs:has(> :nth-child(6):last-child) > button.secondary-button {
+    flex-basis: 30%;
+  }
+
+  .platform-workspace .management-form fieldset {
+    gap: 12px;
+  }
+}
