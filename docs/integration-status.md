@@ -2,7 +2,11 @@
 
 本分支继续使用标准 `/api/v1` 和 MySQL 迁移。真实 H5 不会把失败请求回退成模拟成功，`dev:web:mock` 仍可独立演示。没有修改 GitHub 默认分支，也没有替换公网部署。
 
-三模块迁移、真实H5、回归和未测外部模型以[联合验收](community-joint-verification.md)为准。下文的上一轮记录保留当时的版本和范围。
+## 当前交接
+
+社区装修、云盘与事件回调已完成本地联合验收。真实模型通过装修A17、回调A12、云盘A09和联动L08的已记录场景。装修独立素材上传另行实测了视频转码、草稿隔离和成员读回。顶部栏和社区导航的纯色染色在模拟H5覆盖375、768、1440px。详见[联合验收](community-joint-verification.md)和[装修交付与复测](community-decoration-verification.md#current-decoration)。
+
+已有开发库首次使用装修独立上传前，按[README](../README.md#本地启动)部署迁移`20261225110000_decoration_assets`。下一项从`frontend-integration-auth`恢复，按[接口就绪表](frontend-api-readiness.md)准备本地MySQL和API，用真实H5验证登录会话、资料修改、改密和退出。
 
 ## 已接入的真实流程
 

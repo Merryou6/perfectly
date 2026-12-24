@@ -229,6 +229,8 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 ## 社区装修快照
 
+`POST /communities/:communityId/decoration/assets` 接收一份图片或视频，表单字段为 `file` 和可选UUID v4 `uploadId`。同路径加 `/:assetId` 的GET查询处理状态。两者仅该社区管理员或平台管理员可用，返回 `DecorationUpload`。图片收到后即可使用，视频转码完成后可用。上传校验格式和200MiB上限。装修上传独立于云盘目录和审核。管理员可预览未发布素材，成员读取当前发布配置中可见的素材。旧的共享素材继续按原规则读取。
+
 路径相对 `/communities/:communityId/decoration`。整数社区编号确定权限范围，文件用UUID，目录条目和审核记录各有独立编号。阅读访问编号只供帖子业务去重。装修的版本记录编号、展示序号、草稿修订号和发布操作编号分别使用 `versionId/versionNo/revision/operationId`。请求与响应类型见[装修契约](../packages/contracts/src/decoration.ts)，字段边界与经典默认值见[共享规则](../packages/contracts/decoration-policy.cjs)。
 
 |请求|权限和数据|
@@ -247,6 +249,8 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 ### 社区装修快照扩展
 
-装修的草稿、预览、发布、历史、回滚及成员投影沿用版本1。社区级`theme.navigationTintPercent`为可选整数，范围0至100，缺省42。显式0有效，缺省与42比较等价。非法输入定位到`document.theme.navigationTintPercent`。AI保留原比例。旧主题接口只写原有三项。取样、临时地址和玻璃材质由浏览器处理。
+组件选用 `material: "glass"` 时，可设置 `glassOpacity`（底色不透明度0至100%）和 `glassBlur`（背景模糊半径0至40px）。缺省继承主题玻璃设置。旧主题的默认组合 `opacity: 100, glass: 0` 对玻璃组件按52%和16px显示。两个字段均可省略，现有快照版本兼容。组件材质设置作用于装修内容区。
+
+装修的草稿、预览、发布、历史、回滚及成员投影沿用版本1。社区级`theme.navigationTintPercent`为可选整数，范围0至100，缺省42。显式0有效，缺省与42比较等价。非法输入定位到`document.theme.navigationTintPercent`。AI保留原比例。旧主题接口只写原有三项。浏览器按该比例在平台底色与当前主题主色之间混合，作为顶部栏和社区导航共用纯色底。100%直接使用主色，文字对比度单独计算。
 
 `background.fade`可选`none/top/bottom/sides/radial`。页面可在`colors`中覆盖`primary/background/panel/text`。组件支持`showBorder`和模板来源`origin: {template,id}`。新增图文`image-text`、简介`intro`、视频展示`videos`、链接导航`links`、频道`channel`和云盘`drive`。视频按可读附件类型先过滤后分页，沿用帖子列表查询。频道可绑定本社区可用频道，未指定时打开目录。入口动作由服务端按当前版本和权限解析。

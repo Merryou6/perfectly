@@ -116,7 +116,9 @@ pnpm dev
 
 用`momo`进入「社区管理 → 社区装修」，可以从六套模板中选一套，仅更换外观、仅编排当前页或整套应用。组件库按基础、社区、内容、导航和扩展分为五类，共22种。页面支持局部配色、背景渐隐、手机排序和素材替换。保存草稿后成员仍看到原页面，确认发布后才切换整套配置。历史版本可比较，回滚会追加新版本。
 
-在「主题 → 阅读与材质」调整「导航染色比例」。顶部栏和社区目录从首屏背景取色，共用0%到100%的比例，默认42%。主色影响选中项和交互控件。0%使用中性玻璃，100%仍保留可读性校正。手机底栏沿用平台配色。详见[操作和验收记录](docs/community-decoration-verification.md#glass-complete)。
+在「主题 → 阅读与材质」调整「导航染色比例」。顶部栏和社区目录共用纯色底和1px分隔线，0%为平台底色，100%为当前主题主色，默认42%。文字与图标根据底色计算对比度。手机底栏沿用平台配色。
+
+图片或视频的「素材来源」选「自定义」即可上传。图片接收完成、视频转码完成后填入当前设置。组件选用玻璃材质时，可调整底色不透明度与模糊半径。操作和复测见[装修验收记录](docs/community-decoration-verification.md#current-decoration)。
 
 「社区管理 → 事件回调」提供18种事件、代码补全和执行日志。新脚本默认停用，管理员确认启用后由服务端QuickJS执行。模型只返回候选，缺少模型配置时仍可手工编辑。
 
@@ -133,6 +135,7 @@ pnpm dev
 
 - 音视频依赖本机 `ffmpeg` 和 `ffprobe`。可通过 `FFMPEG_PATH` 和 `FFPROBE_PATH` 指定可执行文件。文件默认写入仓库的 `.local/uploads`，将 `UPLOAD_DIR` 设为持久化目录可以覆盖该位置。启用弃稿清理前请读[媒体接收与临时上传保留](docs/upload-retention.md)；未配置时不自动删除弃稿。
 - `AI_BASE_URL` 指向兼容 Chat Completions 的 API 基地址，通常以 `/v1` 结尾。用 `AI_API_KEY` 配置凭据，用 `AI_MODEL` 指定默认模型，或分别用 `AI_MODERATION_MODEL`、`AI_CARDS_MODEL`、`AI_HOOKS_MODEL` 覆盖。未配置时审核执行词库降级，AI 草稿生成返回服务不可用。兼容图片输入且允许发送审核媒体时，可设 `AI_VISION_ENABLED=true` 发送小图片或视频首帧。语音可配置 `AI_TRANSCRIPTION_MODEL`，服务需兼容 `/audio/transcriptions`，转写文本进入词库和 AI 审核。
+- 装修生成、回调生成、内容审核和语音转写的单次模型请求均在60秒后超时。语音审核会先转写再审核，[Nginx部署示例](deploy/nginx.conf)为API留出130秒的上游读取时间。若同一请求包含多段需逐一转写的录音，部署时还需考虑累计耗时。
 - 语音使用 WebRTC。通过 `WEBRTC_ICE_URLS` 提供逗号分隔的 STUN/TURN 地址。配置 TURN 时，API 的 `WEBRTC_TURN_SECRET` 与 coturn 的 `static-auth-secret` 使用同一个至少 32 字节的高熵密钥，并在 coturn 启用 `use-auth-secret`。账号在获准加入语音后短期签发，默认 900 秒；部署者可用 `WEBRTC_TURN_TTL_SECONDS` 设为 60–3600 秒。升级时移除旧的 `WEBRTC_TURN_USERNAME` / `WEBRTC_TURN_CREDENTIAL`；若未配置有效密钥，API 不返回 TURN，仅保留已配置的 STUN 和直连。密钥不要写入前端、仓库或日志。参见 [coturn 官方 TURN REST 文档](https://github.com/coturn/coturn/blob/master/README.turnserver)。反向代理需转发 `/ws` 的 WebSocket Upgrade 和 API 上传请求。
 - 官方 H5 支持禁言成员旁听并关闭其发言能力。当前语音为端到端 WebRTC，TURN 只转发数据，不是具备发言授权的媒体服务。若上线要求在传输层强制「可听不可发」，应先部署具备服务端轨道授权的媒体服务；当前配置不作此保证。
 - 生产构建后，可通过 `pnpm --filter @perfectly/server start` 启动后端。新环境先执行 `pnpm db:generate`，并使用 `pnpm --filter @perfectly/server db:deploy` 执行迁移。
