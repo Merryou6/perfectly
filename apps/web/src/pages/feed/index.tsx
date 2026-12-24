@@ -1,3 +1,4 @@
+import { effectiveBlock } from "@/decoration/model";
 import { DecorationPage } from "@/decoration/Page";
 import { Surface, useMediaQuery } from "@/decoration/Surface";
 import { navigationStyles } from "@/decoration/theme";
@@ -180,8 +181,16 @@ export default function FeedPage() {
                               action={canPost && community.sections.length ? { label: "发布首帖", run: openPublish } : undefined} />
                           )}
                         </section>;
+  const discussionVisible = view?.page.order.some(id => {
+    const block = effectiveBlock(view.page, id, mobile);
+    if (block.enabled === false) return false;
+    if (block.type === "button") return block.props?.target?.type === "discussion";
+    if (block.type !== "shortcuts" && !(block.type === "cover" && block.props?.navigation)) return false;
+    const links = block.type === "shortcuts" && block.props?.source === "custom" ? block.props.links : view.navigation;
+    return links?.some(link => !link.hidden && link.target.type === "discussion");
+  });
   const toolbar = community && <div className="dc-actions">
-    {!feed.sectionUnavailable && (discussion || view?.page.pageKey!==view?.homePageKey || !view?.navigation.some(x=>x.target.type==="discussion") || !view?.page.order.some(id=>view.page.blocks[id].type==="shortcuts")) && <button className="secondary-button" onClick={()=>discussion || view?.page.pageKey!==view?.homePageKey ? showPage(community.id) : showSection(null)}>
+    {!feed.sectionUnavailable && (discussion || view?.page.pageKey!==view?.homePageKey || !discussionVisible) && <button className="secondary-button" onClick={()=>discussion || view?.page.pageKey!==view?.homePageKey ? showPage(community.id) : showSection(null)}>
       {discussion || view?.page.pageKey!==view?.homePageKey ? "返回社区主页" : "全部讨论"}
     </button>}
     {!discussion && community.sections.length>0 && <button className="compose-prompt" disabled={!canPost} onClick={openPublish}><PenLine size={14}/>{canPost ? "发布帖子" : posting.reason}</button>}
