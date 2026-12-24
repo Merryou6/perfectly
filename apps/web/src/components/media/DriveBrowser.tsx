@@ -31,6 +31,24 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
   const [keyword, setKeyword] = useState("");
   const [grid, setGrid] = useState(false);
   const [sidebar, setSidebar] = useState(false);
+  const sidebarButton = useRef<HTMLButtonElement>(null);
+  const sidebarPanel = useRef<HTMLElement>(null);
+  const content = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const area = content.current;
+    if (!sidebar || !area) return;
+    const wide = matchMedia("(min-width: 901px)");
+    const onResize = () => { if (wide.matches) setSidebar(false); };
+    const trigger = sidebarButton.current;
+    area.inert = true;
+    sidebarPanel.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    wide.addEventListener("change", onResize);
+    return () => {
+      wide.removeEventListener("change", onResize);
+      area.inert = false;
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [sidebar]);
   const [folded, setFolded] = useState(false);
   const [selection, setSelection] = useState(new Map<string, DriveEntry>());
   const [dialog, setDialog] = useState<Dialog>();
@@ -86,10 +104,11 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
   }, [initialFile, listing.loading]);
 
   const navigate = (next: DriveEntriesQuery) => {
+    setKeyword(next.keyword ?? "");
     setQuery({ ...next, page: 1 }); setSidebar(false); setDialog(undefined); setResults("");
     if (!picker) setSelection(new Map());
   };
-  const openFolder = (folderId?: string) => { setKeyword(""); navigate({ view: "FOLDER", folderId }); };
+  const openFolder = (folderId?: string) => navigate({ view: "FOLDER", folderId });
   const select = (entries: DriveEntry[], replace = false) => setSelection(previous => {
     const next = replace && !picker ? new Map<string, DriveEntry>() : new Map(previous);
     const all = entries.every(entry => next.has(entry.id));
@@ -132,7 +151,10 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
   });
   const remove = async (entries: DriveEntry[]) => {
     setDialog(undefined);
-    if (!await confirmAction({ title: "删除云盘项目", content: "删除后，已有引用会失效。", confirmText: "继续" })) return;
+    const names = entries.slice(0, 3).map(entry => "「" + entry.name + "」").join("、");
+    const target = entries.length > 3 ? names + "等" + entries.length + "项" : names;
+    if (!await confirmAction({ title: entries.length > 1 ? "删除所选的" + entries.length + "项？" : "删除云盘项目",
+      content: target + "删除后，已有引用会失效。", confirmText: "继续" })) return;
     await batch(entries, async entry => {
       if (!entry.canRemove) throw new Error("没有删除权限");
       if (entry.type === "FILE") await driveWorkspace.deleteFile(communityId, entry.file.id);
@@ -166,7 +188,7 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
       event.preventDefault(); event.stopPropagation(); if (sidebar) setSidebar(false); else setSelection(new Map());
     } }}>
     {sidebar && <button type="button" className="drive-sidebar-scrim" aria-label="关闭目录" onClick={() => setSidebar(false)} />}
-    <aside className={"drive-sidebar" + (sidebar ? " is-open" : "")} aria-label="目录与容量">
+    <aside ref={sidebarPanel} className={"drive-sidebar" + (sidebar ? " is-open" : "")} aria-label="目录与容量">
       <div className="drive-sidebar__scroll">
         <div className="drive-sidebar__section"><button type="button" aria-pressed={query.view === "RECENT"} onClick={() => navigate({ view: "RECENT" })}><Clock size={17} />最近上传</button>
           <button type="button" aria-pressed={query.view === "MINE"} onClick={() => navigate({ view: "MINE" })}><UserRound size={17} />我的上传</button></div>
@@ -182,7 +204,7 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
       {!picker && data && <div className="drive-sidebar__quota"><p>已用 {size(data.quota.usedBytes)} / {size(data.quota.maxBytes)}</p>
         <progress aria-label="云盘用量" max={data.quota.maxBytes} value={Math.min(data.quota.maxBytes, data.quota.usedBytes)} /></div>}
     </aside>
-    <section className="drive-content" aria-label={picker ? "可引用云盘文件" : "云盘文件"}
+    <section ref={content} className="drive-content" aria-label={picker ? "可引用云盘文件" : "云盘文件"}
       onDragOver={!picker && data?.canUpload && activeFolder ? event => event.preventDefault() : undefined}
       onDrop={!picker && data?.canUpload && activeFolder ? event => {
         event.preventDefault(); if (event.dataTransfer.getData(dragType)) return;
@@ -193,15 +215,15 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
         }) : Array.from(event.dataTransfer.files));
       } : undefined}>
       <div className="drive-toolbar">
-        <button type="button" className="icon-button drive-sidebar-toggle" aria-label="目录导航" onClick={() => setSidebar(!sidebar)}><PanelLeft size={19} /></button>
+        <button ref={sidebarButton} aria-expanded={sidebar} type="button" className="icon-button drive-sidebar-toggle" aria-label="目录导航" onClick={() => setSidebar(!sidebar)}><PanelLeft size={19} /></button>
         <button type="button" className="icon-button drive-sidebar-fold" aria-label={folded ? "展开侧栏" : "折叠侧栏"} onClick={() => setFolded(!folded)}><PanelLeft size={19} /></button>
         {!picker && data?.canUpload && query.view === "FOLDER" && <><input className="drive-upload-input" type="file" aria-label="上传云盘文件" ref={input} multiple disabled={!activeFolder}
           onChange={event => { addUploads(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ""; }} />
           <button type="button" className="primary-button" disabled={!activeFolder} onClick={() => input.current?.click()}><Upload size={16} />上传</button></>}
-        {!picker && data?.canCreateFolder && query.view === "FOLDER" && <button type="button" className="secondary-button" disabled={!activeFolder}
-          onClick={() => setDialog({ type: "create" })}><FolderPlus size={17} />新建文件夹</button>}
+        {!picker && data?.canCreateFolder && query.view === "FOLDER" && <button type="button" className="secondary-button drive-new-folder" disabled={!activeFolder}
+          aria-label="新建文件夹" title="新建文件夹" onClick={() => setDialog({ type: "create" })}><FolderPlus size={17} /><span>新建文件夹</span></button>}
         <div className="drive-search"><Search size={16} /><input aria-label="搜索云盘文件" placeholder="搜索云盘文件" value={keyword}
-          onChange={event => setKeyword(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); search(); } }} />
+          onChange={event => setKeyword(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); search(); } }} />
           <button type="button" className="text-button" onClick={search}>搜索</button></div>
         <select aria-label="排序方式" value={query.sortBy ?? (query.view === "RECENT" ? "UPLOADED" : "NAME")}
           onChange={event => setQuery({ ...query, page: 1, sortBy: event.target.value as DriveEntriesQuery["sortBy"] })}>
@@ -232,8 +254,8 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
       {results && <p className="drive-results" role="status">{results}</p>}
       <div className="drive-file-area" onContextMenu={picker ? undefined : event => { if (event.target === event.currentTarget) { event.preventDefault(); setDialog({ type: "menu" }); } }}>
         {listing.loading ? <p className="drive-state" role="status">正在读取云盘</p> : rows.length ? <>
-          <div className="drive-file-labels"><input type="checkbox" aria-label="选择当前页" checked={rows.some(selectable) && rows.filter(selectable).every(row => selection.has(row.id))} onChange={() => select(rows.filter(selectable))} />
-            <span>名称</span><span>大小</span><span>上传者</span><span>上传时间</span><span /></div>
+          <div className={grid ? "drive-file-labels is-grid" : "drive-file-labels"}><input type="checkbox" aria-label="选择当前页" checked={rows.some(selectable) && rows.filter(selectable).every(row => selection.has(row.id))} onChange={() => select(rows.filter(selectable))} />
+            <span>{grid ? "全选本页" : "名称"}</span>{!grid && <><span>大小</span><span>上传者</span><span>上传时间</span><span /></>}</div>
           <ul className={grid ? "drive-grid" : "drive-rows"}>{rows.map(entry => {
             const file = entry.type === "FILE" ? entry.file : null;
             const Icon = file ? categories[file.category][1] : Folder;
@@ -281,7 +303,10 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
           <button type="button" className="text-button" aria-expanded={jobsOpen} onClick={() => setJobsOpen(!jobsOpen)}>上传任务{uploads.jobs.length > 0 ? " · " + uploads.jobs.length : ""}</button></>}</div>
       </footer>
     </section>
-    {jobsOpen && !picker && <aside className="drive-jobs" aria-label="上传任务"><header><strong>上传任务</strong><button type="button" className="text-button" onClick={uploads.clear}>清除结束项</button>
+    {jobsOpen && !picker && <aside className="drive-jobs" aria-label="上传任务"><header><strong>上传任务</strong><button type="button" className="text-button" onClick={() => {
+        uploads.clear();
+        if (!uploads.jobs.some(job => ["queued", "sending", "processing"].includes(job.status))) setJobsOpen(false);
+      }}>清除结束项</button>
       <button type="button" className="text-button" onClick={() => setJobsOpen(false)}>收起</button></header><ul>{uploads.jobs.map(job => <li key={job.key}>
         <strong title={job.file.name}>{job.file.name}</strong><small>{job.folderName} · {statuses[job.status]}</small>
         {job.status === "sending" && <progress max="100" value={job.percent} aria-label={"上传进度 " + job.file.name} />}
@@ -295,7 +320,7 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
         <button type="button" className="secondary-button" onClick={() => { closeDialog(); setGrid(!grid); }}>切换列表和网格</button>
         <button type="button" className="secondary-button" onClick={() => { setQuery({ ...query, order: query.order === "desc" ? "asc" : "desc", page: 1 }); closeDialog(); }}>切换排序方向</button></> : <>
         {query.view !== "FOLDER" && <button type="button" className="secondary-button" onClick={() => openFolder(menu.parentId)}>打开所在目录</button>}
-        {menu.type === "FILE" && menu.file.available && <><button type="button" className="secondary-button" onClick={() => { closeDialog(); void download([menu]); }}>下载 {menu.name}</button>
+        {menu.type === "FILE" && menu.file.available && <><button type="button" className="secondary-button" aria-label={"下载 " + menu.name} onClick={() => { closeDialog(); void download([menu]); }}>下载</button>
           <button type="button" className="secondary-button" onClick={() => { closeDialog(); void perform(async () => {
             const link = new URL(window.location.href); const query = new URLSearchParams({ communityId: String(communityId), fileId: menu.file.id });
             if (link.hash.startsWith("#/")) link.hash = "#/pages/community-files/index?" + query; else { link.pathname = "/pages/community-files/index"; link.search = query.toString(); }
@@ -304,7 +329,10 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
         {menu.canManage && <><button type="button" className="secondary-button" onClick={() => setDialog({ type: "move", entries: [menu] })}>移动到</button>
           <button type="button" className="secondary-button" onClick={() => setDialog({ type: "rename", entry: menu })}>重命名</button>
           {menu.type === "FOLDER" && <button type="button" className="secondary-button" onClick={() => setDialog({ type: "policy", folder: { id: menu.id, name: menu.name, hasChildren: true } })}>文件夹设置</button>}</>}
-        {menu.canRemove && <button type="button" className="secondary-button" onClick={() => void remove([menu])}>{menu.type === "FILE" && menu.file.reviewStatus === "PENDING" ? "撤回" : "删除 " + menu.name}</button>}
+        {menu.canRemove && <button type="button" className="secondary-button drive-remove" onClick={() => void remove([menu])}
+          aria-label={menu.type === "FILE" && menu.file.reviewStatus === "PENDING" ? "撤回" : "删除 " + menu.name}>
+          {menu.type === "FILE" && menu.file.reviewStatus === "PENDING" ? "撤回" : "删除"}
+        </button>}
       </>}</div></DriveDialog>}
     {dialog?.type === "create" && current && <DriveDialog key="create" title="新建文件夹" onClose={closeDialog}><DriveNameForm action="新建" save={async name => {
       await driveWorkspace.createFolder(communityId, current.id, name); closeDialog(); reload();

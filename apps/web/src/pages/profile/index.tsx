@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Taro from "@tarojs/taro";
 import type { User } from "@perfectly/contracts";
 import { ArrowLeft, Bell, FileText, LogOut, MessageSquare } from "lucide-react";
@@ -41,32 +41,37 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
   const [newPassword, setNewPassword] = useState("");
   const [passwordFieldsVersion, setPasswordFieldsVersion] = useState(0);
   const [pending, setPending] = useState<"password" | "logout" | null>(null);
-  const [passwordError, setPasswordError] = useState("");
+  const [passwordError, setPasswordError] = useState<{ field: "old" | "new" | "form"; message: string }>();
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (passwordError && !pending) form.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
+  }, [passwordError, pending]);
   const submitting = useRef(false);
   const changePassword = async (event: FormEvent) => {
     event.preventDefault();
     if (submitting.current) return;
     if (!oldPassword || characterCount(oldPassword) > PASSWORD_LIMIT) {
-      setPasswordError("请输入原密码，最多 72 个字符");
+      setPasswordError({ field: "old", message: "请输入原密码，最多 72 个字符" });
       return;
     }
     if (!isStrongPassword(newPassword)) {
-      setPasswordError(`新密码需要 ${PASSWORD_HINT}`);
+      setPasswordError({ field: "new", message: `新密码需要 ${PASSWORD_HINT}` });
       return;
     }
     if (newPassword === oldPassword) {
-      setPasswordError("新密码不能与原密码相同");
+      setPasswordError({ field: "new", message: "新密码不能与原密码相同" });
       return;
     }
 
     submitting.current = true;
     setPending("password");
-    setPasswordError("");
+    setPasswordError(undefined);
     try {
       await replacePassword({ oldPassword, newPassword });
       void Taro.showToast({ title: "密码已修改", icon: "none" });
     } catch (err) {
-      setPasswordError(err instanceof Error ? err.message : "密码修改失败，请重试");
+      const message = err instanceof Error ? err.message : "密码修改失败，请重试";
+      setPasswordError({ field: message.includes("原密码") ? "old" : "form", message });
     } finally {
       setOldPassword("");
       setNewPassword("");
@@ -120,13 +125,15 @@ function ProfileForms({ user, onLeaving }: { user: User; onLeaving: (leaving: bo
 
       <section className="profile-panel" aria-labelledby="password-heading">
         <h2 id="password-heading">修改密码</h2>
-        <form onSubmit={changePassword} aria-busy={pending === "password"}>
+        <form ref={form} onInput={() => setPasswordError(undefined)} onSubmit={changePassword} aria-busy={pending === "password"}>
           <fieldset key={passwordFieldsVersion} className="profile-form" disabled={Boolean(pending)}>
             <PasswordField id="profile-old-password" label="原密码" value={oldPassword}
+              error={passwordError?.field === "old" ? passwordError.message : undefined}
               onChange={setOldPassword} autoComplete="current-password" />
             <PasswordField id="profile-new-password" label="新密码" value={newPassword}
+              error={passwordError?.field === "new" ? passwordError.message : undefined}
               onChange={setNewPassword} autoComplete="new-password" hint={PASSWORD_HINT} />
-            {passwordError ? <div className="form-error" role="alert">{passwordError}</div> : null}
+            {passwordError?.field === "form" ? <div className="form-error" role="alert">{passwordError.message}</div> : null}
             <button type="submit" className="primary-button" disabled={Boolean(pending)}>
               {pending === "password" ? "正在修改" : "更新密码"}
             </button>

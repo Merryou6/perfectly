@@ -32,7 +32,7 @@
 .profile-editor__tags button { display: grid; place-items: center; background: transparent; width: 27px; height: 27px; border: 0; color: inherit; }
 .profile-editor__actions, .profile-crop__actions { display: flex; gap: 8px; justify-content: flex-end; }
 .profile-editor__form .form-error { margin: 0; }
-.profile-crop { color: var(--label); background: var(--bg-elevated); border: 0; border-radius: 17px; padding: 20px; width: min(500px, calc(100% - 32px)); max-height: calc(100% - 32px); box-shadow: 0 14px 42px #0003; }
+.profile-crop { margin: auto; color: var(--label); background: var(--bg-elevated); border: 0; border-radius: 17px; padding: 20px; width: min(500px, calc(100% - 32px)); max-height: calc(100% - 32px); box-shadow: 0 14px 42px #0003; }
 .profile-crop::backdrop { background: #1d24245e; }
 .profile-crop h2 { margin: 0 0 14px; font-size: 19px; }
 .profile-crop__frame { position: relative; overflow: hidden; background: #e4e9e7; border-radius: 9px; }
@@ -55,3 +55,6 @@
   .profile-editor__preview .member-hero__avatar { --portrait: 60px; }
   .profile-editor__preview .member-hero__body { padding-bottom: 13px; }
 }
+
+.profile-editor__form [aria-invalid="true"] { border-color: var(--red); }
+.profile-editor__form .form-error { margin-block: 0; }

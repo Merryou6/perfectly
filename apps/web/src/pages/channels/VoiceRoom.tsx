@@ -10,6 +10,7 @@ import { VoiceMembers, type VoiceLifecycle } from "./VoiceMembers";
 export function VoiceRoom({ channelId, lifecycle }: { channelId: number; lifecycle: VoiceLifecycle }) {
   const user = useAuthStore((state) => state.user);
   const [error, setError] = useState("");
+  useEffect(() => { lifecycle.onInputError(error); }, [error]);
   const [micEnabled, setMicEnabled] = useState(false);
   const [peers, setPeers] = useState<VoicePeer[]>([]);
   const [canRemove, setCanRemove] = useState(false);
@@ -61,7 +62,7 @@ export function VoiceRoom({ channelId, lifecycle }: { channelId: number; lifecyc
     };
   }, [channelId]);
 
-  useEffect(() => { room.current?.setMuted(lifecycle.settings.microphoneMuted); }, [lifecycle.settings.microphoneMuted]);
+  useEffect(() => { room.current?.setMuted(lifecycle.settings.microphoneMuted); }, [lifecycle.settings.microphoneMuted, lifecycle.settings.inputDevice]);
   useEffect(() => { room.current?.updateInput(lifecycle.settings); }, [lifecycle.settings]);
 
   async function remove(peer: VoicePeer) {
