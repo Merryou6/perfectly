@@ -10,6 +10,9 @@
       ],
       "decoration-policy": [
         "decoration-policy.d.cts"
+      ],
+      "decoration-colors": [
+        "decoration-colors.d.cts"
       ]
     }
   },
@@ -26,6 +29,10 @@
     "./decoration-policy": {
       "types": "./decoration-policy.d.cts",
       "default": "./decoration-policy.cjs"
+    },
+    "./decoration-colors": {
+      "types": "./decoration-colors.d.cts",
+      "default": "./decoration-colors.cjs"
     }
   },
   "scripts": {

@@ -4,10 +4,9 @@ import { PermissionService } from "../../common/permissions/permission.service";
 import { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
-import type { FieldDto, LeaderboardDto, ThemeDto } from "./customization.dto";
+import type { FieldDto, LeaderboardDto } from "./customization.dto";
 
 const profile = { id: true, username: true, displayName: true, avatarUrl: true } as const;
-const defaultTheme = { accentColor: "#31704A", mode: "SYSTEM", backgroundFileId: null };
 
 function canEditFieldValue(field: { memberEditable: boolean; adminEditable: boolean }, own: boolean, admin: boolean) {
   return (own && field.memberEditable) || (admin && field.adminEditable);
@@ -185,39 +184,7 @@ export class CustomizationService {
     });
   }
 
-  async theme(communityId: number, manager?: AuthUser) {
-    if (manager) await this.permissions.assertCanManageCommunity(manager, communityId);
-    const community = await this.prisma.community.findUnique({ where: { id: communityId }, select: { theme: true } });
-    if (!community) throw new NotFoundException("社区不存在");
-    const theme = { ...defaultTheme, ...(community.theme as Partial<ThemeDto> | null) };
-    const available = theme.backgroundFileId && await this.prisma.driveFile.count({
-      where: { id: theme.backgroundFileId, communityId, kind: "IMAGE", status: "READY", reviewStatus: "PUBLISHED", shared: true },
-    });
-    return { ...theme, backgroundFileId: available ? theme.backgroundFileId : null,
-      backgroundUrl: available ? `/api/v1/files/${theme.backgroundFileId}/content` : null };
-  }
-
-  async setTheme(user: AuthUser, communityId: number, dto: ThemeDto | null, preview = false) {
-    await this.permissions.assertCanManageCommunity(user, communityId);
-    const previous = await this.theme(communityId);
-    const theme = dto === null ? defaultTheme : {
-      accentColor: dto.accentColor ?? previous.accentColor,
-      mode: dto.mode ?? previous.mode,
-      backgroundFileId: dto.backgroundFileId === undefined ? previous.backgroundFileId : dto.backgroundFileId,
-    };
-    if (theme.backgroundFileId && !(await this.prisma.driveFile.count({
-      where: { id: theme.backgroundFileId, communityId, kind: "IMAGE", status: "READY", reviewStatus: "PUBLISHED", shared: true },
-    }))) throw new BadRequestException("社区背景必须选择本社区已就绪的共享图片");
-    if (!preview) {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.community.update({ where: { id: communityId }, data: { theme } });
-        await tx.auditLog.create({ data: { actorId: user.sub, communityId, action: "SAVE_COMMUNITY_THEME" } });
-      });
-    }
-    return { ...theme, backgroundUrl: theme.backgroundFileId ? `/api/v1/files/${theme.backgroundFileId}/content` : null };
-  }
 }
-
 
 type FieldConstraints = { min?: number; max?: number; maxLength?: number; earliest?: string; latest?: string };
 

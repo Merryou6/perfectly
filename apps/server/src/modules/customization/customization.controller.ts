@@ -2,42 +2,12 @@ import { RequireCommunityContent } from "../../common/permissions/community-cont
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, UseGuards } from "@nestjs/common";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
-import { BatchFieldValueDto, FieldDto, FieldValueDto, LeaderboardDto, ThemeDto } from "./customization.dto";
+import { BatchFieldValueDto, FieldDto, FieldValueDto, LeaderboardDto } from "./customization.dto";
 import { CustomizationService } from "./customization.service";
 
 @Controller("communities/:communityId")
 export class CustomizationController {
   constructor(private readonly service: CustomizationService) {}
-
-  @Get("theme")
-  @RequireCommunityContent()
-  theme(@Param("communityId", ParseIntPipe) communityId: number) {
-    return this.service.theme(communityId);
-  }
-
-  @Get("manage/theme")
-  @UseGuards(JwtAuthGuard)
-  managedTheme(@Param("communityId", ParseIntPipe) communityId: number, @CurrentUser() user: AuthUser) {
-    return this.service.theme(communityId, user);
-  }
-
-  @Post("theme/preview")
-  @UseGuards(JwtAuthGuard)
-  previewTheme(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Body() dto: ThemeDto) {
-    return this.service.setTheme(user, communityId, dto, true);
-  }
-
-  @Put("theme")
-  @UseGuards(JwtAuthGuard)
-  setTheme(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Body() dto: ThemeDto) {
-    return this.service.setTheme(user, communityId, dto);
-  }
-
-  @Delete("theme")
-  @UseGuards(JwtAuthGuard)
-  resetTheme(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number) {
-    return this.service.setTheme(user, communityId, null);
-  }
 
   @Get("custom-fields")
   @UseGuards(JwtAuthGuard)

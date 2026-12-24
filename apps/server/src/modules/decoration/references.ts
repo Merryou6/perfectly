@@ -1,3 +1,4 @@
+import { contrastIssues } from '@perfectly/contracts/decoration-colors';
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import type { DecorationDocument, DecorationIssue, DecorationNav, DecorationResourceKind, DecorationTarget } from '@perfectly/contracts';
 import { decorationIssues } from '@perfectly/contracts/decoration-policy';
@@ -12,7 +13,7 @@ export function rejectIssues(issues: DecorationIssue[]) {
 export function checkDocument(d: DecorationDocument) {
   const issues=decorationIssues(d);
   rejectIssues(issues.filter(i=>i.code!=='UNBOUND'));
-  return issues;
+  return [...issues,...contrastIssues(d.theme)];
 }
 export function validDocument(d:unknown): d is DecorationDocument {
   return !decorationIssues(d).some(i=>i.code!=='UNBOUND');

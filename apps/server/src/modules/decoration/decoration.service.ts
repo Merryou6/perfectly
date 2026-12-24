@@ -1,3 +1,4 @@
+import type { ThemeDto } from '../customization/customization.dto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DecorationDocument, DecorationDraftState, DecorationVersion, DecorationRelease, DecorationRevision } from '@perfectly/contracts';
@@ -87,6 +88,43 @@ export class DecorationService {
         draftSourceId:draft?.sourceVersionId??null,draftModel:draft?.generationId?this.generations.get([id,user.sub,draft.generationId].join('/'))??null:null,
       }});
       return this.state(tx,id,updated);
+    });
+  }
+  private legacy(d:DecorationDocument){
+    const media=d.background.media;
+    const backgroundFileId=media?.fileId&&media.kind==='IMAGE'?media.fileId:null;
+    return {accentColor:d.theme.primary,mode:d.theme.mode,backgroundFileId,
+      backgroundUrl:backgroundFileId?'/api/v1/files/'+backgroundFileId+'/content':null};
+  }
+  async theme(id:number,user?:AuthUser){
+    if(user)await this.manager(id,user);
+    const {document}=await this.online(id);
+    await inspectReferences(this.db,id,document,true);
+    return this.legacy(document);
+  }
+  private changeTheme(document:DecorationDocument,dto:ThemeDto|null){
+    if(!dto)dto={accentColor:'#31704A',mode:'SYSTEM',backgroundFileId:null};
+    if(dto.accentColor)document.theme.primary=dto.accentColor;
+    if(dto.mode)document.theme.mode=dto.mode as DecorationDocument['theme']['mode'];
+    if(dto.backgroundFileId!==undefined)document.background.media=dto.backgroundFileId?{fileId:dto.backgroundFileId,kind:'IMAGE'}:null;
+  }
+  async setTheme(user:AuthUser,id:number,dto:ThemeDto|null,preview=false){
+    if(preview){
+      await this.manager(id,user);
+      const {document}=await this.online(id);
+      this.changeTheme(document,dto);
+      rejectIssues([...checkDocument(document),...await inspectReferences(this.db,id,document)]);
+      return this.legacy(document);
+    }
+    return this.locked(id,user,async(tx,row)=>{
+      if(row.draft)throw new ConflictException('存在未发布装修，请先处理装修草稿');
+      const existing=row.currentVersion?.document;
+      if(row.currentVersionId&&!validDocument(existing))throw new ConflictException('请先恢复损坏的装修版本');
+      const document=validDocument(existing)?structuredClone(existing):classicDecoration();
+      this.changeTheme(document,dto);
+      const op=randomUUID();
+      await this.publish(tx,row,user.sub,document,null,op,createHash('sha256').update(op).digest('hex'),dto?'修改社区主题':'重置社区主题');
+      return this.legacy(document);
     });
   }
   private async findVersion(tx:Tx,communityId:number,id:number){
