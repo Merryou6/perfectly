@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { DecorationTheme, DecorationToken } from "@perfectly/contracts";
-import { blend, themeColors, readable } from '@perfectly/contracts/decoration-colors';
+import { blend, themeColors } from '@perfectly/contracts/decoration-colors';
 export { themeColors };
 
 export const tokenNames: Record<DecorationToken,string> = {
@@ -29,11 +29,4 @@ export function themeStyles(theme: DecorationTheme, systemDark: boolean): CSSPro
     colorScheme: dark ? "dark" : "light", fontFamily: "var(--font-sans)", fontWeight:theme.weight,
     fontSize:theme.fontSize+"px", lineHeight:theme.lineHeight, color: c.text,
   } as CSSProperties;
-}
-export function navigationStyles(theme?: DecorationTheme): CSSProperties {
-  if (!theme) return {};
-  const light = blend("#ffffff",theme.primary,0.055);
-  const accent = readable(theme.primary,light);
-  return { "--dc-nav-bg": light, "--dc-nav-ink": blend("#111111",accent,0.28), "--dc-nav-accent":accent,
-    "--dc-nav-selected":blend("#ffffff",accent,0.12), "--dc-nav-mark":blend("#ffffff",accent,0.19) } as CSSProperties;
 }

@@ -1,7 +1,7 @@
 import { effectiveBlock } from "@/decoration/model";
 import { DecorationPage } from "@/decoration/Page";
 import { Surface, useMediaQuery } from "@/decoration/Surface";
-import { navigationStyles } from "@/decoration/theme";
+import { pageTheme, useNavigationGlass } from "@/decoration/useNavigationGlass";
 import { useCommunityPresence } from "@/services/presence";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
@@ -38,6 +38,8 @@ export default function FeedPage() {
   const initialized = useRef(false);
   const [returnCount, setReturnCount] = useState(0);
   const [visible, setVisible] = useState(true);
+  const [inForeground,setForeground] = useState(!document.hidden);
+  const [checkingView,setCheckingView] = useState(false);
   const membership = useCommunityMembership(community, user, token, returnCount, (id, submittedToken) => {
     if (selection.current.communityId === id && useAuthStore.getState().token === submittedToken) {
       void feed.loadCommunity(id, selection.current.sectionId, true);
@@ -46,13 +48,16 @@ export default function FeedPage() {
   const canRead = Boolean(community?.canReadContent && membership.viewer?.membership?.status === "APPROVED");
   const switching = feed.loading && !!community && community.id !== feed.selectedId && !!feed.view && canRead;
   const resolving = feed.loading || Boolean(community && user && !membership.viewer && !membership.error);
-  const previousNav = useRef<{token:string; style:ReturnType<typeof navigationStyles>}>();
-  const navStyle = navigationStyles(canRead && visible ? feed.view?.theme : undefined);
-  useEffect(() => {
-    if (!visible || token !== previousNav.current?.token) previousNav.current = undefined;
-    if (visible && !resolving) previousNav.current = canRead ? {token,style:navStyle} : undefined;
-  }, [visible,token,resolving,canRead,feed.view]);
-  const pendingNav = resolving && visible && previousNav.current?.token === token ? previousNav.current : undefined;
+  const previousNav = useRef<string>();
+  const authorized = visible && inForeground && !checkingView && !feed.error && !membership.error && canRead && !feed.view?.damaged && !feed.pageError && !!token;
+  const pendingNav = resolving && visible && inForeground && !checkingView && !!token && previousNav.current === token &&
+    !membership.error && community?.canReadContent!==false && !feed.error && !feed.pageError && !feed.view?.damaged;
+  useEffect(()=>{
+    if (!pendingNav) previousNav.current=authorized && feed.view ? token : undefined;
+  },[authorized,token,pendingNav,feed.view]);
+  const glass = useNavigationGlass(authorized && !pendingNav ? feed.view : undefined, {
+    mobile,session:token,pending:pendingNav,discussion:feed.pageKey==="discussion",
+  });
   useCommunityPresence(canRead && !switching ? community?.id : undefined);
   const approved = membership.viewer?.membership?.status === "APPROVED";
   useEffect(() => {
@@ -97,9 +102,25 @@ export default function FeedPage() {
         return;
       }
     }
-    if (communityId !== null) void feed.loadCommunity(communityId, currentSectionId, Boolean(community));
+    if (communityId !== null) {
+      setCheckingView(true);
+      void feed.loadCommunity(communityId, currentSectionId, Boolean(community)).finally(()=>setCheckingView(false));
+    }
   });
   useDidHide(() => setVisible(false));
+
+  useEffect(()=>{
+    const change=()=>{
+      setForeground(!document.hidden);
+      const {communityId,sectionId}=selection.current;
+      if(document.hidden || !visible || !token || communityId===null)return;
+      setCheckingView(true);
+      setReturnCount(count=>count+1);
+      void feed.loadCommunity(communityId,sectionId,true).finally(()=>setCheckingView(false));
+    };
+    document.addEventListener("visibilitychange",change);
+    return ()=>document.removeEventListener("visibilitychange",change);
+  },[visible,token,feed.loadCommunity]);
 
   const selectCommunity = (id: number) => {
     if (selection.current.communityId === id && community && !feed.error) return;
@@ -210,8 +231,9 @@ export default function FeedPage() {
     const block = effectiveBlock(view.page, id, mobile);
     if (block.enabled === false) return false;
     if (block.type === "button") return block.props?.target?.type === "discussion";
-    if (block.type !== "shortcuts" && !(block.type === "cover" && block.props?.navigation)) return false;
-    const links = block.type === "shortcuts" && block.props?.source === "custom" ? block.props.links : view.navigation;
+    const menu=block.type === "shortcuts" || block.type === "links";
+    if (!menu && !(block.type === "cover" && block.props?.navigation)) return false;
+    const links = menu && block.props?.source === "custom" ? block.props.links : view.navigation;
     return links?.some(link => !link.hidden && link.target.type === "discussion");
   });
   const toolbar = community && <div className="dc-actions">
@@ -240,7 +262,7 @@ export default function FeedPage() {
   </div>;
   return (
     <PageFrame className="feed-page-frame">
-      <div className="feed-shell" style={pendingNav?.style ?? navStyle}>
+      <div className="feed-shell" ref={glass.ref}>
         <AppHeader onPublish={canRead || pendingNav ? openPublish : undefined} active={visible} />
         <div className="feed-layout">
           <aside className="feed-sidebar">
@@ -318,7 +340,7 @@ export default function FeedPage() {
                   : <CommunityJoinGate key={community.id} community={community} signedIn={Boolean(user)} membership={membership} />}
               </div>
             ) : community && view ? (
-              <Surface appearance={view} mobile={mobile} active={visible && !switching} media={discussion ? undefined : view.page.background}>
+              <Surface appearance={{...view,theme:pageTheme(view,discussion)}} mobile={mobile} active={visible && !switching} media={discussion ? undefined : view.page.background}>
                 {feed.error && <PageState kind="error" title={feed.error.message} retry={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}
                 {discussion ? <div className="dc-page feed-discussion">{toolbar}<div className="dc-block"><h1 className="community-hero__title">{community.name}</h1>
                 <div className="feed-toolbar">

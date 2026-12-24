@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AssetRef, DecorationAppearance, DecorationBackground, DecorationAssetSource } from "@perfectly/contracts";
 import { useCommunityFileUrl } from "@/components/media/useCommunityFileUrl";
+import { fadeMask } from "./navigation";
 import { themeStyles } from "./theme";
 import "./surface.css";
 
@@ -42,8 +43,8 @@ export function useAsset(asset?: DecorationAssetSource | null, manage = false, a
   const url = useCommunityFileUrl(asset?.fileId, manage, attempt);
   return asset?.builtin ? images[asset.builtin] : url;
 }
-export function Picture({ asset, mobile, manage = false, animate = true, poster, decorative = false }: {
-  asset?: AssetRef | null; mobile: boolean; manage?: boolean; animate?: boolean; poster?: AssetRef | null; decorative?: boolean;
+export function Picture({ asset, mobile, manage = false, animate = true, poster, samplePoster, decorative = false }: {
+  asset?: AssetRef | null; mobile: boolean; manage?: boolean; animate?: boolean; poster?: AssetRef | null; samplePoster?:boolean; decorative?: boolean;
 }) {
   const actual = mobile && asset?.mobile !== undefined ? asset.mobile : asset;
   const cover = !actual ? undefined : mobile && poster?.mobile !== undefined ? poster.mobile : poster;
@@ -51,12 +52,12 @@ export function Picture({ asset, mobile, manage = false, animate = true, poster,
   const [posterRetry,renewPoster] = useState<string>();
   const [missing,hidePoster] = useState<string>();
   const url = useAsset(actual,manage,actual?.fileId && renewed===actual.fileId ? 1 : 0);
-  const posterUrl = useAsset(cover,manage,cover?.fileId && posterRetry===cover.fileId ? 1 : 0);
+  const posterUrl = useAsset(actual?.fileId && actual.kind==="VIDEO" ? cover : undefined,manage,cover?.fileId && posterRetry===cover.fileId ? 1 : 0);
   const fallback = posterUrl === missing ? null : posterUrl;
   const [failed,setFailed] = useState<string>();
   const ref = useRef<HTMLVideoElement>(null);
   const video = actual?.fileId && actual.kind === "VIDEO";
-  const source = url && url !== failed && (!video || animate) ? url : fallback;
+  const source = url && url !== failed && (!video || animate) ? url : video ? fallback : null;
   const unavailable = () => {
     if(source && source===url){
       if(actual?.fileId && renewed!==actual.fileId) retry(actual.fileId);
@@ -82,9 +83,9 @@ export function Picture({ asset, mobile, manage = false, animate = true, poster,
   const position = "calc("+(asset.x ?? 50)+"% + "+(asset.offsetX ?? 0)+"px) calc("+(asset.y ?? 50)+"% + "+(asset.offsetY ?? 0)+"px)";
   const style: CSSProperties = { objectFit: asset.fit === "original" ? "none" : asset.fit === "contain" ? "contain" : "cover", objectPosition:position,
     transform: asset.fit === "scale" ? "scale("+(asset.scale ?? 100)/100+")" : undefined };
-  if (video && source === url) return <video ref={ref} className="dc-picture" muted loop playsInline poster={fallback ?? undefined} src={url!} style={style} tabIndex={-1} onError={unavailable} />;
-  if (asset.fit === "tile") return <div className="dc-picture" style={{backgroundImage:'url("'+source+'")',backgroundPosition:position}}><img hidden alt="" src={source} onError={unavailable}/></div>;
-  return <img className="dc-picture" style={style} alt={decorative ? "" : asset.alt ?? ""} src={source} onError={unavailable} loading="lazy" />;
+  if (video && source === url) return <>{samplePoster && fallback && <img key={fallback} style={style} className="dc-picture dc-video-poster" src={fallback} alt=""/>}<video ref={ref} className="dc-picture" muted loop playsInline poster={samplePoster ? undefined : fallback ?? undefined} src={url!} style={style} tabIndex={-1} onError={unavailable} /></>;
+  if (asset.fit === "tile") return <div className="dc-picture" style={{backgroundImage:'url("'+source+'")',backgroundPosition:position}}><img key={source} hidden alt="" src={source} onError={unavailable}/></div>;
+  return <img key={source} className="dc-picture" style={style} alt={decorative ? "" : asset.alt ?? ""} src={source} onError={unavailable} loading="lazy" />;
 }
 function Particles({ bg }: { bg: DecorationBackground }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -93,7 +94,12 @@ function Particles({ bg }: { bg: DecorationBackground }) {
     const canvas = ref.current!;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const resize = () => { canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight; };
+    const resize = () => {
+      // The decoration may span a long feed. Keep the backing canvas bounded.
+      const width=canvas.clientWidth, height=canvas.clientHeight;
+      const scale=Math.min(1,4096/Math.max(1,width,height),Math.sqrt(2073600/Math.max(1,width*height)));
+      canvas.width=Math.max(1,Math.round(width*scale)); canvas.height=Math.max(1,Math.round(height*scale));
+    };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas); resize();
     let frame = 0;
@@ -118,15 +124,16 @@ export function Surface({ appearance, mobile, children, media, preview, active =
   appearance: Pick<DecorationAppearance,"theme"|"background"|"template">; mobile:boolean; children:ReactNode; media?: AssetRef | null; preview?:boolean; active?:boolean; extraClass?:string;
 }) {
   const dark = useMediaQuery("(prefers-color-scheme: dark)");
-  const animate = useMotion(active);
+  const forcedColors=useMediaQuery("(forced-colors: active)");
+  const animate = useMotion(active && !forcedColors);
   const {theme,background:bg,template} = appearance;
   const colors = bg.colors.join(",");
   const props = { mobile, manage:preview, animate, decorative:true };
   const background = bg.fill === "solid" ? "var(--bg)" : bg.fill === "linear" ? "linear-gradient("+bg.angle+"deg,"+colors+")" : "radial-gradient("+colors+")";
   return <div className={"dc-surface dc-"+template+" "+extraClass} style={{...themeStyles(theme,dark),background}} data-mobile={mobile}>
-    {active && <div aria-hidden="true" className={"dc-scene dc-scroll-"+(animate ? bg.scroll : "scroll")}>
-      <div className="dc-back" style={{opacity:bg.presence/100,filter:"blur("+bg.blur+"px) brightness("+bg.brightness+"%) saturate("+bg.saturation+"%)"}}>
-        <Picture {...props} asset={media ?? bg.media} poster={bg.poster}/></div>
+    {active && !forcedColors && <div aria-hidden="true" className={"dc-scene dc-scroll-"+(animate ? bg.scroll : "scroll")}>
+      <div className="dc-back" style={{maskImage:fadeMask(bg.fade),opacity:bg.presence/100,filter:"blur("+bg.blur+"px) brightness("+bg.brightness+"%) saturate("+bg.saturation+"%)"}}>
+        <Picture {...props} asset={media ?? bg.media} samplePoster poster={bg.poster}/></div>
       <div className="dc-mask" style={{background:bg.mask,opacity:bg.maskOpacity/100}} />
       {Object.entries(bg.layers).map(([name,asset])=><div key={name} className={"dc-layer dc-layer-"+name}><Picture {...props} asset={asset}/></div>)}
       {animate && (bg.effect === "gradient" ? <div className="dc-wash" style={{opacity:bg.strength/100,animationDuration:12/Math.max(0.1,bg.speed)+"s"}}/> : bg.effect !== "none" && <Particles bg={bg}/>)}
