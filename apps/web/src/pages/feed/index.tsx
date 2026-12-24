@@ -43,7 +43,16 @@ export default function FeedPage() {
     }
   });
   const canRead = Boolean(community?.canReadContent && membership.viewer?.membership?.status === "APPROVED");
-  useCommunityPresence(canRead ? community?.id : undefined);
+  const switching = feed.loading && !!community && community.id !== feed.selectedId && !!feed.view && canRead;
+  const resolving = feed.loading || Boolean(community && user && !membership.viewer && !membership.error);
+  const previousNav = useRef<{token:string; style:ReturnType<typeof navigationStyles>}>();
+  const navStyle = navigationStyles(canRead && visible ? feed.view?.theme : undefined);
+  useEffect(() => {
+    if (!visible || token !== previousNav.current?.token) previousNav.current = undefined;
+    if (visible && !resolving) previousNav.current = canRead ? {token,style:navStyle} : undefined;
+  }, [visible,token,resolving,canRead,feed.view]);
+  const pendingNav = resolving && visible && previousNav.current?.token === token ? previousNav.current : undefined;
+  useCommunityPresence(canRead && !switching ? community?.id : undefined);
   const approved = membership.viewer?.membership?.status === "APPROVED";
   useEffect(() => {
     if (community && approved && !community.canReadContent) {
@@ -84,7 +93,7 @@ export default function FeedPage() {
   };
 
   const openPublish = () => {
-    if (!community || !canRead || feed.sectionUnavailable) return;
+    if (feed.loading || !community || !canRead || selection.current.communityId !== community.id || feed.sectionUnavailable) return;
     const target = currentSection ?? community.sections[0];
     if (!target) return;
     if (!user) {
@@ -148,6 +157,7 @@ export default function FeedPage() {
     (item) => item.id === community?.id ? community : item,
   );
 
+  const destination = directoryItems.find(item=>item.id===feed.selectedId)?.name;
   const discussion = pageKey === "discussion" || view?.damaged;
   const list = community && <section id="community-posts" aria-label="帖子列表">
                           {feed.listLoading ? (
@@ -208,8 +218,8 @@ export default function FeedPage() {
   </div>;
   return (
     <PageFrame className="feed-page-frame">
-      <div className="feed-shell" style={navigationStyles(canRead && visible ? view?.theme : undefined)}>
-        <AppHeader onPublish={canRead ? openPublish : undefined} active={visible} />
+      <div className="feed-shell" style={pendingNav?.style ?? navStyle}>
+        <AppHeader onPublish={canRead || pendingNav ? openPublish : undefined} active={visible} />
         <div className="feed-layout">
           <aside className="feed-sidebar">
             {user ? (
@@ -252,13 +262,13 @@ export default function FeedPage() {
             />
           </aside>
 
-          <main className="feed-main">
+          <main className="feed-main" aria-busy={switching} ref={el=>{if(el)el.inert=switching;}}>
             {feed.error && !community ? (
               <div className="feed-content feed-content--state">
                 <PageState
                   kind="error"
                   title={feed.error.unavailable ? "社区不存在或已停用" : "社区内容暂时没有加载出来"}
-                  message={feed.error.unavailable ? undefined : feed.error.message}
+                  message={[destination,feed.error.unavailable ? undefined : feed.error.message].filter(Boolean).join(" · ")}
                   retry={!feed.error.unavailable ? () => {
                     const { communityId, sectionId: targetSection } = selection.current;
                     if (communityId !== null) void feed.loadCommunity(communityId, targetSection);
@@ -272,7 +282,7 @@ export default function FeedPage() {
                   }}
                 />
               </div>
-            ) : restoringSession || feed.loading || (!community && !directory.result && !directory.error) ||
+            ) : restoringSession || (feed.loading && !switching) || (!community && !directory.result && !directory.error) ||
               (community && user && !membership.viewer && !membership.error) ? (
               <div className="feed-content feed-content--state">
                 <PageState kind="loading" message="正在加载社区" />
@@ -286,7 +296,7 @@ export default function FeedPage() {
                   : <CommunityJoinGate key={community.id} community={community} signedIn={Boolean(user)} membership={membership} />}
               </div>
             ) : community && view ? (
-              <Surface appearance={view} mobile={mobile} active={visible} media={discussion ? undefined : view.page.background}>
+              <Surface appearance={view} mobile={mobile} active={visible && !switching} media={discussion ? undefined : view.page.background}>
                 {feed.error && <PageState kind="error" title={feed.error.message} retry={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}
                 {discussion ? <div className="dc-page">{toolbar}<div className="dc-block"><h1 className="community-hero__title">{community.name}</h1>
                 <div className="feed-toolbar">
@@ -330,12 +340,12 @@ export default function FeedPage() {
                       </>
                     )}
                 </div></div> : <DecorationPage key={community.id+":"+view.page.pageKey+":"+view.versionNo} community={community} view={view}
-                  mobile={mobile} active={visible} refresh={returnCount} actions={toolbar} onTarget={onTarget}
+                  mobile={mobile} active={visible && !switching} refresh={returnCount} actions={toolbar} onTarget={onTarget}
                   onSection={showSection} section={sectionId} defaultList={view.versionId===null ? list : undefined}
                   onExpired={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}
               </Surface>
             ) : community ? (
-              <div className="feed-content feed-content--state">{feed.pageError ? <PageState kind="error" title={feed.pageError} retry={()=>void feed.loadCommunity(community.id,sectionId)} action={{label:"返回社区主页",run:()=>showPage(community.id)}}/> : <PageState kind="loading" message="正在加载社区"/>}</div>
+              <div className="feed-content feed-content--state">{feed.pageError ? <PageState kind="error" title={feed.pageError} message={destination} retry={()=>void feed.loadCommunity(community.id,sectionId)} action={{label:"返回社区主页",run:()=>showPage(community.id)}}/> : <PageState kind="loading" message="正在加载社区"/>}</div>
             ) : directory.result ? (
               <div className="feed-content feed-content--state">
                 <PageState kind="empty" title="还没有可浏览的社区" />

@@ -45,7 +45,9 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   const [preview,setPreview]=useState<"guest"|"member"|"edit">("edit");
   const [previewPost,setPreviewPost]=useState<number>();
   const listPosition=useRef(0);
-  const [projected,project]=useState<DecorationView|null>();
+  const [projected,project]=useState<{
+    document: DecorationDocument; pageKey: string; perspective: typeof preview; view: DecorationView|null;
+  }>();
   const [history,setHistory]=useState<DecorationVersion[]>([]);const [more,setMore]=useState<number|null>(1);
   const [old,inspect]=useState<DecorationRelease>();const [source,setSource]=useState(saved.sourceVersionId);
   const [candidate,propose]=useState<DecorationCandidate>(); const generation=useRef<string>();
@@ -83,9 +85,11 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   useEffect(()=>{
     setPreviewPost(undefined);
     if(!readOnly) return;
-    const abort=new AbortController(); project(undefined);
+    const abort=new AbortController();
+    const scope={document:shown,pageKey:page.pageKey,perspective:preview};
+    project(undefined);
     void api.preview({document:shown,pageKey:page.pageKey,perspective:preview==="guest"?"guest":"member"},abort.signal)
-      .then(r=>{if(!abort.signal.aborted)project(r.view);},e=>{if(!abort.signal.aborted){project(null);fail(message(e));}});
+      .then(r=>{if(!abort.signal.aborted)project({...scope,view:r.view});},e=>{if(!abort.signal.aborted){project({...scope,view:null});fail(message(e));}});
     return ()=>abort.abort();
   },[shown,preview,page.pageKey,readOnly]);
   useEffect(()=>{
@@ -196,7 +200,8 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
     </div>;
   }
   const scale=Math.min(1,(available||width)/width);
-  const stage=readOnly?projected:view;
+  const matchesPreview = projected?.document === shown && projected.pageKey === page.pageKey && projected.perspective === preview;
+  const stage = readOnly ? (matchesPreview ? projected.view : undefined) : view;
   const returnToList=()=>{
     setPreviewPost(undefined);
     requestAnimationFrame(()=>viewport.current?.scrollTo(0,listPosition.current));

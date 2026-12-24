@@ -125,6 +125,7 @@ async function fixtureCommunity() {
   const token = manager.token;
   await api(root + "/join", { token: member.token, method: "POST", data: {} });
   for (const actor of [platform,newcomer]) assert.notEqual((await api(root + "/me", { token: actor.token })).membership?.status, "APPROVED");
+  await api(root + "/announcements", { token, method: "POST", data: { text: "预览公告可读", clientRequestId: randomUUID().replaceAll("-", "") } });
   const list = await api(drive, { token });
   const source = await api(drive + "/folders", { token, method: "POST", data: { name: "原始素材", parentId: list.path[0].id } });
   const archive = await api(drive + "/folders", { token, method: "POST", data: { name: "联动归档", parentId: list.path[0].id } });
@@ -318,6 +319,7 @@ async function visitorEvidence(browser, f) {
   await expect.poll(() => accesses.some(([manage,status]) => manage === "1" && status === 200)).toBe(true);
   assert.ok(accesses.every(([manage, status]) => manage === "1" || status === 403 || status === 404), JSON.stringify(accesses));
   console.log("未加入管理员在编辑器中的图片取址", JSON.stringify(accesses));
+  await expect(editor.getByText("预览公告可读", { exact: true }).first()).toBeVisible();
   await capture(manager, "nonmember-management-preview");
   await manager.close();
   console.log("PASS L07 未登录直达和未加入的平台管理员管理预览");

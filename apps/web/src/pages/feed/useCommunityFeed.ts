@@ -121,21 +121,28 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
     const requestToken = useAuthStore.getState().token;
     const previousPostRequest = postRequest.current;
     selection.current = { communityId: id, sectionId: targetSection, pageKey:key };
-    setPageKey(key); setPageError("");
+    const switching = !refresh && !!view && community?.id !== id;
+    const selectContent = () => {
+      setPageKey(key);
+      setSectionId(targetSection);
+      if (!refresh) { clearPosts(); setListLoading(false); }
+    };
+    setPageError("");
     setSelectedId(id);
-    setSectionId(targetSection);
     setError(null);
     if (!refresh) {
-      clearPosts();
       setLoading(true);
-      setCommunity(null);
-      setCurrent(undefined);
-      setListLoading(false);
+      if (!switching) {
+        selectContent();
+        setCommunity(null);
+        setCurrent(undefined);
+      }
     }
     try {
       const detail = await communitiesApi.get(id);
       if (request !== communityRequest.current || requestToken !== useAuthStore.getState().token) return;
-      setCommunity(detail);
+      if (switching && !detail.canReadContent) selectContent();
+      if (!switching || !detail.canReadContent) setCommunity(detail);
       if (!detail.canReadContent) {
         clearPosts();
         setCurrent(undefined);
@@ -147,6 +154,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
         response = await decorationApi(id).view(!key || key === "discussion" ? undefined : key);
       } catch (e) {
         if (request !== communityRequest.current || requestToken !== useAuthStore.getState().token) return;
+        if (switching) { selectContent(); setCommunity(detail); }
         setCurrent(undefined);
         if (e instanceof ApiError && e.statusCode === 403 && e.communityAccessRequired) {
           setCommunity({...detail,canReadContent:false});clearPosts();
@@ -154,6 +162,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
         return;
       }
       if (request !== communityRequest.current || requestToken !== useAuthStore.getState().token) return;
+      if (switching) { selectContent(); setCommunity(detail); }
       setCurrent(response); setViewerToken(requestToken);
       const latestSection = selection.current.sectionId;
       if ((key === "discussion" || response.damaged || response.versionId === null) &&
@@ -161,7 +170,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
         void readPosts(detail,latestSection,refresh);
       }
     } catch (err) {
-      if (request !== communityRequest.current) return;
+      if (request !== communityRequest.current || requestToken !== useAuthStore.getState().token) return;
       const unavailable = err instanceof ApiError && err.statusCode === 404;
       if (unavailable || !refresh) {
         clearPosts();

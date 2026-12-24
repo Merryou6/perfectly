@@ -149,3 +149,13 @@
   .dc-route [data-detail=classic] .detail-article { display:block; }
   .dc-route [data-detail=classic] .detail-article .detail-author { flex-direction:row; border-right:0; }
 }
+
+.dc-page .special-preview { background:var(--bg-inset); --preview-ink:var(--accent-text); min-width:0; }
+.dc-list-compact .special-preview { grid-column:2 / -1; grid-row:2; margin:0; }
+.dc-list-compact .post-card__footer { grid-column:3; grid-row:1; }
+@container (max-width: 660px) {
+  .dc-list-compact .special-preview,.dc-list-compact .post-card__footer { grid-column:1; grid-row:auto; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .feed-main[aria-busy=true] > .dc-surface { opacity:0; transition:opacity .16s ease-out; }
+}
