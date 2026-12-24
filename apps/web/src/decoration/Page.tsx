@@ -97,7 +97,7 @@ function DataBlock({block,props,filter}:{block:Block;props:Props;filter?:number}
 function links(nav:DecorationNav[],run:(t:DecorationTarget,id?:string)=>void,variant?:string) {
   return <nav className={"dc-links dc-links-"+variant} aria-label="社区导航">{nav.filter(item=>!item.hidden).map(item=>{
     const Icon = ({drive:HardDrive,channels:MessageCircle,leaderboards:Trophy,external:ExternalLink,refresh:RefreshCcw} as Record<string,typeof HardDrive>)[item.icon??item.target.type] ?? Archive;
-    return <button type="button" className="community-tool" key={item.id} onClick={()=>run(item.target,item.id)}><Icon size={16}/>{item.title}{item.target.type==="external" && <small>{item.target.url.split("/")[2]}</small>}</button>;
+    return <button type="button" className="community-tool" aria-label={item.title==="频道"?"社区频道":item.title==="排行榜"?"社区排行榜":undefined} key={item.id} onClick={()=>run(item.target,item.id)}><Icon size={16}/>{item.title}{item.target.type==="external" && <small>{item.target.url.split("/")[2]}</small>}</button>;
   })}</nav>;
 }
 export function DecorationPage(props:Props) {
@@ -122,7 +122,7 @@ export function DecorationPage(props:Props) {
       case "cover": return <div className="dc-cover" style={{minHeight:b.props?.height}}>
         <Picture {...picture} asset={b.props?.asset} decorative/>
         <div className="dc-cover-copy"><h1 className="community-hero__title">{community.name}</h1>
-          {b.props?.description!==false && <p>{community.description}</p>}
+          {b.props?.description!==false && <p className="community-hero__description">{community.description}</p>}
           <small>{community.memberCount} 位成员 · {community.postCount} 篇帖子 · {community.joinApprovalRequired ? "加入需审核" : "可直接加入"}</small>
           {b.props?.navigation && links(view.navigation,run,"cover")}</div>
       </div>;

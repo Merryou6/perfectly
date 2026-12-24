@@ -1,3 +1,4 @@
+import { CommunitySurface } from "@/decoration/CommunitySurface";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
@@ -191,6 +192,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
   };
 
   return (
+    <CommunitySurface id={post?.community.id} section={post?.section.id} detail>
     <PageFrame className="detail-page">
       <View className="detail-topbar">
         <View className="detail-topbar__inner">
@@ -241,7 +243,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
         ) : (
           <>
             <View className="detail-article">
-              <View className="detail-author">
+              <View className="detail-author"><span className="dc-floor">1楼</span>
                 <button className="detail-author__avatar" type="button" aria-label={"查看 " + post.author.displayName + " 的个人主页"}
                   onClick={() => openMemberProfile(post.author.id)}>
                   <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="medium" />
@@ -288,5 +290,6 @@ function PostDetail({ id, token, own = false, showComments = false }: {
         )}
       </View>
     </PageFrame>
+    </CommunitySurface>
   );
 }

@@ -1,3 +1,4 @@
+import { CommunitySurface } from "@/decoration/CommunitySurface";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import { Input, Text, View } from "@tarojs/components";
@@ -279,6 +280,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
 
 
   return (
+    <CommunitySurface id={community?.canReadContent ? community.id : undefined}>
     <PageFrame className="publish-page">
       <View className="publish-topbar">
         <button type="button" className="icon-button raised-surface publish-topbar__close" onClick={backOrHome} aria-label="返回">
@@ -472,5 +474,6 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
         </View>
       </View>
     </PageFrame>
+    </CommunitySurface>
   );
 }

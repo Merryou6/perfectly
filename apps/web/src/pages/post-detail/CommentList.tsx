@@ -135,6 +135,7 @@ export function CommentList(props: Props) {
                   <div className="comment-author">
                     <Avatar name={comment.author.displayName} src={comment.author.avatarUrl} fileId={comment.author.avatarFileId} size={isReplyList ? "small" : "medium"} />
                     <div className="comment-author__meta">
+                      {!isReplyList && comment.floorNo && <span className="dc-floor">{comment.floorNo}楼</span>}
                       {socialAvailable && viewerId ? <button type="button" className="text-button comment-author__name"
                         onClick={() => { if (comment.author) openPublicProfile(comment.author.id); }}>{comment.author.displayName}</button>
                         : <strong className="comment-author__name">{comment.author.displayName}</strong>}
