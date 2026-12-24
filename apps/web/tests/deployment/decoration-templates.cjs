@@ -63,6 +63,7 @@ async function run(){
       }
       for(const width of [375,768,1440]){
         await member.setViewportSize({width,height:width===375?812:960});
+        await member.evaluate(()=>{history.scrollRestoration="manual";window.scrollTo(0,0)});
         await member.reload();
         await member.locator('.dc-surface.dc-'+key+':visible').first().waitFor();
         await member.waitForTimeout(550);
