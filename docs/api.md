@@ -165,21 +165,12 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `GET /notifications` | 本人分页查询，返回 `unread`，帖子和评论关联提供 `targetAvailable` |
 | `PATCH /notifications/:id/read`、`PATCH /notifications/read-all` | 标记已读 |
 
-## 社区卡片、主题、自定义字段和排行榜
+## 主题、自定义字段和排行榜
 
-卡片编辑沿用 `{version:1, theme:{accent}, cards:[{id,type,title,body,action}]}`。可增配 `layout:{type:"grid",columns:2}`。卡片可增配 `access:"public" | "members"`、`binding:{source,resourceId?,sectionId?,order?,limit?,fields?,hideWhenEmpty?}` 和 `actionParams:{postId?,sectionId?}`。数据源开放 `community`、`posts`、`members`、`leaderboard`、`custom-fields`，只在所属社区查询。公开或成员访问限制由后端校验。
+页面配置统一使用[社区装修快照](#社区装修快照)。旧`GET /communities/:id/pages/:pageKey`仍校验成员资格，成功返回`data:null`。旧草稿、版本、发布、预览、数据、动作和`POST /communities/:id/hooks/assist`先校验身份及相应权限，再返回410。主题兼容接口只读写当前装修的三个主题字段，有独立草稿时拒绝覆盖并返回409。
 
 | 方法和路径 | 用途 |
 | --- | --- |
-| `GET /communities/:id/pages/:pageKey` | 仅成员，获取当前已发布页面，没有线上版本时返回 `null` |
-| `GET /communities/:id/pages/:pageKey/draft`、`PUT /communities/:id/pages/:pageKey/draft` | 管理员读取或保存手工草稿 |
-| `POST /communities/:id/pages/:pageKey/drafts` | 管理员用 `{prompt,baseVersionId?}` 生成 AI 草稿，返回结构化差异和不支持项 |
-| `GET /community-pages/:pageId/versions/:versionId` | 管理员获取版本内容、模型信息和差异 |
-| `PATCH /community-pages/:pageId/drafts/:versionId`、`DELETE /community-pages/:pageId/drafts/:versionId` | 管理员修改或放弃指定草稿 |
-| `POST /community-pages/:pageId/preview` | 管理员提交 `{versionId?,schema?}`，得到预览 Schema、数据和差异 |
-| `POST /community-pages/:pageId/publish`、`POST /community-pages/:pageId/rollback` | 管理员发布草稿或用历史版本生成新版本。沿用旧的 `/communities/:id/pages/:pageKey/publish` 和 `/rollback` |
-| `GET /communities/:id/pages/:pageKey/cards/:cardId/data` | 读取当前线上卡片的数据，支持 `page` |
-| `POST /communities/:id/pages/:pageKey/cards/:cardId/action` | 解析卡片动作及参数，并校验身份、作用域和目标可见性。真正提交仍走业务 API |
 | `GET /communities/:id/theme`、`PUT /communities/:id/theme`、`DELETE /communities/:id/theme` | 读取、保存或重置主题。配置包含 `accentColor`、`mode`、`backgroundFileId` |
 | `GET /communities/:id/manage/theme` | 管理员读取主题。 |
 | `POST /communities/:id/theme/preview` | 管理员预览，不写入正式主题 |
@@ -191,7 +182,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 成员本人通过 `memberEditable` 获准编辑自己的值，社区管理员通过 `adminEditable` 获准编辑成员的值，回调通过 `hookEditable` 获准更新当前事件成员的数值、文本、布尔或日期字段。权限独立，任意组合均可，三项关闭时字段值只读。管理员编辑自己的值时，满足本人或管理员任一授权即可。更新字段定义时，省略的权限保留原值。
 
-新增字段或成员加入时，系统按字段定义提供默认值。已有成员和新成员在无单独字段值时使用字段当前的默认值，清空单独值后恢复继承。排行榜和绑定该字段的社区卡片也读取默认值。排行榜将数值 `0` 计入排序，跳过没有可用数值的成员。
+新增字段或成员加入时，系统按字段定义提供默认值。已有成员和新成员在无单独字段值时使用字段当前的默认值，清空单独值后恢复继承。排行榜和绑定该字段的装修组件也读取默认值。排行榜将数值 `0` 计入排序，跳过没有可用数值的成员。
 
 ## 社区公告发布
 
@@ -207,7 +198,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 - `PATCH /hooks/:id` 提交以上三项和 `version` 保留当前启用状态，或仅提交 `{"enabled":true,"version":1}`。启用上限为每社区每事件8条，版本冲突或超限返回409。停用后可用 `DELETE /hooks/:id?version=2` 归档。
 - `POST /communities/:id/hooks/generate` 提交 `{event,prompt}`，描述1至500字符，返回未保存的 `{script,summary,unsupported}`。模型不可用返回503，手工编辑不依赖模型。
 - `GET /hooks/:id/runs?page=1&pageSize=20` 倒序返回分页日志。可查版本、成员、事件、耗时、日志、错误位置及SUCCESS、DENIED、ERROR或TIMEOUT。每条脚本各自提交。前置返回false保留该条修改并拒绝业务，前置异常回滚该条并拒绝，后置异常回滚该条后继续。
-- `GET /posts/:id?visitId=...` 由成员前端对每次主动访问生成一次编号。重试使用相同编号，重新鉴权后在单个API实例短期合并。访问前规则只限制详情，不改变列表、搜索与摘要。拒绝返回403及提示文本。
+- `GET /posts/:id?visitId=...` 由成员前端对每次主动访问生成一次编号。重试使用相同编号，重新鉴权后在单个API实例短期合并。启用阅读前规则时，列表只返回正文前120字作为摘要，预览不能借详情接口绕过拦截。拒绝返回403及提示文本。
 - `POST /communities/:id/presence-ticket` 签发短期社区订阅票据。通过 `/ws/communities/:id/presence` 接收 `community.broadcast` 和本人会话的 `hook.alert`。离线不补发，公告另从 `GET /communities/:id/announcements?page=1&pageSize=5` 按ID倒序读取。
 
 ## 实时频道

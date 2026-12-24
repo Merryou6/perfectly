@@ -232,65 +232,9 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - `PATCH /comments/:id` 按 `UpdateCommentInput` 整体替换正文与附件，保留父级，只允许作者且当前状态允许修改。正文为纯文本或 `null`，按 Unicode 字符数校验。模拟上限为 2000，去除首尾空白，统一换行。正文与附件不可全空。附件沿用 `{ fileId, altText? }`，数组顺序即展示顺序，文件 ID 不可重复，替代文本最多 255 字符。每个引用均须为本人可引用、同社区、用途为 `COMMENT` 且已就绪的文件。校验全部通过后才更新，解除引用不删除文件实体。
 - `DELETE /comments/:id` 软删除单条评论。作者可在允许互动时删除本人评论。有当前社区管理权限的管理员或平台管理员可以删除违规评论，不能代作者编辑。三种评论写入均返回 `CommentWriteResult`，删除时 `comment` 为 `null`，`commentCount` 为写入后的公开计数。
 
-## 社区卡片页面
+## 社区装修
 
-页面 Schema 只允许平台白名单组件、固定属性和声明式动作，不接收任意 HTML、CSS 或 JavaScript。
-
-### `GET /communities/:id/pages/:pageKey`
-
-公开读取当前已发布版本。尚未发布时返回 `data: null`。
-
-### `GET /communities/:id/pages/:pageKey/draft`
-
-需要社区管理员或平台管理员。返回草稿 Schema、当前发布版本和最近版本历史。
-
-### `PUT /communities/:id/pages/:pageKey/draft`
-
-保存草稿，不改变线上页面。
-
-```json
-{
-  "schema": {
-    "version": 1,
-    "theme": { "accent": "forest" },
-    "cards": [
-      {
-        "id": "welcome",
-        "type": "hero",
-        "title": "社区标题",
-        "body": "一段社区说明",
-        "action": null
-      }
-    ]
-  }
-}
-```
-
-### `POST /communities/:id/pages/:pageKey/publish`
-
-校验并发布新版本。
-
-```json
-{
-  "schema": {},
-  "changeSummary": "调整首页介绍"
-}
-```
-
-### `POST /communities/:id/pages/:pageKey/rollback`
-
-复制历史版本并生成一个新的发布版本，不覆盖旧记录。
-
-```json
-{
-  "versionId": 1,
-  "changeSummary": "回滚到版本 1"
-}
-```
-
-当前支持的卡片类型：`hero`、`notice`、`stats`、`action`。
-
-当前支持的动作：`publish-post`、`join-community`、`browse-posts`。
+浏览、管理预览、编辑和模拟持久化使用同一套[装修类型](../packages/contracts/src/decoration.ts)与[配置校验](../packages/contracts/decoration-policy.cjs)。请求路径、修订和操作编号见[接口说明](api.md#社区装修快照)。模拟数据按社区保存，成员只读发布版。旧卡片接口只保留空值及鉴权后的410，旧书签仍可进入装修。模拟数据重置后回到内置经典模板。
 
 ## 文件与媒体（FE-04，仅模拟，后端待实现）
 
@@ -311,13 +255,9 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - `404`：资源不存在或已停用
 - `409`：用户名冲突
 
-## FE-10 主题与卡片发布扩展（仅模拟）
+## FE-10 主题与装修发布
 
-沿用现有社区卡片路径与版本 1 Schema。主题随页面版本发布。theme 可选 backgroundFileId（正整数）和 cardStyle（outlined 或 tinted，缺省为 outlined），强调色仍为 forest/ocean/amber。卡片可选 enabled，缺省为 true。继续校验 1–8 张卡片、唯一 ID、标题、受控类型及动作。无背景字段时使用默认底色，未发布时保留普通社区主页。
-
-- GET /communities/:id/pages/:pageKey/versions/:versionId 返回 CommunityPageVersionDetail（当前快照、操作者、时间、变更说明、上一版本快照或 null）。仅有该社区管理权限的账号可读。其他社区的版本编号返回 404。
-- POST /files 的用途 COMMUNITY_BACKGROUND 需带 communityId 且有对应管理权限。接受 PNG、JPEG、WebP，限制 5 MiB，校验字节格式和文件可用状态。草稿文件限同社区管理员，当前发布版本引用的文件可公开读取，隔离或访问失败时回退。保存与发布拒绝引用外社区或非背景文件。真实内容安全审查待文件服务联调。
-- 草稿和发布继续按 communityId + pageKey 隔离。主题字段、停用标记、版本详情与背景文件用途仅在模拟模式使用，旧版客户端和后端继续兼容。发布与回滚生成新快照，历史版本按版本号倒序返回，使用 ISO 8601 时间。AI 需求与模型审计由 FE-20 接入。
+`GET /communities/:id/decoration`按当前成员权限投影。管理员通过`/draft`读写整套配置，发布或回滚时校验当前修订、基准版本和资源授权。640px及以下的顺序、隐藏与素材覆盖独立于桌面版本。无独立覆盖时继承默认值。
 
 ## FE-11 好友与站内通知（仅模拟）
 
@@ -347,17 +287,11 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - POST /posts/:id/poll 接收 { optionIds, alsoComment }，同一用户保留一组有效选项。POST /posts/:id/score 接收 { scores: [{ targetId, score }], alsoComment }，可仅提交部分对象，同一用户对同一对象仅一条有效记录。禁止修改的记录遇到不同值返回 409，完全相同的重试读回当前状态且不会再生成评论。
 - 参与要求已登录、帖子公开且未锁定，分区仍可互动。无效条目或分值返回 400，非匹配帖子或不可见内容返回 404，截止返回 409。未选择 alsoComment 时仅写参与结果，选中时用实际生效选项或分值走现有评论权限和审核。拒绝则保留原记录和汇总，返回成功时包含当前状态和可选 CommentWriteResult。
 
-## FE-16 社区云盘与文件引用（仅模拟，后端待实现）
+## FE-16 社区云盘与文件引用
 
-| 操作 | 响应与权限 |
-| --- | --- |
-| `GET /communities/:id/files?page=1&pageSize=20` | 公开列表，按上传时间和文件 ID 倒序。可选 `keyword`、`kind`。`reference=1` 只返回同社区中可公开读取且已就绪的文件。返回文件元数据、上传者摘要、时间、`canRemove`、`canUpload` 和社区配额。私有、隔离文件仅授权管理者或上传者在管理列表看见。 |
-| `GET /files/upload-policy?purpose=DRIVE`、`POST /files` | 表单传 `purpose=DRIVE`、`communityId` 和 `file`。有效成员或管理员可上传。单文件上限按 MIME 策略，社区模拟容量为 512 MiB。权限和剩余容量在写入前复核。超限返回 `413`。 |
-| `GET /files/:id/download?communityId=:id` | 校验文件归属、可见性和可用状态，返回 `DriveDownload` 的 `url` 与 UTC `expiresAt`。模拟凭证有效期 5 分钟，绑定文件和社区。正式环境的下载地址由文件服务签发。 |
-| `GET /files/:id/download-content?ticket=…&communityId=:id` | 模拟下载适配器读取实际字节。失效返回 `410`，文件删除或移出原社区返回 `404`，无权访问返回 `403`。过期后重新申请凭证。 |
-| `DELETE /communities/:id/files/:fileId` | 上传者或社区管理员软删除文件。已保存的引用继续展示原名称和不可用状态，文件字节由后续存储清理处理。 |
+目录查询、建目录授权、移动、重命名、删除预览及确认使用[目录契约](api.md#云盘目录接口)。目录条目与文件分别编号。容量为10GiB，仅统计已就绪且公开的共享文件。单文件上限200MiB，最多3项并发，旧直传附件不计入云盘。帖子、评论和频道可跨目录多选，单次分别最多100、20、20项。待审文件的可见性和引用检查区分上传者与其他成员。
 
-帖子、评论沿用有序 `attachments: [{ fileId, altText? }]`。引用云盘文件时，校验当前社区、公开权限与就绪状态。编辑移除关联仅更新正文对象的引用。响应中的 `source: "DRIVE"` 和 `driveCommunityId` 用于展示下载操作及核对归属。元数据响应不含存储键。
+模拟媒体读取使用当前浏览器中的文件数据和临时对象地址。换号、离开或关闭预览时释放。模拟地址不发送到真实API，服务端处理、真实字节和下载回调另用隔离库验证。
 
 ## FE-17 文字频道（仅模拟，后端待实现）
 
@@ -373,34 +307,17 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - `GET /communities/:id/profile-card/:userId` 按字段 ID 升序返回当前社区所有已启用且读者有权查看的字段。公开字段向访客展示，成员字段依准入读取，私有和停用字段不进展示响应。成员值和默认值均为空时，卡片显示「暂无」。
 - `GET /communities/:id/leaderboards` 向访客返回已启用榜单，管理员用同路径 `POST` 创建，通过 `PATCH/DELETE /communities/:id/leaderboards/:boardId` 编辑、停用或删除。指标须为当前社区已启用的公开数值字段。模拟结果按全时段、过去 7 天或 30 天筛选字段最后更新时间，过滤空值和无效账号，同分并列并按用户 ID 稳定排列。结果返回名次、显示名、值和计算时间，浏览器按响应展示。
 
-## FE-19 卡片布局、数据绑定与动作（仅模拟，后端待实现）
+## FE-19 组件数据与动作
 
-版本 1 沿用既有主题、四类卡片和三种动作。版本 2 继续使用同一路径下的草稿、发布与回滚，增设网格或单列布局、卡片跨列、数据卡及白名单动作。每页最多 8 张卡。数据绑定限定在当前路由社区，数据源为社区资料、公开帖子、公开成员名称、公开自定义字段及有效排行榜。字段和动作由注册表提供，绑定不能引用其他卡片。配置支持主副字段映射、关键字、排序方向、每页 1–20 条以及有数据时显示。每张数据卡可设置公开或仅社区成员可见，后者在读取时重新验证本社区已通过成员资格或管理权限。两种范围均只使用公开数据投影。空值保持为空，排序同值按记录 ID 稳定排列，未配置榜单排序时沿用服务名次。
+16种组件复用同一份页面定义。数据按页键、组件编号、发布版本和分区查询。版本变化返回409，失效绑定给出字段路径。预览读取使用待编辑文档，访客预览不读取成员组件。解析动作仅返回获准目标，提交仍由各业务接口校验。
 
-以下相对路径均基于 `/communities/:id/pages/:pageKey`。
+## FE-20 自然语言装修候选
 
-- `GET /resources` 返回 `CardResources`，仅社区或平台管理员可读。字段和榜单必须启用、公开且属于该社区。
-- `POST /validate` 接收 `{ schema }`，返回 `CardIssue[]`，路径从 `cards.0` 等节点定位。保存与发布重复同一校验，非法或失效配置返回 422，线上版本维持原值。
-- `POST /preview-data` 接收 `{ binding, page, filter? }`。管理员预览读取与访客相同的公开投影。`GET /card-data/:cardId?versionNo=&page=&filter=` 从当前发布版本读取绑定，版本过期返回 409，未发布或资源失效返回 404。两者均返回 `PageResult<CardDataRow>`，页码从 1 开始。最多接受 80 字的关键词，筛选使用映射字段并在分页之前执行。
-- 卡片动作支持页内跳转、打开公开帖子、刷新、筛选和提交加入申请。帖子 ID 来自同社区公开投影。预览提交在页面内模拟，实际提交沿用社区加入接口及其权限、审核和幂等规则。Schema 不接收任意 URL、CSS、DOM 或脚本。
+`POST /communities/:id/decoration/generate`按当前范围提供固定候选、差异和不支持项。应用只更新本地编辑状态，明确保存后才有草稿。模型协议、超时与实际生成另行验证。
 
-## FE-20 自然语言卡片草稿（仅模拟，后端待实现）
+## FE-21 事件回调
 
-- `POST /communities/:id/pages/:pageKey/drafts` 接收 `GenerateCardDraftInput`，返回 `GeneratedCardDraft`。目标页支持首页和公告页，需同社区管理权限。提示词限制 1–1000 字。`basePublishedVersionId` 对应当前发布版本 ID，未发布传 null。可选 `baseVersionId` 引用同页历史发布版本或生成草稿，省略时以当前编辑草稿为准。`baseSchema` 可带当前未保存编辑，仍需完整校验。旧线上基准返回 409，超出组件、数据或动作能力返回 422。
-- 生成版本为 `DRAFT`，独立于当前编辑草稿和线上版本。响应携带完整 Schema、结构化差异、摘要、提示词、模拟模型版本、操作者与时间。生成结果经 FE-19 校验后才进入预览与接受操作。`GET /communities/:id/pages/:pageKey/drafts/:id` 读取对应的生成记录，`DELETE` 放弃未关联编辑草稿或版本记录的候选。
-- 保存与发布沿用原路径，可选 `generationId` 回指同页已校验候选。已保存草稿返回 `draftGeneration`，发布记录返回 `generation`。后续手工编辑仍校验最终 Schema。发布时再核对线上基准，验收失败继续使用当前线上版本。回滚从历史快照创建新版本，保留原生成记录及本次回滚操作者。
-- 模拟传输支持超时、不可用、非法 Schema 和晚到响应。前端只经应用接口提交提示词。
-
-## FE-21 事件回调（仅模拟，后端待实现）
-
-回调操作以 `/communities/:id/hooks` 为根路径，均检查本社区的管理权限。事件名为 `member.online`（已通过成员登录）、`post.beforeView`、`post.viewed`、`post.published` 和 `comment.published`，审核通过后首次公开同样触发发布事件。上下文只含事件时间、社区公开识别信息、当前用户公开身份及适用的帖子、评论引用。
-
-- `GET /events` 返回 `HookEventDefinition[]`，提供时机、参数、样例及白名单。根路径 `GET` 返回配置列表，`POST` 接收 `HookInput` 创建停用的版本 1。名称限制 60 字，脚本文本限制 4000 字，超时 1–3000 ms，初始 3000 ms。
-- `PATCH /:hookId` 接收 `HookInput & { version }`，保存时复核版本、校验脚本、递增版本并停用，需重新确认启用。`PUT /:hookId/enabled` 接收 `{ enabled, version }`，独立启停并重复校验。`DELETE /:hookId?version=` 仅删除停用配置，保留执行日志。并发旧版本返回 409。
-- `POST /validate` 接收 `{ eventType, script }`，返回含行号和类别的 `HookIssue[]`。`POST /test` 接收 `{ input: HookInput, sample: HookSample, hookId? }`，返回 `HookLog`。样本仅供测试，不写业务表。模拟文本为每行一个声明式指令，可记录提示或向当前事件用户发送站内通知（`COMMUNITY_HOOK`），前置事件可返回允许或拒绝。读取参数使用 `{{post.id}}` 一类固定字段，可用 `if post.id = 25: deny 暂停开放` 限定匹配。模拟层不运行通用 JavaScript，正式脚本和沙箱协议待后端复测。
-- `GET /logs?page=&pageSize=&hookId=&status=` 按时间及日志 ID 倒序分页，可按回调和结果筛选。日志涵盖试运行及业务事件，返回耗时、参数错误、操作失败、超时及输出。
-- `POST /assist` 接收 `HookAssistInput`，返回 `HookAssistDraft`。回调编辑及数据卡动作编辑各自展示用途、依赖字段、权限及影响，应用生成结果仍需后续保存、验证和确认。
-- 模拟 `GET /posts/:id` 先执行现有可见性检查，随后仅 `post.beforeView` 的明确拒绝返回 403。允许结果保留原权限判断，异常、超时和调用失败只落日志。打开详情成功时再触发 `post.viewed`，后置事件无法更改帖子访问结果。
+管理界面共用CodeMirror 6和18种事件的[事件目录](../packages/contracts/hook-catalog.cjs)。创建、启停、版本检查、日志、归档和生成路径见[事件接口](api.md#事件回调)。模拟只演示固定拦截和反馈场景，浏览器不执行管理员脚本。未知请求、媒体和连接均不得访问真实服务。实际脚本、字段事务及跨账号投递由隔离API验证。
 
 ## FE-22 语音与混合频道（仅模拟，后端待实现）
 

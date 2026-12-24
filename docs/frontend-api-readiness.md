@@ -15,7 +15,7 @@
 | 修改密码 | `PATCH /users/me/password` | `ChangePasswordInput → AuthSession` | 已登录 | 已实现，`AuthService.changePassword` 更新密码并撤销旧会话 | FE-02 新会话替换和旧令牌失效通过模拟验收 · 待联调 |
 | 社区列表 | `GET /communities` | `PaginationQuery → PageResult<CommunitySummary>` | 公开 | 已实现，`CommunityService.list` 查询正常社区及计数 | 模拟 · 待联调 |
 | 社区与分区 | `GET /communities/:id` | 路径 ID → `CommunityDetail` | 公开 | 已实现，`CommunityService.get` 查询正常社区与启用分区 | 模拟 · 待联调 |
-| 社区公告 | `GET /communities/:id/announcements` | `PaginationQuery → PageResult<CommunityAnnouncement>` | 公开 | `HookService.announcements` 以 ID 倒序读取公告 | 模拟、真实 H5 |
+| 社区公告 | `GET /communities/:id/announcements` | `PaginationQuery → PageResult<CommunityAnnouncement>` | 已批准成员 | `HookService.announcements` 以 ID 倒序读取公告 | 模拟、真实 H5 |
 | 社区内容审核查询 | `GET /moderation` | `ModerationQuery → PageResult<ModerationItem>` | 按社区管理权限限定范围 | `ModerationService.list`支持按`targetId`精确匹配编号，按`keyword`搜索标题、正文和文件名，可与状态、作者、分区及日期组合 | 模拟、隔离真实H5/API |
 | 社区操作记录 | `GET /management/communities/:id/records` | `PaginationQuery → PageResult<ManagementRecord>` | 有该社区管理权限 | `CommunityManagementService`从操作时的记录读取目标摘要，历史记录缺少名称时保留编号，前端翻译操作名 | 模拟、隔离真实H5/API |
 | 手动发布公告 | `POST /communities/:id/announcements` | `PublishCommunityAnnouncementInput → CommunityAnnouncement` | 社区所有者、已批准社区管理员或平台管理员，社区正常 | `HookService.publishAnnouncement` 按社区鉴权，重复请求复用公告，同事务写入操作记录 | 模拟、隔离真实 H5/API |
@@ -27,12 +27,10 @@
 | 发帖 | `POST /posts` | `CreatePostInput → Post` | 已登录且符合社区发帖规则 | 已实现，`PostsService.create` 检查社区、分区与权限后写帖 | 模拟 · 待联调 |
 | 编辑帖子 | `PATCH /posts/:id` | `UpdatePostInput → Post` | 作者或有权管理员 | 已实现，`PostsService.update` 检查权限后更新 | 模拟 · 待联调 |
 | 删除帖子 | `DELETE /posts/:id` | 路径 ID → `null` | 作者或有权管理员 | 已实现，`PostsService.remove` 软删除 | 模拟 · 待联调 |
-| 线上卡片 | `GET /communities/:id/pages/:pageKey` | 路径参数 → `PublishedCommunityPage \| null` | 公开 | 已实现，`CommunityPageService.getPublished` 查询当前发布版本 | 模拟 · 待联调 |
-| 卡片草稿 | `GET /communities/:id/pages/:pageKey/draft` | 路径参数 → `CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.getDraftState` 查询草稿、线上版本和历史 | 模拟 · 待联调 |
-| 保存草稿 | `PUT /communities/:id/pages/:pageKey/draft` | `SavePageDraftInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.saveDraft` 校验并写草稿 | 模拟 · 待联调 |
-| 发布卡片 | `POST /communities/:id/pages/:pageKey/publish` | `PublishPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.publish` 校验并生成发布版本 | 模拟 · 待联调 |
-| 回滚卡片 | `POST /communities/:id/pages/:pageKey/rollback` | `RollbackPageInput → CommunityPageDraftState` | 社区或平台管理员 | 已实现，`CommunityPageService.rollback` 读取历史版本并生成新版本 | 模拟 · 待联调 |
-| 文件上传配置、写入与读取 | `GET /files/upload-policy`、`POST /files`、`GET /files/:id`、`GET /files/:id/content` | `UploadPolicy / UploadResult / FileSummary / 媒体字节` | 上传需登录，读取按文件引用范围 | FE-04 仅模拟，后端待实现 | 模拟 · 待后端 |
+| 成员装修 | `GET /communities/:id/decoration`及`/appearance` | `DecorationView`或`DecorationAppearance` | 已批准成员 | 当前发布版或经典模板 | 模拟、真实H5 |
+| 草稿和版本 | `/communities/:id/decoration/draft`、`/publish`、`/rollback`、`/versions` | 修订、基准版本和操作编号 | 社区或平台管理员 | 保存、清除、历史和整套发布回滚 | 模拟、真实H5 |
+| 预览与生成 | `/communities/:id/decoration/preview`和`/generate` | 视角、当前文档、范围和提示 | 社区或平台管理员 | 只读投影及未保存候选 | 模拟、真实API及模型协议夹具 |
+| 文件上传和读取 | `POST /files`、`GET /files/:id`、`/access`、`/content`、`/download` | 文件UUID、独立成员及管理地址 | 依成员状态、用途和引用判断 | 真实上传、转码、审核、预览和逐文件下载 | 模拟、真实H5 |
 | FE-04 历史模拟文件头像及附件 | `PATCH /users/me`、`POST /posts`、`PATCH /posts/:id` | `avatarFileId`、`PostAttachmentInput[]` | 本人文件或可保留的旧引用 | 模拟原协议。真实头像由主页编辑接口上传，真实附件见 API 文档 | 模拟 |
 | 组合检索 | `GET /posts` | `ListPostsQuery → PageResult<Post>` | 公开 | 已有 `ListPostsDto` 只支持社区、分区和分页，关键词、日期与标签仅模拟 | 模拟 · 待后端 |
 | 本人帖子和详情 | `GET /posts/mine`、`GET /posts/mine/:id` | `PaginationQuery → PageResult<Post>`、路径 ID → `Post` | 已登录，仅本人 | `PostsController` 无本人查询路由 | 模拟 · 待后端 |
@@ -80,9 +78,9 @@ FE-08 的平台账号查询、禁用、解禁、删除、社区创建、停用�
 
 模拟 H5 支持通过 `localhost`、`127.0.0.1` 或开发服务器输出的局域网 HTTP 地址访问。模拟账号保存 SHA-256 摘要，旧标签页中的明文模拟密码在首次读取时迁移为同一摘要格式。注册表单仅提交用户名和密码，昵称默认取用户名。本人从公开主页进入「编辑主页」上传并裁剪头像和封面。头像读取失败时显示昵称首字，旧链接头像仍可读。
 
-## FE-10 主题与卡片
+## FE-10 主题与整套装修
 
-既有草稿、发布、回滚和公开读取保留原服务。扩展主题、卡片停用、版本快照比较和 COMMUNITY_BACKGROUND 上传均待后端接入。模拟 H5 可从「社区管理 → 社区卡片」验证首页卡片，未启用卡片的社区继续展示默认主页。
+旧卡片已退役。社区管理的「社区装修」提供六模板、独立手机覆盖、资源绑定、版本预览和回滚。已有`theme`书签转到装修入口，`card`保留为成员资料卡。
 
 ## FE-11 好友与通知
 
@@ -102,9 +100,9 @@ POLL、SCORE 类型配置、截止与参与接口、可选附带评论均待后�
 
 | 操作 | 模拟入口 | 真实联调 |
 | --- | --- | --- |
-| 云盘目录、上传、引用与下载 | 从社区首页进入“社区云盘”。用 `momo` 建目录并授权，用 `demo` 上传样本。发帖、评论和频道可从目录选择多项后确认。 | 真实模式已接入目录、授权、上传、容量及下载。隔离库检查重名迁移、并发审核和递归删除。装修素材回退与E17/E18脚本执行需在合并版复验。 |
+| 云盘目录、上传、引用与下载 | 从社区首页进入“社区云盘”。用 `momo` 建目录并授权，用 `demo` 上传样本。发帖、评论和频道可从目录选择多项后确认。 | 真实模式已接入目录、授权、上传、容量及下载。隔离库检查重名迁移、并发审核和递归删除。装修素材回退与E17/E18已按L04至L07联调。 |
 | 频道管理、消息与增量事件 | 社区首页“社区频道”。`momo` 在城市漫游创建分组，在组内创建、编辑或关闭频道。`demo` 和 `momo` 可在默认文字频道验证准入与消息权限。 | 真实模式通过频道目录及管理接口读写，用 WebSocket 接收消息和语音信令，历史通过 REST 读取。 |
-| 自定义字段与资料卡片 | 城市漫游的社区管理中用 `momo` 管理字段和成员字段值。访客从帖子详情或榜单打开成员的社区资料卡片。 | 正式资料接口返回当前社区全部启用的公开字段，兼容已有成员值与默认值。批量编辑沿用成员字段接口。 |
+| 自定义字段与资料卡片 | 城市漫游的社区管理中用 `momo` 管理字段和成员字段值。成员从帖子详情或榜单打开成员的社区资料卡片。 | 正式资料接口返回当前社区全部启用的公开字段，兼容已有成员值与默认值。批量编辑沿用成员字段接口。 |
 | 排行榜 | 访客从社区首页查看。管理员选择启用的公开数值字段，配置顺序、周期和人数。城市漫游内置步行次数榜。 | 待统计服务接入。复测计算时间、周期边界、空值、同分与字段停用。 |
 
 新增业务请求和文件下载使用本地模拟传输。频道调试可用 `window.perfectlyMock.channelPeerMessage(701, "demo", "西桥可以通行")` 模拟另一账号发来的消息。可用模拟重置命令恢复初始数据。
@@ -119,13 +117,13 @@ POLL、SCORE 类型配置、截止与参与接口、可选附带评论均待后�
 
 `momo` 从城市漫游「社区管理 → 社区统计」进入，`admin` 从「平台管理 → 使用统计」切换平台及社区。固定范围 2026-12-01 至 12-05 中，城市漫游逐日发帖为 4、0、缺失、8、6。起止日期均包含在内，图、表、概览共用日快照；分组只汇总已出数的日期。模拟请求为 `GET /admin/statistics`。正式接口待实现，接入后使用真实日聚合和服务端鉴权复测活跃去重、跨日边界、数据缺口、历史分区、计算延迟及查询耗时。
 
-## FE-19 卡片绑定与动作
+## FE-19 组件绑定与动作
 
-`resources`、`validate`、`preview-data`、`card-data/:cardId` 和版本 2 写入仅模拟。原有版本 1 接口保持兼容。后端接入时复查发布版本、公开数据投影、资源撤权、结构化错误和社区加入申请鉴权。
+`GET /communities/:id/decoration/resources`提供同社区候选。组件按发布版本查询数据和解析动作，版本变化返回409。管理预览不建立成员订阅。详见[实库证据](community-decoration-verification.md)。
 
-## FE-20 自然语言卡片草稿
+## FE-20 自然语言装修候选
 
-生成、生成候选放弃、公告页发布和版本生成审计仅模拟。接入时验证社区与页面隔离、最新版本冲突、模型超时及非法结果、历史审计、预览以及保持原线上版本。
+整套、配色、排序和选中组件四种范围已接入。管理员确认应用后仍需保存、发布。协议夹具与未配置错误均已验证，外部模型待测。
 
 ## FE-21 事件回调与辅助生成
 
@@ -133,4 +131,4 @@ JS回调按共享契约和事件目录实现，移除试运行，前置异常阻
 
 ## 社区装修
 
-装修成员读取、外观、组件数据与动作、管理草稿、资源、预览、生成、发布、历史与回滚按[接口说明](api.md#社区装修快照)登记。S01完成契约，真实与模拟结果按[装修验收](community-decoration-verification.md)分别记录。旧页面读取、四类卡片、独立主题编辑、模拟草稿和模型夹具在S08统一切换。
+成员、管理、模拟与真实路径见[接口说明](api.md#社区装修快照)和[联动验收](community-joint-verification.md)。旧成员页面返回空值，其他旧卡片操作鉴权后返回410。

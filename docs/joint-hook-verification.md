@@ -4,7 +4,7 @@
 
 ## 验收证据
 
-表中日志文件名相对于各工作树的`.local/`。独立测试日志由下文三个脚本产生。集成测试引用主工作树的`verify1.log`（正式构建11个脚本全部通过，含`hook-visibility-live.cjs`，表中简称“正式回归”）、`reading3.log`（L01至L03及L08）、`assets-final2.log`（L06和L07）、`hooks-editor-combined.log`（生产H5）和`init-final2.log`（开发H5）。L04及L05的独立实测见[云盘联动记录](joint-drive-events.md)。日志和截图保存在本机。
+表中日志文件名相对于各工作树的`.local/`。独立测试日志由下文三个脚本产生。集成测试引用主工作树的`stable-release2.log`（正式构建11个脚本全部通过，含`hook-visibility-live.cjs`，表中简称“正式回归”）、`stable-live.log`前半段（L01至L03及L06至L08）、`hooks-editor-combined.log`（生产H5）和`init-stable.log`（开发H5）。L04及L05的独立实测见[云盘联动记录](joint-drive-events.md)。日志和截图保存在本机。
 
 | 编号 | 实测结果 | 证据 |
 | --- | --- | --- |
@@ -23,8 +23,8 @@
 | A13 | 投票改选、多对象补打分、抽奖重复报名、重复采纳和竞猜改选均仅按首次参与或新采纳触发。随投票和打分附带的评论各单独记录一次，日志仅含手写评论。 | 正式回归中的`hook-visibility-live.cjs`和`alignment-live.cjs` |
 | A14 | 禁言和退会在文字回调前拒绝。被拦截文字既未入库也未发给另一人。仅放行内容进入历史和对方连接。语音加入退出未触发文字回调，编辑与同编号重试不重复触发。 | `A14-channels.log`、正式回归 |
 | A15 | 免审、人工审核和协议夹具低风险首次公开均只给上传者触发一次。待审、容量驳回、重复通过、恢复、直传附件和帖子引用不重复计数。单份下载字节一致，三份批量下载依次为200、403、200。预览、视频分段和失权访问不触发。 | `A15-upload.log`（`fixture-moderation`返回`LOW`）、正式回归、`L04-result.txt`、`L05-result.txt` |
-| A16 | 在375、768、1440像素分别检查开发模拟H5和生产真实H5。编辑器可输入，能看到拦截、广播和运行日志，页面宽度与视口一致，模拟未向业务接口发请求。 | `init-final2.log`中`event-hooks.spec.ts`三个视口、`hooks-editor-combined.log` |
-| A17 | 正式回归11/11，覆盖装修、云盘、通知、排行榜、频道和审核。旧规则保存请求被拒。仓库验证已执行，Web单测46/46，服务端专项45项通过、1项跳过。仓库全量浏览器结果以主工作树最终记录为准。 | `verify1.log`、`server-final-tests.log`、`init-final2.log` |
+| A16 | 在375、768、1440像素分别检查开发模拟H5和生产真实H5。编辑器可输入，能看到拦截、广播和运行日志，页面宽度与视口一致，模拟未向业务接口发请求。 | `init-stable.log`中`event-hooks.spec.ts`三个视口、`hooks-editor-combined.log` |
+| A17 | 正式回归11/11，覆盖装修、云盘、通知、排行榜、频道和审核。旧规则保存请求被拒。仓库验证已执行，Web单测46/46，模拟浏览器114/114，服务端专项45项通过、1项按开关跳过，另启用实库清理专项1/1通过。 | `stable-release2.log`、`api-spec-stable.log`、`init-stable.log` |
 | A18 | 真实`GET /hooks/events`与共享目录逐项一致，18种事件都能对应业务入口和实测记录。两次启动的API、同源代理、开发H5与协议夹具已退出，端口3083、10284、10285、13431已释放。 | `A11-live.log`、`A11-mock.log`及下表 |
 
 ## 事件与入口
