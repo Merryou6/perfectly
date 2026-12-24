@@ -7,7 +7,7 @@ import { useCommunityPresence } from "@/services/presence";
 import { CommunitySurface } from "@/decoration/CommunitySurface";
 import { PageState } from "@/components/PageState";
 import { communitiesApi } from "@/services/api";
-import { HOME_PATH } from "@/services/navigation";
+import { HOME_PATH, openRouteLogin } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
 import { CommunityJoinGate } from "../feed/CommunityJoinGate";
 import { useCommunityMembership } from "../feed/useCommunityMembership";
@@ -34,6 +34,7 @@ export default function CommunityFilesPage() {
     {!valid || community.error ? <PageState kind="error" title={community.error || "社区不存在"} retry={valid ? community.retry : undefined} />
       : !community.data ? <PageState kind="loading" message="正在读取社区" />
         : member ? <DriveBrowser key={id + ":" + token} communityId={id} initialFile={params.fileId} />
-          : <CommunityJoinGate community={community.data} signedIn={Boolean(token)} membership={membership} />}
+          : <CommunityJoinGate community={community.data} signedIn={Boolean(token)} membership={membership}
+            onLogin={() => openRouteLogin("/pages/community-files/index", params)} />}
   </main></CommunitySurface>;
 }

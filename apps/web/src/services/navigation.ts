@@ -25,6 +25,7 @@ const returnParams: Record<string, readonly string[]> = {
   "/pages/publish/index": ["id", "communityId", "sectionId", "returnToDetail"],
   "/pages/card-editor/index": ["communityId"],
   "/pages/channels/index": ["communityId"],
+  "/pages/community-files/index": ["communityId", "fileId"],
 };
 
 export function openPublicProfile(userId: number) {
@@ -41,6 +42,11 @@ export function openMemberProfile(userId: number) {
 
 export function openLogin() {
   void Taro.navigateTo({ url: LOGIN_PATH });
+}
+
+export function openRouteLogin(path: keyof typeof returnParams, params: Taro.RouterInfo["params"]) {
+  const destination = protectedDestination(path, params);
+  void Taro.navigateTo({ url: destination ? LOGIN_PATH + "?returnTo=" + encodeURIComponent(destination) : LOGIN_PATH });
 }
 
 export function backOrHome() {

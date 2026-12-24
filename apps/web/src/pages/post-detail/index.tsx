@@ -11,7 +11,7 @@ import { postsApi, postExtensionsApi, interactionsAvailable, communitiesApi } fr
 import type { CommunitySummary } from "@perfectly/contracts";
 import { CommunityJoinGate } from "@/pages/feed/CommunityJoinGate";
 import { useCommunityMembership } from "@/pages/feed/useCommunityMembership";
-import { backOrHome, confirmAction, openMemberProfile, useSignedInRoute } from "@/services/navigation";
+import { backOrHome, confirmAction, openMemberProfile, openRouteLogin, useSignedInRoute } from "@/services/navigation";
 import { customizationApi, customizationAvailable } from "@/services/customization";
 import { ApiError } from "@/services/transport";
 import { PageFrame } from "@/components/PageFrame";
@@ -55,7 +55,9 @@ function OwnPostDetail({ id, params }: { id: number; params: ReturnType<typeof u
   return signedIn ? <PostDetail id={id} token={token} own /> : <SessionState allowSwitch />;
 }
 
-function PostJoinGate({ communityId, onJoined }: { communityId: number; onJoined: () => void }) {
+function PostJoinGate({ communityId, postId, showComments, onJoined }: {
+  communityId: number; postId: number; showComments: boolean; onJoined: () => void;
+}) {
   const { user, token } = useAuthStore();
   const [community, setCommunity] = useState<CommunitySummary | null>(null);
   const [error, setError] = useState("");
@@ -80,7 +82,8 @@ function PostJoinGate({ communityId, onJoined }: { communityId: number; onJoined
     setError("");
     setAttempt((value) => value + 1);
   }} />;
-  return community && !approved ? <CommunityJoinGate community={community} signedIn={Boolean(user)} membership={membership} />
+  return community && !approved ? <CommunityJoinGate community={community} signedIn={Boolean(user)} membership={membership}
+    onLogin={() => openRouteLogin("/pages/post-detail/index", { id: String(postId), ...(showComments ? { comments: "1" } : {}) })} />
     : <PageState kind="loading" message="正在打开这篇帖子" />;
 }
 
@@ -240,7 +243,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
         {loading || restoringSession || !visible ? (
           <PageState kind="loading" message="正在打开这篇帖子" />
         ) : gatedCommunityId !== undefined ? (
-          <PostJoinGate key={gatedCommunityId} communityId={gatedCommunityId} onJoined={() => void loadPost()} />
+          <PostJoinGate key={gatedCommunityId} communityId={gatedCommunityId} postId={id} showComments={showComments} onJoined={() => void loadPost()} />
         ) : error || !post ? (
           <PageState kind="error" title={denied ? "帖子访问被拒绝" : unavailable ? "帖子不可访问" : "帖子暂时没有加载出来"}
             message={error} retry={unavailable ? undefined : loadPost}
