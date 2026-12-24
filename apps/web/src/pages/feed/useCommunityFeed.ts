@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { CommunityDetail, Post, PublishedCommunityPage } from "@perfectly/contracts";
-import { cardsApi, communitiesApi, postsApi } from "@/services/api";
+import type { CommunityDetail, Post, DecorationView } from "@perfectly/contracts";
+import { decorationApi } from "@/services/decoration";
+import { communitiesApi, postsApi } from "@/services/api";
 import { useAuthStore } from "@/store/auth";
 import { ApiError } from "@/services/transport";
 import { hasNextPage, mergePages } from "@/utils/pagination";
@@ -11,14 +12,16 @@ function fetchPosts(communityId: number, sectionId: number | null, page: number)
   return postsApi.list({ communityId, sectionId: sectionId ?? undefined, page, pageSize: POST_PAGE_SIZE });
 }
 
-export function useCommunityFeed(initialCommunityId: number | null, initialSectionId: number | null) {
+export function useCommunityFeed(initialCommunityId: number | null, initialSectionId: number | null, initialPageKey?: string) {
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
   const [selectedId, setSelectedId] = useState(initialCommunityId);
   const [sectionId, setSectionId] = useState(initialSectionId);
-  const [storedCardPage, setCardPage] = useState<PublishedCommunityPage | null>(null);
-  const token = useAuthStore((state) => state.token);
-  const [cardToken, setCardToken] = useState(token);
-  const cardPage = token === cardToken ? storedCardPage : null;
+  const token = useAuthStore(state => state.token);
+  const [viewerToken,setViewerToken] = useState(token);
+  const [pageKey,setPageKey] = useState(initialPageKey);
+  const [pageError,setPageError] = useState("");
+  const [current,setCurrent] = useState<DecorationView>();
+  const view = current?.communityId === community?.id && token === viewerToken ? current : undefined;
   const [posts, setPosts] = useState<Post[]>([]);
   const [postTotal, setPostTotal] = useState(0);
   const [hasMorePosts, setHasMorePosts] = useState(false);
@@ -29,7 +32,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
   const [postError, setPostError] = useState("");
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [sectionUnavailable, setSectionUnavailable] = useState(false);
-  const selection = useRef({ communityId: initialCommunityId, sectionId: initialSectionId });
+  const selection = useRef({ communityId: initialCommunityId, sectionId: initialSectionId, pageKey:initialPageKey });
   const communityRequest = useRef(0);
   const postRequest = useRef(0);
   const loadedPage = useRef(0);
@@ -61,7 +64,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
       return;
     }
     setCommunity(null);
-    setCardPage(null);
+    setCurrent(undefined);
     setPosts([]);
     setError({ unavailable: true, message });
   };
@@ -111,11 +114,14 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
     }
   };
 
-  const loadCommunity = async (id: number, targetSection: number | null, refresh = false) => {
+  const loadCommunity = async (id: number, targetSection: number | null, refresh = false, key = selection.current.pageKey) => {
+    if (targetSection !== null) key = "discussion";
+    if (key === "announcements") key = "";
     const request = ++communityRequest.current;
     const requestToken = useAuthStore.getState().token;
     const previousPostRequest = postRequest.current;
-    selection.current = { communityId: id, sectionId: targetSection };
+    selection.current = { communityId: id, sectionId: targetSection, pageKey:key };
+    setPageKey(key); setPageError("");
     setSelectedId(id);
     setSectionId(targetSection);
     setError(null);
@@ -123,7 +129,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
       clearPosts();
       setLoading(true);
       setCommunity(null);
-      setCardPage(null);
+      setCurrent(undefined);
       setListLoading(false);
     }
     try {
@@ -132,32 +138,35 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
       setCommunity(detail);
       if (!detail.canReadContent) {
         clearPosts();
-        setCardPage(null);
+        setCurrent(undefined);
         setListLoading(false);
         return;
       }
-      const latestSection = selection.current.sectionId;
-      if (!refresh || previousPostRequest === postRequest.current ||
-          (latestSection !== null && !detail.sections.some(({ id }) => id === latestSection))) {
-        void readPosts(detail, latestSection, refresh);
+      let response: DecorationView;
+      try {
+        response = await decorationApi(id).view(!key || key === "discussion" ? undefined : key);
+      } catch (e) {
+        if (request !== communityRequest.current || requestToken !== useAuthStore.getState().token) return;
+        setCurrent(undefined);
+        if (e instanceof ApiError && e.statusCode === 403 && e.communityAccessRequired) {
+          setCommunity({...detail,canReadContent:false});clearPosts();
+        } else setPageError(e instanceof ApiError && [403,404].includes(e.statusCode) ? "页面不可用" : e instanceof Error ? e.message : "页面加载失败");
+        return;
       }
-      const cardViewer = useAuthStore.getState().token;
-      void cardsApi.published(id, "home").then(
-        (page) => {
-          if (request === communityRequest.current && cardViewer === useAuthStore.getState().token) {
-            setCardToken(cardViewer);
-            setCardPage(page);
-          }
-        },
-        () => { if (request === communityRequest.current && !refresh) setCardPage(null); },
-      );
+      if (request !== communityRequest.current || requestToken !== useAuthStore.getState().token) return;
+      setCurrent(response); setViewerToken(requestToken);
+      const latestSection = selection.current.sectionId;
+      if ((key === "discussion" || response.damaged || response.versionId === null) &&
+          (!refresh || previousPostRequest === postRequest.current || (latestSection !== null && !detail.sections.some(s=>s.id===latestSection)))) {
+        void readPosts(detail,latestSection,refresh);
+      }
     } catch (err) {
       if (request !== communityRequest.current) return;
       const unavailable = err instanceof ApiError && err.statusCode === 404;
       if (unavailable || !refresh) {
         clearPosts();
         setCommunity(null);
-        setCardPage(null);
+        setCurrent(undefined);
       }
       setError({ unavailable, message: err instanceof Error ? err.message : "社区内容加载失败" });
     } finally {
@@ -166,13 +175,14 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
   };
 
   useEffect(() => {
-    if (!selection.current.communityId || token === cardToken) return;
+    if (!selection.current.communityId || token === viewerToken) return;
+    setViewerToken(token);
     void loadCommunity(selection.current.communityId, selection.current.sectionId);
   }, [token]);
 
   const selectSection = (id: number | null) => {
     if (!community || id === selection.current.sectionId) return;
-    selection.current = { communityId: community.id, sectionId: id };
+    selection.current = { ...selection.current, sectionId: id };
     setSectionId(id);
     clearPosts();
     void readPosts(community, id);
@@ -214,7 +224,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
   };
 
   return {
-    community, selectedId, sectionId, cardPage, posts, postTotal, hasMorePosts, loading,
+    community, selectedId, sectionId, view, pageKey, pageError, posts, postTotal, hasMorePosts, loading,
     listLoading, loadingMore, error, postError, refreshFailed, sectionUnavailable, selection,
     loadCommunity, selectSection, retryPosts, loadMore,
   };
