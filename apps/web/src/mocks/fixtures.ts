@@ -48,7 +48,6 @@ export interface MockInteractionRules {
   commentsClosed?: boolean;
   memberCommentsOnly?: boolean;
   reviewComments?: boolean;
-  rating?: { minScore: number; maxScore: number; allowUpdate: boolean } | null;
 }
 
 export interface MockState {
@@ -73,7 +72,6 @@ export interface MockState {
   lotteryParticipants?: Record<number, number[]>;
   lotteryOutcomes?: Record<number, { outcome: "PENDING" | "DRAWN" | "CANCELLED" | "INSUFFICIENT"; winners: number[]; resultAt: string | null }>;
   comments?: MockComment[];
-  ratings?: Record<number, Record<number, number>>;
   interactionRules?: Record<number, MockInteractionRules>;
   mutedCommenters?: Record<string, boolean>;
   tags?: Record<number, Array<PostTag & { mergedIntoId?: number }>>;
@@ -250,10 +248,9 @@ export function createFixtures(): MockState {
         attachments: [], status: "PUBLISHED", createdAt: fixtureTime, updatedAt: fixtureTime,
       },
     ],
-    ratings: { 25: { 2: 4 } },
     interactionRules: {
-      22: { rating: null, commentsClosed: true },
-      23: { reviewComments: true, rating: { minScore: 1, maxScore: 10, allowUpdate: false } },
+      22: { commentsClosed: true },
+      23: { reviewComments: true },
       26: { memberCommentsOnly: true },
     },
     mutedCommenters: { "1:9": true },

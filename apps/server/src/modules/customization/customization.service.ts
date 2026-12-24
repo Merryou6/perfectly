@@ -185,7 +185,8 @@ export class CustomizationService {
     });
   }
 
-  async theme(communityId: number) {
+  async theme(communityId: number, manager?: AuthUser) {
+    if (manager) await this.permissions.assertCanManageCommunity(manager, communityId);
     const community = await this.prisma.community.findUnique({ where: { id: communityId }, select: { theme: true } });
     if (!community) throw new NotFoundException("社区不存在");
     const theme = { ...defaultTheme, ...(community.theme as Partial<ThemeDto> | null) };

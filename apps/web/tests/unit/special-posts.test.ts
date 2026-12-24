@@ -151,6 +151,7 @@ test("lottery results and notifications belong to entrants and cancelled activit
   await write("POST", path, {});
   (state.lotteryOutcomes ??= {})[lottery.id] = { outcome: "CANCELLED", winners: [], resultAt: new Date().toISOString() };
   await login("admin");
+  await write("POST", "/communities/1/join", {});
   await assert.rejects(write("POST", path, {}), { statusCode: 409 });
   assert.equal((await read<LotteryState>(path)).participantCount, 2);
   delete state.lotteryOutcomes[lottery.id];

@@ -56,21 +56,13 @@ export class InteractionService {
       : !user ? { allowed: false, signInRequired: true }
       : membership?.muted ? { allowed: false, reason: "你在该社区已被禁言" }
       : { allowed: true };
-    const rating = !active ? { allowed: false, reason: "该帖子当前不接受评分" }
-      : !user ? { allowed: false, signInRequired: true } : { allowed: true };
-    return { post, comments, rating };
+    return { post, comments };
   }
 
   async state(postId: number, user?: AuthUser) {
-    const { post, comments, rating } = await this.context(postId, user);
-    const [commentCount, stats, mine] = await Promise.all([
-      this.prisma.comment.count({ where: { postId, ...visibility } }),
-      post.ratingEnabled ? this.prisma.postRating.aggregate({ where: { postId }, _avg: { score: true }, _count: { _all: true } }) : null,
-      post.ratingEnabled && user ? this.prisma.postRating.findUnique({ where: { postId_userId: { postId, userId: user.sub } } }) : null,
-    ]);
-    return { commentCount, comments: { maxBodyLength: 4000, create: comments }, rating: stats ? {
-      average: stats._avg.score, count: stats._count._all, minScore: 1, maxScore: 5, allowUpdate: true, myScore: mine?.score ?? null, submit: rating,
-    } : null };
+    const { comments } = await this.context(postId, user);
+    const commentCount = await this.prisma.comment.count({ where: { postId, ...visibility } });
+    return { commentCount, comments: { maxBodyLength: 4000, create: comments } };
   }
 
   async discussion(postId: number, query: DiscussionQueryDto, user?: AuthUser) {
@@ -100,7 +92,7 @@ export class InteractionService {
 
   async mine(user: AuthUser, query: PaginationQueryDto) {
     const { page, pageSize, skip } = pagination(query);
-    const where = { authorId: user.sub };
+    const where = { authorId: user.sub, post: { community: this.permissions.contentScope(user) } };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.comment.findMany({ where, skip, take: pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         select: { id: true, postId: true, body: true, status: true, createdAt: true,
@@ -267,28 +259,6 @@ export class InteractionService {
       await this.moderation.ownerDeleted(tx, { targetId: id, targetType: "COMMENT", authorId: user.sub, communityId, sectionId }, user);
       return comment.postId;
     });
-  }
-
-  async rate(user: AuthUser, postId: number, score: number) {
-    return this.prisma.$transaction(async (tx) => {
-      await lockPost(tx, postId);
-      const post = await tx.post.findFirst({ where: { id: postId, status: "PUBLISHED" }, include: { community: true, section: true } });
-      if (!post) throw new NotFoundException("帖子不存在或不可见");
-      if (!post.ratingEnabled || post.community.status !== "NORMAL" || post.section.status !== "NORMAL") throw new ForbiddenException("该帖子当前不接受评分");
-      await tx.postRating.upsert({ where: { postId_userId: { postId, userId: user.sub } }, create: { postId, userId: user.sub, score }, update: { score } });
-      const rating = await tx.postRating.aggregate({ where: { postId }, _avg: { score: true }, _count: { _all: true } });
-      return { score, average: rating._avg.score, count: rating._count._all, min: 1, max: 5 };
-    });
-  }
-
-  async rating(user: AuthUser, postId: number) {
-    const post = await this.prisma.post.findFirst({ where: { id: postId, status: "PUBLISHED" }, select: { ratingEnabled: true } });
-    if (!post) throw new NotFoundException("帖子不存在或不可见");
-    const [me, summary] = await Promise.all([
-      this.prisma.postRating.findUnique({ where: { postId_userId: { postId, userId: user.sub } } }),
-      this.prisma.postRating.aggregate({ where: { postId }, _avg: { score: true }, _count: { _all: true } }),
-    ]);
-    return { enabled: post.ratingEnabled, score: me?.score ?? null, average: summary._avg.score, count: summary._count._all, min: 1, max: 5 };
   }
 
   private async assertCanComment(tx: Prisma.TransactionClient, user: AuthUser, postId: number) {

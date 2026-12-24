@@ -81,15 +81,15 @@ const liveCustomization: typeof mockCustomization = {
     return editProfile(await customRequest<LiveProfile>({ path: path(id, `profiles/${userId}/fields`), method: "PUT", data: { values } }));
   },
   async profileCard(id, userId, signal) {
-    const { user, fields } = await request<LiveProfile>({ path: path(id, `profiles/${userId}`), signal });
+    const { user, fields } = await request<LiveProfile>({ path: path(id, `profiles/${userId}`), auth: true, signal });
     return { user, fields: fields.map(({ id, name, value }) => ({ id, name, value })) };
   },
   async leaderboards(id, signal, member = false) {
     const suffix = member ? "/member" : "";
-    const boards = await request<LiveBoard[]>({ path: path(id, `leaderboards${suffix}`), auth: member, signal });
+    const boards = await request<LiveBoard[]>({ path: path(id, `leaderboards${suffix}`), auth: true, signal });
     return Promise.all(boards.map(async ({ id: boardId }) => {
       const { items, calculatedAt, ...board } = await request<LiveBoard & { items: LeaderboardResult["entries"]; calculatedAt: string }>({
-        path: path(id, `leaderboards/${boardId}${suffix}`), auth: member, signal,
+        path: path(id, `leaderboards/${boardId}${suffix}`), auth: true, signal,
       });
       return { leaderboard: boardFromLive(board), calculatedAt, entries: items };
     }));
@@ -109,7 +109,8 @@ export type LiveThemeInput = { accentColor: string; mode: "LIGHT" | "DARK" | "SY
 export type LiveTheme = LiveThemeInput & { backgroundUrl: string | null };
 const themeData = ({ accentColor, mode, backgroundFileId }: LiveThemeInput): LiveThemeInput => ({ accentColor, mode, backgroundFileId });
 export const themeApi = {
-  get: (id: number, signal?: AbortSignal) => request<LiveTheme>({ path: path(id, "theme"), signal }),
+  get: (id: number, signal?: AbortSignal) => request<LiveTheme>({ path: path(id, "theme"), auth: true, signal }),
+  manage: (id: number, signal?: AbortSignal) => customRequest<LiveTheme>({ path: path(id, "manage/theme"), signal }),
   preview: (id: number, data: LiveThemeInput) => customRequest<LiveTheme>({ path: path(id, "theme/preview"), method: "POST", data: themeData(data) }),
   save: (id: number, data: LiveThemeInput) => customRequest<LiveTheme>({ path: path(id, "theme"), method: "PUT", data: themeData(data) }),
   reset: (id: number) => customRequest<LiveTheme>({ path: path(id, "theme"), method: "DELETE" }),

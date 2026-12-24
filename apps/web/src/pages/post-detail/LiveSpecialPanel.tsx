@@ -141,7 +141,7 @@ export function LiveSpecialPanel({ postId, onComment, attachedComment, onAttache
   const otherRules = isRating ? `每颗星 2 分，满分 10 分 · ${config.allowChange === false ? "打分后不可修改" : "截止前可改分"}`
     : config.type === "QNA" ? (state.result?.commentId ? "已有采纳答案" : "在下方发表评论回答问题，提问者可采纳一个回答") : undefined;
 
-  return <section className={`post-rating live-special-panel activity-panel${isChoice ? " poll-panel" : ""}${isLottery ? " lottery-panel" : ""}${config.type === "QNA" ? " qa-panel" : ""}`} aria-label={names[config.type]}>
+  return <section className={`live-special-panel activity-panel${isChoice ? " poll-panel" : ""}${isLottery ? " lottery-panel" : ""}${config.type === "QNA" ? " qa-panel" : ""}`} aria-label={names[config.type]}>
     {isChoice ? <PollHeading topic={config.topic} prediction={isPrediction}
       status={isPrediction && state.result?.optionId != null ? "已公布" : statuses[state.status]}
       rules={isPrediction ? predictionRules(config.allowChange !== false, state.resultsVisibility)
@@ -217,16 +217,16 @@ export function LiveSpecialPanel({ postId, onComment, attachedComment, onAttache
     </form>}
     {user && myPrediction && attachedComment.permission.allowed && <PredictionComment postId={postId}
       option={{ optionId: myPrediction.id, label: myPrediction.label }} context={attachedComment} onSaved={onAttachedComment} />}
-    {config.type === "LOTTERY" && state.myEntry ? <p className="rating-mine">已报名</p> : null}
+    {config.type === "LOTTERY" && state.myEntry ? <p className="live-special__entry">已报名</p> : null}
     {isPoll && (state.canResolve || state.canCancel) ? <div className="poll-management">
       {state.canResolve && <button type="button" className="secondary-button" disabled={saving} onClick={() => void mutate("resolve")}>结束投票</button>}
       {state.canCancel && <button type="button" className="text-button poll-management__cancel" disabled={saving} onClick={() => void mutate("cancel")}>取消投票</button>}
     </div> : null}
     {!isPoll && (canResolve || state.canCancel) ? <div className="interaction-actions live-special__resolve">
-      {canResolve && config.type === "PREDICTION" ? <label className="rating-select">正确答案
+      {canResolve && config.type === "PREDICTION" ? <label className="live-special__select">正确答案
         <DropdownSelect
           label="正确答案"
-          className="rating-select__control"
+          className="live-special__select__control"
           align="right"
           value={answer ?? ""}
           options={[

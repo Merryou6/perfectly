@@ -6,7 +6,6 @@ import type {
 
 export type LivePost = Omit<Post, "attachments" | "tags"> & {
   commentCount?: number;
-  rating?: { average: number | null; count: number };
   attachments?: ContentAttachment[];
   tags?: Tag[];
   special?: {
@@ -23,7 +22,7 @@ export function fromLiveTag(tag: Tag): PostTag {
   return { id: tag.id, name: tag.name, status: tag.active ? "ACTIVE" : "DISABLED" };
 }
 
-export function fromLivePost({ attachments, tags, commentCount, rating, ...post }: LivePost): Post {
+export function fromLivePost({ attachments, tags, commentCount, ...post }: LivePost): Post {
   const config = post.special?.config;
   const poll: PollConfig | undefined = config?.type === "POLL" && config.options ? {
     topic: config.topic ?? "",
@@ -56,7 +55,7 @@ export function fromLivePost({ attachments, tags, commentCount, rating, ...post 
     ...(typeConfig ? { typeConfig } : {}),
     liveAttachments: attachments,
     tags: tags?.map(fromLiveTag),
-    interactionSummary: commentCount === undefined ? post.interactionSummary : { commentCount, rating },
+    interactionSummary: commentCount === undefined ? post.interactionSummary : { commentCount },
   };
 }
 

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Text, View } from "@tarojs/components";
-import { ChevronRight, MessageSquare, Paperclip, Star } from "lucide-react";
+import { ChevronRight, MessageSquare, Paperclip } from "lucide-react";
 import type { Post } from "@/types";
 import { mediaUrl } from "@/services/live-post-contract";
 import { fullDate, relativeTime } from "@/utils/date";
 import { ImagePreviewDialog } from "./media/LivePostMedia";
+import { useCommunityFileUrl } from "./media/useCommunityFileUrl";
 import { Avatar } from "./Avatar";
 import { PostTags } from "./PostTags";
 import { SpecialPreview } from "./special-posts/SpecialPreview";
@@ -19,7 +20,7 @@ interface PostCardProps {
 export function PostCard({ post, onOpen, active = true }: PostCardProps) {
   const attachments = post.liveAttachments ?? [];
   const preview = active ? attachments.find((file) => file.kind === "IMAGE" && mediaUrl(__API_BASE__, file)) : undefined;
-  const previewUrl = preview ? mediaUrl(__API_BASE__, preview) : null;
+  const previewUrl = useCommunityFileUrl(preview?.id);
   const previewAlt = preview?.name || post.title || "帖子图片";
   const [zoom, setZoom] = useState(false);
   const attachmentCount = attachments.length || post.attachments?.length || 0;
@@ -78,14 +79,6 @@ export function PostCard({ post, onOpen, active = true }: PostCardProps) {
         <View className="post-card__footer">
           {post.interactionSummary?.commentCount !== undefined ? (
             <span className="post-card__action"><MessageSquare size={13} aria-hidden="true" />{post.interactionSummary.commentCount} 条评论</span>
-          ) : null}
-          {post.interactionSummary?.rating ? (
-            <span className="post-card__action">
-              <Star size={13} aria-hidden="true" />
-              {post.interactionSummary.rating.average === null
-                ? "暂无评分"
-                : `${post.interactionSummary.rating.average} 分 · ${post.interactionSummary.rating.count} 人评分`}
-            </span>
           ) : null}
           {attachmentCount ? <span className="post-card__action"><Paperclip size={13} aria-hidden="true" />{attachmentCount} 个附件</span> : null}
           {post.tags?.length ? <span className="post-card__tags"><PostTags tags={post.tags} /></span> : null}

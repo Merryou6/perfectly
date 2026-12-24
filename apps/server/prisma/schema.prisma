@@ -86,7 +86,6 @@ model User {
   failedLogins           Int                    @default(0) @map("failed_logins")
   loginLockedUntil       DateTime?              @map("login_locked_until")
   comments               Comment[]
-  ratings                PostRating[]
   files                  DriveFile[]
   notifications          Notification[]
   participations         SpecialParticipation[]
@@ -229,9 +228,7 @@ model Post {
   title           String?          @db.VarChar(100)
   body            String?          @db.Text
   commentsEnabled Boolean          @default(true) @map("comments_enabled")
-  ratingEnabled   Boolean          @default(true) @map("rating_enabled")
   comments        Comment[]
-  ratings         PostRating[]
   tags            PostTag[]
   attachments     PostAttachment[]
   special         SpecialPost?
@@ -334,19 +331,6 @@ model Comment {
   @@index([authorId])
   @@index([postId, authorId, scoreTargetId], map: "comment_post_author_score_target_idx")
   @@map("comment")
-}
-
-model PostRating {
-  postId    Int      @map("post_id")
-  userId    Int      @map("user_id")
-  score     Int
-  updatedAt DateTime @updatedAt @map("updated_at")
-  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id])
-
-  @@id([postId, userId])
-  @@index([userId])
-  @@map("post_rating")
 }
 
 enum FileKind {

@@ -5,7 +5,10 @@ import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { LiveAttachment } from "@/components/media/LivePostMedia";
 import { MediaAttachment } from "@/components/media/MediaAttachment";
-import { postsApi, postExtensionsApi, interactionsAvailable } from "@/services/api";
+import { postsApi, postExtensionsApi, interactionsAvailable, communitiesApi } from "@/services/api";
+import type { CommunitySummary } from "@perfectly/contracts";
+import { CommunityJoinGate } from "@/pages/feed/CommunityJoinGate";
+import { useCommunityMembership } from "@/pages/feed/useCommunityMembership";
 import { backOrHome, confirmAction, openMemberProfile, useSignedInRoute } from "@/services/navigation";
 import { customizationApi, customizationAvailable } from "@/services/customization";
 import { ApiError } from "@/services/transport";
@@ -48,6 +51,35 @@ function OwnPostDetail({ id, params }: { id: number; params: ReturnType<typeof u
   return signedIn ? <PostDetail id={id} token={token} own /> : <SessionState allowSwitch />;
 }
 
+function PostJoinGate({ communityId, onJoined }: { communityId: number; onJoined: () => void }) {
+  const { user, token } = useAuthStore();
+  const [community, setCommunity] = useState<CommunitySummary | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const membership = useCommunityMembership(community, user, token, attempt, () => {});
+  useEffect(() => {
+    let active = true;
+    void communitiesApi.get(communityId).then((result) => {
+      if (active) setCommunity(result);
+    }, (failure: unknown) => {
+      if (active) setError(failure instanceof Error ? failure.message : "社区资料加载失败");
+    });
+    return () => { active = false; };
+  }, [communityId, attempt]);
+
+  const approved = membership.viewer?.membership?.status === "APPROVED";
+  useEffect(() => {
+    if (approved) onJoined();
+  }, [approved]);
+
+  if (error) return <PageState kind="error" title="社区资料加载失败" message={error} retry={() => {
+    setError("");
+    setAttempt((value) => value + 1);
+  }} />;
+  return community && !approved ? <CommunityJoinGate community={community} signedIn={Boolean(user)} membership={membership} />
+    : <PageState kind="loading" message="正在打开这篇帖子" />;
+}
+
 function PostDetail({ id, token, own = false, showComments = false }: {
   id: number; token: string; own?: boolean; showComments?: boolean;
 }) {
@@ -57,6 +89,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
   const [error, setError] = useState("");
   const [unavailable, setUnavailable] = useState(false);
   const [denied, setDenied] = useState(false);
+  const [gatedCommunityId, setGatedCommunityId] = useState<number>();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [visible, setVisible] = useState(true);
@@ -81,6 +114,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
     setError("");
     setUnavailable(false);
     setDenied(false);
+    setGatedCommunityId(undefined);
     try {
       const result = own ? await postExtensionsApi.ownDetail(id, controller.signal) : await postsApi.get(id, controller.signal);
       if (!current(controller)) return;
@@ -96,6 +130,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
       setPost(null);
       setUnavailable(err instanceof ApiError && err.statusCode === 404);
       setDenied(err instanceof ApiError && err.statusCode === 403);
+      if (err instanceof ApiError) setGatedCommunityId(err.communityAccessRequired?.communityId);
       setError(err instanceof Error ? err.message : "帖子加载失败");
     } finally {
       if (current(controller)) setLoading(false);
@@ -197,6 +232,8 @@ function PostDetail({ id, token, own = false, showComments = false }: {
       <View className="detail-layout">
         {loading || restoringSession || !visible ? (
           <PageState kind="loading" message="正在打开这篇帖子" />
+        ) : gatedCommunityId !== undefined ? (
+          <PostJoinGate key={gatedCommunityId} communityId={gatedCommunityId} onJoined={() => void loadPost()} />
         ) : error || !post ? (
           <PageState kind="error" title={denied ? "帖子访问被拒绝" : unavailable ? "帖子不可访问" : "帖子暂时没有加载出来"}
             message={error} retry={unavailable ? undefined : loadPost}

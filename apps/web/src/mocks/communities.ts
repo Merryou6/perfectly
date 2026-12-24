@@ -4,7 +4,7 @@ import { fields, recordAction, requiredText, summarizeCommunity } from "./admin-
 import { effectiveRules } from "./community-admin";
 import { notify } from "./notification-events";
 import {
-  body, canManage, communityById, inputText, membershipOf, MockError, paginate, sessionAccount, type MockRoute,
+  body, canManage, canReadCommunity, communityById, inputText, membershipOf, MockError, optionalViewer, paginate, sessionAccount, type MockRoute,
 } from "./router";
 
 const cityAnnouncements: CommunityAnnouncement[] = [
@@ -35,13 +35,18 @@ function viewerState(state: MockState, community: CommunityDetail, user: User): 
 export const communityRoutes: MockRoute[] = [
   ["GET", /^\/communities$/, ({ state, query }) =>
     paginate(state.communities.filter(({ status }) => status === "NORMAL")
-      .map(({ id }) => summary(state, id)), query)],
-  ["GET", /^\/communities\/(\d+)$/, ({ state, params }) => {
+      .map(({ id }) => ({ ...summary(state, id), memberCount: 0, postCount: 0 })), query)],
+  ["GET", /^\/communities\/(\d+)$/, (context) => {
+    const { state, params } = context;
     const id = Number(params[1]);
+    const detail = summary(state, id);
+    if (!canReadCommunity(state, id, optionalViewer(context))) {
+      return { ...detail, memberCount: 0, postCount: 0, sections: [], canReadContent: false };
+    }
     const sections = [...communityById(state, id).sections].sort(
       (first, second) => first.sortOrder - second.sortOrder || first.id - second.id,
     );
-    return { ...summary(state, id), sections: sections.map((section) => ({ ...section, postingRules: effectiveRules(state, section) })) };
+    return { ...detail, canReadContent: true, sections: sections.map((section) => ({ ...section, postingRules: effectiveRules(state, section) })) };
   }],
   ["GET", /^\/communities\/(\d+)\/announcements$/, ({ state, params, query }) => {
     const { id } = communityById(state, Number(params[1]));
@@ -84,8 +89,9 @@ export const communityRoutes: MockRoute[] = [
     const key = viewerKey(community.id, user.id);
     const current = state.viewers[key] ?? { membership: null, joinRequest: null };
     if (current.membership?.status === "APPROVED") return viewerState(state, community, user);
+    if (current.joinRequest?.status === "PENDING") return current;
     const isOwner = community.ownerId === user.id;
-    if (isOwner || user.role === "ADMIN" || !community.joinApprovalRequired) {
+    if (!community.joinApprovalRequired) {
       state.viewers[key] = {
         membership: { id: current.membership?.id ?? state.nextId++, role: isOwner ? "ADMIN" : "MEMBER", status: "APPROVED" },
         joinRequest: null,
@@ -94,7 +100,7 @@ export const communityRoutes: MockRoute[] = [
         kind: "JOIN_RESULT", title: "社区有新成员", message: `${user.displayName} 加入了「${community.name}」。`,
         target: { type: "COMMUNITY", communityId: community.id },
       });
-    } else if (current.joinRequest?.status !== "PENDING") {
+    } else {
       const joinRequest = { id: state.nextId++, status: "PENDING" as const, createdAt: new Date().toISOString(), reason: message };
       state.viewers[key] = {
         membership: current.membership,

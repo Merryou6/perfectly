@@ -9,7 +9,7 @@ import { useAuthStore } from "@/store/auth";
 import { Avatar } from "./Avatar";
 import "./AppHeader.css";
 
-export function AppHeader({ onPublish, active = true }: { onPublish: () => void; active?: boolean }) {
+export function AppHeader({ onPublish, active = true }: { onPublish?: () => void; active?: boolean }) {
   const { user, loading, signingOut, signOut, token } = useAuthStore();
   const [noticeCount, setNoticeCount] = useState<{ token: string; count: number }>();
   const [keyword, setKeyword] = useState("");
@@ -99,7 +99,7 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
                 <Shield size={17} aria-hidden="true" />
               </button>
             ) : null}
-            <button
+            {onPublish ? <button
               type="button"
               className={`primary-button app-header__publish${!user ? " app-header__publish--guest" : ""}`}
               onClick={onPublish}
@@ -107,7 +107,7 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
               <PenLine className="app-header__publish-icon--desk" size={15} aria-hidden="true" />
               <Plus className="app-header__publish-icon--mob" size={26} aria-hidden="true" />
               <span className="app-header__publish-label">发布帖子</span>
-            </button>
+            </button> : null}
             {user ? (
               <View className="app-header__user">
                 <button

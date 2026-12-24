@@ -19,6 +19,7 @@ export class UserController {
     private readonly auth: AuthService,
     private readonly cookies: BrowserSessionCookies,
     private readonly profiles: MemberProfileService,
+    private readonly jwt: JwtAuthGuard,
   ) {}
 
   @Get("search")
@@ -40,8 +41,8 @@ export class UserController {
   }
 
   @Get(":id/profile")
-  memberProfile(@Param("id", ParseIntPipe) id: number) {
-    return this.profiles.get(id);
+  async memberProfile(@Param("id", ParseIntPipe) id: number, @Req() request: Request) {
+    return this.profiles.get(id, await this.jwt.optional(request.headers.authorization));
   }
 
   @Get("profile-images/:id")

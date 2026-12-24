@@ -4,7 +4,7 @@ import type {
 import uploadPolicy from "@perfectly/contracts/upload-policy.json";
 import type { MockState } from "./fixtures";
 import { isPublicComment } from "./comment-visibility";
-import { canEnterChannel, canManage, communityById, inputText, isPublicPost, membershipOf, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
+import { canEnterChannel, canManage, canReadCommunity, communityById, inputText, isPublicPost, membershipOf, MockError, optionalViewer, paginate, positiveInt, requireCommunityContent, sessionAccount, type MockContext, type MockRoute } from "./router";
 import { canSubmitAttachment, isReadyAttachment } from "../utils/attachments";
 import { wait } from "./wait";
 import { videoPoster } from "../utils/video-poster";
@@ -90,6 +90,7 @@ function readableFile(context: MockContext) {
   const { state, params } = context;
   const id = positiveInt(params[1]);
   const file = resolveFile(state, id);
+  if (file.communityId !== undefined && file.purpose !== "COMMUNITY_BACKGROUND") requireCommunityContent(context, file.communityId);
   if (file.purpose === "DRIVE") {
     communityById(state, positiveInt(file.communityId));
     if (file.summary.availability === "DELETED") throw new MockError(404, "云盘文件已删除");
@@ -114,7 +115,7 @@ function readableFile(context: MockContext) {
     const community = communityById(state, positiveInt(file.communityId));
     const published = Object.entries(state.pages).some(([key, page]) =>
       key.startsWith(`${community.id}:`) && page.versions[0]?.schema.theme.backgroundFileId === id);
-    if (!published && (!context.request.headers.Authorization ||
+    if (!(published && canReadCommunity(state, community.id, optionalViewer(context))) && (!context.request.headers.Authorization ||
         !canManage(state, community.id, sessionAccount(context).account.user))) {
       throw new MockError(403, "没有背景文件访问权限");
     }
@@ -123,6 +124,7 @@ function readableFile(context: MockContext) {
   const published = state.accounts.some(({ user, profile }) =>
     (user.avatarFileId === id || profile?.coverFileId === id) && user.status === "ACTIVE") ||
     state.posts.some((post) => post.status === "PUBLISHED" &&
+      canReadCommunity(state, post.community.id, optionalViewer(context)) &&
       state.communities.some((community) => community.id === post.community.id && community.status === "NORMAL") &&
       post.attachments?.some(({ fileId }) => fileId === id)) ||
     (file.purpose === "COMMENT" && state.comments?.some((comment) =>
@@ -138,13 +140,13 @@ function readableFile(context: MockContext) {
   return file;
 }
 
-function reusableDoodles(state: MockState) {
+function reusableDoodles(state: MockState, canRead: (id: number) => boolean) {
   const ids = new Set<number>();
   for (const post of state.posts) {
-    if (isPublicPost(state, post)) post.attachments?.forEach(({ fileId }) => ids.add(fileId));
+    if (canRead(post.community.id) && isPublicPost(state, post)) post.attachments?.forEach(({ fileId }) => ids.add(fileId));
   }
   for (const comment of state.comments ?? []) {
-    if (isPublicComment(state, comment) && state.posts.some((post) => post.id === comment.postId && isPublicPost(state, post))) {
+    if (isPublicComment(state, comment) && state.posts.some((post) => post.id === comment.postId && canRead(post.community.id) && isPublicPost(state, post))) {
       comment.attachments.forEach(({ fileId }) => ids.add(fileId));
     }
   }
@@ -264,8 +266,8 @@ async function hasFileHeader(file: File) {
 
 export const fileRoutes: MockRoute[] = [
   ["GET", /^\/files\/reusable-doodles$/, (context) => {
-    sessionAccount(context);
-    return reusableDoodles(context.state);
+    const { user } = sessionAccount(context).account;
+    return reusableDoodles(context.state, (id) => canReadCommunity(context.state, id, user));
   }],
   ["GET", /^\/files\/upload-policy$/, ({ query }) => policies[uploadPurpose(query.get("purpose"))]],
   ["POST", /^\/files$/, async (context): Promise<UploadResult> => {
@@ -305,7 +307,8 @@ export const fileRoutes: MockRoute[] = [
         (reusable !== "true" && reusable !== "false"))) throw new MockError(400, "涂鸦参数无效");
     const originalId = original === null ? undefined : positiveInt(original);
     const checkOriginal = () => {
-      if (originalId && (reusable === null || !reusableDoodles(state).some(({ id }) => id === originalId))) {
+      const { user } = sessionAccount(context).account;
+      if (originalId && (reusable === null || !reusableDoodles(state, (id) => canReadCommunity(state, id, user)).some(({ id }) => id === originalId))) {
         throw new MockError(403, "原作已不可复用");
       }
     };

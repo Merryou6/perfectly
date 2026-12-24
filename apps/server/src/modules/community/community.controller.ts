@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseIntPipe,
   Post,
@@ -16,7 +17,7 @@ import { ListCommunitiesDto } from "./dto/list-communities.dto";
 
 @Controller("communities")
 export class CommunityController {
-  constructor(private readonly communities: CommunityService) {}
+  constructor(private readonly communities: CommunityService, private readonly auth: JwtAuthGuard) {}
 
   @Get()
   list(@Query() query: ListCommunitiesDto) {
@@ -33,8 +34,8 @@ export class CommunityController {
   }
 
   @Get(":id")
-  get(@Param("id", ParseIntPipe) id: number) {
-    return this.communities.get(id);
+  async get(@Param("id", ParseIntPipe) id: number, @Headers("authorization") authorization?: string) {
+    return this.communities.get(id, await this.auth.optional(authorization));
   }
 
   @Post(":id/join")

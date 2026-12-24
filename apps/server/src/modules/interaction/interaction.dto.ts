@@ -44,13 +44,6 @@ export class CreateCommentDto extends CommentDto {
   predictionOptionId?: number;
 }
 
-export class PostRatingDto {
-  @IsInt()
-  @Min(1)
-  @Max(5)
-  score: number;
-}
-
 export class ParticipationDto {
   @Allow()
   value?: unknown;

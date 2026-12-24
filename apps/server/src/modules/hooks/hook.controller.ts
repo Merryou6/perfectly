@@ -1,3 +1,4 @@
+import { RequireCommunityContent } from "../../common/permissions/community-content.guard";
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { Allow, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from "class-validator";
 import type { PublishCommunityAnnouncementInput } from "@perfectly/contracts";
@@ -77,6 +78,7 @@ export class HookController {
   }
 
   @Get("communities/:id/announcements")
+  @RequireCommunityContent("id")
   announcements(@Param("id", ParseIntPipe) id: number, @Query() query: PaginationQueryDto) {
     return this.hooks.announcements(id, query);
   }

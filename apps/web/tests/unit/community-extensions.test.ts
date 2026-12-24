@@ -60,10 +60,11 @@ test("event hooks scope all changes, retain logs and cannot override post visibi
   const created = await admin.write<EventHook>("POST", root, input);
   const item = `${root}/${created.id}`;
   assert.equal(created.enabled, false);
-  await guest.read("/posts/25");
+  await assert.rejects(guest.read("/posts/25"), { statusCode: 403 });
+  await member.read("/posts/25");
   await admin.write("PUT", `${item}/enabled`, { version: 1, enabled: true });
-  await assert.rejects(guest.read("/posts/25"), { statusCode: 403, message: "暂停开放" });
-  await guest.read("/posts/24");
+  await assert.rejects(member.read("/posts/25"), { statusCode: 403, message: "暂停开放" });
+  await member.read("/posts/24");
   const update = await admin.write<EventHook>("PATCH", item, { ...input, script: "allow", version: 1 });
   assert.deepEqual([update.version, update.enabled], [2, false]);
   await assert.rejects(admin.write("PUT", `${item}/enabled`, { version: 1, enabled: true }), { statusCode: 409 });
@@ -84,7 +85,7 @@ test("event hooks scope all changes, retain logs and cannot override post visibi
   await member.login("demo");
   const post = await member.write<Post>("POST", "/posts", { communityId: 1, sectionId: 1, title: "社区散步", body: "周末一起看河边的树。" });
   await member.write("POST", `/posts/${post.id}/comments`, { parentId: null, body: "下午见。", attachments: [] });
-  await guest.read(`/posts/${post.id}`);
+  await member.read(`/posts/${post.id}`);
   const logs = await admin.read<PageResult<HookLog>>(`${root}/logs?pageSize=100`);
   assert.ok(logs.items.some(({ eventType, source }) => eventType === "member.online" && source === "EVENT"));
   assert.ok(logs.items.some(({ eventType, output }) => eventType === "post.published" && output.includes("社区散步")));
@@ -116,7 +117,8 @@ test("generated cards use scoped snapshots, preserve online state and retain gen
   });
   assert.equal(second.schema.cards.length, first.schema.cards.length);
   assert.equal(second.schema.theme.accent, "ocean");
-  assert.deepEqual(await guest.read(path), published);
+  await assert.rejects(guest.read(path), { statusCode: 403 });
+  assert.deepEqual(await admin.read(path), published);
   await assert.rejects(admin.write("POST", "/communities/1/pages/announcements/drafts", {
     prompt: "改成蓝色", baseVersionId: first.audit.id, basePublishedVersionId: null,
   }), { statusCode: 404 });
@@ -163,18 +165,18 @@ test("card data validates paths and isolates published resources and drafts", as
   const online = await admin.write<CommunityPageDraftState>("POST", `${path}/publish`, { schema });
   assert.ok(online.published);
   const rows = `${path}/card-data/board?versionNo=${online.published.versionNo}`;
-  assert.ok((await guest.read<PageResult<CardDataRow>>(rows)).total > 0);
+  assert.ok((await admin.read<PageResult<CardDataRow>>(rows)).total > 0);
   await admin.write("PUT", `${path}/draft`, { schema: draftSchema });
-  assert.ok((await guest.read<PageResult<CardDataRow>>(rows)).total > 0);
+  assert.ok((await admin.read<PageResult<CardDataRow>>(rows)).total > 0);
   schema.cards.at(-1)!.binding!.audience = "members";
   const memberPage = await admin.write<CommunityPageDraftState>("POST", `${path}/publish`, { schema });
   const memberRows = `${path}/card-data/board?versionNo=${memberPage.published!.versionNo}`;
-  await assert.rejects(guest.read(memberRows), { statusCode: 401 });
+  await assert.rejects(guest.read(memberRows), { statusCode: 403 });
   await assert.rejects(outsider.read(memberRows), { statusCode: 403 });
   assert.ok((await admin.read<PageResult<CardDataRow>>(memberRows)).total > 0);
   state.leaderboards![0].active = false;
   await assert.rejects(admin.read(memberRows), { statusCode: 404 });
-  await assert.rejects(guest.read(`${path}/card-data/board?versionNo=99`), { statusCode: 409 });
+  await assert.rejects(admin.read(`${path}/card-data/board?versionNo=99`), { statusCode: 409 });
 });
 
 test("drive scope, quota, unlinked file bytes and timed downloads", async (t) => {
@@ -194,19 +196,20 @@ test("drive scope, quota, unlinked file bytes and timed downloads", async (t) =>
   await assert.rejects(upload(stranger), { statusCode: 403 });
   const file = await upload();
   const download = `/files/${file.id}/download?communityId=1`;
-  const publicFiles = await guest.read<DriveFileList>("/communities/1/files");
+  await assert.rejects(guest.read("/communities/1/files"), { statusCode: 403 });
+  const publicFiles = await member.read<DriveFileList>("/communities/1/files");
   assert.equal(publicFiles.items[0].id, file.id);
-  assert.equal(publicFiles.canUpload, false);
+  assert.equal(publicFiles.canUpload, true);
   assert.equal("storageKey" in publicFiles.items[0], false);
-  assert.equal((await guest.read<DriveFileList>("/communities/2/files")).items.length, 0);
-  const original = await guest.read<DriveDownload>(download);
-  assert.equal(await (await guest.read<Blob>(original.url)).text(), "route notes");
+  await assert.rejects(guest.read("/communities/2/files"), { statusCode: 403 });
+  const original = await member.read<DriveDownload>(download);
+  assert.equal(await (await member.read<Blob>(original.url)).text(), "route notes");
   await assert.rejects(guest.read(`/files/${file.id}/content?variant=original`), { statusCode: 403 });
   const linked = await member.write<Post>("POST", "/posts", { communityId: 1, sectionId: 1, title: "社区资料", body: "", attachments: [{ fileId: file.id }] });
   await assert.rejects(member.write("POST", "/posts", { communityId: 2, sectionId: 3, body: "", attachments: [{ fileId: file.id }] }), { statusCode: 403 });
   await member.write("POST", "/posts/25/comments", { parentId: null, body: null, attachments: [{ fileId: file.id }] });
   await member.write("PATCH", `/posts/${linked.id}`, { body: "保留正文", attachments: [] });
-  assert.equal((await guest.read<Blob>(original.url)).size, file.size);
+  assert.equal((await member.read<Blob>(original.url)).size, file.size);
 
   mock.enqueue({ method: "POST", path: "/files", media: { private: true } });
   const privateFile = await upload();
@@ -216,12 +219,12 @@ test("drive scope, quota, unlinked file bytes and timed downloads", async (t) =>
   await assert.rejects(upload(), { statusCode: 413 });
   state.files![privateFile.id].summary.size = privateFile.size;
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(original.expiresAt) + 1 });
-  await assert.rejects(guest.read(original.url), { statusCode: 410 });
+  await assert.rejects(member.read(original.url), { statusCode: 410 });
   t.mock.timers.reset();
-  const active = await guest.read<DriveDownload>(download);
+  const active = await member.read<DriveDownload>(download);
   await member.write("DELETE", `/communities/1/files/${file.id}`);
-  await assert.rejects(guest.read(active.url), { statusCode: 404 });
-  assert.equal((await guest.read<DriveFileList>("/communities/1/files")).items.length, 0);
+  await assert.rejects(member.read(active.url), { statusCode: 404 });
+  assert.equal((await member.read<DriveFileList>("/communities/1/files")).items.some(({ id }) => id === file.id), false);
 });
 
 test("a pending cloud file can be sent by its uploader and updates the same channel message on review", async () => {
@@ -251,8 +254,8 @@ test("a pending cloud file can be sent by its uploader and updates the same chan
   const events = await reviewer.read<ChannelEvents>(`/channels/701/events?after=${snapshot.cursor}`);
   assert.equal(events.events[0].message.id, sent.message.id);
   assert.equal(events.events[0].message.attachments[0].file.reviewStatus, "PUBLISHED");
-  const ticket = await guest.read<DriveDownload>(download);
-  assert.equal(await (await guest.read<Blob>(ticket.url)).text(), "opaque data");
+  const ticket = await reviewer.read<DriveDownload>(download);
+  assert.equal(await (await reviewer.read<Blob>(ticket.url)).text(), "opaque data");
 });
 
 test("channel ACK scope, catch-up, history retention, deletion and revoked access", async () => {
@@ -295,7 +298,7 @@ test("channel ACK scope, catch-up, history retention, deletion and revoked acces
   assert.equal((await first.read<ChannelEvents>(`${root}/events?after=${latest.cursor}`)).send.allowed, false);
   await assert.rejects(send(first, "muted"), { statusCode: 403 });
   state.viewers["1:1"].membership!.status = "LEFT";
-  assert.equal((await first.read<{ items: unknown[] }>("/communities/1/channels")).items.length, 0);
+  await assert.rejects(first.read("/communities/1/channels"), { statusCode: 403 });
   await assert.rejects(first.read(`${root}/events?after=${latest.cursor}`), { statusCode: 403 });
 });
 
@@ -309,7 +312,8 @@ test("public rankings inherit numeric defaults and preserve member overrides", a
   const root = "/communities/1";
   const write = (actor = member, values: unknown[] = []) => actor.write("PUT", `${root}/custom-fields/values/1`, { values });
   await assert.rejects(write(member, [{ fieldId: 802, value: 22 }, { fieldId: 803, value: "私有" }]), { statusCode: 403 });
-  const publicBoard = async () => (await guest.read<LeaderboardResult[]>(`${root}/leaderboards`))[0];
+  await assert.rejects(guest.read(root + "/leaderboards"), { statusCode: 403 });
+  const publicBoard = async () => (await member.read<LeaderboardResult[]>(`${root}/leaderboards`))[0];
   assert.deepEqual((await publicBoard()).entries.map(({ value }) => value), [18, 12]);
   await write(admin, [{ fieldId: 803, value: "只有管理员可读" }]);
   await write(member, [{ fieldId: 802, value: 18 }]);
@@ -321,7 +325,7 @@ test("public rankings inherit numeric defaults and preserve member overrides", a
   await admin.write("PATCH", `${root}/custom-fields/802`, { defaultValue: null });
   assert.deepEqual((await publicBoard()).entries.map(({ user }) => user.id), [2]);
   await admin.write("PATCH", `${root}/custom-fields/802`, { defaultValue: 0 });
-  const card = () => guest.read<PublicProfileCard>(`${root}/profile-card/1`);
+  const card = () => member.read<PublicProfileCard>(`${root}/profile-card/1`);
   assert.equal((await card()).fields.some(({ id }) => id === 803), false);
   assert.equal((await card()).fields.find(({ id }) => id === 802)?.value, 0);
   const valid = { key: "joiningDate", name: "加入日期", description: "", type: "DATE", defaultValue: "2026-02-28",
@@ -334,12 +338,12 @@ test("public rankings inherit numeric defaults and preserve member overrides", a
     ...defaultDefinition, key: "nextWalk", name: "下次出行", defaultValue: null,
   });
   assert.equal(empty.visibility, "PUBLIC");
-  assert.deepEqual((await card()).fields.map(({ id }) => id), [801, 802, empty.id]);
+  assert.deepEqual((await card()).fields.map(({ id }) => id), [801, 802, field.id, empty.id]);
   assert.equal((await card()).fields.find(({ id }) => id === empty.id)?.value, null);
   assert.deepEqual((await member.read<PublicProfileCard>(`${root}/profile-card/1`)).fields.map(({ id }) => id), [801, 802, field.id, empty.id]);
   await assert.rejects(admin.write("POST", `${root}/leaderboards`, { name: "私有榜", fieldId: 803, period: "ALL_TIME", sort: "DESC", limit: 10 }), { statusCode: 422 });
   await assert.rejects(member.write("PUT", "/communities/2/custom-fields/values/1", { values: [{ fieldId: 802, value: 10 }] }), { statusCode: 404 });
   await admin.write("PATCH", `${root}/custom-fields/802`, { active: false });
   assert.equal(await publicBoard(), undefined);
-  assert.deepEqual((await card()).fields.map(({ id }) => id), [801, empty.id]);
+  assert.deepEqual((await card()).fields.map(({ id }) => id), [801, field.id, empty.id]);
 });

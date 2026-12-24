@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { themeApi, type LiveTheme } from "@/services/customization";
+import { useCommunityFileUrl } from "./media/useCommunityFileUrl";
 import "./community-theme.css";
 
 export function useLiveTheme(id: number | undefined, revision: number) {
@@ -15,10 +16,8 @@ export function useLiveTheme(id: number | undefined, revision: number) {
   return current?.id === id ? current?.theme : undefined;
 }
 
-export function themeAppearance(theme?: LiveTheme) {
-  const route = theme?.backgroundUrl;
-  const image = route && /^\/api\/v1\/files\/[a-f\d-]+\/content$/i.test(route)
-    ? __API_BASE__.replace(/\/$/, "") + route.slice("/api/v1".length) : null;
+export function useThemeAppearance(theme?: LiveTheme, manage = false) {
+  const image = useCommunityFileUrl(theme?.backgroundFileId ?? undefined, manage);
   return {
     className: theme ? "community-theme" : "",
     "data-theme-mode": theme?.mode.toLowerCase(),
@@ -30,5 +29,5 @@ export function themeAppearance(theme?: LiveTheme) {
 }
 
 export function CommunityThemePreview({ theme, children }: { theme: LiveTheme; children: ReactNode }) {
-  return <div {...themeAppearance(theme)}>{children}</div>;
+  return <div {...useThemeAppearance(theme, true)}>{children}</div>;
 }

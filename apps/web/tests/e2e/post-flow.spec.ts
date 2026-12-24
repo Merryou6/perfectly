@@ -40,7 +40,7 @@ test.beforeEach(async ({ page }) => {
   await page.route((url) => url.pathname.startsWith("/api/") || url.port === "3000", (route) => route.abort());
   await page.goto("/");
   await expect(page.getByText("模拟模式", { exact: true })).toBeVisible();
-  await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
+  await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
 });
 test.afterEach(({ page }) => expect(diagnostics.get(page)).toEqual([]));
 
@@ -48,8 +48,12 @@ for (const width of [375, 768, 1440]) {
   test.describe(`H5 ${width}px`, () => {
     test.use({ viewport: { width, height: width === 375 ? 812 : 900 } });
 
-    test("public search filters, page retry, clear and stale results", async ({ page, browser }) => {
+    test("member search filters, page retry, clear and stale results", async ({ page, browser }) => {
       test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
+      await page.getByRole("button", { name: "检索帖子" }).click();
+      await expect(page.getByText("没有符合条件的帖子", { exact: true })).toBeVisible();
+      await page.goto("/");
+      await signIn(page);
       await page.getByRole("button", { name: "检索帖子" }).click();
       const results = page.getByRole("region", { name: "检索结果" });
       const form = page.locator(".post-search-form");
@@ -139,9 +143,9 @@ for (const width of [375, 768, 1440]) {
       const publish = composer.getByRole("button", { name: "发布帖子", exact: true });
       await expect(composer.getByRole("region", { name: "发帖规则" })).toContainText("仅社区成员可发帖");
       await expect(composer.getByRole("button", { name: /旧城/ })).toHaveCount(0);
+      await title.fill(publishedTitle);
       await publish.click();
       await expect(composer.getByRole("alert")).toContainText("请填写正文或添加至少一个已就绪的附件");
-      await title.fill(publishedTitle);
       await body.fill("<b>纯文本</b>\n第二行");
       const tag = (name: string) => composer.getByRole("button", { name, exact: true });
       for (const name of ["步行", "街巷", "建筑", "交通", "摄影"]) await tag(name).click();
@@ -255,6 +259,8 @@ test("pending posts remain private and restricted posts cannot be changed", asyn
   await page.goto(privateUrl);
   await expect(page.getByText("帖子不可访问")).toBeVisible();
   await page.goto("/#/pages/post-detail/index?id=1");
+  await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
+  await page.getByRole("button", { name: "加入社区", exact: true }).click();
   await expect(page.locator(".detail-title")).toHaveText("城市漫游记录 1");
   await expect(page.getByRole("button", { name: "编辑帖子" })).toHaveCount(0);
   await page.goto("/#/pages/publish/index?id=1");

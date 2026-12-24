@@ -2,7 +2,7 @@ import type { EditMemberProfileInput, OwnMemberProfile, PublicMemberProfile } fr
 import { request } from "./request";
 
 export const memberProfileApi = {
-  get: (id: number, signal?: AbortSignal) => request<PublicMemberProfile>({ path: "/users/" + id + "/profile", signal }),
+  get: (id: number, signal?: AbortSignal) => request<PublicMemberProfile>({ path: "/users/" + id + "/profile", auth: true, signal }),
   own: (signal?: AbortSignal) => request<OwnMemberProfile>({ path: "/users/me/profile", auth: true, signal }),
   save: (profile: EditMemberProfileInput, images: { avatar?: File; cover?: File }, signal?: AbortSignal) => {
     const data = new FormData();

@@ -1,11 +1,11 @@
 import { CommunityAnnouncements } from "./CommunityAnnouncements";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
 import { FileText, HardDrive, LoaderCircle, MessageSquare, MessagesSquare, PenLine, RotateCcw, Settings2, Trophy, Users } from "lucide-react";
 import type { CommunityCardAction, CommunitySummary, Post } from "@perfectly/contracts";
 import { AppHeader } from "@/components/AppHeader";
 import { LiveCommunityCards } from "@/components/LiveCommunityCards";
-import { themeAppearance, useLiveTheme } from "@/components/CommunityThemePreview";
+import { useThemeAppearance, useLiveTheme } from "@/components/CommunityThemePreview";
 import { CommunityBackground, CommunityCardRenderer } from "@/components/CommunityCardRenderer";
 import { PostCard } from "@/components/PostCard";
 import { PageFrame } from "@/components/PageFrame";
@@ -20,6 +20,7 @@ import { useAuthStore } from "@/store/auth";
 import { cardAccents } from "@/utils/community-cards";
 import { CommunityDirectory, DirectoryFooter, useCommunityDirectory } from "./CommunityDirectory";
 import { CommunityMembership } from "./CommunityMembership";
+import { CommunityJoinGate } from "./CommunityJoinGate";
 import { useCommunityFeed } from "./useCommunityFeed";
 import { useCommunityMembership } from "./useCommunityMembership";
 import "./index.css";
@@ -32,19 +33,26 @@ function routeId(value: string | undefined) {
 
 export default function FeedPage() {
   const { params } = useRouter();
-  const { user, token } = useAuthStore();
+  const { user, token, loading: restoringSession } = useAuthStore();
   const directory = useCommunityDirectory();
   const feed = useCommunityFeed(routeId(params.communityId), routeId(params.sectionId));
   const { community, sectionId, selection } = feed;
   const initialized = useRef(false);
   const [returnCount, setReturnCount] = useState(0);
   const [visible, setVisible] = useState(true);
-  const { className: liveThemeClass, ...liveThemeAppearance } = themeAppearance(useLiveTheme(community?.id, returnCount));
   const membership = useCommunityMembership(community, user, token, returnCount, (id, submittedToken) => {
     if (selection.current.communityId === id && useAuthStore.getState().token === submittedToken) {
       void feed.loadCommunity(id, selection.current.sectionId, true);
     }
   });
+  const canRead = Boolean(community?.canReadContent && membership.viewer?.membership?.status === "APPROVED");
+  const approved = membership.viewer?.membership?.status === "APPROVED";
+  useEffect(() => {
+    if (community && approved && !community.canReadContent) {
+      void feed.loadCommunity(community.id, selection.current.sectionId, true);
+    }
+  }, [community?.id, approved, community?.canReadContent]);
+  const { className: liveThemeClass, ...liveThemeAppearance } = useThemeAppearance(useLiveTheme(canRead ? community?.id : undefined, returnCount));
   const firstCommunity = directory.result?.items[0];
   const currentSection = community?.sections.find(({ id }) => id === sectionId);
   const posting = communityPosting(user, community, membership.viewer);
@@ -80,7 +88,7 @@ export default function FeedPage() {
   };
 
   const openPublish = () => {
-    if (!community || feed.sectionUnavailable) return;
+    if (!community || !canRead || feed.sectionUnavailable) return;
     const target = currentSection ?? community.sections[0];
     if (!target) return;
     if (!user) {
@@ -131,7 +139,7 @@ export default function FeedPage() {
   return (
     <PageFrame className="feed-page-frame">
       <div className="feed-shell">
-        <AppHeader onPublish={openPublish} active={visible} />
+        <AppHeader onPublish={canRead ? openPublish : undefined} active={visible} />
         <div className="feed-layout">
           <aside className="feed-sidebar">
             {user ? (
@@ -194,9 +202,18 @@ export default function FeedPage() {
                   }}
                 />
               </div>
-            ) : feed.loading || (!community && !directory.result && !directory.error) ? (
+            ) : restoringSession || feed.loading || (!community && !directory.result && !directory.error) ||
+              (community && user && !membership.viewer && !membership.error) ? (
               <div className="feed-content feed-content--state">
                 <PageState kind="loading" message="正在加载社区" />
+              </div>
+            ) : community && !canRead ? (
+              <div className="feed-content">
+                {membership.viewer?.membership?.status === "APPROVED"
+                  ? feed.error ? <PageState kind="error" title="社区内容暂时没有加载出来" message={feed.error.message}
+                    retry={() => void feed.loadCommunity(community.id, sectionId, true)} />
+                    : <PageState kind="loading" message="正在加载社区" />
+                  : <CommunityJoinGate key={community.id} community={community} signedIn={Boolean(user)} membership={membership} />}
               </div>
             ) : community ? (
               <div className="feed-content">
@@ -226,7 +243,6 @@ export default function FeedPage() {
                         </div>
                         <div className="community-policy">
                           <span>{community.joinApprovalRequired ? "加入需审核" : "可直接加入"}</span>
-                          <span>{community.memberPostingOnly ? "仅成员可发帖" : "登录后可发帖"}</span>
                         </div>
                       </div>
                     </div>

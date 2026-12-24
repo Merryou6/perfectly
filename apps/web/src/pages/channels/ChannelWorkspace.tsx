@@ -321,7 +321,6 @@ function ChannelModal({ modal, dismiss, save }: {
 }) {
   const channel = modal.mode === "edit" ? modal.channel : undefined;
   const group = modal.mode === "group" ? modal.group : undefined;
-  const [access, setAccess] = useState(channel?.memberOnly === false ? "public" : "members");
   const [status, setStatus] = useState(channel?.status ?? "OPEN");
   const heading = modal.mode === "group" ? group ? "编辑分组" : "新建分组" : channel ? "编辑频道" : "创建频道";
   const buttonLabel = modal.mode === "group" ? group ? "保存分组" : "创建分组" : channel ? "保存频道" : "创建频道";
@@ -345,7 +344,7 @@ function ChannelModal({ modal, dismiss, save }: {
       void write.run(async () => {
         if (!name) throw new Error(modal.mode === "group" ? "请填写分组名称" : "请填写频道名称");
         if (channel?.status === "OPEN" && status === "CLOSED" && !window.confirm("关闭后将结束实时连接，保留历史消息。确定关闭频道？")) return false;
-        await save({ name, description, status, memberOnly: access !== "public",
+        await save({ name, description, status, memberOnly: true,
           type: fields.get("type") === "VOICE" ? "VOICE" : "TEXT" });
       });
     }}>
@@ -366,11 +365,6 @@ function ChannelModal({ modal, dismiss, save }: {
         </label>
         {modal.mode !== "group" ? <>
           <label className="management-field">频道简介<textarea className="text-input" name="description" rows={2} maxLength={255} defaultValue={channel?.description} /></label>
-          <label className="management-field">谁可以进入
-            <DropdownSelect label="谁可以进入" value={access} disabled={write.pending}
-              options={[{ value: "members", label: "社区成员" }, { value: "public", label: "已登录用户" }]}
-              onChange={setAccess} />
-          </label>
           {channel ? <label className="management-field">频道状态
             <DropdownSelect label="频道状态" value={status} disabled={write.pending}
               options={[{ value: "OPEN", label: "开放" }, { value: "CLOSED", label: "关闭" }]}

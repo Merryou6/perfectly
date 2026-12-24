@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { publicAuthorPosts } from "../posts/public-author-posts";
+import type { AuthUser } from "../auth/current-user.decorator";
+import { PermissionService } from "../../common/permissions/permission.service";
 
 export const profileImageLimit = 5 * 1024 ** 2;
 type ProfileUpload = { buffer: Buffer; size: number };
@@ -24,14 +26,18 @@ const profileImagePath = (id: string) => "/api/v1/users/profile-images/" + id;
 
 @Injectable()
 export class MemberProfileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionService) {}
 
-  async get(userId: number): Promise<PublicMemberProfile> {
-    const { birthDate, ...profile } = await this.getOwn(userId);
+  async get(userId: number, viewer?: AuthUser): Promise<PublicMemberProfile> {
+    const { birthDate, ...profile } = await this.read(userId, viewer);
     return profile;
   }
 
   async getOwn(userId: number): Promise<OwnMemberProfile> {
+    return this.read(userId, { sub: userId });
+  }
+
+  private async read(userId: number, viewer?: Pick<AuthUser, "sub">): Promise<OwnMemberProfile> {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, status: "ACTIVE" },
       select: { id: true, username: true, displayName: true, avatarUrl: true, coverUrl: true, bio: true,
@@ -39,7 +45,8 @@ export class MemberProfileService {
     });
     if (!user) throw new NotFoundException("个人主页不存在或不可用");
     const pinned = user.pinnedPostId === null ? null : await this.prisma.post.findFirst({
-      where: { ...publicAuthorPosts(userId), id: user.pinnedPostId }, select: { id: true },
+      where: { ...publicAuthorPosts(userId), id: user.pinnedPostId,
+        community: this.permissions.contentScope(viewer) }, select: { id: true },
     });
     const birthDate = user.birthDate?.toISOString().slice(0, 10) ?? null;
     return { ...user, birthDate, birthday: birthDate?.slice(5) ?? null,
@@ -92,6 +99,7 @@ export class MemberProfileService {
       }
       await tx.user.update({ where: { id: userId }, data: { pinnedPostId: postId } });
     });
-    return this.get(userId);
+    const { birthDate, ...profile } = await this.getOwn(userId);
+    return profile;
   }
 }

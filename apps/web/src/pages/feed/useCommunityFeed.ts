@@ -18,7 +18,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
   const [storedCardPage, setCardPage] = useState<PublishedCommunityPage | null>(null);
   const token = useAuthStore((state) => state.token);
   const [cardToken, setCardToken] = useState(token);
-  const cardPage = __MOCK_MODE__ || token === cardToken ? storedCardPage : null;
+  const cardPage = token === cardToken ? storedCardPage : null;
   const [posts, setPosts] = useState<Post[]>([]);
   const [postTotal, setPostTotal] = useState(0);
   const [hasMorePosts, setHasMorePosts] = useState(false);
@@ -113,6 +113,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
 
   const loadCommunity = async (id: number, targetSection: number | null, refresh = false) => {
     const request = ++communityRequest.current;
+    const requestToken = useAuthStore.getState().token;
     const previousPostRequest = postRequest.current;
     selection.current = { communityId: id, sectionId: targetSection };
     setSelectedId(id);
@@ -127,8 +128,14 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
     }
     try {
       const detail = await communitiesApi.get(id);
-      if (request !== communityRequest.current) return;
+      if (request !== communityRequest.current || requestToken !== useAuthStore.getState().token) return;
       setCommunity(detail);
+      if (!detail.canReadContent) {
+        clearPosts();
+        setCardPage(null);
+        setListLoading(false);
+        return;
+      }
       const latestSection = selection.current.sectionId;
       if (!refresh || previousPostRequest === postRequest.current ||
           (latestSection !== null && !detail.sections.some(({ id }) => id === latestSection))) {
@@ -137,7 +144,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
       const cardViewer = useAuthStore.getState().token;
       void cardsApi.published(id, "home").then(
         (page) => {
-          if (request === communityRequest.current && (__MOCK_MODE__ || cardViewer === useAuthStore.getState().token)) {
+          if (request === communityRequest.current && cardViewer === useAuthStore.getState().token) {
             setCardToken(cardViewer);
             setCardPage(page);
           }
@@ -159,8 +166,8 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
   };
 
   useEffect(() => {
-    if (__MOCK_MODE__ || token === cardToken || !selection.current.communityId) return;
-    void loadCommunity(selection.current.communityId, selection.current.sectionId, true);
+    if (!selection.current.communityId || token === cardToken) return;
+    void loadCommunity(selection.current.communityId, selection.current.sectionId);
   }, [token]);
 
   const selectSection = (id: number | null) => {

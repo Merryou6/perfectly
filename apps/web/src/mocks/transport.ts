@@ -18,12 +18,26 @@ import { customizationRoutes } from "./customization";
 import { eventHookRoutes } from "./event-hooks";
 import { statisticsRoutes } from "./statistics";
 import type { ModerationScenario } from "./moderation-engine";
-import { MockError } from "./router";
+import { isPublicPost, MockError, requireCommunityContent, sessionAccount, type MockContext } from "./router";
 import { wait } from "./wait";
 
 const routes = [...authRoutes, ...memberProfileRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
   ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes,
   ...channelRoutes, ...customizationRoutes, ...eventHookRoutes, ...statisticsRoutes];
+
+const communityReads = /^\/communities\/(\d+)\/(?:announcements|sections|members|files|channels|channel-directory|leaderboards|profile-card\/\d+|pages\/[\w-]+(?:\/card-data\/[\w-]+)?)$/;
+const postContent = /^\/posts\/(\d+)\/(?:interaction|comments|poll|score|qa|prediction|lottery)(?:\/.*)?$/;
+
+function checkCommunityContent(path: string, context: MockContext) {
+  const community = context.request.method === "GET" ? communityReads.exec(path) : null;
+  if (community) requireCommunityContent(context, Number(community[1]));
+  const post = postContent.exec(path);
+  if (post) {
+    if (context.request.method !== "GET") sessionAccount(context);
+    const resource = context.state.posts.find((item) => item.id === Number(post[1]) && isPublicPost(context.state, item));
+    if (resource) requireCommunityContent(context, resource.community.id);
+  }
+}
 
 export interface MockScenario {
   method: TransportRequest["method"];
@@ -82,18 +96,21 @@ export function createMockTransport({
     if (scenario?.failure === "network") throw new Error("网络请求失败，请稍后重试");
     if (scenario?.failure === "timeout") throw new Error("请求超时，请稍后重试");
 
-    const errorResponse = (status: number, message: string): TransportResponse => ({
+    const errorResponse = (status: number, message: string, communityId?: number): TransportResponse => ({
       statusCode: status,
-      data: { code: status, message, data: null, requestId: id },
+      data: { code: status, message, data: null, requestId: id,
+        ...(communityId !== undefined && { communityAccessRequired: { communityId } }) },
     });
     if (scenario?.failure) return errorResponse(scenario.failure.status, scenario.failure.message);
 
     try {
       const [, pattern, handler] = route;
       let mutatedRead = false;
-      const result = handler({ state, request, query, params: pattern.exec(pathname)!, media,
+      const context: MockContext = { state, request, query, params: pattern.exec(pathname)!, media,
         mediaScenario: scenario?.media, moderationScenario: scenario?.moderation,
-        invalidCardGeneration: scenario?.invalidCardGeneration, persistRead: () => { mutatedRead = true; } });
+        invalidCardGeneration: scenario?.invalidCardGeneration, persistRead: () => { mutatedRead = true; } };
+      checkCommunityContent(pathname, context);
+      const result = handler(context);
       const data = result instanceof Promise ? await result : result;
       signal.throwIfAborted();
       if (request.method !== "GET" || mutatedRead) onWrite(state);
@@ -111,7 +128,7 @@ export function createMockTransport({
     } catch (error) {
       if (!(error instanceof MockError)) throw error;
       if (error.persist) onWrite(state);
-      return errorResponse(error.status, error.message);
+      return errorResponse(error.status, error.message, error.communityId);
     }
   };
 

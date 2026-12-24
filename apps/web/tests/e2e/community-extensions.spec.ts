@@ -50,7 +50,6 @@ for (const width of [375, 768, 1440]) {
       const attachments = page.getByRole("region", { name: "帖子附件" });
       await expect(attachments.getByText("route.txt")).toBeVisible();
       const detail = page.url();
-      await page.evaluate(() => sessionStorage.removeItem("perfectly_mock_session"));
       await page.reload();
       const received = page.waitForEvent("download");
       await attachments.getByRole("button", { name: "下载", exact: true }).click();
@@ -58,7 +57,7 @@ for (const width of [375, 768, 1440]) {
       expect(downloaded.suggestedFilename()).toBe("route.txt");
       expect(await readFile((await downloaded.path())!)).toEqual(bytes);
       if (width === 375) {
-        await login(page, "demo");
+        await page.goto("/");
         await page.getByRole("button", { name: "社区云盘", exact: true }).click();
         await page.getByRole("button", { name: "删除 route.txt" }).click();
         await page.getByText("删除", { exact: true }).click();
@@ -108,7 +107,7 @@ for (const width of [375, 768, 1440]) {
 
     test("community profiles show public fields automatically and rankings use defaults", async ({ page }) => {
       const failures = monitor(page);
-      await page.goto("/");
+      await login(page, "demo");
       await page.getByRole("button", { name: "社区排行榜", exact: true }).click();
       const ranking = page.getByRole("table");
       await expect(ranking.getByRole("row").nth(1)).toContainText("莫默");
@@ -117,6 +116,8 @@ for (const width of [375, 768, 1440]) {
       await expect(page.getByText("管理员备注", { exact: true })).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       if (width === 375) {
+        await page.goto("/");
+        await page.getByRole("button", { name: "退出登录", exact: true }).click();
         await login(page, "momo");
         await page.getByRole("button", { name: "社区管理", exact: true }).click();
         await openAdminPage(page, "成员资料卡");

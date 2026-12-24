@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { randomUUID } from "node:crypto";
+import { CommunityAccessRequired } from "./permissions/community-access-required";
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -42,6 +43,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       message,
       data: null,
       requestId,
+      ...(exception instanceof CommunityAccessRequired && { communityAccessRequired: { communityId: exception.communityId } }),
     });
   }
 }

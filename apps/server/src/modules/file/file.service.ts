@@ -117,7 +117,7 @@ export class FileService {
     const community = await this.prisma.community.findUnique({ where: { id: communityId } });
     if (!community) throw new NotFoundException("社区不存在");
     if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可上传文件");
-    if (shared) await this.permissions.assertCanAccessSharedFiles(user, communityId);
+    await this.permissions.assertCanReadCommunity(user, communityId);
     const name = normalizeUploadName(upload.originalname);
     if (!name || name.length > 255) throw new BadRequestException("文件名长度不合法");
     const extension = extname(name).toLowerCase();
@@ -405,7 +405,9 @@ export class FileService {
     return ids.map((id) => map.get(id)!);
   }
 
-  async list(communityId: number, query: PaginationQueryDto) {
+  async list(communityId: number, query: PaginationQueryDto, user?: AuthUser, manage = false) {
+    if (manage && user) await this.permissions.assertCanManageCommunity(user, communityId);
+    else await this.permissions.assertCanReadCommunity(user, communityId);
     const { page, pageSize, skip } = pagination(query);
     const where = { communityId, shared: true, status: "READY" as const, reviewStatus: "PUBLISHED" as const };
     const [items, total] = await this.prisma.$transaction([
@@ -460,7 +462,8 @@ export class FileService {
       if (error instanceof NotFoundException || error instanceof ForbiddenException) return null;
       throw error;
     });
-    if (!file) return this.publicContent(id);
+    if (!file) return this.publicContent(id, undefined, user);
+    await this.permissions.assertCanReadCommunity(user, file.communityId);
     if (file.status !== "READY" || file.reviewStatus !== "PUBLISHED") throw new NotFoundException("文件不可用");
     return { file, path: this.storagePath(file) };
   }
@@ -468,7 +471,9 @@ export class FileService {
   private async authorizedFile(user: AuthUser, id: string) {
     const file = await this.prisma.driveFile.findUnique({ where: { id } });
     if (!file || file.status === "DELETED") throw new NotFoundException("文件不存在");
-    if (file.uploaderId === user.sub || await this.permissions.canManageCommunity(user, file.communityId)) return file;
+    if (await this.permissions.canManageCommunity(user, file.communityId)) return file;
+    await this.permissions.assertCanReadCommunity(user, file.communityId);
+    if (file.uploaderId === user.sub) return file;
     if (!file.shared || file.reviewStatus !== "PUBLISHED") throw new NotFoundException("文件不存在");
     await this.permissions.assertCanAccessSharedFiles(user, file.communityId);
     return file;
@@ -482,29 +487,48 @@ export class FileService {
     return { file, path: this.storagePath(file) };
   }
 
-  async publicContent(id: string, ticket?: string) {
-    let file = await this.prisma.driveFile.findFirst({
-      where: { id, status: "READY", reviewStatus: "PUBLISHED", OR: visibleFile },
-    });
-    if (!file && ticket) {
-      const claims = await this.jwt.verifyAsync<{ fileId: string; sessionId: string }>(ticket, { audience: "file-preview" })
+  async contentAccess(user: AuthUser, id: string, manage = false) {
+    if (manage) {
+      const file = await this.prisma.driveFile.findFirst({ where: { id, shared: true, status: "READY", reviewStatus: "PUBLISHED" } });
+      if (!file) throw new NotFoundException("文件不存在或不可访问");
+      await this.permissions.assertCanManageCommunity(user, file.communityId);
+      return { url: this.preview(file, user).url };
+    }
+    await this.publicContent(id, undefined, user);
+    const ticket = this.jwt.sign({ fileId: id, sessionId: user.sessionId }, { audience: "community-file", expiresIn: "2h" });
+    return { url: `${FILE_ROUTE}/${id}/content?ticket=${ticket}` };
+  }
+
+  async publicContent(id: string, ticket?: string, user?: AuthUser) {
+    if (ticket) {
+      const claims = await this.jwt.verifyAsync<{ fileId: string; sessionId: string; aud: string }>(ticket,
+        { audience: ["file-preview", "community-file"] })
         .catch(() => null);
       if (claims?.fileId === id) {
         const session = await this.prisma.authSession.findFirst({
           where: { id: claims.sessionId, revokedAt: null, expiresAt: { gt: new Date() }, user: { status: "ACTIVE" } },
           include: { user: { select: { role: true, username: true } } },
         });
-        const candidate = await this.prisma.driveFile.findFirst({ where: { id, status: "READY" } });
-        if (session && candidate && await this.permissions.canManageCommunity({
-          sub: session.userId, sessionId: session.id, ...session.user,
-        }, candidate.communityId)) file = candidate;
+        if (session) {
+          user = { sub: session.userId, sessionId: session.id, ...session.user };
+          if (claims.aud === "file-preview") {
+            const file = await this.prisma.driveFile.findFirst({ where: { id, status: "READY" } });
+            if (file && await this.permissions.canManageCommunity(user, file.communityId)) return { file, path: this.storagePath(file) };
+            throw new NotFoundException("文件不存在或不可访问");
+          }
+        }
       }
     }
-    if (!file) throw new NotFoundException("文件不存在或不可公开访问");
+    const file = await this.prisma.driveFile.findFirst({
+      where: { id, status: "READY", reviewStatus: "PUBLISHED",
+        community: this.permissions.contentScope(user), OR: user ? [...visibleFile, { uploaderId: user.sub }] : visibleFile },
+    });
+    if (!file) throw new NotFoundException("文件不存在或不可访问");
     return { file, path: this.storagePath(file) };
   }
 
-  async reusableDoodles(communityId: number, query: PaginationQueryDto) {
+  async reusableDoodles(communityId: number, query: PaginationQueryDto, user?: AuthUser) {
+    await this.permissions.assertCanReadCommunity(user, communityId);
     const { page, pageSize, skip } = pagination(query);
     const where: Prisma.DriveFileWhereInput = {
       communityId, status: "READY", reviewStatus: "PUBLISHED", doodle: true, reusable: true, OR: visibleFile,
@@ -517,7 +541,7 @@ export class FileService {
   }
 
   async duplicateDoodle(user: AuthUser, id: string) {
-    const { file, path } = await this.publicContent(id);
+    const { file, path } = await this.publicContent(id, undefined, user);
     if (!file.doodle || !file.reusable) throw new ForbiddenException("该涂鸦未开放复用");
     const community = await this.prisma.community.findFirst({ where: { id: file.communityId, status: "NORMAL" } });
     if (!community) throw new ForbiddenException("社区当前不可上传文件");

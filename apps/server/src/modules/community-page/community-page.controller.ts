@@ -1,3 +1,4 @@
+import { RequireCommunityContent } from "../../common/permissions/community-content.guard";
 import {
   Body,
   Controller,
@@ -31,6 +32,7 @@ export class CommunityPageController {
   constructor(private readonly pages: CommunityPageService, private readonly auth: JwtAuthGuard) {}
 
   @Get()
+  @RequireCommunityContent()
   async getPublished(
     @Param("communityId", ParseIntPipe) communityId: number,
     @Param("pageKey") pageKey: string,
@@ -46,12 +48,14 @@ export class CommunityPageController {
   }
 
   @Get("cards/:cardId/data")
+  @RequireCommunityContent()
   async cardData(@Param("communityId", ParseIntPipe) communityId: number, @Param("pageKey") pageKey: string, @Param("cardId") cardId: string,
     @Query() query: PaginationQueryDto, @Headers("authorization") auth?: string) {
     return this.pages.readCard(communityId, pageKey, cardId, await this.viewer(auth), query.page ?? 1, false);
   }
 
   @Post("cards/:cardId/action")
+  @RequireCommunityContent()
   async action(@Param("communityId", ParseIntPipe) communityId: number, @Param("pageKey") pageKey: string, @Param("cardId") cardId: string,
     @Headers("authorization") auth?: string) {
     return this.pages.readCard(communityId, pageKey, cardId, await this.viewer(auth), 1, true);

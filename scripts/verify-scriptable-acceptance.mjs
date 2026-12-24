@@ -299,7 +299,7 @@ await check("S-POST-03..09", "帖子编辑/删除/权限/标签/我的帖子/检
   await request(`posts/${approvedPost.id}`, { token: userB.token, method: "PATCH", data: { body: "已删除不能改" }, status: 404 });
 });
 
-await check("S-CMT-01..06", "评论边界、纯附件、跨社区附件、回复编辑删除、评分", async () => {
+await check("S-CMT-01..06", "评论边界、纯附件、跨社区附件、回复编辑删除、整帖评分接口下线", async () => {
   // Fresh post for comments.
   const community2 = await request("communities", {
     token: adminLogin.token,
@@ -354,29 +354,14 @@ await check("S-CMT-01..06", "评论边界、纯附件、跨社区附件、回复
   await request(`comments/${adminTarget.id}`, { token: momoLogin.token, method: "DELETE" });
   const commentsAfterAdminDelete = await request(`posts/${post.id}/comments`);
   assert(!commentsAfterAdminDelete.items.some((item) => item.id === adminTarget.id));
-  const guestState = await request(`posts/${post.id}/interaction`);
-  assert.equal(guestState.comments.create.allowed, false);
-
-  // Rating: bounds, overwrite, disabled rating.
-  for (const score of [0, 6, 1.5]) {
-    await request(`posts/${post.id}/rating`, { token: userA.token, data: { score }, status: 400 });
-  }
-  const first = await request(`posts/${post.id}/rating`, { token: userA.token, data: { score: 3 } });
-  assert.equal(first.score, 3);
-  assert.equal(first.count, 1);
-  assert.equal(first.average, 3);
-  const second = await request(`posts/${post.id}/rating`, { token: userA.token, data: { score: 5 } });
-  assert.equal(second.count, 1);
-  assert.equal(second.average, 5);
-  const myRating = await request(`posts/${post.id}/rating/me`, { token: userA.token });
-  assert.equal(myRating.score, 5);
-  assert.equal(myRating.count, 1);
-  await request(`posts/${post.id}/rating`, { data: { score: 4 }, status: 401 });
+  const state = await request(`posts/${post.id}/interaction`, { token: userA.token });
+  assert.equal(state.comments.create.allowed, true);
+  assert.equal("rating" in state, false);
+  await request(`posts/${post.id}/rating`, { token: userA.token, data: { score: 4 }, status: 404 });
+  await request(`posts/${post.id}/rating/me`, { token: userA.token, status: 404 });
 
   const noComments = await request("posts", { token: userA.token, data: { communityId: community2.id, sectionId: section2.id, body: "关闭评论", commentsEnabled: false } });
   await request(`posts/${noComments.id}/comments`, { token: userA.token, data: { body: "不能评论" }, status: 403 });
-  const noRating = await request("posts", { token: userA.token, data: { communityId: community2.id, sectionId: section2.id, body: "关闭评分", ratingEnabled: false } });
-  await request(`posts/${noRating.id}/rating`, { token: userA.token, data: { score: 4 }, status: 403 });
 });
 
 // ---------------------------------------------------------------------------

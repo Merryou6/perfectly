@@ -28,10 +28,6 @@ export class UpdatePostDto {
   @IsBoolean()
   commentsEnabled?: boolean;
 
-  @IsOptional()
-  @IsBoolean()
-  ratingEnabled?: boolean;
-
   @Allow()
   special?: unknown;
 }

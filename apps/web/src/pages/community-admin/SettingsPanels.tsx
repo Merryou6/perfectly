@@ -31,10 +31,8 @@ export function CommunitySettingsForm({ initial, label = "保存社区资料", s
     <div className="management-checks management-wide">
       <label><input type="checkbox" checked={form.joinApprovalRequired}
         onChange={(event) => setForm({ ...form, joinApprovalRequired: event.target.checked })} />加入需审核</label>
-      <label><input type="checkbox" checked={form.memberPostingOnly}
-        onChange={(event) => setForm({ ...form, memberPostingOnly: event.target.checked })} />仅成员可发帖</label>
     </div>
-    {onDirty && <p className="admin-hint">{form.joinApprovalRequired ? "加入需管理员批准" : "用户可以直接加入"}，{form.memberPostingOnly ? "仅成员可发帖" : "登录后即可发帖"}。访客仍可阅读公开内容。</p>}
+    {onDirty && <p className="admin-hint">{form.joinApprovalRequired ? "加入需管理员批准" : "用户可以直接加入"}。社区内容仅向已加入的成员开放。</p>}
   </AdminForm>;
 }
 

@@ -35,6 +35,10 @@ export class JwtAuthGuard implements CanActivate {
     return true;
   }
 
+  optional(authorization?: string) {
+    return authorization?.startsWith("Bearer ") ? this.authenticate(authorization.slice(7)) : undefined;
+  }
+
   async authenticate(token: string): Promise<AuthUser> {
     let payload: TokenPayload;
     try {

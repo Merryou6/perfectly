@@ -1,3 +1,4 @@
+import { RequireCommunityContent } from "../../common/permissions/community-content.guard";
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, UseGuards } from "@nestjs/common";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -9,8 +10,15 @@ export class CustomizationController {
   constructor(private readonly service: CustomizationService) {}
 
   @Get("theme")
+  @RequireCommunityContent()
   theme(@Param("communityId", ParseIntPipe) communityId: number) {
     return this.service.theme(communityId);
+  }
+
+  @Get("manage/theme")
+  @UseGuards(JwtAuthGuard)
+  managedTheme(@Param("communityId", ParseIntPipe) communityId: number, @CurrentUser() user: AuthUser) {
+    return this.service.theme(communityId, user);
   }
 
   @Post("theme/preview")
@@ -50,6 +58,7 @@ export class CustomizationController {
   }
 
   @Get("profiles/:userId")
+  @RequireCommunityContent()
   profile(@Param("communityId", ParseIntPipe) communityId: number, @Param("userId", ParseIntPipe) userId: number) {
     return this.service.profile(communityId, userId);
   }
@@ -76,12 +85,14 @@ export class CustomizationController {
   }
 
   @Get("leaderboards")
+  @RequireCommunityContent()
   boards(@Param("communityId", ParseIntPipe) communityId: number) {
     return this.service.boards(communityId);
   }
 
   @Get("leaderboards/member")
   @UseGuards(JwtAuthGuard)
+  @RequireCommunityContent()
   memberBoards(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number) {
     return this.service.boards(communityId, user);
   }
@@ -93,12 +104,14 @@ export class CustomizationController {
   }
 
   @Get("leaderboards/:id")
+  @RequireCommunityContent()
   board(@Param("communityId", ParseIntPipe) communityId: number, @Param("id", ParseIntPipe) id: number) {
     return this.service.leaderboard(communityId, id);
   }
 
   @Get("leaderboards/:id/member")
   @UseGuards(JwtAuthGuard)
+  @RequireCommunityContent()
   memberBoard(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("id", ParseIntPipe) id: number) {
     return this.service.leaderboard(communityId, id, user);
   }

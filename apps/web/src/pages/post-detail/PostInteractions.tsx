@@ -12,7 +12,6 @@ import { interactionsApi } from "@/services/api";
 import { confirmAction, openLogin } from "@/services/navigation";
 import { CommentEditor, type CommentTarget } from "./CommentEditor";
 import { CommentList } from "./CommentList";
-import { PostRating } from "./PostRating";
 import "./interactions.css";
 
 export function PostInteractions({ post, showComments = false }: { post: Post; showComments?: boolean }) {
@@ -48,7 +47,6 @@ export function PostInteractions({ post, showComments = false }: { post: Post; s
       {!__MOCK_MODE__ && isSpecialType(post.postType) ? <LiveSpecialPanel key={acceptedRevision} postId={post.id}
         attachedComment={commentContext} onAttachedComment={setAttachedComment}
         onComment={() => setSpecialRevision((current) => current + 1)} /> : null}
-      {state.rating ? <PostRating postId={post.id} initial={state.rating} /> : null}
       <PostComments post={post} initial={state} attachedComment={attachedComment} specialRevision={specialRevision} onAccepted={() => reloadAccepted((current) => current + 1)} />
     </div>
   );

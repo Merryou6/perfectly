@@ -37,6 +37,7 @@ export interface ApiEnvelope<T> {
   message: string;
   data: T;
   requestId?: string;
+  communityAccessRequired?: { communityId: number };
 }
 
 export interface PageResult<T> {
@@ -154,6 +155,7 @@ export interface CommunitySummary {
 
 export interface CommunityDetail extends CommunitySummary {
   sections: SectionSummary[];
+  canReadContent?: boolean;
 }
 
 export interface ViewerMembership {
@@ -204,24 +206,6 @@ export interface PostSectionRef {
 
 export interface PostInteractionSummary {
   commentCount?: number;
-  rating?: RatingSummary;
-}
-
-export interface RatingSummary {
-  count: number;
-  average: number | null;
-}
-
-export interface PostRatingState extends RatingSummary {
-  minScore: number;
-  maxScore: number;
-  allowUpdate: boolean;
-  myScore: number | null;
-  submit: InteractionPermission;
-}
-
-export interface SubmitPostRatingInput {
-  score: number;
 }
 
 export interface InteractionPermission {
@@ -233,7 +217,6 @@ export interface InteractionPermission {
 export interface PostInteractionState {
   commentCount: number;
   comments: { maxBodyLength: number; create: InteractionPermission };
-  rating: PostRatingState | null;
 }
 
 export type CommentStatus = "PUBLISHED" | "PENDING" | "HIDDEN" | "DELETED" | "REJECTED";

@@ -7,7 +7,7 @@ import type { MediaScenario } from "./files";
 import type { ModerationScenario } from "./moderation-engine";
 
 export class MockError extends Error {
-  constructor(readonly status: number, message: string, readonly persist = false) { super(message); }
+  constructor(readonly status: number, message: string, readonly persist = false, readonly communityId?: number) { super(message); }
 }
 
 export interface MockContext {
@@ -61,6 +61,17 @@ export function membershipOf(state: MockState, communityId: number, userId: numb
   return state.viewers[viewerKey(communityId, userId)]?.membership;
 }
 
+export function canReadCommunity(state: MockState, communityId: number, user: User | null) {
+  return user !== null && membershipOf(state, communityId, user.id)?.status === "APPROVED";
+}
+
+export function requireCommunityContent(context: MockContext, communityId: number) {
+  const user = context.request.headers.Authorization ? sessionAccount(context).account.user : null;
+  if (!canReadCommunity(context.state, communityId, user)) {
+    throw new MockError(403, "加入社区后才能查看社区内容", false, communityId);
+  }
+}
+
 export function activeSectionOf(state: MockState, communityId: number, sectionId: number) {
   return state.communities.find(({ id, status }) => id === communityId && status === "NORMAL")
     ?.sections.find(({ id }) => id === sectionId);
@@ -92,9 +103,7 @@ export function canManage(state: MockState, communityId: number, user: User) {
 }
 
 export function canEnterChannel(state: MockState, channel: Channel, user: User) {
-  const member = membershipOf(state, channel.communityId, user.id);
-  return canManage(state, channel.communityId, user) ||
-    (member?.exitReason !== "REMOVED" && (!channel.memberOnly || member?.status === "APPROVED"));
+  return canReadCommunity(state, channel.communityId, user);
 }
 
 export function positiveInt(value: unknown) {

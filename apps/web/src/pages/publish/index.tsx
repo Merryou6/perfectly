@@ -457,7 +457,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                     <section className="publish-rules publish-side-card" aria-label="发帖规则">
                       <strong className="publish-side-card__title">发帖规则</strong>
                       <ul>
-                        <li>{community.memberPostingOnly ? "仅社区成员可发帖。" : "登录后可发帖。"}</li>
+                        <li>仅社区成员可发帖。</li>
                         {activeSection?.postingRules?.guidelines.map((rule) => <li key={rule}>{rule}</li>)}
                         <li>标题必填，正文和附件至少填写一项。</li>
                         {!isEditing && !available.length ? <li>此分区当前没有可发布的帖子类型。</li> : null}

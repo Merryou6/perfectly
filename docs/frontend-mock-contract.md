@@ -168,7 +168,7 @@ FE-03 扩展（仅模拟，后端待实现）。`membership.status` 为 `LEFT` �
 
 公开帖子列表。`communityId`、`sectionId` 可选。
 
-FE-03 扩展（仅模拟，后端待实现）。公开列表只返回正常社区、启用分区的已发布帖子。按已停用或不存在的社区、分区筛选时返回 `404`。可选 `interactionSummary` 预留 `commentCount` 与 `rating: { count, average }`，缺少摘要或单项字段时省略对应信息，实际统计由 FE-06 接入。
+FE-03 扩展（仅模拟，后端待实现）。公开列表只返回正常社区、启用分区的已发布帖子。按已停用或不存在的社区、分区筛选时返回 `404`。可选 `interactionSummary` 提供评论数 `commentCount`，缺少摘要或评论数时省略对应信息。
 
 FE-05 检索设计（仅模拟，后端待实现）。`keyword` 去首尾空白后按标题或正文做不区分大小写的子串匹配，最长 100 字符。`tagIds` 通过重复键传入，例如 `tagIds=1&tagIds=2`，去重后要求帖子包含所有所选标签。使用标签或分区时，检索页先选择所属社区。标签参数需要指定社区，且只能使用该社区的启用标签。
 
@@ -222,16 +222,15 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 
 公开读取启用社区的可选标签和每帖上限。响应为 `PostTagOptions`，包含 `items` 和 `maxTagsPerPost`。模拟上限为 5，新关联必须引用本社区的启用标签。标签创建、停用和其他管理操作属于 FE-07。
 
-## 评论与普通评分（FE-06，仅模拟，后端待实现）
+## 评论与回复（FE-06 模拟契约）
 
 新增操作使用同一响应结构。公开读取允许访客，提供有效令牌后返回本人分值和操作权限。未登录的写操作返回 `401`，无权写入返回 `403`。不可见帖子、停用社区或不存在的内容返回 `404`。历史归档帖可读，帖子锁定或分区归档时停止新增互动和作者修改。所有写接口只接受下文列出的字段。
 
-- `GET /posts/:id/interaction` 返回 `PostInteractionState`。其中 `comments.create` 给出是否可评论及原因，`maxBodyLength` 给出正文上限。公开的 `commentCount` 包含已发布根评论和二级回复。普通评分已启用时返回规则、汇总、`myScore` 和 `submit` 权限，否则 `rating` 为 `null`。权限中的 `signInRequired` 指示页面是否提供登录入口。帖子列表与详情的可选 `interactionSummary` 仅包含公开统计。
+- `GET /posts/:id/interaction` 返回 `PostInteractionState`。其中 `comments.create` 给出是否可评论及原因，`maxBodyLength` 给出正文上限。公开的 `commentCount` 包含已发布根评论和二级回复。权限中的 `signInRequired` 指示页面是否提供登录入口。
 - `GET /posts/:id/comments?page=1&pageSize=20` 返回 `PageResult<Comment>`，省略 `parentId` 读取根评论，指定同帖一级评论 ID 则读取其回复。两层均按 UTC 创建时间和 ID 倒序排列。返回作者、正文、有序附件、创建和更新时间、状态、当前查看者可见的回复数及操作权限。待审内容仅作者可读，隐藏内容不公开。已删除根评论在仍有可见回复时返回占位，作者、正文和附件清空，可以继续读取已有回复。不可见的根评论不能作为回复列表入口。
 - `POST /posts/:id/comments` 接收 `CreateCommentInput`。根评论传 `parentId: null`，回复传同帖已发布根评论 ID。跨帖、已删除、未发布或二级评论不能作为父级，返回 `404` 或 `409`。关闭评论、禁言和当前社区参与条件由接口检查。模拟中默认允许登录用户评论，限制帖可配置仅成员、关闭评论或提交后待审。
 - `PATCH /comments/:id` 按 `UpdateCommentInput` 整体替换正文与附件，保留父级，只允许作者且当前状态允许修改。正文为纯文本或 `null`，按 Unicode 字符数校验。模拟上限为 2000，去除首尾空白，统一换行。正文与附件不可全空。附件沿用 `{ fileId, altText? }`，数组顺序即展示顺序，文件 ID 不可重复，替代文本最多 255 字符。每个引用均须为本人可引用、同社区、用途为 `COMMENT` 且已就绪的文件。校验全部通过后才更新，解除引用不删除文件实体。
 - `DELETE /comments/:id` 软删除单条评论。作者可在允许互动时删除本人评论。有当前社区管理权限的管理员或平台管理员可以删除违规评论，不能代作者编辑。三种评论写入均返回 `CommentWriteResult`，删除时 `comment` 为 `null`，`commentCount` 为写入后的公开计数。
-- `POST /posts/:id/rating` 接收 `SubmitPostRatingInput`，返回写入后的 `PostRatingState`。评分为规则范围内的整数，范围不合法返回 `400`。按帖子与用户唯一，允许修改时覆盖分值，人数不变。相同分值重提返回当前结果，禁止修改时提交另一分值返回 `409`。无评分时平均值为 `null`，汇总均分保留两位小数。模拟提案采用 1–5 整数，允许修改由配置决定，正式范围和改分策略待产品与接口确认。
 
 ## 社区卡片页面
 
@@ -346,7 +345,7 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 - 投票配置包含 topic、options（2–12 个唯一有效选项）、mode（SINGLE 或 MULTIPLE）、closesAt、allowChange 和 resultsVisibility（ALWAYS、AFTER_PARTICIPATION 或 AFTER_CLOSE）。打分配置包含 topic、targets（1–12 个唯一对象）、minScore、maxScore（0–100 内不同整数端点）、instructions、closesAt 与 allowChange。主题 1–100 字符，条目 1–60 字符，评分说明最多 240 字符。
 - closesAt 可为空，非空使用 ISO 8601 UTC 时间。浏览器按本地时区录入，服务端在提交时判定截止。GET /posts/:id/poll 与 GET /posts/:id/score 分别返回 PollState 或 ScoreState，含服务器时间、是否已截止、参与和附评权限、本人记录，以及对当前会话可见的汇总。投票汇总为有效人数及各选项票数，打分汇总为总参与人数、各对象均值、人数和分布。
 - POST /posts/:id/poll 接收 { optionIds, alsoComment }，同一用户保留一组有效选项。POST /posts/:id/score 接收 { scores: [{ targetId, score }], alsoComment }，可仅提交部分对象，同一用户对同一对象仅一条有效记录。禁止修改的记录遇到不同值返回 409，完全相同的重试读回当前状态且不会再生成评论。
-- 参与要求已登录、帖子公开且未锁定，分区仍可互动。无效条目或分值返回 400，非匹配帖子或不可见内容返回 404，截止返回 409。未选择 alsoComment 时仅写参与结果，选中时用实际生效选项或分值走现有评论权限和审核。拒绝则保留原记录和汇总，返回成功时包含当前状态和可选 CommentWriteResult。列表、普通评分与旧版真实发帖接口保持兼容。
+- 参与要求已登录、帖子公开且未锁定，分区仍可互动。无效条目或分值返回 400，非匹配帖子或不可见内容返回 404，截止返回 409。未选择 alsoComment 时仅写参与结果，选中时用实际生效选项或分值走现有评论权限和审核。拒绝则保留原记录和汇总，返回成功时包含当前状态和可选 CommentWriteResult。
 
 ## FE-16 社区云盘与文件引用（仅模拟，后端待实现）
 

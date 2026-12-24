@@ -1,10 +1,11 @@
-import type { EditMemberProfileInput, OwnMemberProfile, ProfilePinInput, PublicMemberProfile } from "@perfectly/contracts";
+import type { EditMemberProfileInput, OwnMemberProfile, ProfilePinInput, PublicMemberProfile, User } from "@perfectly/contracts";
 import { profileImageLimit, profileImageTypes, profileInputError } from "../utils/member-profile";
 import type { MockAccount, MockState } from "./fixtures";
-import { body, isPublicPost, MockError, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
+import { body, canReadCommunity, isPublicPost, MockError, optionalViewer, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 
-function profileData(state: MockState, { user, profile }: MockAccount): PublicMemberProfile {
-  const pinned = state.posts.find((post) => post.id === profile?.pinnedPostId && post.author.id === user.id && isPublicPost(state, post));
+function profileData(state: MockState, { user, profile }: MockAccount, viewer: User | null = user): PublicMemberProfile {
+  const pinned = state.posts.find((post) => post.id === profile?.pinnedPostId && post.author.id === user.id &&
+    isPublicPost(state, post) && canReadCommunity(state, post.community.id, viewer));
   return { id: user.id, username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl,
     avatarFileId: user.avatarFileId, coverUrl: null, coverFileId: profile?.coverFileId, interests: profile?.interests ?? [],
     bio: profile?.bio ?? null, birthday: profile?.birthDate?.slice(5) ?? null, gender: profile?.gender ?? null, pinnedPostId: pinned?.id ?? null };
@@ -86,11 +87,12 @@ async function saveMemberProfile(context: MockContext) {
 
 export const memberProfileRoutes: MockRoute[] = [
   ["GET", /^\/users\/me\/profile$/, (context) => ownProfileData(context.state, sessionAccount(context).account)],
-  ["GET", /^\/users\/(\d+)\/profile$/, ({ state, params }) => {
+  ["GET", /^\/users\/(\d+)\/profile$/, (context) => {
+    const { state, params } = context;
     const id = positiveInt(params[1]);
     const account = state.accounts.find(({ user }) => user.id === id && user.status === "ACTIVE");
     if (!account) throw new MockError(404, "个人主页不存在或不可用");
-    return profileData(state, account);
+    return profileData(state, account, optionalViewer(context));
   }],
   ["PATCH", /^\/users\/me\/profile$/, saveMemberProfile],
   ["PATCH", /^\/users\/me\/profile\/pin$/, (context) => {

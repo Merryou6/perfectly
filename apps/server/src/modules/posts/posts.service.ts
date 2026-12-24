@@ -21,7 +21,7 @@ const visibleComments: Prisma.CommentWhereInput = {
 
 export const postSelect = {
   id: true, title: true, body: true, postType: true, status: true, createdAt: true, updatedAt: true,
-  commentsEnabled: true, ratingEnabled: true,
+  commentsEnabled: true,
   author: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
   community: { select: { id: true, name: true, slug: true } },
   section: { select: { id: true, name: true } },
@@ -33,13 +33,13 @@ export const postSelect = {
 
 type PostResult = Prisma.PostGetPayload<{ select: typeof postSelect }>;
 
-function serializePost(post: PostResult, rating?: { average: number | null; count: number }) {
+function serializePost(post: PostResult) {
   const { _count, tags, attachments, special, ...data } = post;
   return {
     ...data, body: post.body ?? "", tags: tags.map(({ tag }) => tag),
     attachments: attachments.map(({ file }) => contentAttachmentData(file, post.status)),
     special: post.postType === "QNA" && special ? { ...special, result: null } : special,
-    commentCount: _count.comments, rating: rating ?? { average: null, count: 0 },
+    commentCount: _count.comments,
   };
 }
 
@@ -51,11 +51,13 @@ export class PostsService {
     private readonly hooks: HookService,
   ) {}
 
-  async list(query: ListPostsDto) {
+  async list(query: ListPostsDto, user?: AuthUser) {
+    if (query.communityId !== undefined) await this.permissions.assertCanReadCommunity(user, query.communityId);
     const keyword = query.keyword?.trim();
     const where: Prisma.PostWhereInput = {
       status: "PUBLISHED", communityId: query.communityId, sectionId: query.sectionId,
       ...(query.authorId === undefined ? {} : publicAuthorPosts(query.authorId)),
+      community: { ...this.permissions.contentScope(user), ...(query.authorId !== undefined && { status: "NORMAL" }) },
       createdAt: dateRange(query.from, query.to),
       OR: keyword ? [{ title: { contains: keyword } }, { body: { contains: keyword } }] : undefined,
       AND: [...new Set(query.tags)].map((tagId) => ({ tags: { some: { tagId } } })),
@@ -66,6 +68,7 @@ export class PostsService {
   async listMine(user: AuthUser, query: ListPostsDto) {
     return this.findMany(query, {
       authorId: user.sub, status: { not: "DELETED" },
+      community: this.permissions.contentScope(user),
       communityId: query.communityId, sectionId: query.sectionId,
       createdAt: dateRange(query.from, query.to),
     });
@@ -78,15 +81,10 @@ export class PostsService {
       this.prisma.post.count({ where }),
     ]);
     const scoredPosts = items.filter((post) => post.postType === "RATING" && post.special);
-    const [ratings, scores] = await Promise.all([
-      this.prisma.postRating.groupBy({
-        by: ["postId"], where: { postId: { in: items.map(({ id }) => id) } }, _avg: { score: true }, _count: { _all: true },
-      }),
-      scoredPosts.length ? this.prisma.specialParticipation.findMany({
+    const scores = scoredPosts.length
+      ? await this.prisma.specialParticipation.findMany({
         where: { postId: { in: scoredPosts.map(({ id }) => id) } }, select: { postId: true, value: true },
-      }) : [],
-    ]);
-    const byPost = new Map(ratings.map((item) => [item.postId, { average: item._avg.score, count: item._count._all }]));
+      }) : [];
     const entries = new Map<number, Array<Record<string, number>>>();
     for (const { postId, value } of scores) {
       const records = entries.get(postId) ?? [];
@@ -94,7 +92,7 @@ export class PostsService {
       entries.set(postId, records);
     }
     return { items: items.map((post) => {
-      const response = serializePost(post, byPost.get(post.id));
+      const response = serializePost(post);
       const config = post.postType === "RATING" ? post.special?.config as { options?: Array<{ id: number; label: string }> } | null : null;
       if (!config?.options) return response;
       const records = entries.get(post.id) ?? [];
@@ -112,14 +110,14 @@ export class PostsService {
       select: postSelect,
     });
     if (!post) throw new NotFoundException("帖子不存在或不可见");
+    await this.permissions.assertCanReadCommunity(owner ?? viewer, post.community.id);
     if (!owner) {
       const event = { actor: viewer, post: { id, authorId: post.author.id, postType: post.postType } };
       const denied = await this.hooks.dispatch(post.community.id, "BEFORE_POST_VIEW", event);
       if (denied) throw new ForbiddenException(denied);
       void this.hooks.dispatch(post.community.id, "AFTER_POST_VIEW", event);
     }
-    const rating = await this.prisma.postRating.aggregate({ where: { postId: id }, _avg: { score: true }, _count: { _all: true } });
-    const response = serializePost(post, { average: rating._avg.score, count: rating._count._all });
+    const response = serializePost(post);
     const answer = post.postType === "QNA" ? post.special?.result as { commentId?: number } | null : null;
     if (response.special && answer?.commentId && await this.prisma.comment.count({
       where: { id: answer.commentId, postId: id, parentId: null, status: "PUBLISHED" },
@@ -159,7 +157,7 @@ export class PostsService {
         data: {
           authorId, title, body, postType, communityId: dto.communityId, sectionId: dto.sectionId,
           status: this.moderation.contentStatus(effectiveDecision),
-          commentsEnabled: dto.commentsEnabled ?? undefined, ratingEnabled: dto.ratingEnabled ?? undefined,
+          commentsEnabled: dto.commentsEnabled ?? undefined,
           tags: { create: tagIds.map((tagId) => ({ tagId })) },
           attachments: { create: fileIds.map((fileId, displayOrder) => ({ fileId, displayOrder })) },
           ...(special ? { special: { create: special } } : {}),
@@ -217,7 +215,7 @@ export class PostsService {
       const effectiveDecision = decision && this.moderation.forSection(decision, rules?.reviewRequired === true);
       const changed = await tx.post.updateMany({
         where: { id, updatedAt: post.updatedAt, status: post.status },
-        data: { title, body, commentsEnabled: dto.commentsEnabled ?? undefined, ratingEnabled: dto.ratingEnabled ?? undefined,
+        data: { title, body, commentsEnabled: dto.commentsEnabled ?? undefined,
           status: effectiveDecision && post.status !== "HIDDEN" ? this.moderation.contentStatus(effectiveDecision) : undefined },
       });
       if (!changed.count) throw new ConflictException("帖子已修改，请刷新后再试");

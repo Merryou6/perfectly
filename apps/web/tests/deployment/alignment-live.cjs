@@ -1,4 +1,3 @@
-const { chooseDropdown } = require("../dropdown.cjs");
 const assert = require("node:assert/strict");
 const { chromium } = require("@playwright/test");
 const { readFileSync } = require("node:fs");
@@ -33,7 +32,7 @@ async function run() {
   const community = await api(`/communities/${cid}`);
   const section = community.sections.find(({ name }) => name === "日常") ?? community.sections[0];
   const post = await api("/posts", { token: demo.token, method: "POST", data: { communityId: cid, sectionId: section.id,
-    title: heading, body: "真实联调测试", commentsEnabled: true, ratingEnabled: true } });
+    title: heading, body: "真实联调测试", commentsEnabled: true } });
   const channels = await api(`/communities/${cid}/channel-directory`, { token: owner.token });
   const channel = await api(`/communities/${cid}/channels`, { token: owner.token, method: "POST", data: {
     groupId: channels.groups[0].id, name: `测试频道${Date.now().toString().slice(-8)}`, kind: "TEXT", memberOnly: true,
@@ -93,7 +92,7 @@ async function run() {
       await notice.getByRole("button", { name: "标记已读", exact: true }).click();
       await notice.getByText(/· 已读/).waitFor();
     });
-    await check("真实评论和回复、评分、访客回读", async () => {
+    await check("真实评论和回复、回读", async () => {
       await route(ownerPage, `/pages/post-detail/index?id=${post.id}`);
       await ownerPage.getByRole("button", { name: "写评论", exact: true }).click();
       await ownerPage.getByLabel("发表评论", { exact: true }).fill("真实评论核对");
@@ -103,8 +102,6 @@ async function run() {
       await ownerPage.getByLabel(/^回复 /).fill("真实回复核对");
       await ownerPage.getByRole("button", { name: "发布回复", exact: true }).click();
       await ownerPage.getByText("真实回复核对", { exact: true }).waitFor();
-      await chooseDropdown(ownerPage.getByRole("combobox", { name: "选择分数", exact: true }), "5");
-      await ownerPage.getByRole("button", { name: "提交评分", exact: true }).click();
       const visitor = await browser.newPage();
       await route(visitor, `/pages/post-detail/index?id=${post.id}&comments=1`);
       await visitor.getByText("真实评论核对", { exact: true }).waitFor({timeout:10000});

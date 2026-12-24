@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openAdminPage, openCommunityCards } from "./admin-navigation";
+import { firstCardTitle, openAdminPage, openCommunityCards } from "./admin-navigation";
 
 for (const width of [375, 768, 1440]) {
   test(`自然语言草稿、预览与发布（${width}px）`, async ({ page, browser }) => {
@@ -48,7 +48,7 @@ for (const width of [375, 768, 1440]) {
       }));
       await generate.click();
       await expect(panel.getByRole("button", { name: "正在生成" })).toBeVisible();
-      await page.locator(".editor-card .editor-field input").first().fill("手工编辑标题");
+      await firstCardTitle(page).fill("手工编辑标题");
       await expect(generate).toBeEnabled();
       await expect(candidate).toHaveCount(0);
       await expect(page.locator(".card-editor-preview").getByText("手工编辑标题", { exact: true })).toBeVisible();
@@ -97,7 +97,7 @@ test("离开社区卡片前确认放弃，旧编辑链接进入同一个主面�
   await page.getByLabel("密码", { exact: true }).fill("demo12345");
   await page.locator(".auth-submit").click();
   await openCommunityCards(page);
-  const title = page.locator(".editor-card .editor-field input").first();
+  const title = firstCardTitle(page);
   await title.fill("未保存的页面标题");
   await openAdminPage(page, "社区资料");
   await expect(page.getByText("放弃未保存的更改？", { exact: true })).toBeVisible();

@@ -95,7 +95,7 @@ async function signIn(page, user, secret) {
   await request("admin/tags", { token: member, data: { name: tagName }, status: 403 });
   const tag = await request("admin/tags", { token: admin, data: { name: tagName } });
   const title = "验收关键词 " + id;
-  const postInput = { title, body: "普通帖发布和检索", tagIds: [tag.id, tag.id], commentsEnabled: true, ratingEnabled: true };
+  const postInput = { title, body: "普通帖发布和检索", tagIds: [tag.id, tag.id], commentsEnabled: true };
   const queued = await post(postInput);
   assert.equal(queued.status, "PENDING");
   assert.equal(queued.tags.length, 1);

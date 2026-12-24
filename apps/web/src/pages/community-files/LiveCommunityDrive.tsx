@@ -6,6 +6,7 @@ import { LiveAttachmentEditor, useLivePostMedia } from "@/components/media/LiveP
 import { formatFileSize } from "@/components/media/DriveFile";
 import { communitiesApi } from "@/services/api";
 import { liveDrive, type SharedFile } from "@/services/live-drive";
+import { communityFileUrl } from "@/services/community-files";
 import { canManageCommunity, confirmAction, openLogin } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
 import { fullDate } from "@/utils/date";
@@ -31,6 +32,13 @@ export function LiveCommunityDrive({ communityId }: { communityId: number }) {
     if (files.data?.items.length === 1 && page > 1) setPage(page - 1);
     else files.retry();
   });
+  const download = (id: string) => write.run(async () => {
+    const url = new URL(await communityFileUrl(id), window.location.origin);
+    url.searchParams.set("download", "1");
+    const link = document.createElement("a");
+    link.href = url.href;
+    link.click();
+  });
   return <>
     {role.data?.manage && <div className="management-actions">
       <button className="secondary-button" onClick={() => void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${communityId}&tab=moderation&type=FILE` })}>查看文件审核</button>
@@ -44,7 +52,7 @@ export function LiveCommunityDrive({ communityId }: { communityId: number }) {
       {write.error ? <p role="alert" className="form-error">{write.error}</p> : null}
       {data.items.length ? <ul className="drive-list">{data.items.map((file) => <li key={file.id}>
         <strong>{file.name}</strong><p>{formatFileSize(file.size)} · {file.uploader?.displayName ?? "社区成员"} · {fullDate(file.createdAt)}</p>
-        <a href={liveDrive.download(file.id)}>下载 {file.name}</a>
+        <button type="button" className="text-button" disabled={write.pending} onClick={() => void download(file.id)}>下载 {file.name}</button>
         {user && (role.data?.manage || file.uploaderId === user.id) ? <button type="button"
           className="secondary-button drive-delete-btn" disabled={write.pending} onClick={() => void remove(file)}>删除 {file.name}</button> : null}
       </li>)}</ul> : <p role="status">当前社区还没有公开文件。</p>}

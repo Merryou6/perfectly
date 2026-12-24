@@ -23,8 +23,8 @@ export class PostsController {
   constructor(private readonly postsService: PostsService, private readonly auth: JwtAuthGuard) {}
 
   @Get()
-  list(@Query() query: ListPostsDto) {
-    return this.postsService.list(query);
+  async list(@Query() query: ListPostsDto, @Headers("authorization") authorization?: string) {
+    return this.postsService.list(query, await this.auth.optional(authorization));
   }
 
   @Get("mine")
@@ -41,7 +41,7 @@ export class PostsController {
 
   @Get(":id")
   async get(@Param("id", ParseIntPipe) id: number, @Headers("authorization") authorization?: string) {
-    const viewer = authorization?.startsWith("Bearer ") ? await this.auth.authenticate(authorization.slice(7)).catch(() => undefined) : undefined;
+    const viewer = await this.auth.optional(authorization);
     return this.postsService.get(id, undefined, viewer);
   }
 

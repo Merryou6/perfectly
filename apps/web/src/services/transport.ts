@@ -22,6 +22,7 @@ export class ApiError extends Error {
     readonly statusCode: number,
     readonly code = statusCode,
     readonly requestId?: string,
+    readonly communityAccessRequired?: ApiEnvelope<unknown>["communityAccessRequired"],
   ) {
     super(message);
     this.name = "ApiError";
@@ -84,7 +85,7 @@ export function createRequest(
     }
     if (statusCode < 200 || statusCode >= 300 ||
         !body || typeof body !== "object" || body.code !== 0 || !("data" in body)) {
-      throw new ApiError(body?.message || "请求失败，请稍后重试", statusCode, body?.code, body?.requestId);
+      throw new ApiError(body?.message || "请求失败，请稍后重试", statusCode, body?.code, body?.requestId, body?.communityAccessRequired);
     }
     return body.data as T;
   };

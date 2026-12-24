@@ -5,7 +5,6 @@ import { formatFileSize } from "@/components/media/DriveFile";
 import { readDriveFile, saveFileDownload } from "@/services/drive";
 import { mediaApi } from "@/services/media";
 import { getRequestToken } from "@/services/request";
-import { liveDrive } from "@/services/live-drive";
 import { getSessionKey } from "@/services/session-storage";
 import { isReadyAttachment } from "@/utils/attachments";
 import { videoPoster } from "@/utils/video-poster";
@@ -36,9 +35,6 @@ export function ChannelAttachment({ file, path, altText }: { file: Attachment; p
   const name = altText || file.name;
   if (available && file.kind !== "FILE") {
     return <ChannelMedia file={file} path={path} name={name} kind={file.kind} />;
-  }
-  if (available && !("availability" in file) && file.shared) {
-    return <div className="channel-message__attachment"><ChannelFileCard file={file} href={liveDrive.download(file.id)} /></div>;
   }
   return <ChannelFileDownload file={file} path={path} available={available} />;
 }

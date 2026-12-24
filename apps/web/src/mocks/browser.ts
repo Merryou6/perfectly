@@ -14,9 +14,12 @@ const stateKey = "perfectly_mock_data_v1";
 const mediaScopeKey = "perfectly_mock_media_scope";
 const mediaScope = sessionStorage.getItem(mediaScopeKey) ?? bytesToHex(randomBytes(16));
 type LegacyField = Omit<CustomField, "editPermissions"> & { editableBy: "USER" | "ADMIN" };
-type StoredMockState = Omit<MockState, "accounts" | "customFields"> & {
+type StoredInteractionRule = NonNullable<MockState["interactionRules"]>[number] & { rating?: unknown };
+type StoredMockState = Omit<MockState, "accounts" | "customFields" | "interactionRules"> & {
   accounts: Array<MockAccount | { user: MockAccount["user"]; password: string }>;
   customFields?: Array<CustomField | LegacyField>;
+  ratings?: unknown;
+  interactionRules?: Record<number, StoredInteractionRule>;
 };
 
 async function readMockState(): Promise<MockState | undefined> {
@@ -24,6 +27,16 @@ async function readMockState(): Promise<MockState | undefined> {
   if (!stored) return;
   const state = JSON.parse(stored) as StoredMockState;
   let migrated = false;
+  if ("ratings" in state) {
+    delete state.ratings;
+    migrated = true;
+  }
+  for (const rule of Object.values(state.interactionRules ?? {})) {
+    if ("rating" in rule) {
+      delete rule.rating;
+      migrated = true;
+    }
+  }
   const accounts = await Promise.all(state.accounts.map(async (account) => {
     if (!("password" in account)) return account;
     migrated = true;

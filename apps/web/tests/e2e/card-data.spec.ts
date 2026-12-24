@@ -35,7 +35,6 @@ for (const width of [375, 768, 1440]) {
     await page.getByRole("button", { name: "发布", exact: true }).click();
     await page.getByText("确认发布", { exact: true }).click();
     await expect(page.locator(".card-editor-topbar__meta")).toContainText("线上 v2");
-    await page.evaluate(() => sessionStorage.removeItem("perfectly_mock_session"));
     await page.goto("/#/pages/feed/index?communityId=1");
     await page.reload();
     const online = page.getByRole("region", { name: "帖子数据" });

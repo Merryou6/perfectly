@@ -8,6 +8,10 @@ for (const width of [375, 768, 1440]) {
     const reducedMotion = width === 375;
     await page.emulateMedia({ reducedMotion: reducedMotion ? "reduce" : "no-preference" });
     await page.goto("/#/pages/feed/index?communityId=1&pageKey=announcements");
+    await page.getByRole("button", { name: "登录后加入", exact: true }).click();
+    await page.getByLabel("用户名", { exact: true }).fill("demo");
+    await page.getByLabel("密码", { exact: true }).fill("demo12345");
+    await page.locator(".auth-submit").click();
     const home = page.getByRole("region", { name: "社区公告", exact: true });
     const latest = home.getByRole("button", { name: /本周六一起走老城河岸线/ });
     const more = home.getByRole("button", { name: "更多公告", exact: true });
@@ -62,7 +66,7 @@ for (const width of [375, 768, 1440]) {
     await expect(more).toBeFocused();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
-    await page.getByRole("button", { name: "胶片俱乐部", exact: true }).click();
+    await page.getByRole("button", { name: /^胶片俱乐部/ }).click();
     await expect(home).toContainText("暂无公告");
     await expect(more).toHaveCount(0);
   });

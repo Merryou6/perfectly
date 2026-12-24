@@ -9,7 +9,7 @@ import { CommunityThemePreview } from "@/components/CommunityThemePreview";
 
 type Props = { id: number; community?: CommunityAdminDetail; onDirty?: (value: boolean) => void };
 export function ThemeSettings({ id, ...props }: Props) {
-  const theme = useAdminRead((signal) => themeApi.get(id, signal), [id]);
+  const theme = useAdminRead((signal) => themeApi.manage(id, signal), [id]);
   return <AdminRead result={theme}>{(initial) => <ThemeForm id={id} {...props} initial={initial} />}</AdminRead>;
 }
 
@@ -25,7 +25,7 @@ function ThemeForm({ id, initial, community, onDirty }: Props & { initial: LiveT
   const needsPreview = draft.backgroundFileId !== null && draft.backgroundFileId !== background.backgroundFileId;
   const accept = (value: LiveTheme) => { setSaved(value); setDraft(value); setPreview(value); };
   const [page, setPage] = useState(1);
-  const files = useAdminRead((signal) => liveDrive.list(id, page, signal), [id, page]);
+  const files = useAdminRead((signal) => liveDrive.manage(id, page, signal), [id, page]);
   const write = useAdminWrite();
   const set = (value: Partial<LiveThemeInput>) => {
     setDraft(state => ({ ...state, ...value }));

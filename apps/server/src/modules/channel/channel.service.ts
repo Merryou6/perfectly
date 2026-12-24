@@ -54,10 +54,9 @@ export class ChannelService {
     if (manage) await this.permissions.assertCanManageCommunity(user, communityId);
     const community = await this.prisma.community.findUnique({ where: { id: communityId }, select: { ownerId: true } });
     if (!community) throw new NotFoundException("社区不存在");
-    const member = await this.membership(user, communityId);
+    if (!manage) await this.permissions.assertCanReadCommunity(user, communityId);
     return this.prisma.channel.findMany({
-      where: { communityId, active: manage ? undefined : true,
-        memberOnly: manage || user.role === "ADMIN" || community.ownerId === user.sub || member?.status === "APPROVED" ? undefined : false },
+      where: { communityId, active: manage ? undefined : true },
       orderBy: { id: "asc" },
     });
   }
@@ -71,6 +70,7 @@ export class ChannelService {
   }
 
   async directory(user: AuthUser, communityId: number) {
+    await this.permissions.assertCanReadCommunity(user, communityId);
     const canManage = await this.canManage(user, communityId);
     const [items, community] = await Promise.all([
       this.list(user, communityId, canManage),
@@ -133,9 +133,7 @@ export class ChannelService {
     });
     if (!channel) throw new NotFoundException("频道不存在或已关闭");
     const member = await this.membership(user, communityId);
-    if (channel.memberOnly && user.role !== "ADMIN" && channel.community.ownerId !== user.sub && member?.status !== "APPROVED") {
-      throw new ForbiddenException("只有社区成员可进入该频道");
-    }
+    await this.permissions.assertCanReadCommunity(user, communityId);
     return { ...channel, muted: member?.muted ?? false };
   }
 
@@ -222,7 +220,7 @@ export class ChannelService {
       const current = await tx.channel.findFirst({ where: { id: key.id, active: true, kind: { not: "VOICE" }, community: { status: "NORMAL" } }, include: { community: true } });
       if (!current) throw new ConflictException("频道状态已变化");
       const membership = await tx.communityMember.findUnique({ where: { communityId_userId: { communityId: key.communityId, userId: user.sub } } });
-      if (membership?.muted || (current.memberOnly && membership?.status !== "APPROVED" && user.role !== "ADMIN" && current.community.ownerId !== user.sub)) {
+      if (membership?.muted || membership?.status !== "APPROVED") {
         throw new ForbiddenException("频道访问权限已变化");
       }
       await this.files.attachable(tx, fileIds, key.communityId, user.sub, oldFiles);

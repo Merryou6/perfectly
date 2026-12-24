@@ -46,11 +46,13 @@ for (const width of [375, 768, 1440]) {
       await signIn(page);
       await page.locator(".compose-prompt").click();
       const postType = page.getByRole("combobox", { name: "帖子类型" });
+      const title = page.locator('input[placeholder="给帖子一个清楚的标题"]');
       await postType.press("ArrowDown");
       await postType.press("ArrowDown");
       await expect(postType).toHaveText("普通帖子");
       await postType.press("Enter");
       await expect(postType).toHaveText("投票");
+      await title.fill("周末散步路线投票");
       await page.getByLabel("投票主题").fill("下次去哪里散步");
       await page.getByLabel("选项 1", { exact: true }).fill("清晨河岸");
       await page.getByLabel("选项 2", { exact: true }).fill("城南长街");
@@ -135,6 +137,7 @@ for (const width of [375, 768, 1440]) {
       await page.goto("/#/pages/publish/index?communityId=1&sectionId=1");
       await page.getByRole("combobox", { name: "帖子类型" }).click();
       await page.getByRole("option", { name: "多对象打分", exact: true }).click();
+      await title.fill("周末步道打分");
       await page.getByLabel("打分主题").fill("比较步道");
       await page.getByLabel("对象 1", { exact: true }).fill("旧城线");
       await page.getByRole("button", { name: "添加对象" }).click();

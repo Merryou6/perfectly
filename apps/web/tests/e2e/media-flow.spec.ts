@@ -67,6 +67,7 @@ for (const width of [375, 768, 1440]) {
       const body = page.getByRole("textbox", { name: "正文", exact: true });
       const publish = page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true });
       const picker = page.getByLabel("图片", { exact: true });
+      await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("附件上传重试");
       await body.fill("保留正文和未上传的附件");
       await expect(picker).toBeEnabled();
       await inject(page, { method: "POST", path: "/files", failure: "network" });
@@ -213,6 +214,7 @@ test("avatar upload and isolated media failures", async ({ page }) => {
   await expect(page.getByText("视频处理失败，样本无法转码")).toBeVisible();
   await expect(page.getByRole("img", { name: "正常图.png", exact: true })).toBeVisible();
   await expect(page.locator(".publish-page video")).toHaveCount(0);
+  await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("附件失败隔离");
   await page.locator('textarea[placeholder="写下你想分享的内容、问题或见闻。"]').fill("其他附件失败时正文和正常图片仍然可用。");
   await page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true }).click();
   await expect(page.locator(".detail-content")).toHaveText("其他附件失败时正文和正常图片仍然可用。");

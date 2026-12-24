@@ -36,9 +36,11 @@ for (const width of [375, 768, 1440]) {
       await login(page);
       await page.goto(compose);
       const postType = page.getByRole("combobox", { name: "帖子类型" });
+      const title = page.locator('input[placeholder="给帖子一个清楚的标题"]');
       const body = page.getByRole("textbox", { name: "正文", exact: true });
       await postType.click();
       await page.getByRole("option", { name: "问答", exact: true }).click();
+      await title.fill("周末河边路线求助");
       await page.getByLabel("问答主题").fill("河边从哪一站下车？");
       await body.fill("准备周末去河边。");
       await publish(page);
@@ -53,6 +55,7 @@ for (const width of [375, 768, 1440]) {
       await page.goto(compose);
       await postType.click();
       await page.getByRole("option", { name: "竞猜", exact: true }).click();
+      await title.fill("桥梁通车竞猜");
       await page.getByLabel("竞猜主题").fill("哪座桥先通车？");
       await page.getByLabel("选项 1", { exact: true }).fill("西桥");
       await page.getByLabel("选项 2", { exact: true }).fill("东桥");
@@ -108,6 +111,7 @@ for (const width of [375, 768, 1440]) {
       await page.goto(compose);
       await postType.click();
       await page.getByRole("option", { name: "抽奖", exact: true }).click();
+      await title.fill("路线手册抽奖");
       await page.getByLabel("抽奖主题").fill("路线手册");
       await page.getByLabel("奖品", { exact: true }).fill("手册一份");
       const lotteryNote = page.getByLabel("活动说明（选填）", { exact: true });

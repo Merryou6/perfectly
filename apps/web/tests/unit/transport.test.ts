@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import type {
   AuthSession, Comment, CommentWriteResult, CommunityPageDraftState, CommunitySummary, CommunityViewerState, CreateCommentInput,
-  PageResult, Post, PostInteractionState, PostRatingState, PublishedCommunityPage, UploadResult, User,
+  PageResult, Post, PostInteractionState, PublishedCommunityPage, UploadResult, User,
 } from "@perfectly/contracts";
 import { createFixtures } from "../../src/mocks/fixtures";
 import { createMockTransport, UnhandledMockRequest } from "../../src/mocks/transport";
@@ -55,7 +55,7 @@ test("uploaded bytes are private until referenced, cancellation prevents writes,
   await mock.login("demo");
   const published = await mock.request<Post>(post);
   assert.equal(published.attachments?.[0].altText, "样本");
-  assert.equal((await mock.request<Blob>({ path: content })).size, bytes.length);
+  assert.equal((await mock.request<Blob>({ path: content, auth: true })).size, bytes.length);
   await mock.request({ path: `/posts/${published.id}`, method: "PATCH", auth: true, data: { body: "保留正文", attachments: [] } });
   await assert.rejects(mock.request({ path: content }), { statusCode: 403 });
   await mock.reset();
@@ -75,17 +75,17 @@ test("a processing video does not satisfy the post content rule", async () => {
   await assert.rejects(mock.request({ path: "/posts", method: "POST", data: { ...post, body: "" }, auth: true }), { statusCode: 400 });
   const published = await mock.request<Post>({ path: "/posts", method: "POST", data: { ...post, body: "样本正文" }, auth: true });
   await assert.rejects(mock.request({ path: `/posts/${published.id}`, method: "PATCH", data: { body: "" }, auth: true }), { statusCode: 400 });
-  assert.equal((await mock.request<Post>({ path: `/posts/${published.id}` })).body, "样本正文");
+  assert.equal((await mock.request<Post>({ path: `/posts/${published.id}`, auth: true })).body, "样本正文");
 });
 
 test("comments validate whole writes, scope media and preserve two levels", async () => {
   const mock = client();
-  const list = (id: number, query = "", auth = false) =>
+  const list = (id: number, query = "", auth = true) =>
     mock.request<PageResult<Comment>>({ path: `/posts/${id}/comments${query}`, auth });
   const create = (id: number, data: Partial<CreateCommentInput>, auth = true) => mock.request<CommentWriteResult>({
     path: `/posts/${id}/comments`, method: "POST", auth, data: { parentId: null, body: "文字", attachments: [], ...data },
   });
-  const summary = (id: number) => mock.request<Post>({ path: `/posts/${id}` }).then((post) => post.interactionSummary);
+  const summary = (id: number) => mock.request<Post>({ path: `/posts/${id}`, auth: true }).then((post) => post.interactionSummary);
   const upload = async (communityId: number, quarantined = false) => {
     const bytes = readFileSync(path.resolve(__dirname, "../fixtures/sample-image.png"));
     const data = new FormData();
@@ -95,6 +95,7 @@ test("comments validate whole writes, scope media and preserve two levels", asyn
     if (quarantined) mock.enqueue({ path: "/files", method: "POST", media: { availability: "QUARANTINED" } });
     return (await mock.request<UploadResult>({ path: "/files", method: "POST", auth: true, data })).file.id;
   };
+  await mock.login("demo");
   const first = await list(25);
   assert.equal(first.total, 22);
   assert.equal(first.items.length, 20);
@@ -124,7 +125,7 @@ test("comments validate whole writes, scope media and preserve two levels", asyn
   const { comment, commentCount } = await create(25, { body: null, attachments: references });
   assert.ok(comment);
   assert.equal(commentCount, 24);
-  assert.equal((await mock.request<Blob>({ path: firstContent })).type, "image/png");
+  assert.equal((await mock.request<Blob>({ path: firstContent, auth: true })).type, "image/png");
   assert.deepEqual((await list(25)).items[0].attachments.map(({ fileId, altText }) => ({ fileId, altText })), references);
   const reply = await create(25, { parentId: comment.id, body: "二级回复" });
   assert.equal((await list(25, `?parentId=${comment.id}`)).items[0].id, reply.comment?.id);
@@ -137,7 +138,7 @@ test("comments validate whole writes, scope media and preserve two levels", asyn
   assert.equal((await list(25)).items[0].body, "<b>普通文本</b>");
   await assert.rejects(mock.request({ path: firstContent }), { statusCode: 403 });
   await mock.login("removed");
-  await assert.rejects(create(25, {}), { statusCode: 403, message: "你在此社区已被禁言" });
+  await assert.rejects(create(25, {}), { statusCode: 403, communityAccessRequired: { communityId: 1 } });
   await mock.login("newbie");
   await assert.rejects(create(26, {}), { statusCode: 403 });
   await assert.rejects(create(25, { attachments: [references[0]] }), { statusCode: 403 });
@@ -155,11 +156,11 @@ test("comments validate whole writes, scope media and preserve two levels", asyn
   assert.equal((await list(25, `?parentId=${comment.id}`)).total, 1);
   const pending = await create(23, { body: "待审文字" });
   assert.equal(pending.comment?.status, "PENDING");
-  assert.equal((await list(23)).total, 0);
   assert.equal((await list(23, "", true)).items[0].body, "待审文字");
   assert.equal((await summary(23))?.commentCount, 0);
   await assert.rejects(mock.request({ path: firstContent }), { statusCode: 403 });
   await mock.login("demo");
+  assert.equal((await list(23)).total, 0);
   const demoPending = await create(23, { body: "仅作者可见", attachments: references });
   assert.equal(demoPending.commentCount, 0);
   assert.equal((await list(23, "", true)).total, 1);
@@ -167,52 +168,22 @@ test("comments validate whole writes, scope media and preserve two levels", asyn
   await assert.rejects(mock.request({ path: firstContent }), { statusCode: 403 });
 });
 
-test("rating is unique, idempotent and follows post-specific configuration", async () => {
-  const state = createFixtures();
-  const mock = client(state);
-  const get = (postId: number, auth = true) =>
-    mock.request<PostInteractionState>({ path: `/posts/${postId}/interaction`, auth });
-  const rate = (postId: number, score: number) => mock.request<PostRatingState>({
-    path: `/posts/${postId}/rating`, method: "POST", auth: true, data: { score },
-  });
-  await assert.rejects(rate(25, 4), { statusCode: 401 });
-  await mock.login("demo");
-  assert.equal((await get(25)).rating?.myScore, null);
-  assert.equal((await get(22)).rating, null);
-  await assert.rejects(rate(22, 5), { statusCode: 403 });
-  await assert.rejects(rate(24, 5), { statusCode: 403 });
-  await assert.rejects(rate(25, 5.5), { statusCode: 400 });
-  await assert.rejects(rate(25, 6), { statusCode: 400 });
-  const [first, repeat] = await Promise.all([rate(25, 2), rate(25, 2)]);
-  assert.deepEqual(first, repeat);
-  assert.equal(first.average, 3);
-  assert.equal(first.count, 2);
-  const changed = await rate(25, 5);
-  assert.equal(changed.average, 4.5);
-  assert.equal(changed.count, 2);
-  assert.equal((await get(25)).rating?.myScore, 5);
-  assert.equal((await get(25, false)).rating?.myScore, null);
-  const posts = await mock.request<PageResult<Post>>({ path: "/posts?communityId=1" });
-  assert.deepEqual(posts.items.find(({ id }) => id === 25)?.interactionSummary?.rating, { average: 4.5, count: 2 });
-  const immutable = await rate(23, 8);
-  assert.equal(immutable.maxScore, 10);
-  assert.equal(immutable.submit.allowed, false);
-  assert.deepEqual(await rate(23, 8), immutable);
-  await assert.rejects(rate(23, 7), { statusCode: 409 });
-  assert.equal((await get(23)).rating?.average, 8);
-  state.posts.find(({ id }) => id === 25)!.postType = "SCORE";
-  assert.equal((await get(25)).rating, null);
-  await assert.rejects(rate(25, 5), { statusCode: 403 });
+test("post rating routes are retired and interaction state still includes comments", async () => {
+  const { request, login } = client();
+  await login("demo");
+  await assert.rejects(request({ path: "/posts/25/rating", method: "POST", auth: true, data: { score: 4 } }), UnhandledMockRequest);
+  await assert.rejects(request({ path: "/posts/25/rating/me", auth: true }), UnhandledMockRequest);
+  const state = await request<PostInteractionState>({ path: "/posts/25/interaction", auth: true });
+  assert.equal(state.commentCount, 23);
+  assert.equal(state.comments.create.allowed, true);
+  assert.equal("rating" in state, false);
+  const post = await request<Post>({ path: "/posts/25", auth: true });
+  assert.deepEqual(post.interactionSummary, { commentCount: 23 });
 });
 
-test("public pagination and member writes are read back until reset", async () => {
+test("member pagination and writes are read back until reset", async () => {
   const mock = client();
   const { request } = mock;
-  const page = await request<PageResult<Post>>({ path: "/posts?communityId=1&page=2&pageSize=20" });
-  assert.equal(page.page, 2);
-  assert.equal(page.pageSize, 20);
-  assert.equal(page.total, 25);
-  assert.equal(page.items.length, 5);
   const data = { communityId: 1, sectionId: 1, title: "测试标题", body: "测试正文" };
   await assert.rejects(request({ path: "/posts", method: "POST", auth: true, data }), { statusCode: 401 });
   await mock.login("newbie");
@@ -220,11 +191,13 @@ test("public pagination and member writes are read back until reset", async () =
   const joined = await request<CommunityViewerState>({ path: "/communities/1/join", method: "POST", auth: true });
   assert.equal(joined.membership?.status, "APPROVED");
   assert.deepEqual(await request({ path: "/communities/1/me", auth: true }), joined);
+  const page = await request<PageResult<Post>>({ path: "/posts?communityId=1&page=2&pageSize=20", auth: true });
+  assert.deepEqual([page.page, page.pageSize, page.total, page.items.length], [2, 20, 25, 5]);
   const pending = await request<CommunityViewerState>({ path: "/communities/2/join", method: "POST", auth: true });
   assert.equal(pending.joinRequest?.status, "PENDING");
   assert.deepEqual(await request({ path: "/communities/2/join", method: "POST", auth: true }), pending);
   const post = await request<Post>({ path: "/posts", method: "POST", auth: true, data });
-  assert.deepEqual(await request({ path: `/posts/${post.id}` }), post);
+  assert.deepEqual(await request({ path: `/posts/${post.id}`, auth: true }), post);
   mock.reset();
   await assert.rejects(request({ path: `/posts/${post.id}` }), { statusCode: 404 });
   await assert.rejects(request({ path: "/auth/me", auth: true }), { statusCode: 401 });
@@ -232,20 +205,21 @@ test("public pagination and member writes are read back until reset", async () =
 });
 
 test("community pages are independent of post pages and merge by id", async () => {
-  const { request } = client();
+  const { request, login } = client();
   const first = await request<PageResult<CommunitySummary>>({ path: "/communities?page=1&pageSize=4" });
   const last = await request<PageResult<CommunitySummary>>({ path: "/communities?page=2&pageSize=4" });
   assert.equal(first.total, 6);
   assert.equal(hasNextPage(first), true);
   assert.equal(hasNextPage(last), false);
   assert.deepEqual(mergePages(first.items, [first.items[3], ...last.items]).map(({ id }) => id), [1, 2, 3, 4, 5, 6]);
-  const two = await request<PageResult<Post>>({ path: "/posts?communityId=1&page=2&pageSize=20" });
-  const one = await request<PageResult<Post>>({ path: "/posts?communityId=1&page=1&pageSize=20" });
+  await login("demo");
+  const two = await request<PageResult<Post>>({ path: "/posts?communityId=1&page=2&pageSize=20", auth: true });
+  const one = await request<PageResult<Post>>({ path: "/posts?communityId=1&page=1&pageSize=20", auth: true });
   assert.equal(mergePages(one.items, [one.items[19], ...two.items]).length, 25);
   assert.equal(hasNextPage(two), false);
 });
 
-test("membership exit is idempotent and joining approval is independent of posting permission", async () => {
+test("membership exit revokes content access and a pending request never grants it", async () => {
   const mock = client();
   const { request } = mock;
   const member = (id: number) => request<CommunityViewerState>({ path: `/communities/${id}/me`, auth: true });
@@ -265,9 +239,9 @@ test("membership exit is idempotent and joining approval is independent of posti
   assert.deepEqual(await leave(1), exited);
   assert.deepEqual(await member(1), exited);
   await assert.rejects(submit(1, 1), { statusCode: 403 });
-  assert.equal((await request<Post>({ path: "/posts/25" })).id, 25);
+  await assert.rejects(request({ path: "/posts/25", auth: true }), { statusCode: 403, communityAccessRequired: { communityId: 1 } });
   assert.equal((await join(3)).joinRequest?.status, "PENDING");
-  assert.equal((await submit(3, 13)).community.id, 3);
+  await assert.rejects(submit(3, 13), { statusCode: 403 });
   assert.equal((await join(2)).joinRequest?.status, "PENDING");
   await assert.rejects(submit(2, 3), { statusCode: 403 });
 
@@ -280,22 +254,24 @@ test("membership exit is idempotent and joining approval is independent of posti
   assert.equal((await member(2)).leave?.allowed, true);
 });
 
-test("public listing excludes unavailable content while historical archived posts remain readable directly", async () => {
-  const { request } = client();
+test("member listing excludes unavailable content while historical archived posts remain readable directly", async () => {
+  const { request, login } = client();
+  await login("demo");
   for (const path of ["/communities/7", "/communities/999", "/posts?communityId=7", "/posts?communityId=1&sectionId=50"]) {
-    await assert.rejects(request({ path }), { statusCode: 404 });
+    await assert.rejects(request({ path, auth: true }), { statusCode: 404 });
   }
   for (const id of [51, 52, 53, 99]) await assert.rejects(request({ path: `/posts/${id}` }), { statusCode: 404 });
-  const historical = await request<Post>({ path: "/posts/50" });
+  const historical = await request<Post>({ path: "/posts/50", auth: true });
   assert.equal(historical.section.status, "ARCHIVED");
-  const listing = await request<PageResult<Post>>({ path: "/posts?pageSize=100" });
+  const listing = await request<PageResult<Post>>({ path: "/posts?pageSize=100", auth: true });
   assert.equal(listing.total, 26);
   assert.equal(listing.items.some(({ id }) => id >= 50), false);
 });
 
 test("post search combines filters before paging and uses Beijing calendar days", async () => {
-  const { request } = client();
-  const search = (query: string) => request<PageResult<Post>>({ path: `/posts?${query}` });
+  const { request, login } = client();
+  await login("demo");
+  const search = (query: string) => request<PageResult<Post>>({ path: `/posts?${query}`, auth: true });
   const scoped = "communityId=1&sectionId=1";
   const range = "dateFrom=2026-11-24&dateTo=2026-11-24";
   const second = await search(`${scoped}&${range}&tagIds=1&tagIds=2&tagIds=2&keyword=旧街&pageSize=5&page=2`);
@@ -349,7 +325,7 @@ test("tags, author visibility and content restrictions survive post reads and wr
   await assert.rejects(request({ path: `/posts/${pending.id}` }), { statusCode: 404 });
   await assert.rejects(remove(pending.id), { statusCode: 409 });
   const createdDate = new Date(Date.parse(post.createdAt) + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const currentDay = await request<PageResult<Post>>({ path: `/posts?dateFrom=${createdDate}&dateTo=${createdDate}` });
+  const currentDay = await request<PageResult<Post>>({ path: `/posts?dateFrom=${createdDate}&dateTo=${createdDate}`, auth: true });
   assert.deepEqual(currentDay.items.map(({ id }) => id), [post.id]);
   await assert.rejects(edit(post.id, { authorId: 3 }), { statusCode: 400 });
   await mock.login("newbie");
@@ -396,8 +372,8 @@ test("profile updates use a field whitelist and password changes revoke every ol
   }
   const updated = await request<User>({ ...profile, data: update });
   assert.deepEqual(await request(me), updated);
-  assert.equal((await request<Post>({ path: "/posts/25" })).author.avatarUrl, update.avatarUrl);
-  assert.equal((await request<PageResult<Post>>({ path: "/posts" })).items[0].author.displayName, update.displayName);
+  assert.equal((await request<Post>({ path: "/posts/25", auth: true })).author.avatarUrl, update.avatarUrl);
+  assert.equal((await request<PageResult<Post>>({ path: "/posts", auth: true })).items[0].author.displayName, update.displayName);
 
   await assert.rejects(request({ ...password, data: { oldPassword: "wrong123", newPassword } }), {
     statusCode: 400, message: "原密码不正确",
@@ -429,16 +405,16 @@ test("card drafts are isolated from published versions and permissions are scope
   await assert.rejects(request({ path: `${path}/draft`, auth: true }), { statusCode: 403 });
   await request({ path: "/communities/2/pages/home/draft", auth: true });
   await mock.login("momo");
-  const original = await request<PublishedCommunityPage>({ path });
+  const original = await request<PublishedCommunityPage>({ path, auth: true });
   const schema = structuredClone(original.schema);
   schema.cards[0].title = "草稿标题";
   await request({ path: `${path}/draft`, auth: true, method: "PUT", data: { schema } });
-  assert.deepEqual(await request({ path }), original);
+  assert.deepEqual(await request({ path, auth: true }), original);
   const next = await request<CommunityPageDraftState>({
     path: `${path}/publish`, method: "POST", auth: true, data: { schema },
   });
   assert.equal(next.published?.versionNo, 2);
-  assert.equal((await request<PublishedCommunityPage>({ path })).schema.cards[0].title, "草稿标题");
+  assert.equal((await request<PublishedCommunityPage>({ path, auth: true })).schema.cards[0].title, "草稿标题");
   const rollback = await request<CommunityPageDraftState>({
     path: `${path}/rollback`, method: "POST", auth: true, data: { versionId: next.versions[1].id },
   });
@@ -452,7 +428,8 @@ test("fault scenarios are one-shot and unregistered requests fail closed", async
   const path = "/posts?communityId=1&page=2";
   mock.enqueue({ method: "GET", path, failure: { status: 503, message: "测试故障" } });
   await assert.rejects(request({ path }), { statusCode: 503, code: 503, requestId: "mock-1", message: "测试故障" });
-  const recovered = await request<PageResult<Post>>({ path });
+  await mock.login("demo");
+  const recovered = await request<PageResult<Post>>({ path, auth: true });
   assert.equal(recovered.items.length, 5);
   for (const path of ["/unknown", "//api.example.test/posts", "https://api.example.test/posts"]) {
     await assert.rejects(request({ path }), UnhandledMockRequest);

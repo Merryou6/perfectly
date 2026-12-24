@@ -38,10 +38,9 @@
 | 本人帖子和详情 | `GET /posts/mine`、`GET /posts/mine/:id` | `PaginationQuery → PageResult<Post>`、路径 ID → `Post` | 已登录，仅本人 | `PostsController` 无本人查询路由 | 模拟 · 待后端 |
 | 标签选择与写入 | `GET /communities/:id/tags`、`POST /posts`、`PATCH /posts/:id` | `PostTagOptions`、`tagIds`、`Post.tags` | 标签公开，关联需发帖或编辑权限 | 未提供标签查询与关联处理 | 模拟 · 待后端 |
 | 内容规则与审核反馈 | `GET /communities/:id`、`POST /posts`、`PATCH /posts/:id`、`DELETE /posts/:id` | `postingRules.requiresBody/reviewRequired`、`Post.status/locked` | 社区及帖子权限 | 基础版支持纯文字发布、编辑和软删除，分区规则与作者审核/锁定流程仅模拟 | 模拟 · 待后端 |
-| 帖子互动状态 | `GET /posts/:id/interaction`、帖子列表与详情的 `interactionSummary` | `PostInteractionState`、`PostInteractionSummary` | 公开汇总与本人操作权限 | `PostsController` 无互动路由，现有帖子序列化无互动统计 | 模拟 · 待后端 |
+| 帖子互动状态 | `GET /posts/:id/interaction`，帖子列表与详情返回 `commentCount` | `PostInteractionState`、`PostInteractionSummary` | 评论数量与本人操作权限 | `InteractionController` 返回互动状态，真实 H5 将帖子响应中的 `commentCount` 转成 `interactionSummary` | 真实 · 已接入 |
 | 评论与二级回复 | `GET/POST /posts/:id/comments`、`PATCH/DELETE /comments/:id` | `ListCommentsQuery → PageResult<Comment>`、`CreateCommentInput / UpdateCommentInput → CommentWriteResult` | 公开读取，写入按作者、禁言、帖子开关及管理作用域 | 无评论控制器或评论数据模型 | 模拟 · 待后端 |
 | 同社区评论图片 | `GET /files/upload-policy?purpose=COMMENT`、`POST /files`、`GET /files/:id/content` | `UploadPolicy / UploadResult / 媒体字节`，上传表单含 `communityId` | 本人上传，公开引用可读，限制社区与就绪状态 | 文件服务及评论附件关系均待实现 | 模拟 · 待后端 |
-| 普通帖子评分 | `POST /posts/:id/rating` | `SubmitPostRatingInput → PostRatingState` | 登录且响应允许评分 | 无评分路由或评分数据模型 | 模拟 · 待后端 |
 
 FE-04 历史验收使用模拟文件策略、二进制存储和视频状态。真实文件流程以 API 文档和联调状态为准。未注册的模拟请求会直接报错。
 
@@ -51,7 +50,7 @@ FE-03 的分区介绍、发帖说明、成员退出能力、移除来源、归�
 
 FE-05 可从首页的放大镜打开检索，从个人中心进入“我的帖子”。城市漫游的“随手分享”可直接发布，“路线推荐”要求正文，提交后可在本人详情中读到待审状态。账号 `demo` 的帖子 `1` 带有停用标签，帖子 `24` 已锁定，帖子 `52` 待审核。检索日期边界可用帖子 `1` 和 `2` 核对，两者分别创建于北京时间 11 月 23 日 23:59:59.999 和 11 月 24 日 00:00:00。已打开的旧模拟会话可重置后查看新增数据。
 
-FE-06 可从“城市漫游记录 25”检查评论翻页、二级回复、评论图片和可修改的 1–5 分评分。帖子 `22` 已关闭评论和评分，`23` 的评论提交后待审，评分范围为 1–10 分且提交后不可改。帖子 `26` 仅允许社区成员发表评论。账号 `removed` 在城市漫游被禁言，账号 `momo` 可管理城市漫游的评论。已有模拟会话可重置以加载这组初始场景。
+FE-06 可从“城市漫游记录 25”检查评论翻页、二级回复和评论图片。帖子 `22` 已关闭评论，`23` 的评论提交后待审。账号 `momo` 可管理城市漫游的评论。已有模拟会话可重置以加载这组初始场景。
 
 早期FE-07的社区管理由 `/management/communities` 提供模拟响应。范围包括管理社区列表与资料、加入申请审批、成员限制与移除、分区及定时规则、标签与操作记录。当前`CommunityManagementController`已提供社区管理列表与资料、加入申请、成员、分区和操作记录接口。
 

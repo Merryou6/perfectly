@@ -30,45 +30,46 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 ## 社区、分区和成员
 
+社区目录和基础资料对访客开放。帖子、互动、分区、成员名单、公告、云盘、频道、社区卡片、主题、社区资料卡和榜单须由已批准成员读取。直达社区内容时，未获授权的响应为 403，可带 `communityAccessRequired: { communityId }`。全站帖子列表只检索已有访问权限的社区。管理接口继续校验管理角色。`memberPostingOnly` 保留在旧请求和响应中，普通发帖统一要求已加入。
+
 | 方法和路径 | 权限与参数 |
 | --- | --- |
 | `GET /communities` | 公开，分页，支持 `keyword` |
 | `POST /communities` | 平台管理员，提交 `{name, slug, ownerId?, description?, joinApprovalRequired?, memberPostingOnly?}`，自动创建综合讨论分区 |
-| `GET /communities/:id` | 公开，返回社区和正常分区 |
+| `GET /communities/:id` | 返回社区基本资料，已批准成员额外读取分区和统计，`canReadContent` 表示当前访问权限 |
 | `PATCH /communities/:id` | 社区管理员，提交 `{name?, description?, joinApprovalRequired?, memberPostingOnly?, status?}` |
-| `GET /communities/:id/sections`、`GET /communities/:id/members` | 公开，成员列表分页并返回公开资料 |
+| `GET /communities/:id/sections`、`GET /communities/:id/members` | 仅成员，成员列表分页并返回基本资料 |
 | `GET /communities/:id/manage/sections`、`GET /communities/:id/manage/members` | 社区管理员，包含管理字段和已停用分区 |
 | `POST /communities/:id/sections`、`PATCH /sections/:id` | 社区管理员，提交 `{name?, description?, sortOrder?, status?, postingRules?}`。新建时名称必填。发帖规则可含 `allowedTypes`、`guidelines`、`reviewRequired` 和含时区的 `effectiveAt`。旧请求中的 `requiredFields` 仍可传入，服务端统一使用标题必填规则。 |
 | `PATCH /communities/:id/sections/order` | 社区管理员，提交 `{sectionIds: number[]}`，按显示顺序列出社区的全部分区（含停用分区），返回排好序的分区数组。分区清单已变化时返回 `409` |
-| `GET /communities/:id/me` | 本人，返回 `membership` 和当前待处理 `joinRequest` |
-| `POST /communities/:id/join`、`POST /communities/:id/leave` | 本人，加入可提交 `{reason?}`。退出也会撤回待审申请 |
+| `GET /communities/:id/me` | 本人，返回 `membership` 和当前待处理或最近驳回的 `joinRequest`，驳回记录可含审核理由 |
+| `POST /communities/:id/join`、`POST /communities/:id/leave` | 本人，加入可提交 `{reason?}`。重复提交待审申请返回原申请。退出也会撤回待审申请 |
 | `GET /communities/:id/join-requests` | 社区管理员，分页，`status` 默认 `PENDING` |
 | `POST /communities/:id/join-requests/:requestId/review` | 社区管理员，提交 `{status: "APPROVED" \| "REJECTED", reason?}` |
 | `PATCH /communities/:id/members/:userId` | 社区管理员可设置 `{postingRestricted?, muted?, status?, reason?}`，`role` 仅平台管理员可设置 |
 | `DELETE /communities/:id/members/:userId` | 社区管理员，将成员移出社区 |
 
-社区状态为 `NORMAL`、`FROZEN`、`ARCHIVED`。分区状态为 `NORMAL` 或 `DISABLED`。停止接收新内容后，历史公开内容仍可浏览。管理面板保存分区规则时省略 `effectiveAt`，规则立即生效，并替换该分区原先的定时规则。兼容旧调用方传入未来生效时间，届时仍按约定在生效前执行原有规则。
+社区状态为 `NORMAL`、`FROZEN`、`ARCHIVED`。分区状态为 `NORMAL` 或 `DISABLED`。停止接收新内容后，已加入成员仍可浏览历史已发布内容。管理面板保存分区规则时省略 `effectiveAt`，规则立即生效，并替换该分区原先的定时规则。兼容旧调用方传入未来生效时间，届时仍按约定在生效前执行原有规则。
 
 新增分区未指定 `sortOrder` 时追加到列表末尾。前台分区导航按已保存顺序展示启用分区。
 
-## 帖子、标签、评论和评分
+## 帖子、标签和评论
 
 | 方法和路径 | 权限与参数 |
 | --- | --- |
-| `GET /posts` | 公开，支持 `communityId`、`sectionId`、`authorId`、`keyword`、`tags=1,2`、`from`、`to`。条件取交集，关键词匹配标题或正文 |
-| `GET /posts/:id` | 公开，仅展示已发布内容 |
-| `GET /posts/mine`、`GET /posts/mine/:id` | 作者查看自己的公开、待审和隐藏帖子 |
-| `POST /posts` | 登录，提交 `{communityId, sectionId, title, body?, tagIds?, fileIds?, commentsEnabled?, ratingEnabled?, postType?, special?}` |
+| `GET /posts` | 仅检索有权访问的社区，支持 `communityId`、`sectionId`、`authorId`、`keyword`、`tags=1,2`、`from`、`to`。条件取交集，关键词匹配标题或正文 |
+| `GET /posts/:id` | 仅成员，只展示已发布内容 |
+| `GET /posts/mine`、`GET /posts/mine/:id` | 作者查看已加入社区内本人已发布、待审和隐藏的帖子 |
+| `POST /posts` | 仅成员，提交 `{communityId, sectionId, title, body?, tagIds?, fileIds?, commentsEnabled?, postType?, special?}` |
 | `PATCH /posts/:id` | 作者或有权管理员，提交需要修改的字段，数组按全量替换处理 |
 | `DELETE /posts/:id` | 作者或有权管理员，软删除 |
 | `GET /tags`、`GET /admin/tags` | 前者公开且只列启用标签，后者供平台管理员查询全部 |
 | `POST /admin/tags`、`PATCH /admin/tags/:id` | 平台管理员，提交 `{name?, active?}` |
-| `GET /posts/:id/comments` | 公开，分页，返回一级评论和回复，使用 `parentId` 组织 |
-| `POST /posts/:id/comments` | 登录，提交 `{parentId?, body?, fileIds?}`。只能回复当前帖子的可见一级评论 |
+| `GET /posts/:id/comments` | 仅成员，分页，返回一级评论和回复，使用 `parentId` 组织 |
+| `POST /posts/:id/comments` | 仅成员，提交 `{parentId?, body?, fileIds?}`。只能回复当前帖子的可见一级评论 |
 | `PATCH /comments/:id`、`DELETE /comments/:id` | 编辑仅作者，删除允许作者或有权管理员 |
-| `POST /posts/:id/rating`、`GET /posts/:id/rating/me` | 登录，提交 `{ score }` 为 1–5 的整数。新的评分覆盖本人旧评分 |
 
-所有分区的新帖和编辑保存均须有非空标题，正文和附件至少提供一种。标签可选，每个帖子最多 5 个去重后的标签，停用的标签保留在历史帖子中。附件按传入顺序展示。帖子或评论写接口返回 `status`，分别为 `PUBLISHED`、`PENDING`、`HIDDEN`、`DELETED`。待审和隐藏内容不进公开列表。详情响应包含评分汇总、评论数、标签和附件。
+所有分区的新帖和编辑保存均须有非空标题，正文和附件至少提供一种。标签可选，每个帖子最多 5 个去重后的标签，停用的标签保留在历史帖子中。附件按传入顺序展示。帖子或评论写接口返回 `status`，分别为 `PUBLISHED`、`PENDING`、`HIDDEN`、`DELETED`。待审和隐藏内容不进公开列表。详情响应包含评论数、标签和附件。
 
 ### 特殊帖子
 
@@ -82,7 +83,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `QNA` | 正文为问题，回答使用评论接口。提问者在结算接口传 `{commentId}` 采纳可见一级回答 |
 | `PREDICTION` | `{topic, options, startsAt, endsAt}`，参与 `value` 为一个选项 ID，截止后通过 `{optionId}` 公布答案 |
 
-- `GET /posts/:id/special` 公开。带本人参与数据的版本为 `GET /posts/:id/special/me`。
+- `GET /posts/:id/special` 仅向成员开放。带本人参与数据的版本为 `GET /posts/:id/special/me`。
 - 活动详情包含服务端时间、结果可见规则和公布的活跃账号中奖名单；竞猜在前端显示距开始或截止倒计时，到达边界后重新读取服务端状态。抽奖可限制已加入社区的成员报名。
 - `POST /posts/:id/special/participate` 接收 `{value?, includeComment?, comment?}`。投票或打分可显式选择附带评论：`includeComment: true` 无自定义文字时也生成选项或评分摘要；未选择且未发送自定义评论时不会写评论。评论与参与记录在同一事务中写入。
 - 打分帖可先用 `/special/participate` 提交单个对象的分数，再通过 `POST /posts/:id/comments` 附上 `{score: {targetId, score}}` 发布一级评论。服务端校验分数与本人当前记录一致。评论响应保留发布时的评分，编辑正文不会改写它。`GET /posts/:id/special/me` 对打分帖返回 `commentedScores`，记录各对象最近一次已发布或待审的附带评分。
@@ -97,12 +98,14 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | 方法和路径 | 权限与参数 |
 | --- | --- |
 | `POST /files` | 登录，`multipart/form-data`，字段 `file, communityId, shared?, doodle?, reusable?, purpose?` |
-| `GET /files?communityId=:id` | 公开分页列出当前社区通过审核的共享文件 |
+| `GET /files?communityId=:id` | 仅成员，分页列出当前社区通过审核的共享文件 |
 | `GET /files/:id` | 上传者或有权限用户，查询处理进度与审核状态 |
-| `GET /files/:id/content`、`GET /files/:id/download` | 通过审核的共享文件或已公开帖子、评论引用可公开读取。未共享附件的直接下载需登录并验证归属 |
+| `GET /files/:id/content`、`GET /files/:id/download` | 按社区成员身份和文件可见状态校验。已加入成员可通过 `GET /files/:id/access` 获取供媒体元素加载的短期地址，读取时复核会话和成员资格 |
 | `GET /files/reusable-doodles?communityId=1` | 分页查找该社区可见且开放复用的涂鸦；新绘图上传 `doodle=true`，可加 `reusable=true` 或同社区 `originalId` |
-| `POST /files/:id/copy-doodle` | 登录，复制公开且开放复用的涂鸦，返回独立文件 ID |
+| `POST /files/:id/copy-doodle` | 登录，复制有权访问且开放复用的涂鸦，返回独立文件 ID |
 | `DELETE /files/:id` | 上传者或有权管理员，可保留历史引用，读侧标记不可用 |
+
+社区管理端读取背景文件列表使用 `GET /files/manage?communityId=:id`。社区管理员可在 `GET /files/:id/access?manage=1` 获取已审核共享文件的预览地址，打开时复核管理权限。
 
 文件 ID 为 UUID，独立审核对象使用响应的整数 `moderationId`。单文件上限为 200 MiB（209,715,200 字节），音频文件无单独时长限制。直传校验媒体扩展名、内容头与 MIME。图片支持 PNG、JPEG、GIF、WebP，视频支持 MP4、MOV、M4V、WebM，音频支持 MP3、M4A、WAV、OGG、Opus 和录音 WebM。使用 `shared=true` 或 `purpose=CLOUD` 上传到社区云盘，要求具备社区上传权限。云盘接收任意文件类型，未识别为支持媒体的文件按普通附件下载。
 
@@ -150,7 +153,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 | 方法和路径 | 用途 |
 | --- | --- |
-| `GET /communities/:id/pages/:pageKey` | 公开，获取当前已发布页面。可带令牌读取成员卡片，没有线上版本时返回 `null` |
+| `GET /communities/:id/pages/:pageKey` | 仅成员，获取当前已发布页面，没有线上版本时返回 `null` |
 | `GET /communities/:id/pages/:pageKey/draft`、`PUT /communities/:id/pages/:pageKey/draft` | 管理员读取或保存手工草稿 |
 | `POST /communities/:id/pages/:pageKey/drafts` | 管理员用 `{prompt,baseVersionId?}` 生成 AI 草稿，返回结构化差异和不支持项 |
 | `GET /community-pages/:pageId/versions/:versionId` | 管理员获取版本内容、模型信息和差异 |
@@ -160,11 +163,12 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `GET /communities/:id/pages/:pageKey/cards/:cardId/data` | 读取当前线上卡片的数据，支持 `page` |
 | `POST /communities/:id/pages/:pageKey/cards/:cardId/action` | 解析卡片动作及参数，并校验身份、作用域和目标可见性。真正提交仍走业务 API |
 | `GET /communities/:id/theme`、`PUT /communities/:id/theme`、`DELETE /communities/:id/theme` | 读取、保存或重置主题。配置包含 `accentColor`、`mode`、`backgroundFileId` |
+| `GET /communities/:id/manage/theme` | 管理员读取主题。 |
 | `POST /communities/:id/theme/preview` | 管理员预览，不写入正式主题 |
 | `GET /communities/:id/custom-fields`、`POST /communities/:id/custom-fields`、`PATCH /communities/:id/custom-fields/:fieldId` | 管理字段定义。配置 `{key,name,kind,defaultValue?,constraints?,public?,memberEditable?,adminEditable?,hookEditable?,active?}`。创建时省略 `public` 默认为 `true`。类型为 `NUMBER`、`TEXT`、`BOOLEAN`、`DATE`，限制包含数值 `min/max` 或文本 `maxLength` |
 | `GET /communities/:id/profiles/:userId` | 按字段 ID 升序读取已加入成员在当前社区全部已启用的公开字段。成员值优先，其次使用字段默认值，均未填写时返回 `null` |
 | `GET /communities/:id/profiles/:userId/fields`、`PUT /communities/:id/profiles/:userId/fields/:fieldId` | 本人或社区管理员。设置时提交 `{value}`，`null` 清空 |
-| `GET /communities/:id/leaderboards`、`GET /communities/:id/leaderboards/:boardId` | 访客读公开榜。成员版为 `/leaderboards/member` 及 `/leaderboards/:boardId/member` |
+| `GET /communities/:id/leaderboards`、`GET /communities/:id/leaderboards/:boardId` | 成员可读取社区榜单。成员版为 `/leaderboards/member` 及 `/leaderboards/:boardId/member` |
 | `GET /communities/:id/manage/leaderboards`、`POST /communities/:id/leaderboards`、`PATCH /communities/:id/leaderboards/:boardId`、`DELETE /communities/:id/leaderboards/:boardId` | 管理员维护榜单，字段必须是本社区启用的公开数值字段。配置 `{name,description?,fieldId,direction?,limit?,active?,public?}` |
 
 成员本人通过 `memberEditable` 获准编辑自己的值，社区管理员通过 `adminEditable` 获准编辑成员的值，回调通过 `hookEditable` 获准更新当前事件成员的数值字段。权限独立，任意组合均可，三项关闭时字段值只读。管理员编辑自己的值时，满足本人或管理员任一授权即可。更新字段定义时，省略的权限保留原值。
@@ -175,19 +179,19 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 社区管理员通过 `POST /communities/:id/announcements` 发布，提交 `PublishCommunityAnnouncementInput`，即 `{text,clientRequestId}`。正文去除首尾空白后必须有内容，提交的原文最多 255 个字符。请求编号为 32 位小写十六进制字符。客户端有标题和正文时用空行分隔，整体作为纯文本存储。
 
-社区所有者、已批准的本社区管理员及平台管理员可向正常社区发布。访客返回 401，无管理权限返回 403，社区不存在或已停用返回 404，字段无效返回 400。成功返回 201 和 `CommunityAnnouncement`。同一社区、同一管理员及同一请求编号重复提交时返回原公告，若正文不同则返回 409。发布与操作记录在同一事务写入。公告立即进入原有的公开列表，回调公告使用同一列表。
+社区所有者、已批准的本社区管理员及平台管理员可向正常社区发布。访客返回 401，无管理权限返回 403，社区不存在或已停用返回 404，字段无效返回 400。成功返回 201 和 `CommunityAnnouncement`。同一社区、同一管理员及同一请求编号重复提交时返回原公告，若正文不同则返回 409。发布与操作记录在同一事务写入。公告立即进入成员可读的列表，回调公告使用同一列表。
 
 ## 事件回调
 
-`GET /hooks/events` 返回事件、字段与动作清单。社区管理员可用 `GET /communities/:id/hooks` 和 `POST /communities/:id/hooks` 查看或建立回调，提交 `{name,event,program}`。通过 `PATCH /hooks/:id` 编辑，或提交 `{enabled:true,version}` 启用；修改配置后需重新启用。已停用规则可用 `DELETE /hooks/:id?version=...` 归档，日志保留；版本冲突返回 409。未保存的规则可用 `POST /communities/:id/hooks/preview` 提交 `{event,program,context}`，仅返回匹配和动作，不写入执行业务。验证接口为 `POST /hooks/:id/validate`，试运行为 `POST /hooks/:id/test`，接收 `{context}`，执行记录由 `GET /hooks/:id/runs` 分页返回。自然语言生成使用 `POST /communities/:id/hooks/generate`，提交 `{event,prompt}`，只返回草稿。公告由公开的 `GET /communities/:id/announcements?page=1&pageSize=5` 读取，按 ID 倒序返回 `PageResult<CommunityAnnouncement>`。每项包含 `id`、完整纯文本 `text` 和 ISO 时间 `createdAt`。社区首页取前三项，弹窗复用该接口逐页浏览，正文直接使用列表已返回的内容。
+`GET /hooks/events` 返回事件、字段与动作清单。社区管理员可用 `GET /communities/:id/hooks` 和 `POST /communities/:id/hooks` 查看或建立回调，提交 `{name,event,program}`。通过 `PATCH /hooks/:id` 编辑，或提交 `{enabled:true,version}` 启用；修改配置后需重新启用。已停用规则可用 `DELETE /hooks/:id?version=...` 归档，日志保留；版本冲突返回 409。未保存的规则可用 `POST /communities/:id/hooks/preview` 提交 `{event,program,context}`，仅返回匹配和动作，不写入执行业务。验证接口为 `POST /hooks/:id/validate`，试运行为 `POST /hooks/:id/test`，接收 `{context}`，执行记录由 `GET /hooks/:id/runs` 分页返回。自然语言生成使用 `POST /communities/:id/hooks/generate`，提交 `{event,prompt}`，只返回草稿。公告由成员通过 `GET /communities/:id/announcements?page=1&pageSize=5` 读取，按 ID 倒序返回 `PageResult<CommunityAnnouncement>`。每项包含 `id`、完整纯文本 `text` 和 ISO 时间 `createdAt`。社区首页取前三项，弹窗复用该接口逐页浏览，正文直接使用列表已返回的内容。
 
-回调字段标明值类型和触发时机；`actor.signedIn` 是布尔值，`actor.communityRole` 仅暴露角色（非已加入成员为 null）。访客读帖能触发授权的公告动作，不会更新用户字段。预演不会写公告或个人字段。回调使用受控 JSON，支持 `USER_ONLINE`、`BEFORE_POST_VIEW`、`AFTER_POST_VIEW`、`AFTER_POST_PUBLISH`、`AFTER_COMMENT`。例如 `{"when":[{"field":"actor.id","op":"eq","value":7}],"actions":[{"type":"INCREMENT","fieldKey":"points","amount":1}]}`。访问前事件仅可用 `DENY`，其他事件可发布 `ANNOUNCE` 或 `INCREMENT` 已开放的数值字段。每次最多 8 个条件与 5 个动作，同一事件最多启用 8 个回调。试运行已保存规则仅写入执行日志。写动作有事务超时与频率限制，同一个回调 5 秒内最多执行一次写动作。
+回调字段标明值类型和触发时机；`actor.signedIn` 是布尔值，`actor.communityRole` 仅暴露角色（非已加入成员为 null）。通过成员校验的读帖请求才触发帖子访问回调。预演不会写公告或个人字段。回调使用受控 JSON，支持 `USER_ONLINE`、`BEFORE_POST_VIEW`、`AFTER_POST_VIEW`、`AFTER_POST_PUBLISH`、`AFTER_COMMENT`。例如 `{"when":[{"field":"actor.id","op":"eq","value":7}],"actions":[{"type":"INCREMENT","fieldKey":"points","amount":1}]}`。访问前事件仅可用 `DENY`，其他事件可发布 `ANNOUNCE` 或 `INCREMENT` 已开放的数值字段。每次最多 8 个条件与 5 个动作，同一事件最多启用 8 个回调。试运行已保存规则仅写入执行日志。写动作有事务超时与频率限制，同一个回调 5 秒内最多执行一次写动作。
 
 `BEFORE_POST_VIEW` 是帖子详情接口的访问前回调，不是内容保密设置。它不会从公开列表、搜索、卡片移除帖子，也不改变已公开附件或讨论的读取规则。需要下架内容时，请使用审核/下架操作。
 
 ## 实时频道
 
-社区创建时建立「文字分组／文字频道」和「语音分组／语音频道」，默认频道仅对社区成员开放。管理员用 `POST /communities/:id/channel-groups` 提交 `{name}` 创建分组，用 `PATCH /communities/:id/channel-groups/:groupId` 提交 `{name}` 修改分组名称。分组名称在社区内唯一。
+社区创建时建立「文字分组／文字频道」和「语音分组／语音频道」，所有频道仅对已加入成员开放。旧字段 `memberOnly` 保持兼容。管理员用 `POST /communities/:id/channel-groups` 提交 `{name}` 创建分组，用 `PATCH /communities/:id/channel-groups/:groupId` 提交 `{name}` 修改分组名称。分组名称在社区内唯一。
 
 管理员用 `POST /communities/:id/channels` 提交 `{groupId,name,description?,kind?,memberOnly?,active?}` 创建频道，`groupId` 必须属于当前社区。频道类型为 `TEXT` 或 `VOICE`，省略 `kind` 时默认 `TEXT`。通过 `PATCH /communities/:id/channels/:channelId` 更新频道设置。登录后可通过 `GET /communities/:id/channels` 获取有权访问的开放频道，`GET /communities/:id/channel-directory` 返回 `{community,groups,items,canManage}`，每个频道带有 `groupId`。管理员可查看空分组和已关闭频道，其他账号只会收到包含可访问频道的分组。
 

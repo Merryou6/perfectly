@@ -5,6 +5,8 @@ import uploadPolicy from "@perfectly/contracts/upload-policy.json";
 import { request } from "@/services/request";
 import { getSessionKey } from "@/services/session-storage";
 import { mediaUrl } from "@/services/live-post-contract";
+import { communityFileUrl } from "@/services/community-files";
+import { useCommunityFileUrl } from "./useCommunityFileUrl";
 import { DoodleEditor } from "./DoodleEditor";
 import { VoiceRecorder } from "./VoiceRecorder";
 import { AttachmentInput, AttachmentToolbar, mediaAccept } from "./AttachmentToolbar";
@@ -297,7 +299,15 @@ function LiveMediaPreview({ file, src, compact = false }: { file: ContentAttachm
 }
 
 export function LiveAttachment({ file }: { file: ContentAttachment }) {
-  return <LiveMediaPreview file={file} src={mediaUrl(__API_BASE__, file)} />;
+  const route = mediaUrl(__API_BASE__, file);
+  const preview = route?.includes("?ticket=") ? route : null;
+  const url = useCommunityFileUrl(route && !preview ? file.id : undefined);
+  return <LiveMediaPreview file={file} src={preview ?? url} />;
+}
+
+function DraftAttachment({ file, preview }: { file: ContentAttachment; preview?: string }) {
+  const url = useCommunityFileUrl(!preview && mediaUrl(__API_BASE__, file) ? file.id : undefined);
+  return <LiveMediaPreview file={file} src={preview ?? url} compact />;
 }
 
 export function LiveAttachmentEditor({ media, disabled, enableTools = false, voiceOpen, doodleOpen, classified = false, part }: {
@@ -310,9 +320,9 @@ export function LiveAttachmentEditor({ media, disabled, enableTools = false, voi
   const doodleEditor = (
     <DoodleEditor<string> disabled={toolsDisabled}
       source={{
-        list: (signal) => request<PageResult<UploadedFile>>({ path: `/files/reusable-doodles?communityId=${media.communityId}&pageSize=50`, signal }).then(({ items }) => items),
+        list: (signal) => request<PageResult<UploadedFile>>({ path: `/files/reusable-doodles?communityId=${media.communityId}&pageSize=50`, auth: true, signal }).then(({ items }) => items),
         content: async (id, signal) => {
-          const response = await fetch(`${__API_BASE__}/files/${encodeURIComponent(id)}/content`, { signal });
+          const response = await fetch(await communityFileUrl(id, signal), { signal });
           if (!response.ok) throw new Error("该涂鸦已不可用");
           return response.blob();
         },
@@ -352,7 +362,7 @@ function LiveAttachmentItems({ media, disabled }: { media: ReturnType<typeof use
             : <button type="button" className="secondary-button attachment-action-btn attachment-action-btn--remove" disabled={disabled || media.phase !== null}
               onClick={() => media.remove(file.id)} aria-label={`移除 ${file.name}`}>移除</button>}
         </div>
-        {!media.cloud && file.kind !== "FILE" ? <LiveMediaPreview file={file} src={media.previews[file.id] ?? mediaUrl(__API_BASE__, file)} compact /> : null}
+        {!media.cloud && file.kind !== "FILE" ? <DraftAttachment file={file} preview={media.previews[file.id]} /> : null}
       </li>)}
     </ol> : null}
   </>;

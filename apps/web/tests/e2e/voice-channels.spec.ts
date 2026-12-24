@@ -231,7 +231,7 @@ test("voice admission failure, device denial, disconnect and channel creation", 
     const form = page.getByRole("dialog", { name: "创建频道" });
     await form.getByLabel("频道名称").fill(name);
     await form.getByRole("radio", { name: type }).check();
-    if (type === "语音频道") await chooseDropdown(form.getByRole("combobox", { name: "谁可以进入" }), "public");
+    await expect(form.getByRole("combobox", { name: "谁可以进入" })).toHaveCount(0);
     await form.getByRole("button", { name: "创建频道", exact: true }).click();
     await expect(group.getByRole("button", { name, exact: true })).toBeVisible();
     if (type === "语音频道") {
@@ -239,7 +239,6 @@ test("voice admission failure, device denial, disconnect and channel creation", 
       await group.getByRole("button", { name, exact: true }).click({ button: "right" });
       await page.getByRole("button", { name: "编辑频道信息", exact: true }).click();
       const editor = page.getByRole("dialog", { name: "编辑频道" });
-      await expect(editor.getByRole("combobox", { name: "谁可以进入" })).toHaveText("已登录用户");
       await editor.getByLabel("频道简介").fill("同组语音");
       await editor.getByRole("button", { name: "保存频道", exact: true }).click();
       await expect(editor).toHaveCount(0);
