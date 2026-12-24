@@ -7,7 +7,7 @@ import { starterSchema, type MockPage } from "./fixtures";
 import { communityBackgroundId } from "./files";
 import { cardData, cardResources, resourceIssue } from "./card-data";
 import { schemaIssues } from "../utils/community-cards";
-import { cardPageLabels, cardSchemaDiff } from "../utils/card-schema-diff";
+import { cardSchemaDiff } from "../utils/card-schema-diff";
 import { generateCardSchema } from "./card-generation";
 import { wait } from "./wait";
 import {
@@ -135,7 +135,7 @@ async function generate(context: MockContext): Promise<GeneratedCardDraft> {
   await wait(200, context.request.signal);
   const target = managedPage(context);
   const { page, pageKey, community, key, user } = target;
-  if (!Object.prototype.hasOwnProperty.call(cardPageLabels, pageKey)) throw new MockError(422, "该页面暂不支持生成");
+  if (pageKey !== "home" && pageKey !== "announcements") throw new MockError(422, "该页面暂不支持生成");
   const { prompt, baseVersionId, basePublishedVersionId, baseSchema } = body<GenerateCardDraftInput>(context.request);
   const description = inputText(prompt, 1000, "页面需求");
   if (!description) throw new MockError(422, "请输入页面需求");

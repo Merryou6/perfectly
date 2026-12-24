@@ -8,13 +8,15 @@ import { browserMedia } from "./media-storage";
 import { resetVoiceRemovals } from "./voice-signaling";
 import { createMockTransport, type MockScenario } from "./transport";
 import { createRequest } from "../services/transport";
-import type { AuthSession, ChannelMessageAck } from "@perfectly/contracts";
+import type { AuthSession, ChannelMessageAck, CustomField } from "@perfectly/contracts";
 
 const stateKey = "perfectly_mock_data_v1";
 const mediaScopeKey = "perfectly_mock_media_scope";
 const mediaScope = sessionStorage.getItem(mediaScopeKey) ?? bytesToHex(randomBytes(16));
-type StoredMockState = Omit<MockState, "accounts"> & {
+type LegacyField = Omit<CustomField, "editPermissions"> & { editableBy: "USER" | "ADMIN" };
+type StoredMockState = Omit<MockState, "accounts" | "customFields"> & {
   accounts: Array<MockAccount | { user: MockAccount["user"]; password: string }>;
+  customFields?: Array<CustomField | LegacyField>;
 };
 
 async function readMockState(): Promise<MockState | undefined> {
@@ -41,9 +43,14 @@ async function readMockState(): Promise<MockState | undefined> {
     ...state, accounts,
     channels: state.channels ?? fallback.channels,
     channelMessages: state.channelMessages ?? fallback.channelMessages,
-    customFields: state.customFields ?? fallback.customFields,
+    customFields: state.customFields?.map((field): CustomField => {
+      if ("editPermissions" in field) return field;
+      migrated = true;
+      const { editableBy, ...definition } = field;
+      const self = editableBy === "USER";
+      return { ...definition, editPermissions: { self, admin: true, hook: self && definition.type === "NUMBER" } };
+    }) ?? fallback.customFields,
     customFieldValues: state.customFieldValues ?? fallback.customFieldValues,
-    communityProfileFields: state.communityProfileFields ?? fallback.communityProfileFields,
     leaderboards: state.leaderboards ?? fallback.leaderboards,
   };
   if (migrated) sessionStorage.setItem(stateKey, JSON.stringify(currentState));

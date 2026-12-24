@@ -356,7 +356,7 @@ export interface Post {
 interface CreatePostFields {
   communityId: number;
   sectionId: number;
-  title?: string;
+  title: string;
   body: string;
   attachments?: PostAttachmentInput[];
   tagIds?: number[];

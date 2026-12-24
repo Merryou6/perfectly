@@ -1,5 +1,6 @@
 import { chooseDropdown } from "../dropdown.cjs";
 import { expect, test } from "@playwright/test";
+import { openCommunityCards } from "./admin-navigation";
 
 for (const width of [375, 768, 1440]) {
   test(`回调试运行、启停与帖子反馈（${width}px）`, async ({ page, browser }) => {
@@ -18,6 +19,7 @@ for (const width of [375, 768, 1440]) {
     const management = "/#/pages/community-admin/index?communityId=1&tab=hooks";
     await page.goto(management);
     await page.reload();
+    await page.getByRole("button", { name: "新建回调" }).click();
     const editor = page.getByRole("region", { name: "回调编辑器" });
     await editor.getByLabel("回调名称").fill("暂缓开放");
     await chooseDropdown(editor.getByRole("combobox", { name: "事件类型" }), "post.beforeView");
@@ -94,7 +96,7 @@ test("数据卡动作生成后可预览，发布前访客页面没有该数据�
   await page.getByLabel("用户名", { exact: true }).fill("momo");
   await page.getByLabel("密码", { exact: true }).fill("demo12345");
   await page.locator(".auth-submit").click();
-  await page.getByRole("button", { name: "管理卡片", exact: true }).click();
+  await openCommunityCards(page);
   await page.getByRole("button", { name: "数据卡", exact: true }).click();
   const card = page.locator(".editor-card").last();
   await card.getByText("自然语言生成动作", { exact: true }).click();
@@ -111,6 +113,6 @@ test("数据卡动作生成后可预览，发布前访客页面没有该数据�
   await expect(preview.getByText("预览动作 · 打开帖子详情", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "保存草稿" }).click();
   await expect(page.getByText("草稿已保存", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.getByRole("button", { name: "返回社区", exact: true }).click();
   await expect(preview).toHaveCount(0);
 });

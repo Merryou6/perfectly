@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 340" role="img" aria-label="傍晚港口和沿岸电车插画">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#7f9db2"/><stop offset=".54" stop-color="#f4c6a6"/><stop offset="1" stop-color="#ffdc98"/></linearGradient>
+<linearGradient id="sea" x2="0" y2="1"><stop stop-color="#83a2a6"/><stop offset="1" stop-color="#38667d"/></linearGradient>
+<pattern id="car" width="218" height="67" patternUnits="userSpaceOnUse"><rect width="214" height="65" rx="6" fill="#e7e1c3"/><path stroke="#b04e32" stroke-width="13" d="M0 46h214"/><rect x="18" y="11" width="28" height="49" fill="#779294"/><rect x="167" y="11" width="28" height="49" fill="#779294"/><path stroke="#233c4a" stroke-width="19" stroke-dasharray="23 4" d="M54 23h107 M21 23h22 M170 23h22"/><path stroke="#49464b" stroke-width="8" d="M10 4h194"/></pattern>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".58" numOctaves="3" stitchTiles="stitch"/></filter>
+<pattern id="waves" width="173" height="32" patternUnits="userSpaceOnUse"><path stroke="#ffe1ac" stroke-width="1.4" opacity=".56" d="M0 10h20m7 4h18m45-6h24m7-3h43M56 26h31m32-5h14"/></pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0h1080v212H0z"/><circle cx="740" cy="121" r="42" fill="#fff3c1"/>
+<path fill="#ffdfbc" opacity=".65" d="M30 86l197-9-98 8 245 1-259 6ZM593 119l166-6-18 4 133 1-133 4zM813 42l201-8-109 7 142 1-172 4z"/>
+<path fill="#9a8990" d="M0 102l109 17 105 35 70-16 75-3 33 10 61-15 34 9 28-3 69 19 59 6 64 25 154-37 56 6 98-52 65 6v106H0z"/>
+<path fill="#5b7280" d="M0 86l137 31 98 36 65-6 95 20 37-6 47 15 46 1 58 16 127 8 55-11 47 1 32-15 81-10 92-42 63-6v92H0z"/>
+<path fill="url(#sea)" d="M0 199h1080v141H0z"/><path fill="#f3c690" d="M723 199h32l-13 4 15 1-34 2 19 1-14 5 46 1-28 3 5 2-37 2 15-4-22-3 26-4-27-3 30-4zM712 231l70-4-35 7 29 1-45 4-34-5zM682 253l112-3-32 7-65-1zM708 275l92-6-38 6z"/><path fill="url(#waves)" d="M0 201h1080v115H0z"/>
+<path fill="#304e5c" d="M0 111l119 32 56 34 123 12 71 17 27 12H0zM1080 148l-131 26-96 32h227z"/>
+<path fill="#233e49" d="M0 224h352l8 12h-360zM0 266l1080 46v28H0z"/>
+<g fill="#f4d5aa"><path d="M287 210v-33h12v33zM283 175l10-10 11 10zM240 205v-15h31v15zM892 236l20-32v32zM915 236v-24l10 24z"/></g><path fill="#243f49" d="M888 239h43l-8 7h-27zM277 191l-23-10-19 10zM281 176h24v3h-24z"/>
+<g transform="translate(-58 208) skewY(2.5)"><path stroke="#223641" stroke-width="19" d="M0 61h643"/><rect width="646" height="62" rx="8" fill="url(#car)"/><path fill="#294655" d="M620 11h26v26h-26z"/><circle cx="640" cy="47" r="5" fill="#ffefac"/></g>
+<g fill="none" stroke="#213944"><path stroke-width="3" d="M-20 23Q85 45 200 56Q533 142 845 73L1110 6M0 130Q100 128 200 102Q534 174 845 106L1090 62M0 166l845 26 235-18"/><path stroke-width="10" d="M200 6v334M845 24v316M138 48h124m513 20h136"/><path stroke-width="4" d="M200 134l113 43H147M845 153l-100 36h143M155 37v13m90-13v13m547 5v15m98-15v15"/><path stroke-width="6" d="M0 267l1080 47M0 289l1080 45"/><path stroke-width="16" stroke-dasharray="5 92" d="M0 297l1080 47"/></g>
+<path filter="url(#grain)" opacity=".15" d="M0 0h1080v340H0z"/>
+</svg>

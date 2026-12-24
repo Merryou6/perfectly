@@ -1,3 +1,5 @@
+import Taro from "@tarojs/taro";
+import { communityManagementPath } from "@/services/management";
 import { useEffect, useState } from "react";
 import { AdminPager, AdminRead, useAdminRead, useAdminWrite } from "@/components/management/AdminUi";
 import { LiveAttachmentEditor, useLivePostMedia } from "@/components/media/LivePostMedia";
@@ -30,6 +32,10 @@ export function LiveCommunityDrive({ communityId }: { communityId: number }) {
     else files.retry();
   });
   return <>
+    {role.data?.manage && <div className="management-actions">
+      <button className="secondary-button" onClick={() => void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${communityId}&tab=moderation&type=FILE` })}>查看文件审核</button>
+      <button className="text-button" onClick={() => void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${communityId}&tab=policy` })}>审核策略</button>
+    </div>}
     {user ? <AdminRead result={role}>{({ upload: allowed }) => allowed
       ? <section className="management-panel drive-upload"><LiveAttachmentEditor media={upload} disabled={write.pending} /></section>
       : <p className="muted">社区成员可以上传文件</p>}</AdminRead>

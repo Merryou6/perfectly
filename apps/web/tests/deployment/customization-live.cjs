@@ -39,7 +39,7 @@ async function run() {
     await page.locator(".auth-submit").click();
     await expect(page.getByRole("button", { name: /^个人中心，/ })).toBeVisible();
     await page.goto(base + "/#/pages/community-admin/index?communityId=" + community.id);
-    await page.getByRole("button", { name: "管理自定义字段和排行榜" }).click();
+    await page.getByRole("button", { name: "成员资料卡" }).click();
 
     await page.getByRole("button", { name: "新增自定义字段" }).click();
     await page.getByLabel("字段名称").fill(fieldName);
@@ -57,19 +57,20 @@ async function run() {
     const profile = await request(endpoint + "/profiles/" + user.id + "/fields", { token });
     assert.equal(profile.fields.find(({ id }) => id === field.id).value, null, "failed batch was rolled back");
 
-    await page.getByRole("button", { name: "资料卡片设置", exact: true }).click();
-    const show = page.getByRole("checkbox", { name: fieldName, exact: true });
-    if (!(await show.isChecked())) await show.check();
-    await page.getByRole("button", { name: "保存资料卡片设置" }).click();
-    await expect.poll(async () => (await request(endpoint + "/profile-card")).fieldIds?.includes(field.id)).toBe(true);
+    await expect(page.getByRole("button", { name: "资料卡片设置", exact: true })).toHaveCount(0);
+    const publicProfile = await request(endpoint + "/profiles/" + user.id);
+    assert.equal(publicProfile.fields.find(({ id }) => id === field.id)?.value, null);
+    await page.goto(base + "/#/pages/customization/index?communityId=" + community.id + "&userId=" + user.id);
+    await expect(page.locator(".profile-field-list div").filter({ hasText: fieldName }).locator("dd")).toHaveText("暂无");
+    await page.goto(base + "/#/pages/community-admin/index?communityId=" + community.id);
 
-    await page.getByRole("button", { name: "排行榜设置", exact: true }).click();
+    await page.getByRole("button", { name: "排行榜", exact: true }).click();
     await page.getByRole("button", { name: "新增排行榜" }).click();
     await page.getByLabel("榜单名称").fill(boardName);
     await chooseDropdown(page.getByRole("combobox", { name: "排名字段", exact: true }), String(field.id));
     await page.getByRole("button", { name: "创建排行榜" }).click();
     await expect(page.getByRole("button", { name: "编辑 " + boardName })).toBeVisible();
-    console.log("LIVE CUSTOMIZATION PASS: scoped field permissions, atomic writes, field/card/ranking management");
+    console.log("LIVE CUSTOMIZATION PASS: scoped field permissions, atomic writes, automatic public fields and ranking management");
 
     await page.goto(base + "/#/pages/customization/index?communityId=" + community.id);
     await page.getByLabel(fieldName, { exact: true }).fill("73.5");
@@ -81,15 +82,15 @@ async function run() {
     console.log("LIVE CUSTOMIZATION PASS: end-user field save, ranking refresh and author profile card");
 
     await page.goto(base + "/#/pages/community-admin/index?communityId=" + community.id);
-    await page.getByRole("button", { name: "管理自定义字段和排行榜" }).click();
     await page.getByRole("button", { name: "社区主题", exact: true }).click();
     const reset = page.waitForResponse((res) => new URL(res.url()).pathname.endsWith(endpoint + "/theme") && res.request().method() === "DELETE");
     await page.getByRole("button", { name: "恢复默认主题" }).click();
+    await page.getByText("确认恢复", { exact: true }).click();
     assert.equal((await (await reset).json()).code, 0);
     await expect.poll(async () => (await request(endpoint + "/theme")).accentColor).toBe("#31704A");
     await page.getByLabel("主题颜色").fill("#91444a");
     await chooseDropdown(page.getByRole("combobox", { name: "显示模式", exact: true }), "DARK");
-    await page.getByRole("button", { name: "预览主题" }).click();
+    await expect(page.getByText("预览中，尚未保存。")).toBeVisible();
     await expect(page.locator(".community-theme")).toHaveAttribute("data-theme-mode", "dark");
     assert.equal((await request(endpoint + "/theme")).accentColor, "#31704A");
 

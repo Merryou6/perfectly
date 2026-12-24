@@ -195,9 +195,6 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   };
 
   const activeSection = community?.sections.find(({ id }) => id === sectionId);
-  const requiredFields = activeSection?.postingRules?.requiredFields;
-  const requiresAttachments = requiredFields?.includes("attachments");
-  const requiresTags = requiredFields?.includes("tags");
 
   const publish = async () => {
     if (token !== useAuthStore.getState().token || submittingRef.current || loading || uploads.uploading || liveMedia.phase || loadError) return;
@@ -209,29 +206,14 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
       setError("此分区当前没有可发布的帖子类型");
       return;
     }
-    if (!title.trim() && activeSection?.postingRules?.requiresTitle) {
-      setError("此分区要求填写标题");
-      return;
-    }
-    if (!body.trim() && activeSection?.postingRules?.requiresBody) {
-      setError("此分区要求填写正文");
-      return;
-    }
     const hasReadyAttachment = uploadsAvailable ? uploads.hasReadyAttachment : liveMedia.files.length > 0;
-    if (requiresAttachments && !hasReadyAttachment) {
-      setError("此分区要求添加至少一个已就绪的附件");
-      return;
-    }
-    if (requiresTags && !tagIds.length) {
-      setError("此分区要求选择至少一个标签");
-      return;
-    }
     if (!body.trim() && !hasReadyAttachment) {
       setError(uploadsAvailable ? "请填写正文或添加至少一个已就绪的附件，视频需等待处理完成" : "请填写正文或添加至少一个已就绪的附件");
       return;
     }
-    if (!body.trim() && !title.trim()) {
-      setError("只发布附件时请填写标题");
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      setError("请填写标题");
       return;
     }
     if (!communityId || !sectionId) {
@@ -249,7 +231,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
     try {
       const special = registration && draft ? registration.serialize(draft) : undefined;
       const content = {
-        title: isEditing ? title.trim() : title.trim() || undefined,
+        title: trimmedTitle,
         body: body.replace(/\r\n?/g, "\n").trim(),
         ...(uploadsAvailable ? { attachments: uploads.references } : { fileIds: liveMedia.files.map(({ id }) => id) }),
         tagIds,
@@ -464,10 +446,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                     <View className="publish-side-card">
                       <fieldset className="publish-tags" disabled={submitting || !canPost}>
                         <legend className="publish-side-card__legend">
-                          <span className="publish-side-card__title">
-                            标签
-                            {requiresTags ? <span className="publish-req">必填</span> : null}
-                          </span>
+                          <span className="publish-side-card__title">标签</span>
                           <span className="publish-side-count">{tagIds.length} / {tagOptions.maxTagsPerPost}</span>
                         </legend>
                         <TagChoices options={tagChoices} selected={tagIds} limit={tagOptions.maxTagsPerPost} onChange={setTagIds} />
@@ -480,10 +459,7 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                       <ul>
                         <li>{community.memberPostingOnly ? "仅社区成员可发帖。" : "登录后可发帖。"}</li>
                         {activeSection?.postingRules?.guidelines.map((rule) => <li key={rule}>{rule}</li>)}
-                        {activeSection?.postingRules?.requiresBody ? <li>此分区要求填写正文。</li> : null}
-                        {activeSection?.postingRules?.requiresTitle ? <li>此分区要求填写标题。</li> : null}
-                        {requiresAttachments ? <li>此分区要求添加至少一个已就绪的附件。</li> : null}
-                        {requiresTags ? <li>此分区要求选择至少一个标签。</li> : null}
+                        <li>标题必填，正文和附件至少填写一项。</li>
                         {!isEditing && !available.length ? <li>此分区当前没有可发布的帖子类型。</li> : null}
                         {activeSection?.postingRules?.reviewRequired ? <li>提交后须审核通过才会公开。</li> : null}
                       </ul>

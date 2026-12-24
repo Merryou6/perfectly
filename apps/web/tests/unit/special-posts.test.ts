@@ -21,7 +21,7 @@ function setup() {
   return { state, login, read, write };
 }
 
-const content = { communityId: 1, sectionId: 1, body: "在此分享体验" };
+const content = { communityId: 1, sectionId: 1, title: "体验分享", body: "在此分享体验" };
 const pollConfig: PollConfigInput = {
   topic: "选一条路线", options: ["清晨河岸", "城南长街"], mode: "SINGLE", resultsVisibility: "AFTER_PARTICIPATION",
   allowChange: true, closesAt: null,

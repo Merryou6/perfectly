@@ -2,7 +2,7 @@ import { notify } from "./notification-events";
 import {
   type CommunityAdminDetail, type CommunityAdminMember, type CommunitySettingsInput,
   type ManagedJoinRequest, type ManageMemberInput, type ManagedTag, type MergeTagInput,
-  type ReviewJoinInput, type SaveSectionInput, type SaveTagInput, type SectionPostingRules,
+  type ReorderSectionsInput, type ReviewJoinInput, type SaveSectionInput, type SaveTagInput, type SectionPostingRules,
   type SectionSummary,
 } from "@perfectly/contracts";
 import { configurablePostTypes } from "../utils/post-types";
@@ -10,11 +10,12 @@ import {
   bool, fields, recordAction, requireCommunityAdmin, requiredText, summarizeCommunity, userSummary,
 } from "./admin-support";
 import { tagsIn, viewerKey, type MockState } from "./fixtures";
-import { canManage, inputText, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
+import { body, canManage, inputText, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 
 export function effectiveRules(state: MockState, section: SectionSummary) {
   const scheduled = state.scheduledRules?.[section.id];
-  return scheduled && Date.parse(scheduled.effectiveAt) <= Date.now() ? scheduled.rules : section.postingRules;
+  const rules = scheduled && Date.parse(scheduled.effectiveAt) <= Date.now() ? scheduled.rules : section.postingRules;
+  return rules && { ...rules, requiresTitle: true, requiresBody: false, requiredFields: ["title"] };
 }
 
 const byOrder = (left: SectionSummary, right: SectionSummary) => left.sortOrder - right.sortOrder || left.id - right.id;
@@ -51,9 +52,11 @@ export function checkCommunityName(state: MockState, name: string, id?: number) 
 }
 
 function readSectionInput(context: MockContext) {
-  const data = fields<SaveSectionInput>(context, "name", "description", "sortOrder", "status", "rules", "effectiveAt");
+  const keys: (keyof SaveSectionInput)[] = ["name", "description", "status", "rules", "effectiveAt"];
+  if (body<SaveSectionInput>(context.request)?.sortOrder !== undefined) keys.push("sortOrder");
+  const data = fields<SaveSectionInput>(context, ...keys);
   const { sortOrder, status, effectiveAt } = data;
-  if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 9999) throw new MockError(400, "排序须为 0–9999 的整数");
+  if (sortOrder !== undefined && (!Number.isInteger(sortOrder) || sortOrder < 0)) throw new MockError(400, "排序须为非负整数");
   if (status !== "NORMAL" && status !== "ARCHIVED") throw new MockError(400, "分区状态无效");
   if (effectiveAt !== null && (typeof effectiveAt !== "string" || !/Z$/.test(effectiveAt) || !Number.isFinite(Date.parse(effectiveAt)))) {
     throw new MockError(400, "请提供 UTC 生效时间");
@@ -62,7 +65,9 @@ function readSectionInput(context: MockContext) {
   const { guidelines, allowedTypes, requiredFields = [] } = rules ?? {};
   if (!rules || Array.isArray(rules) ||
       Object.keys(rules).some((key) => !["guidelines", "requiresTitle", "requiresBody", "reviewRequired", "allowedTypes", "requiredFields"].includes(key)) ||
-      !Array.isArray(requiredFields) || requiredFields.some((field) => field !== "attachments" && field !== "tags") ||
+      !Array.isArray(requiredFields) || requiredFields.some((field) => !["title", "body", "attachments", "tags"].includes(field)) ||
+      (rules.requiresTitle !== undefined && typeof rules.requiresTitle !== "boolean") ||
+      (rules.requiresBody !== undefined && typeof rules.requiresBody !== "boolean") ||
       !Array.isArray(guidelines) || guidelines.length > 12 ||
       !Array.isArray(allowedTypes) || !allowedTypes.length || allowedTypes.some((type) => !configurablePostTypes.includes(type))) {
     throw new MockError(400, "发帖类型或规则格式无效");
@@ -73,8 +78,7 @@ function readSectionInput(context: MockContext) {
     rules: {
       guidelines: [...new Set(guidelines.map((line) => requiredText(line, 120, "发帖说明")))],
       allowedTypes: [...new Set(allowedTypes)],
-      ...(requiredFields.length ? { requiredFields: [...new Set(requiredFields)] } : {}),
-      requiresTitle: bool(rules.requiresTitle), requiresBody: bool(rules.requiresBody), reviewRequired: bool(rules.reviewRequired),
+      reviewRequired: bool(rules.reviewRequired),
     } satisfies SectionPostingRules,
   };
 }
@@ -91,7 +95,8 @@ function saveSection(context: MockContext) {
   if (all.some((row) => row.id !== id && row.name.toLowerCase() === data.name.toLowerCase())) throw new MockError(409, "分区名称已存在");
   const scheduled = data.effectiveAt !== null && Date.parse(data.effectiveAt) > Date.now();
   const next: SectionSummary = {
-    id: id ?? state.nextId++, communityId: community.id, name: data.name, sortOrder: data.sortOrder,
+    id: id ?? state.nextId++, communityId: community.id, name: data.name,
+    sortOrder: data.sortOrder ?? previous?.sortOrder ?? all.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1,
     description: data.description, postingRules: scheduled ? previous && effectiveRules(state, previous) : data.rules,
   };
   const schedule = state.scheduledRules ??= {};
@@ -103,6 +108,26 @@ function saveSection(context: MockContext) {
   else state.archivedSections.push(next);
   recordAction(state, community.id, user, data.status === "ARCHIVED" ? "归档分区" : id ? "保存分区" : "创建分区", next.name);
   return adminDetail(state, community);
+}
+
+function reorderSections(context: MockContext) {
+  const { state } = context;
+  const { user, community } = requireCommunityAdmin(context);
+  const { sectionIds } = fields<ReorderSectionsInput>(context, "sectionIds");
+  if (!Array.isArray(sectionIds) || !sectionIds.length || sectionIds.some(id => !Number.isInteger(id) || id < 1) ||
+      new Set(sectionIds).size !== sectionIds.length) throw new MockError(400, "分区顺序无效");
+
+  const sections = [...community.sections, ...(state.archivedSections ?? []).filter(section => section.communityId === community.id)];
+  const byId = new Map(sections.map(section => [section.id, section]));
+  if (sectionIds.length !== sections.length || sectionIds.some(id => !byId.has(id))) {
+    throw new MockError(409, "分区列表已变化，请刷新后重新排序");
+  }
+  const ordered = sectionIds.map(id => byId.get(id)!);
+  if (ordered.some((section, index) => section.sortOrder !== index)) {
+    ordered.forEach((section, index) => { section.sortOrder = index; });
+    recordAction(state, community.id, user, "调整分区顺序", ordered.map(({ name }) => name).join("、"));
+  }
+  return adminDetail(state, community).sections;
 }
 
 function requestsFor(state: MockState, communityId: number) {
@@ -213,6 +238,7 @@ export const communityAdminRoutes: MockRoute[] = [
   }],
   ["POST", /^\/management\/communities\/(\d+)\/sections$/, saveSection],
   ["PUT", /^\/management\/communities\/(\d+)\/sections\/(\d+)$/, saveSection],
+  ["PATCH", /^\/communities\/(\d+)\/sections\/order$/, reorderSections],
   ["POST", /^\/management\/communities\/(\d+)\/tags$/, saveTag],
   ["PUT", /^\/management\/communities\/(\d+)\/tags\/(\d+)$/, saveTag],
   ["POST", /^\/management\/communities\/(\d+)\/tags\/(\d+)\/merge$/, (context) => {

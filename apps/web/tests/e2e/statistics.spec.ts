@@ -1,3 +1,4 @@
+import { openAdminPage } from "./admin-navigation";
 import { chooseDropdown } from "../dropdown.cjs";
 import { chooseDate } from "../date-picker.cjs";
 import { expect, test } from "@playwright/test";
@@ -16,7 +17,8 @@ for (const width of [375, 768, 1440]) {
     await page.getByLabel("密码", { exact: true }).fill("demo12345");
     await page.locator(".auth-submit").click();
     await page.getByRole("button", { name: platform ? "平台管理" : "社区管理", exact: true }).click();
-    await page.getByRole("button", { name: platform ? "使用统计" : "社区统计", exact: true }).click();
+    if (platform) await page.getByRole("button", { name: "使用统计", exact: true }).click();
+    else await openAdminPage(page, "社区统计");
     const report = page.getByRole("region", { name: "统计结果" });
     await expect(report).toContainText("模拟数据");
     const details = report.getByRole("table", { name: "每日明细" });

@@ -1,5 +1,6 @@
-import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
-import type { ModerationPolicyScope } from "@perfectly/contracts";
+import { Type } from "class-transformer";
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, Min, Max, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from "class-validator";
+import { moderationModes, moderationRuleLength, moderationRuleLimit, type ModerationMode, type ModerationPolicyScope, type ModerationPreviewInput, type ModerationRule } from "@perfectly/contracts/moderation-policy";
 import { ScopedSearchQueryDto } from "../../common/dto/search-query.dto";
 import { ModerationTargetType, ModerationVerdict } from "../../generated/prisma/enums";
 
@@ -24,6 +25,13 @@ export class ReviewDto extends TargetDto {
 }
 
 export class ModerationQueryDto extends ScopedSearchQueryDto {
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  targetId?: number;
+
   @IsOptional()
   @IsString()
   @MaxLength(64)
@@ -38,10 +46,31 @@ export class ModerationQueryDto extends ScopedSearchQueryDto {
   status?: ModerationVerdict | "ALL";
 }
 
+class ModerationRuleDto implements ModerationRule {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(moderationRuleLength)
+  text: string;
+
+  @IsBoolean()
+  enabled: boolean;
+}
+
 export class ModerationPolicyDto {
   @IsOptional()
   @IsBoolean()
   aiEnabled?: boolean;
+
+  @IsOptional()
+  @IsIn(moderationModes)
+  mode?: ModerationMode;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(moderationRuleLimit)
+  @ValidateNested({ each: true })
+  @Type(() => ModerationRuleDto)
+  modelRules?: ModerationRuleDto[];
 
   @IsOptional()
   @IsIn(["PASS", "PENDING"])
@@ -54,6 +83,21 @@ export class ModerationPolicyDto {
   @IsOptional()
   @IsIn(["PASS", "PENDING", "BLOCK"])
   onFailure?: "PASS" | "PENDING" | "BLOCK";
+}
+
+export class ModerationPreviewDto implements ModerationPreviewInput {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  text: string;
+
+  @IsOptional()
+  @IsIn(["LOW", "MEDIUM", "HIGH", "FAILURE"])
+  modelResult?: ModerationPreviewInput["modelResult"];
+
+  @IsOptional()
+  @IsBoolean()
+  sectionReview?: boolean;
 }
 
 export class ModerationPolicyScopeDto {

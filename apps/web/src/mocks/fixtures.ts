@@ -8,7 +8,7 @@ import type { ModerationHistory } from "./moderation-engine";
 import type { MockNotification } from "./notification-events";
 import type { MockFriendship } from "./social";
 import type { CardGenerationAudit, Channel, ChannelGroup, ChannelMessage, CustomField, CustomFieldValue, GeneratedCardDraft, Leaderboard } from "@perfectly/contracts";
-import type { EventHook, HookLog } from "@perfectly/contracts";
+import type { CommunityAnnouncement, EventHook, HookLog } from "@perfectly/contracts";
 import { makeDefaultMockChannels } from "./channel-defaults";
 
 export const fixtureTime = "2026-11-24T08:00:00.000Z";
@@ -89,13 +89,13 @@ export interface MockState {
   cardGenerations?: Record<string, GeneratedCardDraft[]>;
   hooks?: EventHook[];
   hookLogs?: Record<number, HookLog[]>;
+  publishedAnnouncements?: Record<number, Array<{ announcement: CommunityAnnouncement; actorId: number; clientRequestId: string }>>;
   channelGroups?: ChannelGroup[];
   channels?: Channel[];
   channelMessages?: ChannelMessage[];
   channelEvents?: Array<{ sequence: number; messageId: number; channelId: number }>;
   customFields?: CustomField[];
   customFieldValues?: CustomFieldValue[];
-  communityProfileFields?: Record<number, number[]>;
   leaderboards?: Leaderboard[];
 }
 
@@ -224,11 +224,11 @@ export function createFixtures(): MockState {
   const defaultRooms = communities.map(({ id }) => makeDefaultMockChannels(id, () => channelFixtureId++));
   const customFields: CustomField[] = [
     { id: 801, communityId: 1, key: "favoriteRoute", name: "常走路线", type: "TEXT", defaultValue: null,
-      description: "填写你常走的路线", visibility: "PUBLIC", editableBy: "USER", limits: { maxLength: 100 }, required: false, active: true, createdAt: fixtureTime },
+      description: "填写你常走的路线", visibility: "PUBLIC", editPermissions: { self: true, admin: true, hook: false }, limits: { maxLength: 100 }, required: false, active: true, createdAt: fixtureTime },
     { id: 802, communityId: 1, key: "walkCount", name: "步行次数", type: "NUMBER", defaultValue: 0,
-      description: "由成员填写", visibility: "PUBLIC", editableBy: "USER", limits: { min: 0 }, required: false, active: true, createdAt: fixtureTime },
+      description: "由成员填写", visibility: "PUBLIC", editPermissions: { self: true, admin: true, hook: true }, limits: { min: 0 }, required: false, active: true, createdAt: fixtureTime },
     { id: 803, communityId: 1, key: "moderatorNote", name: "管理员备注", type: "TEXT", defaultValue: null,
-      description: "由管理员填写", visibility: "PRIVATE", editableBy: "ADMIN", limits: {}, required: false, active: true, createdAt: fixtureTime },
+      description: "由管理员填写", visibility: "PRIVATE", editPermissions: { self: false, admin: true, hook: false }, limits: {}, required: false, active: true, createdAt: fixtureTime },
   ];
   const now = new Date().toISOString();
   const customFieldValues: CustomFieldValue[] = [
@@ -270,7 +270,6 @@ export function createFixtures(): MockState {
     },
     channelGroups: defaultRooms.flatMap(({ groups }) => groups),
     channels: defaultRooms.flatMap(({ channels }) => channels), channelMessages: [], customFields, customFieldValues,
-    communityProfileFields: { 1: [801, 802] },
     leaderboards: [{ id: 901, communityId: 1, name: "步行次数榜", description: "按成员填写的步行次数排序。", fieldId: 802, period: "MONTH", sort: "DESC", limit: 10, active: true }],
   };
 }

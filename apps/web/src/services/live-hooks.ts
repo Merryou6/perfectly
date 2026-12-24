@@ -39,7 +39,4 @@ export const liveHooks = {
   generate: (id: number, event: string, prompt: string) => request<{ summary: string; program: unknown; unsupported: string[] }>({
     path: `/communities/${id}/hooks/generate`, auth: true, method: "POST", data: { event, prompt },
   }),
-  announcements: (id: number, page: number, signal: AbortSignal) => request<PageResult<{ id: number; text: string; createdAt: string }>>({
-    path: `/communities/${id}/announcements?page=${page}&pageSize=5`, signal,
-  }),
 };

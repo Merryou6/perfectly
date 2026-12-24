@@ -111,8 +111,8 @@ function editable({ restricted = false, rules = {}, status = "PUBLISHED", priorP
 test("编辑时重查发帖权限与分区必填规则", async () => {
   const restricted = editable({ restricted: true });
   await assert.rejects(restricted.service.update(author, postId, { body: "修改正文" }), ForbiddenException);
-  const requiresTitle = editable({ rules: { requiredFields: ["title"] } });
-  await assert.rejects(requiresTitle.service.update(author, postId, { title: "", body: "修改正文" }), /该分区要求填写标题/);
+  const requiresTitle = editable();
+  await assert.rejects(requiresTitle.service.update(author, postId, { title: "", body: "修改正文" }), /请填写标题/);
   assert.equal(requiresTitle.tx.post.updateMany.mock.callCount(), 0);
 });
 

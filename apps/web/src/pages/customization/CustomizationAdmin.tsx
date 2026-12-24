@@ -1,153 +1,191 @@
+import Taro from "@tarojs/taro";
 import { DropdownSelect } from "@/components/DropdownSelect";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { CustomField, Leaderboard, LeaderboardInput } from "@perfectly/contracts";
-import { AdminForm, AdminRead, AdminTabs, useAdminRead, useAdminWrite } from "@/components/management/AdminUi";
+import { AdminForm, AdminRead, AdminTabs, confirmDiscard, useAdminRead, useAdminWrite } from "@/components/management/AdminUi";
 import { customizationApi } from "@/services/customization";
 import { communityAdminApi } from "@/services/management";
 import { confirmAction } from "@/services/navigation";
 import { ThemeSettings } from "./ThemeSettings";
-import { FieldDefinitionForm, periods, ProfileValues } from "./FieldForms";
+import { FieldDefinitionForm, periods, ProfileValues, visibility } from "./FieldForms";
 
-const tabs = [
+const memberTabs = [
   { id: "fields", label: "字段定义" }, { id: "values", label: "成员字段值" },
-  { id: "card", label: "资料卡片设置" }, { id: "boards", label: "排行榜设置" },
+] as const;
+const tabs = [
+  ...memberTabs, { id: "boards", label: "排行榜设置" },
   { id: "theme", label: "社区主题" },
 ] as const;
 const visibleTabs = tabs.filter(({ id }) => !__MOCK_MODE__ || id !== "theme");
 
-export function CustomizationAdmin({ id }: { id: number }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]["id"]>("fields");
+type MemberView = "fields" | "values" | "boards";
+export type BoardDraft = { board?: Leaderboard; initial: LeaderboardInput; value: LeaderboardInput; changed: boolean };
+type BoardState = { boardDraft?: BoardDraft; setBoardDraft: (value?: BoardDraft) => void };
+
+export function CustomizationAdmin({ id, view, onSelect, username, onBack, onDirty, boardDraft, setBoardDraft }: Partial<BoardState> & {
+  onDirty?: (dirty: boolean) => void;
+  onBack?: () => void;
+  id: number; view?: MemberView; onSelect?: (tab: MemberView) => void; username?: string;
+}) {
+  const [local, setTab] = useState<(typeof tabs)[number]["id"]>("fields");
+  const [localBoard, setLocalBoard] = useState<BoardDraft>();
+  const [dirty, setDirty] = useState(false);
+  const changed = useCallback((value: boolean) => { setDirty(value); onDirty?.(value); }, [onDirty]);
+  const tab = view ?? local;
   const state = useAdminRead((signal) => customizationApi.management(id, signal), [id]);
-  return <AdminRead result={state}>{({ fields, fieldIds, boards }) => <>
-    <AdminTabs selected={tab} tabs={visibleTabs} onSelect={setTab} />
+  return <AdminRead result={state}>{({ fields, boards }) => <>
+    {view ? view !== "boards" && <AdminTabs selected={view} tabs={memberTabs} onSelect={next => onSelect?.(next)} />
+      : <AdminTabs selected={tab} tabs={visibleTabs} onSelect={async next => { if (!dirty || await confirmDiscard()) { setDirty(false); setTab(next); } }} />}
     <section className="management-panel" aria-label={tabs.find((item) => item.id === tab)?.label}>
-      {tab === "fields" ? <FieldDefinitions id={id} fields={fields} refresh={state.retry} /> : null}
-      {tab === "values" ? <MemberValues id={id} /> : null}
-      {tab === "card" ? <CardSettings id={id} fields={fields} initial={fieldIds} /> : null}
+      {tab === "fields" && boardDraft && <div className="admin-resume">
+        <span>正在编辑榜单 · {boardDraft.value.name || "新排行榜"}</span>
+        <button type="button" className="text-button" onClick={() => onSelect?.("boards")}>返回编辑榜单</button>
+      </div>}
+      {tab === "fields" ? <FieldDefinitions id={id} fields={fields} dirty={dirty} onDirty={changed} refresh={state.retry} /> : null}
+      {onBack && <button className="text-button" onClick={onBack}>返回成员管理</button>}
+      {tab === "values" ? <MemberValues id={id} username={username} dirty={dirty} onDirty={changed} /> : null}
       {tab === "theme" ? <ThemeSettings id={id} /> : null}
-      {tab === "boards" ? <BoardSettings id={id} fields={fields} boards={boards} refresh={state.retry} /> : null}
+      {view === "boards" && <div className="management-actions board-links">
+        <button className="text-button" onClick={() => onSelect?.("fields")}>管理排名字段</button>
+        <button className="text-button" onClick={() => void Taro.navigateTo({ url: `/pages/customization/index?communityId=${id}` })}>查看社区排行榜</button>
+      </div>}
+      {tab === "boards" ? <BoardSettings boardDraft={boardDraft ?? localBoard} setBoardDraft={setBoardDraft ?? setLocalBoard} id={id} fields={fields} boards={boards} refresh={state.retry} /> : null}
     </section>
   </>}</AdminRead>;
 }
 
-function FieldDefinitions({ id, fields, refresh }: { id: number; fields: CustomField[]; refresh: () => void }) {
+type EditState = { dirty: boolean; onDirty: (value: boolean) => void };
+
+function FieldDefinitions({ id, fields, refresh, dirty, onDirty }: EditState & { id: number; fields: CustomField[]; refresh: () => void }) {
   const [editor, setEditor] = useState<CustomField | "NEW">();
+  const close = async () => {
+    if (dirty && !await confirmDiscard()) return;
+    setEditor(undefined);
+    onDirty(false);
+  };
   const write = useAdminWrite();
   return <>
-    <button type="button" className="primary-button" onClick={() => setEditor("NEW")}>新增自定义字段</button>
+    {!editor && <button type="button" className="primary-button" onClick={() => setEditor("NEW")}>新增自定义字段</button>}
+    {editor && <div className="admin-editor-heading"><h3>{editor === "NEW" ? "新增自定义字段" : "编辑字段 · " + editor.name}</h3>
+      <button className="text-button" onClick={close}>返回字段列表</button></div>}
     {editor ? <FieldDefinitionForm key={typeof editor === "string" ? editor : editor.id} field={editor === "NEW" ? undefined : editor}
-      cancel={() => setEditor(undefined)} save={async (input) => {
+      onDirty={onDirty} cancel={close} save={async (input) => {
         if (editor === "NEW") await customizationApi.createField(id, input);
         else await customizationApi.updateField(id, editor.id, input);
+        onDirty(false);
         setEditor(undefined);
         refresh();
       }} /> : null}
     {write.error ? <p className="form-error" role="alert">{write.error}</p> : null}
-    <ul className="management-list">{fields.map((field) => <li key={field.id}>
-      <strong>{field.name}</strong> <span>{field.key} · {field.active ? "已启用" : "已停用"}</span>
+    {!editor && !fields.length && <p role="status">还没有字段。可先添加一个用于成员资料卡或排行榜的字段。</p>}
+    {!editor && <ul className="management-list">{fields.map((field) => <li key={field.id}>
+      <div><strong>{field.name}</strong><small>{visibility[field.visibility]} · {field.key} · {field.active ? "已启用" : "已停用"}</small></div>
       <div className="management-actions">
-        <button type="button" className="secondary-button" onClick={() => setEditor(field)}>编辑 {field.name}</button>
-        <button type="button" className="secondary-button" disabled={write.pending} onClick={() => void write.run(async () => {
+        <button type="button" className="secondary-button" aria-label={"编辑 " + field.name} onClick={() => setEditor(field)}>编辑</button>
+        <button type="button" className="secondary-button" aria-label={(field.active ? "停用 " : "启用 ") + field.name} disabled={write.pending} onClick={() => void write.run(async () => {
           if (field.active && !await confirmAction({ title: "停用字段", content: "资料卡片和排行榜将停止展示该字段，历史值会保留。", confirmText: "停用" })) return false;
           await customizationApi.updateField(id, field.id, { active: !field.active });
           refresh();
-        })}>{field.active ? "停用" : "启用"} {field.name}</button>
+        })}>{field.active ? "停用" : "启用"}</button>
       </div>
-    </li>)}</ul>
+    </li>)}</ul>}
   </>;
 }
 
-function MemberValues({ id }: { id: number }) {
-  const [text, setText] = useState("");
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<number>();
+function MemberValues({ id, username = "", dirty, onDirty }: EditState & { id: number; username?: string }) {
+  const [picking, setPicking] = useState(!username);
+  const [text, setText] = useState(username);
+  const [query, setQuery] = useState(username);
+  const [selected, setSelected] = useState<number | null>();
   const members = useAdminRead((signal) => communityAdminApi.members(id, { keyword: query, pageSize: 20 }, signal), [id, query]);
+  const target = selected !== undefined ? selected : (query === username && username ? members.data?.items.find(item => item.user.username === username && item.status === "APPROVED")?.user.id : undefined);
+  const person = members.data?.items.find(item => item.user.id === target)?.user;
+  const switchMember = async (next: () => void) => {
+    if (dirty && !await confirmDiscard()) return;
+    onDirty(false);
+    next();
+  };
   return <>
-    <form className="management-actions" onSubmit={(event) => { event.preventDefault(); setSelected(undefined); setQuery(text.trim()); }}>
-      <input className="text-input" aria-label="成员用户名" value={text} onChange={(event) => setText(event.target.value)} />
+    {person && <div className="admin-editor-heading">
+      <h3>{person.displayName} · @{person.username}</h3>
+      <button className="text-button" aria-expanded={picking} onClick={() => setPicking(!picking)}>{picking ? "收起查找" : "切换成员"}</button>
+    </div>}
+    {(picking || !person) && <div className="member-picker">
+    <form className="management-actions admin-search" onSubmit={(event) => {
+      event.preventDefault();
+      void switchMember(() => { setSelected(null); setQuery(text.trim()); });
+    }}>
+      <label className="management-field">成员用户名<input className="text-input" value={text} onChange={(event) => setText(event.target.value)} /></label>
       <button className="secondary-button" type="submit">查找成员</button>
     </form>
     <AdminRead result={members}>{({ items }) => <label className="management-field">选择成员
       <DropdownSelect
         label="选择成员"
-        value={selected ?? ""}
+        value={target ?? ""}
         options={[
           { value: "", label: "请选择成员" },
           ...(items.filter(({ status }) => status === "APPROVED").map(({ user }) => ({ value: user.id, label: `${user.displayName} @${user.username}` }))),
         ]}
-        onChange={(nextValue) => setSelected(Number(nextValue) || undefined)}
+        onChange={nextValue => {
+          if (Number(nextValue) !== target) void switchMember(() => { setSelected(Number(nextValue) || null); setPicking(!nextValue); });
+        }}
       />
-    </label>}</AdminRead>
-    {selected ? <ProfileValues key={selected} id={id} target={selected} /> : null}
+    </label>}</AdminRead></div>}
+    {target ? <ProfileValues onDirty={onDirty} key={target} id={id} target={target} /> : null}
   </>;
 }
 
-function CardSettings({ id, fields, initial }: { id: number; fields: CustomField[]; initial: number[] }) {
-  const choices = fields.filter(({ active, visibility }) => active && visibility !== "PRIVATE");
-  const [ids, setIds] = useState(initial.filter((item) => choices.some(({ id }) => id === item)));
-  const replace = (index: number, direction: -1 | 1) => {
-    const next = [...ids];
-    [next[index], next[index + direction]] = [next[index + direction], next[index]];
-    setIds(next);
+function BoardSettings({ id, fields, boards, refresh, boardDraft: editor, setBoardDraft }: BoardState & { id: number; fields: CustomField[]; boards: Leaderboard[]; refresh: () => void }) {
+  const open = (board?: Leaderboard) => {
+    const initial: LeaderboardInput = board ?? {
+      name: "", description: "", fieldId: choices[0]?.id ?? 0, period: "ALL_TIME", sort: "DESC", limit: 10,
+    };
+    setBoardDraft({ board, initial, value: initial, changed: false });
   };
-  return <AdminForm label="保存资料卡片设置" save={async () => {
-    if (!__MOCK_MODE__ && ids.length > 20) throw new Error("显式选择最多 20 个公开字段");
-    await customizationApi.saveProfileCard(id, ids);
-  }}>
-    {choices.map((field) => <label key={field.id}>
-      <input type="checkbox" disabled={!__MOCK_MODE__ && ids.length >= 20 && !ids.includes(field.id)} checked={ids.includes(field.id)} onChange={(event) =>
-        setIds(event.target.checked ? [...ids, field.id] : ids.filter((id) => id !== field.id))} /> {field.name}
-    </label>)}
-    {ids.length ? <ol aria-label="字段展示顺序">{ids.map((fieldId, index) => {
-      const name = choices.find(({ id }) => id === fieldId)?.name;
-      return <li key={fieldId}>{name}
-        <button type="button" className="text-button" disabled={!index} onClick={() => replace(index, -1)}>上移 {name}</button>
-        <button type="button" className="text-button" disabled={index === ids.length - 1} onClick={() => replace(index, 1)}>下移 {name}</button>
-      </li>;
-    })}</ol> : null}
-  </AdminForm>;
-}
-
-function BoardSettings({ id, fields, boards, refresh }: { id: number; fields: CustomField[]; boards: Leaderboard[]; refresh: () => void }) {
-  const [editor, setEditor] = useState<Leaderboard | "NEW">();
+  const close = async () => { if (!editor?.changed || await confirmDiscard()) setBoardDraft(); };
   const write = useAdminWrite();
   const choices = fields.filter((field) => field.active && field.visibility === "PUBLIC" && field.type === "NUMBER");
   return <>
-    <button type="button" className="primary-button" disabled={!choices.length} onClick={() => setEditor("NEW")}>新增排行榜</button>
+    {!editor && <button type="button" className="primary-button" disabled={!choices.length} onClick={() => open()}>新增排行榜</button>}
     {!choices.length ? <p role="status">需先启用一个公开数值字段</p> : null}
-    {editor ? <BoardForm key={typeof editor === "string" ? editor : editor.id} choices={choices} board={editor === "NEW" ? undefined : editor}
-      cancel={() => setEditor(undefined)} save={async (data) => {
-        if (editor === "NEW") await customizationApi.createLeaderboard(id, data);
-        else await customizationApi.updateLeaderboard(id, editor.id, data);
-        setEditor(undefined);
+    {editor && <div className="admin-editor-heading"><h3>{editor.board ? "编辑排行榜 · " + editor.board.name : "新增排行榜"}{editor.changed && <small>未保存</small>}</h3>
+      <button className="text-button" onClick={close}>返回榜单列表</button></div>}
+    {editor && <BoardForm choices={choices} boardDraft={editor} setBoardDraft={setBoardDraft} cancel={close}
+      save={async data => {
+        if (editor.board) await customizationApi.updateLeaderboard(id, editor.board.id, data);
+        else await customizationApi.createLeaderboard(id, data);
+        setBoardDraft();
         refresh();
-      }} /> : null}
+      }} />}
     {write.error ? <p className="form-error" role="alert">{write.error}</p> : null}
-    <ul className="management-list">{boards.map((board) => <li key={board.id}>
-      <strong>{board.name}</strong> · {board.active && choices.some(({ id }) => id === board.fieldId) ? board.public === false ? "仅成员可见" : "公开" : "未展示"}
+    {!editor && !boards.length && !!choices.length && <p role="status">还没有排行榜。新建时可以选择公开的数值字段作为排名依据。</p>}
+    {!editor && <ul className="management-list">{boards.map((board) => <li key={board.id}>
+      <div><strong>{board.name}</strong><small>{fields.find(field => field.id === board.fieldId)?.name ?? "未关联字段"} · 前{board.limit}名 · {board.active && choices.some(({ id }) => id === board.fieldId) ? board.public === false ? "仅成员可见" : "公开" : "未展示"}</small></div>
       <div className="management-actions">
-        <button type="button" className="secondary-button" onClick={() => setEditor(board)}>编辑 {board.name}</button>
-        <button type="button" className="secondary-button" disabled={write.pending} onClick={() => void write.run(async () => {
+        <button type="button" className="secondary-button" aria-label={"编辑 " + board.name} onClick={() => open(board)}>编辑</button>
+        <button type="button" className="secondary-button" aria-label={(board.active ? "停用 " : "启用 ") + board.name} disabled={write.pending} onClick={() => void write.run(async () => {
+          if (board.active && !await confirmAction({ title: "停用排行榜", content: board.name + "将停止展示，配置会保留。", confirmText: "停用" })) return false;
           await customizationApi.updateLeaderboard(id, board.id, { active: !board.active });
           refresh();
-        })}>{board.active ? "停用" : "启用"} {board.name}</button>
-        <button type="button" className="secondary-button" disabled={write.pending} onClick={() => void write.run(async () => {
+        })}>{board.active ? "停用" : "启用"}</button>
+        <button type="button" className="text-button admin-danger" aria-label={"删除 " + board.name} disabled={write.pending} onClick={() => void write.run(async () => {
           if (!await confirmAction({ title: "删除排行榜", content: `确定删除「${board.name}」？`, confirmText: "删除" })) return false;
           await customizationApi.deleteLeaderboard(id, board.id);
           refresh();
-        })}>删除 {board.name}</button>
+        })}>删除</button>
       </div>
-    </li>)}</ul>
+    </li>)}</ul>}
   </>;
 }
 
-function BoardForm({ choices, board, save, cancel }: {
-  choices: CustomField[]; board?: Leaderboard; save: (data: LeaderboardInput) => Promise<void>; cancel: () => void;
+function BoardForm({ choices, boardDraft, setBoardDraft, save, cancel }: Required<BoardState> & {
+  choices: CustomField[]; save: (data: LeaderboardInput) => Promise<void>; cancel: () => void;
 }) {
-  const [draft, setDraft] = useState<LeaderboardInput>(board ?? {
-    name: "", description: "", fieldId: choices[0]?.id ?? 0, period: "ALL_TIME", sort: "DESC", limit: 10,
-  });
-  const update = (value: Partial<LeaderboardInput>) => setDraft((current) => ({ ...current, ...value }));
+  const { value: draft, board, initial } = boardDraft;
+  const update = (patch: Partial<LeaderboardInput>) => {
+    const value = { ...draft, ...patch };
+    setBoardDraft({ board, initial, value, changed: JSON.stringify(value) !== JSON.stringify(initial) });
+  };
   const validField = choices.some(({ id }) => id === draft.fieldId);
   return <AdminForm label={board ? "保存排行榜" : "创建排行榜"} save={() => {
     if (!validField) throw new Error("请选择公开数值字段");

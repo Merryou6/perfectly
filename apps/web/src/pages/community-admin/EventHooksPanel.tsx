@@ -31,7 +31,7 @@ function HookWorkspace({ id, events, hooks, update }: {
   hooks: EventHook[];
   update: (hooks: EventHook[]) => void;
 }) {
-  const [editing, setEditing] = useState<number>();
+  const [editing, setEditing] = useState<number | null>();
   const [newDraft, setNewDraft] = useState(0);
   const [editorPending, setEditorPending] = useState(false);
   const [logRevision, setLogRevision] = useState(0);
@@ -41,18 +41,19 @@ function HookWorkspace({ id, events, hooks, update }: {
       <div className="management-actions">
         <h3>回调列表</h3>
         <button type="button" className="secondary-button" disabled={editorPending} onClick={() => {
-          setEditing(undefined);
+          setEditing(null);
           setNewDraft((revision) => revision + 1);
         }}>新建回调</button>
       </div>
       {hooks.length === 0 && <p>当前社区还没有回调。</p>}
       <ul className="hook-list">
         {hooks.map((item) => <li key={item.id}>
-          <button type="button" className="text-button" disabled={editorPending} onClick={() => setEditing(item.id)}>{item.name}</button>
+          <button type="button" className="text-button" aria-pressed={editing === item.id} disabled={editorPending} onClick={() => setEditing(item.id)}>{item.name}</button>
           <span>{events.find(({ type }) => type === item.eventType)?.label} · v{item.version} · {item.enabled ? "已启用" : "已停用"}</span>
         </li>)}
       </ul>
     </section>
+    {editing === undefined ? <p className="admin-hint">选择回调编辑脚本，或新建回调后试运行。启用后才会处理社区事件。</p> :
     <HookEditor key={hook?.id ?? `new-${newDraft}`} id={id} events={events} hook={hook}
       onPending={setEditorPending} onTest={() => setLogRevision((value) => value + 1)}
       onSaved={(value) => {
@@ -62,7 +63,7 @@ function HookWorkspace({ id, events, hooks, update }: {
       onDeleted={() => {
         update(hooks.filter((item) => item.id !== hook?.id));
         setEditing(undefined);
-      }} />
+      }} />}
     <HookLogs id={id} hooks={hooks} revision={logRevision} />
   </div>;
 }

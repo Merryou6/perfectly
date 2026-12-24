@@ -59,8 +59,20 @@ async function main() {
   };
   const readRuns = (id) => api(`/hooks/${id}/runs`, { token: owner.token }).then(({ items }) => items);
   const field = await api(root + "/custom-fields", { token: owner.token, data: {
-    key: "points", name: "积分", kind: "NUMBER", memberEditable: true, defaultValue: 5, constraints: { max: 20 },
+    key: "points", name: "积分", kind: "NUMBER", memberEditable: false, adminEditable: true, hookEditable: true,
+    defaultValue: 5, constraints: { max: 20 },
   } });
+  const profilePath = root + `/profiles/${member.user.id}/fields`;
+  const patchField = (data) => api(root + "/custom-fields/" + field.id, { token: owner.token, method: "PATCH", data });
+  const savePoints = (value, token = member.token, status) => api(profilePath + "/" + field.id, {
+    token, method: "PUT", data: { value }, status,
+  });
+  const mayEdit = async (token) => (await api(profilePath, { token })).fields.find(({ id }) => id === field.id).canEdit;
+  assert.equal(await mayEdit(member.token), false);
+  assert.equal(await mayEdit(owner.token), true);
+  await savePoints(6, member.token, 403);
+  await savePoints(6, owner.token);
+  await savePoints(null, owner.token);
   const readPoints = () => api(root + `/profiles/${member.user.id}/fields`, { token: member.token })
     .then(({ fields }) => fields.find(({ id }) => id === field.id).value);
   const invokeMatchedPost = async (postRow, amount, announcement) => {
@@ -95,9 +107,10 @@ async function main() {
 
   // An absolute profile edit can legitimately come before or after an
   // increment, but must not be lost to a read of the old default.
-  const savePoints = (value) => api(root + `/profiles/${member.user.id}/fields/${field.id}`, {
-    token: member.token, method: "PUT", data: { value },
-  });
+  await patchField({ memberEditable: true, adminEditable: false });
+  assert.equal(await mayEdit(member.token), true);
+  assert.equal(await mayEdit(owner.token), false);
+  await savePoints(6, owner.token, 403);
   await savePoints(null);
   const mixed = await post("资料保存与自动计分");
   const mixedHook = await invokeMatchedPost(mixed, 2);
@@ -105,6 +118,20 @@ async function main() {
   assert.equal((await until(async () => (await readRuns(mixedHook))[0])).success, true);
   assert([9, 11].includes(await readPoints()));
   console.log("PASS distinct callbacks retain both increments on first insert and update; profile edits serialize; constraint failures roll back all actions");
+
+  const revoked = await post("撤销自动计分权限");
+  const revokedId = await invokeMatchedPost(revoked, 1);
+  const beforeRevocation = await readPoints();
+  await patchField({ hookEditable: false });
+  await api("/posts/" + revoked.id, { token: member.token });
+  const deniedRun = await until(async () => (await readRuns(revokedId))[0]);
+  assert.equal(deniedRun.success, false);
+  assert.match(deniedRun.info.error, /未获准/);
+  assert.equal(await readPoints(), beforeRevocation);
+  const disabled = await api("/hooks/" + revokedId, { token: owner.token, method: "PATCH", data: { enabled: false } });
+  assert.equal(disabled.enabled, false);
+  await api("/hooks/" + revokedId, { token: owner.token, method: "PATCH", data: { enabled: true }, status: 400 });
+  console.log("PASS member, admin, and callback permissions are independent; revoked callbacks can still be disabled");
 
   const subject = await post("评论审核顺序");
   const comments = "/posts/" + subject.id + "/comments";

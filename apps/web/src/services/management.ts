@@ -1,7 +1,7 @@
 import type {
   CommunityAdminDetail, CommunityAdminMember, CommunitySettingsInput, CommunitySummary, ConfigurablePostType, ManagedSection, PlatformCommunityDetail, SectionPostingRules, ManagedCommunityChoice, ManagedJoinRequest,
   ManageMemberInput, ManageMemberQuery, ManagementRecord, MergeTagInput, PageResult, PaginationQuery, ReviewJoinInput,
-  SaveSectionInput, SaveTagInput, StatisticsQuery, StatisticsReport,
+  ReorderSectionsInput, SaveSectionInput, SaveTagInput, StatisticsQuery, StatisticsReport,
 } from "@perfectly/contracts";
 import { queryString } from "./api";
 import { request } from "./request";
@@ -112,18 +112,22 @@ export const communityAdminApi = {
       method: "PATCH", data: __MOCK_MODE__ ? data : { reason: data.reason,
         ...(data.action === "REMOVE" ? { status: "LEFT" } : { postingRestricted: data.action === "RESTRICT" }) },
     }),
-  section: async (id: number, sectionId: number | null, data: SaveSectionInput) => {
+  section: async (id: number, sectionId: number | null, data: Omit<SaveSectionInput, "effectiveAt">) => {
     if (__MOCK_MODE__) return managementRequest<CommunityAdminDetail>(`${communityAdminPath(id)}/sections${sectionId === null ? "" : `/${sectionId}`}`,
-      { method: sectionId === null ? "POST" : "PUT", data });
+      { method: sectionId === null ? "POST" : "PUT", data: { ...data, effectiveAt: null } });
     const { rules } = data;
-    const requiredFields = [...(rules.requiredFields ?? []).filter((field) => field !== "title" && field !== "body"),
-      ...(rules.requiresTitle ? ["title"] : []), ...(rules.requiresBody ? ["body"] : [])];
     await managementRequest(sectionId === null ? `/communities/${id}/sections` : `/sections/${sectionId}`, {
       method: sectionId === null ? "POST" : "PATCH",
       data: { name: data.name, description: data.description, status: data.status === "ARCHIVED" ? "DISABLED" : "NORMAL", sortOrder: data.sortOrder,
-        postingRules: { allowedTypes: liveTypes(rules.allowedTypes), requiredFields, guidelines: rules.guidelines, reviewRequired: rules.reviewRequired, effectiveAt: data.effectiveAt || undefined } },
+        postingRules: { allowedTypes: liveTypes(rules.allowedTypes), guidelines: rules.guidelines, reviewRequired: rules.reviewRequired } },
     });
     return readCommunity(id);
+  },
+  reorderSections: async (id: number, data: ReorderSectionsInput) => {
+    const path = `/communities/${id}/sections/order`;
+    if (__MOCK_MODE__) return managementRequest<ManagedSection[]>(path, { method: "PATCH", data });
+    const sections = await managementRequest<WireSection[]>(path, { method: "PATCH", data });
+    return sections.map(fromSection);
   },
   tag: (id: number, tagId: number | null, data: SaveTagInput) =>
     managementRequest<CommunityAdminDetail>(`${communityAdminPath(id)}/tags${tagId === null ? "" : `/${tagId}`}`,

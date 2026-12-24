@@ -1,5 +1,5 @@
-import { chooseDropdown } from "../dropdown.cjs";
 import { expect, test } from "@playwright/test";
+import { openAdminPage, openCommunityCards } from "./admin-navigation";
 
 for (const width of [375, 768, 1440]) {
   test(`自然语言草稿、预览与发布（${width}px）`, async ({ page, browser }) => {
@@ -15,10 +15,11 @@ for (const width of [375, 768, 1440]) {
     await page.getByLabel("用户名", { exact: true }).fill("momo");
     await page.getByLabel("密码", { exact: true }).fill("demo12345");
     await page.locator(".auth-submit").click();
-    await page.getByRole("button", { name: "管理卡片", exact: true }).click();
-    if (width === 1440) {
-      await chooseDropdown(page.getByRole("combobox", { name: "目标页面" }), "announcements");
-    }
+    await expect(page.getByRole("button", { name: "社区管理", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "管理卡片", exact: true })).toHaveCount(0);
+    await openCommunityCards(page);
+    await expect(page).toHaveURL(new RegExp("/pages/community-admin/index[?].*tab=cards"));
+    await expect(page.getByRole("combobox", { name: "目标页面" })).toHaveCount(0);
     const panel = page.getByRole("region", { name: "自然语言生成卡片" });
     const prompt = panel.getByLabel("页面需求");
     const generate = panel.getByRole("button", { name: "生成草稿", exact: true });
@@ -65,11 +66,11 @@ for (const width of [375, 768, 1440]) {
     await expect(page.locator(".card-preview-frame .card-page--ocean")).toBeVisible();
     await expect(page.getByRole("region", { name: "最新帖子" })).toBeVisible();
     await candidate.getByRole("button", { name: "接受草稿" }).click();
-    await expect(meta).toContainText(width === 1440 ? "尚未发布" : "线上 v1");
+    await expect(meta).toContainText("线上 v1");
     await page.getByRole("button", { name: "发布", exact: true }).click();
     await page.getByText("确认发布", { exact: true }).click();
-    await expect(meta).toContainText(width === 1440 ? "线上 v1" : "线上 v2");
-    await page.getByRole("button", { name: width === 1440 ? "查看 v1 差异" : "查看 v2 差异" }).click();
+    await expect(meta).toContainText("线上 v2");
+    await page.getByRole("button", { name: "查看 v2 差异" }).click();
     const version = page.getByRole("region", { name: "版本差异" });
     await version.getByText("生成需求与变更", { exact: true }).click();
     await expect(version.getByText("主题改成海岸蓝", { exact: true })).toBeVisible();
@@ -80,31 +81,33 @@ for (const width of [375, 768, 1440]) {
       await expect(page.getByRole("region", { name: "最新帖子" })).toHaveCount(0);
     }
     if (width === 1440) {
-      await page.getByRole("button", { name: "返回", exact: true }).click();
-      await page.getByRole("button", { name: "社区公告页", exact: true }).click();
+      await page.getByRole("button", { name: "返回社区", exact: true }).click();
+      await expect(page.getByRole("button", { name: "社区公告页", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "社区公告" })).toBeVisible();
       await expect(page.getByRole("region", { name: "最新帖子" })).toBeVisible();
     }
     expect(errors).toEqual([]);
   });
 }
 
-test("切换卡片页面前确认放弃，取消后保留未保存标题", async ({ page }) => {
+test("离开社区卡片前确认放弃，旧编辑链接进入同一个主面板", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.getByLabel("用户名", { exact: true }).fill("momo");
   await page.getByLabel("密码", { exact: true }).fill("demo12345");
   await page.locator(".auth-submit").click();
-  await page.getByRole("button", { name: "管理卡片", exact: true }).click();
-  const target = page.getByRole("combobox", { name: "目标页面" });
+  await openCommunityCards(page);
   const title = page.locator(".editor-card .editor-field input").first();
   await title.fill("未保存的页面标题");
-  await chooseDropdown(target, "announcements");
-  await expect(page.getByText("放弃未保存的改动？", { exact: true })).toBeVisible();
-  await page.getByText("取消", { exact: true }).last().click();
-  await expect(target).toHaveText("社区首页");
+  await openAdminPage(page, "社区资料");
+  await expect(page.getByText("放弃未保存的更改？", { exact: true })).toBeVisible();
+  await page.getByText("继续编辑", { exact: true }).click();
   await expect(title).toHaveValue("未保存的页面标题");
-  await chooseDropdown(target, "announcements");
-  await page.getByText("确认切换", { exact: true }).click();
-  await expect(target).toHaveText("社区公告页");
-  await expect(page.locator(".card-editor-topbar__meta")).toContainText("尚未发布");
+  await openAdminPage(page, "社区资料");
+  await page.getByText("放弃更改", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: "社区资料", exact: true })).toBeVisible();
+  await page.goto("/#/pages/card-editor/index?communityId=1&pageKey=announcements");
+  await expect(page).toHaveURL(new RegExp("/pages/community-admin/index[?].*tab=cards"));
+  await expect(title).toHaveValue("城市漫游");
+  await expect(page.getByRole("combobox", { name: "目标页面" })).toHaveCount(0);
 });

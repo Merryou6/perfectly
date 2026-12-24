@@ -398,3 +398,19 @@
     min-height: 44px;
   }
 }
+
+.admin-discard {
+  width: min(350px, calc(100vw - 32px));
+  margin: auto;
+  padding: 22px;
+  color: var(--label);
+  background: var(--bg-elevated);
+  border: 1px solid var(--sep);
+  border-radius: var(--r-card);
+}
+.admin-discard::backdrop { background: rgba(18, 32, 50, .35); }
+.admin-discard h3 { margin: 0; font-size: 17px; }
+.admin-discard p { margin: 8px 0 20px; color: var(--label-2); font-size: 14px; }
+.admin-discard > div { display: flex; gap: 16px; align-items: center; }
+.admin-discard button { min-height: 44px; font-size: 14px; }
+.admin-discard .text-button { color: var(--danger, #b42318); }

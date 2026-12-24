@@ -1,112 +1,221 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import Taro, { useDidShow, useRouter } from "@tarojs/taro";
+import { ArrowLeft, ChartNoAxesCombined, Contact, History, Inbox, Layers3, Megaphone, Menu,
+  Palette, PanelsTopLeft, Settings2, ShieldCheck, Trophy, UserRoundPlus, Users, X, Zap } from "lucide-react";
+import type { ManagedCommunityChoice } from "@perfectly/contracts";
+import { Avatar } from "@/components/Avatar";
 import { DropdownSelect } from "@/components/DropdownSelect";
-import { useCallback, useState } from "react";
-import Taro, { useRouter } from "@tarojs/taro";
-import type { CommunityAdminDetail, ManagedCommunityChoice } from "@perfectly/contracts";
-import { AdminRead, AdminTabs, ManagementFrame, ManagementRecords, useAdminRead } from "@/components/management/AdminUi";
-import { ContentReviewPanel } from "@/components/management/ContentReviewPanel";
-import { ModerationPolicyPanel, RejectedSubmissions, SensitiveWordsPanel } from "@/components/management/ModerationPolicyPanels";
+import { AdminRead, AdminTabs, confirmDiscard, ManagementRecords, useAdminRead } from "@/components/management/AdminUi";
+import { StatisticsPanel } from "@/components/management/StatisticsPanel";
+import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { SessionState } from "@/components/SessionState";
 import { communityAdminApi, communityManagementPath, managedCommunities, managementAvailable } from "@/services/management";
-import { useSignedInRoute } from "@/services/navigation";
+import { moderationApi } from "@/services/moderation";
+import { backOrHome, useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
+import { CustomizationAdmin, type BoardDraft } from "../customization/CustomizationAdmin";
+import { ThemeSettings } from "../customization/ThemeSettings";
 import { CommunitySettingsForm, SectionsPanel, TagsPanel } from "./SettingsPanels";
 import { MemberPanel, RequestsPanel } from "./MembersPanels";
 import { EventHooksPanel } from "./EventHooksPanel";
 import { LiveEventHooksPanel } from "./LiveEventHooksPanel";
-import { StatisticsPanel } from "@/components/management/StatisticsPanel";
+import { ReviewWorkspace, type ReviewMemory } from "./ReviewWorkspace";
+import { PublishAnnouncementPanel } from "./PublishAnnouncementPanel";
+import { ModerationPolicyWorkspace } from "./ModerationPolicyWorkspace";
+import "./workspace.css";
 
-const tabs = [
-  { id: "settings", label: "社区资料" },
-  { id: "requests", label: "加入申请" },
-  { id: "members", label: "成员" },
-  { id: "sections", label: "分区和规则" },
-  { id: "tags", label: "标签" },
-  { id: "moderation", label: "内容审核" },
-  { id: "policy", label: "审核策略" },
-  { id: "words", label: "社区词条" },
-  { id: "blocked", label: "文本拦截记录" },
-  { id: "records", label: "操作记录" },
-  { id: "hooks", label: "事件回调" },
-  { id: "statistics", label: "社区统计" },
+const CardEditor = lazy(() => import("../card-editor/CardEditor"));
+
+const groups = [
+  ["日常管理", [["moderation", "内容审核", Inbox], ["announcements", "社区公告", Megaphone],
+    ["requests", "加入申请", UserRoundPlus], ["members", "成员管理", Users]]],
+  ["社区设置", [["settings", "社区资料", Settings2], ["sections", "分区与发帖规则", Layers3],
+    ["theme", "社区主题", Palette], ["cards", "社区卡片", PanelsTopLeft],
+    ["fields", "成员资料卡", Contact], ["boards", "排行榜", Trophy]]],
+  ["内容安全", [["policy", "审核策略", ShieldCheck], ["hooks", "事件回调", Zap]]],
+  ["数据与记录", [["statistics", "社区统计", ChartNoAxesCombined], ["records", "操作记录", History]]],
 ] as const;
-type Tab = typeof tabs[number]["id"];
-const visibleTabs = __MOCK_MODE__ ? tabs : tabs.filter(({ id }) => id !== "tags");
+const pages = groups.flatMap(([, entries]) => [...entries]);
+const subpages = { tags: "sections", words: "policy", blocked: "policy", values: "fields" } as const;
+type Tab = typeof groups[number][1][number][0] | keyof typeof subpages;
+const restricted = new Set<string>(["announcements", "theme", "cards", "fields", "values", "boards"]);
+function available(tab: string, active: boolean): tab is Tab {
+  if (!active && restricted.has(tab)) return false;
+  if (__MOCK_MODE__ ? tab === "theme" : tab === "tags") return false;
+  return pages.some(([key]) => key === tab) || Object.prototype.hasOwnProperty.call(subpages, tab);
+}
 
 export default function CommunityAdminPage() {
   const { params } = useRouter();
   const signedIn = useSignedInRoute(communityManagementPath, params, !managementAvailable);
   const token = useAuthStore((state) => state.token);
-  const id = params.communityId === undefined ? undefined : Number(params.communityId);
-  return <ManagementFrame title="社区管理">
+  return <PageFrame className="admin-frame">
     {!managementAvailable ? <PageState kind="error" title="社区管理服务尚未接入" />
-      : signedIn ? <CommunityDirectory key={token} requestedId={id}
-        initialTab={params.tab === "requests" || params.tab === "hooks" ? params.tab : "settings"} /> : <SessionState allowSwitch />}
-  </ManagementFrame>;
+      : signedIn ? <CommunityDirectory key={token} requestedId={params.communityId === undefined ? undefined : Number(params.communityId)}
+        initialTab={params.tab} fileQueue={params.type === "FILE"} /> : <SessionState allowSwitch />}
+  </PageFrame>;
 }
 
-function CommunityDirectory({ requestedId, initialTab }: { requestedId?: number; initialTab: Tab }) {
+function CommunityDirectory({ requestedId, initialTab, fileQueue }: { fileQueue: boolean; requestedId?: number; initialTab?: string }) {
   const choices = useAdminRead(managedCommunities, []);
   const [selection, setSelection] = useState<number>();
   return <AdminRead result={choices}>{(items) => {
-    const id = selection ?? requestedId ?? items[0]?.id;
-    const allowed = items.some((item) => item.id === id);
-    return <>
-      {items.length ? <CommunityChooser items={items} id={allowed ? id : undefined} onSelect={setSelection} /> : null}
-      {allowed && id !== undefined ? <CommunityAdmin key={id} id={id} initialTab={selection === undefined ? initialTab : "settings"} />
-        : <PageState kind="error" title="没有此社区的管理权限" message="可以管理的社区会显示在选择列表中。" />}
-    </>;
+    const selected = items.find(item => item.id === (selection ?? requestedId ?? items[0]?.id));
+    if (!selected) return <main className="management">
+      <button className="text-button" onClick={backOrHome}><ArrowLeft size={16} />返回</button>
+      <PageState kind="error" title="没有此社区的管理权限" />
+      {items.length > 0 && <CommunityChooser items={items} onSelect={setSelection} />}
+    </main>;
+    return <Workspace key={selected.id} choice={selected} choices={items} switchCommunity={setSelection}
+      fileQueue={selection === undefined && fileQueue} initialTab={selection === undefined ? initialTab : undefined} />;
   }}</AdminRead>;
 }
 
-export function CommunityChooser({ items, id, onSelect }: {
+function CommunityChooser({ items, id, onSelect }: {
   items: ManagedCommunityChoice[]; id?: number; onSelect: (id: number) => void;
 }) {
-  return <label className="management-field management-chooser">当前社区
-    <DropdownSelect
-      label="当前社区"
-      value={id ?? ""}
-      options={[
-        ...(id === undefined ? [{ value: "", label: "请选择", disabled: true }] : []),
-        ...(items.map((item) => ({ value: item.id, label: `${item.name}${item.status === "NORMAL" ? "" : "（已停用）"}` }))),
-      ]}
-      onChange={(nextValue) => onSelect(Number(nextValue))}
-    />
-  </label>;
+  return <DropdownSelect label="当前社区" className="admin-chooser" value={id} placeholder="选择社区"
+    options={items.map(item => ({ value: item.id, label: item.name + (item.status === "NORMAL" ? "" : "（已停用）") }))}
+    onChange={onSelect} />;
 }
 
-function CommunityAdmin({ id, initialTab }: { id: number; initialTab: Tab }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
-  const detail = useAdminRead((signal) => communityAdminApi.detail(id, signal), [id]);
+function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab, fileQueue }: {
+  fileQueue: boolean;
+  choice: ManagedCommunityChoice; choices: ManagedCommunityChoice[]; switchCommunity: (id: number) => void; initialTab?: string;
+}) {
+  const { id } = choice;
+  const user = useAuthStore(state => state.user);
+  const detail = useAdminRead(signal => communityAdminApi.detail(id, signal), [id]);
+  const active = (detail.data ?? choice).status === "NORMAL";
+  const initialTab = requestedTab === "card" ? "fields" : requestedTab;
+  const [tab, setTab] = useState<Tab>(initialTab && available(initialTab, active) ? initialTab : "moderation");
+  const [invalidTab, setInvalidTab] = useState(!!initialTab && !available(initialTab, active));
+  const current = tab in subpages ? subpages[tab as keyof typeof subpages] : tab;
+  const label = pages.find(([key]) => key === current)?.[1];
+  const drawer = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const review = useRef<ReviewMemory>({ query: { status: "PENDING", page: 1, type: fileQueue ? "FILE" : undefined } });
+  const [target, setTarget] = useState<string>();
+  const [boardDraft, setBoardDraft] = useState<BoardDraft>();
+  const [dirty, setDirty] = useState(false);
+  const [revision, setRevision] = useState(0);
   const records = useCallback((query: { page?: number }, signal: AbortSignal) => communityAdminApi.records(id, query, signal), [id]);
-  const update = (data: CommunityAdminDetail) => detail.setData(data);
-
-  return <AdminRead result={detail}>{(data) => <>
-    <AdminTabs tabs={visibleTabs} selected={tab} onSelect={setTab} />
-    <section className="management-panel" aria-label={tabs.find((item) => item.id === tab)?.label}>
-      <h2>{tabs.find((item) => item.id === tab)?.label}</h2>
-      {tab === "settings" ? <>
-        <CommunitySettingsForm initial={data} save={async (input) => update(await communityAdminApi.settings(id, input))} />
-        {data.status === "NORMAL" ? <div className="management-actions management-links">
-          <button type="button" className="secondary-button" onClick={() =>
-            void Taro.navigateTo({ url: `/pages/card-editor/index?communityId=${id}&pageKey=home` })}>管理卡片</button>
-          <button type="button" className="secondary-button" onClick={() =>
-            void Taro.navigateTo({ url: `/pages/channels/index?communityId=${id}` })}>管理社区频道</button>
-          <button type="button" className="secondary-button" onClick={() =>
-            void Taro.navigateTo({ url: `/pages/customization/index?communityId=${id}&manage=1` })}>管理自定义字段和排行榜</button>
-        </div> : null}
-      </> : null}
-      {tab === "requests" ? <RequestsPanel id={id} /> : null}
-      {tab === "members" ? <MemberPanel id={id} /> : null}
-      {tab === "sections" ? <SectionsPanel community={data} update={update} /> : null}
-      {tab === "tags" ? <TagsPanel community={data} update={update} /> : null}
-      {tab === "moderation" ? <ContentReviewPanel communityId={id} sections={data.sections} /> : null}
-      {tab === "policy" ? <ModerationPolicyPanel id={id} /> : null}
-      {tab === "words" ? <SensitiveWordsPanel scope={id} /> : null}
-      {tab === "blocked" ? <RejectedSubmissions communityId={id} /> : null}
-      {tab === "records" ? <ManagementRecords read={records} /> : null}
-      {tab === "hooks" ? (__MOCK_MODE__ ? <EventHooksPanel id={id} /> : <LiveEventHooksPanel id={id} />) : null}
-      {tab === "statistics" ? <StatisticsPanel communityId={id} /> : null}
-    </section>
-  </>}</AdminRead>;
+  const requests = useAdminRead(signal => communityAdminApi.requests(id, { status: "PENDING", pageSize: 1 }, signal), [id, revision]);
+  const [pending, setPending] = useState<number>();
+  useEffect(() => {
+    if (tab === "moderation" && review.current.query.status === "PENDING" && !review.current.query.type &&
+        !review.current.query.keyword && !review.current.query.targetId && !review.current.query.author && !review.current.query.sectionId && !review.current.query.dateFrom && !review.current.query.dateTo) return;
+    const controller = new AbortController();
+    void moderationApi.list({ communityId: id, status: "PENDING", pageSize: 1 }, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setPending(data.total); }, () => { if (!controller.signal.aborted) setPending(undefined); });
+    return () => controller.abort();
+  }, [id, revision, tab === "moderation"]);
+  useDidShow(() => setRevision(value => value + 1));
+  useEffect(() => {
+    if (!available(tab, active)) {
+      setTab("moderation");
+      setInvalidTab(true);
+      setDirty(false);
+      setBoardDraft(undefined);
+    }
+  }, [tab, active]);
+  useEffect(() => {
+    const wide = matchMedia("(min-width: 1100px)");
+    const close = () => { if (wide.matches) drawer.current?.close(); };
+    wide.addEventListener("change", close);
+    return () => wide.removeEventListener("change", close);
+  }, []);
+  useEffect(() => {
+    const [path, query] = location.hash.slice(1).split("?");
+    if (path !== communityManagementPath) return;
+    const params = new URLSearchParams(query);
+    params.set("communityId", String(id));
+    params.set("tab", tab);
+    params.delete("type");
+    history.replaceState(history.state, "", `#${path}?${params}`);
+    body.current?.scrollTo(0, 0);
+    body.current?.closest(".admin-shell")?.querySelector(".admin-rail [aria-current]")?.scrollIntoView({ block: "nearest" });
+  }, [tab, id]);
+  const leave = async (next: () => void, exiting = false) => {
+    drawer.current?.close();
+    if ((dirty || (exiting && boardDraft?.changed)) && !await confirmDiscard()) return;
+    setDirty(false);
+    next();
+  };
+  const navigate = (next: Tab, username?: string) => {
+    if (next === tab) { drawer.current?.close(); return; }
+    void leave(() => { setInvalidTab(false); setTarget(username); setTab(next); });
+  };
+  const navigation = <nav aria-label="社区管理导航">{groups.map(([title, entries]) => <div key={title}>
+    <span className="admin-group">{title}</span>
+    {entries.map(([key, name, Icon]) => {
+      if (!available(key, active)) return null;
+      const count = key === "moderation" ? pending : key === "requests" ? requests.data?.total : undefined;
+      return <button key={key} type="button" aria-current={key === current ? "page" : undefined}
+        onClick={() => navigate(key)}><Icon size={18} aria-hidden="true" />{name}
+        {!!count && <b aria-hidden="true">{count}</b>}</button>;
+    })}
+  </div>)}</nav>;
+  const name = detail.data?.name ?? choice.name;
+  return <main className="admin-shell">
+    <aside className="admin-rail">
+      <div className="admin-brand">Perfectly<h1>社区管理</h1></div>
+      {navigation}
+      {user && <div className="admin-user"><Avatar name={user.displayName} src={user.avatarUrl} />
+        <div><strong>{user.displayName}</strong><small>{user.role === "ADMIN" ? "平台管理员" : "社区管理员"}</small></div></div>}
+    </aside>
+    <dialog className="admin-drawer" ref={drawer} aria-label="社区管理" onClick={event => {
+      if (event.target === event.currentTarget) drawer.current?.close();
+    }}>
+      <div className="admin-brand">社区管理<button type="button" className="icon-button" aria-label="关闭菜单" onClick={() => drawer.current?.close()}><X size={18} /></button></div>
+      {navigation}
+    </dialog>
+    <div className="admin-main">
+      <header className="admin-bar">
+        <button type="button" aria-label="管理菜单" className="icon-button admin-menu" onClick={() => {
+          drawer.current?.showModal();
+          drawer.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+        }}><Menu size={19} /></button>
+        {choices.length > 1 ? <CommunityChooser id={id} items={choices.map(item => item.id === id ? { ...item, name } : item)}
+          onSelect={next => { if (next !== id) void leave(() => switchCommunity(next), true); }} /> : <strong title={name}>{name}{!active && "（已停用）"}</strong>}
+        <span className="admin-separator">/</span><span>{label}</span>
+        <button type="button" className="text-button" onClick={() => void leave(backOrHome, true)}><ArrowLeft size={16} />返回社区</button>
+      </header>
+      {invalidTab && <p role="status" className="review-notice">当前社区无法使用该功能，已打开内容审核。</p>}
+      <div className="admin-body" ref={body}>
+        <AdminRead result={detail}>{data => tab === "moderation" ? <ReviewWorkspace community={data} memory={review.current}
+          onCount={setPending} onSaved={() => setRevision(n => n + 1)} requests={requests.data?.total} navigate={navigate} /> :
+          tab === "cards" ? active && <Suspense fallback={<PageState kind="loading" message="正在准备卡片编辑器" />}>
+            <CardEditor community={data} onDirty={setDirty} />
+          </Suspense> :
+          <section key={tab} className={`management-panel admin-page admin-${tab}`} aria-label={label}>
+            <h2>{label}</h2>
+            {active && tab === "announcements" && <PublishAnnouncementPanel id={id} onDirty={setDirty}
+              onViewHome={() => void leave(() => void Taro.navigateTo({ url: "/pages/feed/index?communityId=" + id }))} />}
+            {tab === "settings" && <CommunitySettingsForm initial={data} onDirty={setDirty} save={async input => {
+              detail.setData(await communityAdminApi.settings(id, input)); setDirty(false);
+            }} />}
+            {tab === "requests" && <RequestsPanel id={id} viewMember={name => navigate("members", name)} onSaved={() => setRevision(n => n + 1)} />}
+            {tab === "members" && <MemberPanel id={id} username={target} onProfile={active ? username => navigate("values", username) : undefined} />}
+            {__MOCK_MODE__ && current === "sections" && <AdminTabs tabs={[{ id: "sections", label: "分区" }, { id: "tags", label: "标签" }]} selected={tab} onSelect={navigate} />}
+            {tab === "sections" && <SectionsPanel community={data} update={detail.setData} onDirty={setDirty} />}
+            {__MOCK_MODE__ && tab === "tags" && <TagsPanel community={data} update={detail.setData} />}
+            {active && !__MOCK_MODE__ && tab === "theme" && <ThemeSettings id={id} community={data} onDirty={setDirty} />}
+            {active && (tab === "fields" || tab === "values" || tab === "boards") &&
+              <CustomizationAdmin id={id} view={tab} onDirty={setDirty} boardDraft={boardDraft} setBoardDraft={setBoardDraft} onSelect={navigate} username={target}
+                onBack={tab === "values" && target ? () => navigate("members", target) : undefined} />}
+            {current === "policy" && <ModerationPolicyWorkspace id={id} showBlocked={tab === "blocked"} onDirty={setDirty}
+              openSections={() => navigate("sections")} openQueue={scope => void leave(() => {
+                review.current = { query: { status: "PENDING", page: 1, type: scope === "CLOUD" ? "FILE" : undefined } };
+                setTab("moderation");
+              })} />}
+            {tab === "records" && <ManagementRecords read={records} />}
+            {tab === "hooks" && (__MOCK_MODE__ ? <EventHooksPanel id={id} /> : <LiveEventHooksPanel id={id} />)}
+            {tab === "statistics" && <StatisticsPanel communityId={id} />}
+          </section>}
+        </AdminRead>
+      </div>
+    </div>
+  </main>;
 }

@@ -1,5 +1,16 @@
 import type { CardInteraction, CardSource } from "./community-cards";
 
+export interface CommunityAnnouncement {
+  id: number;
+  text: string;
+  createdAt: string;
+}
+
+export interface PublishCommunityAnnouncementInput {
+  text: string;
+  clientRequestId: string;
+}
+
 export type HookEventType = "member.online" | "post.beforeView" | "post.viewed" | "post.published" | "comment.published";
 export type HookOperation = "log" | "notify" | "allow" | "deny";
 

@@ -138,7 +138,7 @@ export class PostsService {
     const section = await this.postingSection(user, dto.communityId, dto.sectionId);
     if (postType === "QNA" && !body) throw new BadRequestException("问答帖子必须填写问题");
     if (postType === "QNA" && dto.commentsEnabled === false) throw new BadRequestException("问答帖子必须开启评论以收集回答");
-    this.checkRules(section.postingRules, postType, { title, body, attachments: fileIds.length, tags: tagIds.length });
+    this.checkRules(section.postingRules, postType);
     await this.validateTags(this.prisma, tagIds);
     const files = await this.files.attachable(this.prisma, fileIds, dto.communityId, authorId);
     const ref = { authorId, communityId: dto.communityId, sectionId: dto.sectionId, targetType: "POST" as const };
@@ -151,7 +151,7 @@ export class PostsService {
       });
       if (!currentSection) throw new ConflictException("社区或分区状态已变化");
       await this.permissions.assertCanPost(user, currentSection.community, tx);
-      const activeRules = this.checkRules(currentSection.postingRules, postType, { title, body, attachments: fileIds.length, tags: tagIds.length });
+      const activeRules = this.checkRules(currentSection.postingRules, postType);
       const effectiveDecision = this.moderation.forSection(decision, activeRules?.reviewRequired === true);
       await this.validateTags(tx, tagIds);
       await this.files.attachable(tx, fileIds, dto.communityId, authorId);
@@ -201,8 +201,7 @@ export class PostsService {
       throw new ConflictException("已有参与记录或已结束的活动不能修改规则");
     }
     const special = dto.special === undefined ? null : parseSpecial(post.postType, dto.special);
-    const payload = { title, body, attachments: fileIds.length, tags: tagIds.length };
-    this.checkRules(currentSection.postingRules, post.postType, payload);
+    this.checkRules(currentSection.postingRules, post.postType);
     const ref = { targetType: "POST" as const, targetId: id, authorId: post.authorId, communityId: post.communityId, sectionId: post.sectionId };
     const files = await this.files.attachable(this.prisma, fileIds, post.communityId, user.sub, previousFiles);
     await this.validateTags(this.prisma, tagIds, previousTags);
@@ -212,7 +211,7 @@ export class PostsService {
     const { updated, firstPublication } = await this.prisma.$transaction(async (tx) => {
       await this.assertCanEdit(user, post, tx);
       const section = await this.postingSection(user, post.communityId, post.sectionId, tx);
-      const rules = this.checkRules(section.postingRules, post.postType, payload);
+      const rules = this.checkRules(section.postingRules, post.postType);
       await this.files.attachable(tx, fileIds, post.communityId, user.sub, previousFiles);
       await this.validateTags(tx, tagIds, previousTags);
       const effectiveDecision = decision && this.moderation.forSection(decision, rules?.reviewRequired === true);
@@ -278,7 +277,7 @@ export class PostsService {
 
   private assertPayload(title: string | null, body: string, fileIds: string[], tagIds: number[]) {
     if (!body && !fileIds.length) throw new BadRequestException("正文与附件至少填写一项");
-    if (!body && !title) throw new BadRequestException("只发布附件时请填写标题");
+    if (!title) throw new BadRequestException("请填写标题");
     if (tagIds.length > 5) throw new BadRequestException("单个帖子最多添加 5 个标签");
   }
 
@@ -289,16 +288,10 @@ export class PostsService {
     }
   }
 
-  private checkRules(input: Prisma.JsonValue, type: string, fields: { title: string | null; body: string; attachments: number; tags: number }) {
+  private checkRules(input: Prisma.JsonValue, type: string) {
     const rules = activePostingRules(input);
     if (!rules) return;
     if (Array.isArray(rules.allowedTypes) && !rules.allowedTypes.includes(type)) throw new BadRequestException("该分区不允许发布此类帖子");
-    const labels = { title: "标题", body: "正文", attachments: "附件", tags: "标签" } as const;
-    for (const field of Array.isArray(rules.requiredFields) ? rules.requiredFields : []) {
-      if (typeof field === "string" && Object.hasOwn(fields, field) && !fields[field as keyof typeof fields]) {
-        throw new BadRequestException(`该分区要求填写${labels[field as keyof typeof labels]}`);
-      }
-    }
     return rules;
   }
 }

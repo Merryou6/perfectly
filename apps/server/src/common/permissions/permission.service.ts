@@ -70,8 +70,8 @@ export class PermissionService {
     return membership?.status === "APPROVED" && membership.role === "ADMIN";
   }
 
-  async assertCanManageCommunity(user: AuthUser, communityId: number) {
-    if (!(await this.canManageCommunity(user, communityId))) {
+  async assertCanManageCommunity(user: AuthUser, communityId: number, tx: Prisma.TransactionClient = this.prisma) {
+    if (!(await this.canManageCommunity(user, communityId, tx))) {
       throw new ForbiddenException("只有社区管理员可以执行此操作");
     }
   }

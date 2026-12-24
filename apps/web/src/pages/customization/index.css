@@ -98,29 +98,6 @@
   font-weight: 600;
 }
 
-.management-panel ol[aria-label="字段展示顺序"] {
-  margin: 10px 0 0;
-  padding: 0 16px;
-  border-radius: var(--r-group);
-  background: var(--bg-inset);
-  list-style-position: inside;
-}
-
-.management-panel ol[aria-label="字段展示顺序"] li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 0;
-  border-top: 0.5px solid var(--sep);
-  color: var(--label);
-  font-size: 14px;
-}
-
-.management-panel ol[aria-label="字段展示顺序"] li:first-child {
-  border-top: 0;
-}
-
 @media (max-width: 640px) {
   .ranking-table-wrap {
     padding: 4px 12px 6px;

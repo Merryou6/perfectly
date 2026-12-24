@@ -1,6 +1,6 @@
 import type {
   CommunityModerationPolicy, ContentModerationNotice, ModelReviewStatus, ModerationAuditEntry, ModerationModelReview,
-  ModerationPolicyScope, ModerationRisk, ModerationTargetType,
+  ModerationPolicyScope, ModerationPreviewInput, ModerationPreviewResult, ModerationRisk, ModerationTargetType,
 } from "@perfectly/contracts";
 import type { MockState } from "./fixtures";
 import { MockError } from "./router";
@@ -16,10 +16,10 @@ export type ModerationHistory = { reviews: ModerationModelReview[]; audit: Moder
 export type AuditData = Omit<ModerationAuditEntry, "id" | "createdAt">;
 export const historyKey = (type: ModerationTargetType, id: number) => `${type}:${id}`;
 export function policyOf(state: MockState, id: number, scope: ModerationPolicyScope = "CONTENT"): CommunityModerationPolicy {
-  const content = state.moderationPolicies?.[id];
-  return (scope === "CLOUD" ? state.cloudModerationPolicies?.[id] ?? content : content) ?? {
-    enabled: true, lowAction: "PASS", mediumAction: null, highAction: "REVIEW", fallbackAction: "PASS",
-  };
+  const stored = (scope === "CLOUD" ? state.cloudModerationPolicies?.[id] : state.moderationPolicies?.[id]) as
+    (CommunityModerationPolicy & { enabled?: boolean }) | undefined;
+  return { lowAction: stored?.lowAction ?? "PASS", mediumAction: stored?.mediumAction ?? null, highAction: "REVIEW",
+    fallbackAction: stored?.fallbackAction ?? "PASS", mode: stored?.mode ?? (stored?.enabled === false ? "PASS" : "MODEL"), rules: stored?.rules ?? [] };
 }
 export const historyOf = (state: MockState, type: ModerationTargetType, id: number) => state.moderationHistory?.[historyKey(type, id)];
 
@@ -27,7 +27,7 @@ export function addAudit(state: MockState, history: ModerationHistory, entry: Au
   history.audit.push({ ...entry, id: state.nextId++, createdAt: new Date().toISOString() });
 }
 
-const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{Z}\s]+/gu, "");
+const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{Z}\p{Cf}\s]+/gu, "");
 
 export function wordKey(word: string) {
   const key = normalize(word);
@@ -39,15 +39,37 @@ export function wordsOf(state: MockState, scope: number | "platform") {
   return state.sensitiveWords?.[scope] ?? [];
 }
 
+function matchingWords(state: MockState, communityId: number, text: string) {
+  const normalized = normalize(text);
+  return [...wordsOf(state, "platform"), ...wordsOf(state, communityId)]
+    .filter(word => word.enabled && normalized.includes(normalize(word.term)))
+    .map(({ id, term, scope, action }) => ({ wordId: id, term, scope, action }));
+}
+
+function modelAction(policy: CommunityModerationPolicy, risk: ModerationRisk | null) {
+  return risk === "HIGH" ? policy.highAction : risk === "MEDIUM" ? policy.mediumAction ?? "REVIEW"
+    : risk === "LOW" ? policy.lowAction : policy.fallbackAction;
+}
+
+export function previewSubmission(state: MockState, communityId: number, scope: ModerationPolicyScope, input: ModerationPreviewInput): ModerationPreviewResult {
+  const policy = policyOf(state, communityId, scope);
+  const matches = matchingWords(state, communityId, input.text);
+  if (matches.length) return { source: "WORD", wordHits: matches.length, action: matches.some(rule => rule.action === "BLOCK") ? "REJECT"
+    : matches.some(rule => rule.action === "REVISE") ? "REVISE" : "REVIEW" };
+  if (policy.mode === "MANUAL") return { action: "REVIEW", source: "MANUAL" };
+  const failure = input.modelResult === "FAILURE";
+  const risk = input.modelResult === "FAILURE" ? null : input.modelResult ?? "LOW";
+  const action = policy.mode === "PASS" ? "PASS" : modelAction(policy, risk);
+  if (action === "PASS" && scope === "CONTENT" && input.sectionReview) return { action: "REVIEW", source: "SECTION" };
+  return { action, source: policy.mode === "PASS" ? "PASS" : failure ? "FAILURE" : "MODEL" };
+}
+
 export function evaluateSubmission(
   state: MockState, communityId: number, text: string, reviewRequired: boolean, scenario?: ModerationScenario,
   scope: ModerationPolicyScope = "CONTENT",
 ) {
   const policy = policyOf(state, communityId, scope);
-  const normalized = normalize(text);
-  const matches = [...wordsOf(state, "platform"), ...wordsOf(state, communityId)]
-    .filter((word) => word.enabled && normalized.includes(normalize(word.term)))
-    .map(({ id, term, scope, action }) => ({ wordId: id, term, scope, action }));
+  const matches = matchingWords(state, communityId, text);
   const blocked = matches.some(({ action }) => action === "BLOCK") ? "BLOCK"
     : matches.some(({ action }) => action === "REVISE") ? "REVISE" : null;
   if (blocked) {
@@ -62,21 +84,21 @@ export function evaluateSubmission(
 
   const status = scenario?.status ?? "SUCCESS";
   const risk = status === "SUCCESS" ? scenario?.risk ?? "LOW" : null;
-  const modelAction = risk === "HIGH" ? policy.highAction
-    : risk === "MEDIUM" ? policy.mediumAction ?? "REVIEW" : risk === "LOW" ? policy.lowAction : policy.fallbackAction;
   const review = matches.some(({ action }) => action === "REVIEW");
-  const action = policy.enabled && modelAction === "REJECT" ? "REJECT"
-    : reviewRequired || review || (policy.enabled && modelAction === "REVIEW") ? "REVIEW" : "PASS";
+  const modelUsed = policy.mode === "MODEL" && !review;
+  const decision = modelUsed ? modelAction(policy, risk) : "PASS";
+  const action = decision === "REJECT" ? "REJECT"
+    : reviewRequired || review || policy.mode === "MANUAL" || decision === "REVIEW" ? "REVIEW" : "PASS";
   const result = action === "REJECT" ? "REJECTED" as const : action === "REVIEW" ? "PENDING" as const : "PUBLISHED" as const;
-  return { result, policy, status, risk, scenario, matches, review, reviewRequired };
+  return { result, modelUsed, status, risk, scenario, matches, review, reviewRequired };
 }
 
 export function recordSubmission(
   state: MockState, type: ModerationTargetType, id: number, evaluation: ReturnType<typeof evaluateSubmission>,
 ) {
-  const { result, policy, status, risk, scenario, matches, review, reviewRequired } = evaluation;
+  const { result, modelUsed, status, risk, scenario, matches, review, reviewRequired } = evaluation;
   const history = ((state.moderationHistory ??= {})[historyKey(type, id)] ??= { audit: [], reviews: [] });
-  const call: ModerationModelReview | null = policy.enabled ? {
+  const call: ModerationModelReview | null = modelUsed ? {
     id: state.nextId++, status, risk, labels: status === "SUCCESS" ? scenario?.labels ?? ["常规内容"] : [],
     recommendation: risk === null ? null : risk === "LOW" ? "PASS" : "REVIEW",
     rationale: status === "SUCCESS" ? scenario?.rationale ?? "模拟模型审核结果" : null,

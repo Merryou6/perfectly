@@ -71,7 +71,7 @@ test("a processing video does not satisfy the post content rule", async () => {
   data.set("purpose", "POST");
   data.set("file", new File([new Uint8Array(bytes)], "sample.webm", { type: "video/webm" }));
   const { file } = await mock.request<UploadResult>({ path: "/files", method: "POST", data, auth: true });
-  const post = { communityId: 1, sectionId: 1, attachments: [{ fileId: file.id }] };
+  const post = { communityId: 1, sectionId: 1, title: "视频样本", attachments: [{ fileId: file.id }] };
   await assert.rejects(mock.request({ path: "/posts", method: "POST", data: { ...post, body: "" }, auth: true }), { statusCode: 400 });
   const published = await mock.request<Post>({ path: "/posts", method: "POST", data: { ...post, body: "样本正文" }, auth: true });
   await assert.rejects(mock.request({ path: `/posts/${published.id}`, method: "PATCH", data: { body: "" }, auth: true }), { statusCode: 400 });
@@ -252,7 +252,7 @@ test("membership exit is idempotent and joining approval is independent of posti
   const leave = (id: number) => request<CommunityViewerState>({ path: `/communities/${id}/leave`, method: "POST", auth: true });
   const join = (id: number) => request<CommunityViewerState>({ path: `/communities/${id}/join`, method: "POST", auth: true });
   const submit = (communityId: number, sectionId: number) => request<Post>({
-    path: "/posts", method: "POST", auth: true, data: { communityId, sectionId, body: "测试正文" },
+    path: "/posts", method: "POST", auth: true, data: { communityId, sectionId, title: "成员发帖", body: "测试正文" },
   });
   await assert.rejects(leave(1), { statusCode: 401 });
   await mock.login("newbie");
@@ -332,7 +332,8 @@ test("tags, author visibility and content restrictions survive post reads and wr
   const post = await create({ title: "文字", body: "  <b>文字</b>\r\n换行  ", tagIds: [2, 1, 2] });
   assert.deepEqual(post.tags?.map(({ id }) => id), [2, 1]);
   assert.equal(post.body, "<b>文字</b>\n换行");
-  assert.equal((await edit(post.id, { title: "" })).title, null);
+  await assert.rejects(edit(post.id, { title: "" }), { statusCode: 400, message: "请填写标题" });
+  assert.equal((await own(post.id)).title, "文字");
   assert.deepEqual((await own(post.id)).tags?.map(({ id }) => id), [2, 1]);
   assert.deepEqual((await edit(1, { tagIds: [1, 7] })).tags?.map(({ id }) => id), [1, 7]);
   await edit(1, { tagIds: [] });

@@ -5,7 +5,7 @@ import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { CommunityManagementService } from "./community-management.service";
 import { CommunityService } from "./community.service";
-import { CreateCommunityDto, JoinRequestsDto, ListManagedCommunitiesDto, MemberDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
+import { CreateCommunityDto, JoinRequestsDto, ListManagedCommunitiesDto, MemberDto, ReorderSectionsDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
 
 @Controller()
 export class CommunityManagementController {
@@ -62,6 +62,12 @@ export class CommunityManagementController {
   @UseGuards(JwtAuthGuard)
   createSection(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Body() dto: SectionDto) {
     return this.management.saveSection(user, dto, { communityId: id });
+  }
+
+  @Patch("communities/:id/sections/order")
+  @UseGuards(JwtAuthGuard)
+  reorderSections(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Body() dto: ReorderSectionsDto) {
+    return this.management.reorderSections(user, id, dto.sectionIds);
   }
 
   @Patch("sections/:id")

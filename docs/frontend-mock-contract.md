@@ -139,7 +139,7 @@ FE-03 扩展（仅模拟，后端待实现）。`membership.status` 为 `LEFT` �
 - `GET /:id/join-requests?status=PENDING` 和 `GET /:id/members?keyword=...` 分页返回申请和成员。申请按 ID 倒序，成员检索匹配用户名或昵称。两者只返回公开用户资料和当前社区关系。
 - `POST /:id/join-requests/:requestId/review` 接收 `{ decision: APPROVE|REJECT, reason }`，同步更新申请与成员，拒绝须填写原因。处理完成的申请再次审批返回 `409`。
 - `PATCH /:id/members/:userId` 接收 `{ action: RESTRICT|ALLOW|REMOVE, reason }`。只处置当前社区已批准的普通成员。移除产生 `LEFT/REMOVED`，不改账号或其他社区的权限。限制发帖优先于社区的发帖开关，并在本人状态中返回。
-- `POST /:id/sections`、`PUT /:id/sections/:sectionId` 接收 `SaveSectionInput`。分区名称 1–32 字，同社区内唯一，排序按数值、ID 升序。归档停止新提交，保留历史帖和管理记录。规则包括发帖类型、标题和正文必填、说明及审核要求，`effectiveAt` 使用 UTC 或 `null`（立即）。未来规则生效前沿用当前规则；变更只影响以后的提交。特殊类型的发布页面由对应阶段接入。
+- `POST /:id/sections`、`PUT /:id/sections/:sectionId` 接收 `SaveSectionInput`。分区名称 1–32 字，同社区内唯一，排序按数值、ID 升序。归档停止新提交，保留历史帖和管理记录。规则包括发帖类型、发帖说明及审核要求。标题必填，正文或就绪附件至少提供一项，标签可选。旧请求的 `effectiveAt` 使用 UTC 或 `null`（立即），未来规则生效前沿用当前的类型和审核要求。
 - `POST /:id/tags`、`PUT /:id/tags/:tagId` 接受 `SaveTagInput`，同社区名称唯一，最多 24 字。停用后保留历史引用。显式调用 `POST /:id/tags/:tagId/merge` 传 `{targetId}`，迁移历史引用并按 ID 去重，源标签停用。同社区启用标签才可作为目标。
 - `GET /:id/records` 分页返回 `ManagementRecord`，含操作者、时间、操作、对象、原因。审批通知由 FE-11 接入。
 
@@ -155,7 +155,7 @@ FE-03 扩展（仅模拟，后端待实现）。`membership.status` 为 `LEFT` �
 
 ## 内容审核与敏感词（FE-09，仅模拟，后端待实现）
 
-- `GET /management/moderation` 接收作者（用户名或昵称）、社区、分区、内容类型、状态、北京时间日期及分页。按发布时间、ID 倒序。指定社区时检查该社区权限。省略社区时平台查询全局，社区管理员仅查询可管理社区。
+- `GET /management/moderation` 接收作者（用户名或昵称）、社区、分区、内容类型、状态、北京时间日期及分页。targetId精确匹配内容编号，keyword匹配标题、正文或文件名，均在分页前过滤。按发布时间、ID 倒序。指定社区时检查该社区权限。省略社区时平台查询全局，社区管理员仅查询可管理社区。
 - `GET /management/moderation/{posts|comments}/:id` 返回正文及媒体快照、模型调用记录、文本规则命中、处置历史及允许操作。`POST .../:id/review` 提交 `ReviewContentInput`，必带当前 `revision` 和非空原因。版本冲突返回 `409`。待审可通过、驳回、隐藏或删除，已发布可隐藏或删除，被隐藏或驳回可恢复或删除。删除不可恢复。所有复核追加记录并保留原模型结果。
 - `GET/PUT /management/communities/:id/moderation-policy` 读取或保存策略，变更只用于新提交。模型启用时低风险默认通过，中风险未配置默认人工，高风险固定人工复核。模型超时、失败、输出无效分别记录，降级可通过、驳回或转人工。基础校验和文本检查先于模型模拟。
 - `GET/POST /management/sensitive-words/{platform|communityId}` 查询或新增词条，`PUT/DELETE .../:id` 更新、停用或删除。平台词条全局适用且仅平台管理员维护，社区词条只在本社区匹配。模拟以 NFKC、大小写折叠和忽略空白及标点匹配文本。处理包括拦截、提示修改、转人工，拦截优先。拒绝提交返回通用文案。
@@ -369,9 +369,9 @@ FE-05 分区规则与提交结果（仅模拟，后端待实现）。`postingRul
 
 ## FE-18 自定义字段、资料卡片与排行榜（仅模拟，后端待实现）
 
-- `GET /communities/:id/customization` 返回管理员可配置的字段、资料卡字段顺序和榜单。管理员通过 `POST /communities/:id/custom-fields` 创建定义，`PATCH /communities/:id/custom-fields/:fieldId` 修改定义或停用。标识在社区内按大小写不敏感唯一。字段类型和标识创建后固定。文本可配置字数，数值可配置上下限，日期支持 ISO 日期和起止范围，布尔值使用 `true/false`。调整限制需校验所有历史值，停用保留历史值。
+- `GET /communities/:id/customization` 返回管理员可配置的字段和榜单。管理员通过 `POST /communities/:id/custom-fields` 创建定义，省略可见范围时默认为公开，通过 `PATCH /communities/:id/custom-fields/:fieldId` 修改定义或停用。标识在社区内按大小写不敏感唯一。字段类型和标识创建后固定。文本可配置字数，数值可配置上下限，日期支持 ISO 日期和起止范围，布尔值使用 `true/false`。调整限制需校验所有历史值，停用保留历史值。
 - `GET /communities/:id/custom-fields/values/:userId` 返回可读取字段及逐字段编辑权限，`PUT` 按 `{ values: [{ fieldId, value }] }` 校验整批后更新。本人可改本人字段，管理员可编辑本社区成员的管理员专属字段。同一字段和成员只有一条值记录，空值使用定义的默认值。基础账号响应保持现有结构。
-- `PUT /communities/:id/profile-card` 由管理员保存 `{ fieldIds }` 的选择与顺序。通过 `GET /communities/:id/profile-card/:userId` 读取卡片。公开字段向访客展示，成员字段依准入读取，私有和停用字段不进展示响应。
+- `GET /communities/:id/profile-card/:userId` 按字段 ID 升序返回当前社区所有已启用且读者有权查看的字段。公开字段向访客展示，成员字段依准入读取，私有和停用字段不进展示响应。成员值和默认值均为空时，卡片显示「暂无」。
 - `GET /communities/:id/leaderboards` 向访客返回已启用榜单，管理员用同路径 `POST` 创建，通过 `PATCH/DELETE /communities/:id/leaderboards/:boardId` 编辑、停用或删除。指标须为当前社区已启用的公开数值字段。模拟结果按全时段、过去 7 天或 30 天筛选字段最后更新时间，过滤空值和无效账号，同分并列并按用户 ID 稳定排列。结果返回名次、显示名、值和计算时间，浏览器按响应展示。
 
 ## FE-19 卡片布局、数据绑定与动作（仅模拟，后端待实现）

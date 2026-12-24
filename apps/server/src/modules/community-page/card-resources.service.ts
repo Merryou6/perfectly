@@ -88,13 +88,18 @@ export class CardResourcesService {
         break;
       }
       case "custom-fields": {
-        const field = await this.prisma.customField.findFirst({ where: { id: resourceId, communityId, active: true, public: true }, select: { id: true, key: true, name: true } });
+        const field = await this.prisma.customField.findFirst({ where: { id: resourceId, communityId, active: true, public: true },
+          select: { id: true, key: true, name: true, defaultValue: true } });
         if (!field) throw new NotFoundException("卡片字段不可用");
-        const values = await this.prisma.customFieldValue.findMany({
-          where: { fieldId: field.id, user: { status: "ACTIVE", memberships: { some: { communityId, status: "APPROVED" } } } },
-          select: { value: true, user: { select: publicProfile } }, orderBy: { userId: direction }, skip, take,
+        const users = await this.prisma.user.findMany({
+          where: { status: "ACTIVE", memberships: { some: { communityId, status: "APPROVED" } },
+            fieldValues: field.defaultValue === null ? { some: { fieldId: field.id } } : undefined },
+          select: { ...publicProfile, fieldValues: { where: { fieldId: field.id }, select: { value: true } } },
+          orderBy: { id: direction }, skip, take,
         });
-        rows = values.map(({ value, user }) => ({ fieldId: field.id, key: field.key, name: field.name, value, user }));
+        rows = users.map(({ fieldValues, ...user }) => ({
+          fieldId: field.id, key: field.key, name: field.name, value: fieldValues[0]?.value ?? field.defaultValue, user,
+        }));
       }
     }
     const items = fields?.length ? rows.map((row) => Object.fromEntries(fields.map((key) => [key, row[key]]))) : rows;

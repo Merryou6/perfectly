@@ -14,7 +14,7 @@ export const SEARCH_PATH = "/pages/search/index";
 export const SOCIAL_PATH = "/pages/social/index";
 export const PLATFORM_MANAGEMENT_PATH = "/pages/platform-admin/index";
 const returnParams: Record<string, readonly string[]> = {
-  "/pages/community-admin/index": ["communityId", "tab"],
+  "/pages/community-admin/index": ["communityId", "tab", "type"],
   [PLATFORM_MANAGEMENT_PATH]: [],
   [PROFILE_PATH]: [],
   [EDIT_PROFILE_PATH]: [],
@@ -23,7 +23,7 @@ const returnParams: Record<string, readonly string[]> = {
   [SOCIAL_PATH]: ["tab", "userId"],
   "/pages/post-detail/index": ["id", "mine", "comments"],
   "/pages/publish/index": ["id", "communityId", "sectionId", "returnToDetail"],
-  "/pages/card-editor/index": ["communityId", "pageKey"],
+  "/pages/card-editor/index": ["communityId"],
   "/pages/channels/index": ["communityId"],
 };
 

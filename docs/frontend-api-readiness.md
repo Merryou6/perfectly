@@ -15,6 +15,10 @@
 | 修改密码 | `PATCH /users/me/password` | `ChangePasswordInput → AuthSession` | 已登录 | 已实现，`AuthService.changePassword` 更新密码并撤销旧会话 | FE-02 新会话替换和旧令牌失效通过模拟验收 · 待联调 |
 | 社区列表 | `GET /communities` | `PaginationQuery → PageResult<CommunitySummary>` | 公开 | 已实现，`CommunityService.list` 查询正常社区及计数 | 模拟 · 待联调 |
 | 社区与分区 | `GET /communities/:id` | 路径 ID → `CommunityDetail` | 公开 | 已实现，`CommunityService.get` 查询正常社区与启用分区 | 模拟 · 待联调 |
+| 社区公告 | `GET /communities/:id/announcements` | `PaginationQuery → PageResult<CommunityAnnouncement>` | 公开 | `HookService.announcements` 以 ID 倒序读取公告 | 模拟、真实 H5 |
+| 社区内容审核查询 | `GET /moderation` | `ModerationQuery → PageResult<ModerationItem>` | 按社区管理权限限定范围 | `ModerationService.list`支持按`targetId`精确匹配编号，按`keyword`搜索标题、正文和文件名，可与状态、作者、分区及日期组合 | 模拟、隔离真实H5/API |
+| 社区操作记录 | `GET /management/communities/:id/records` | `PaginationQuery → PageResult<ManagementRecord>` | 有该社区管理权限 | `CommunityManagementService`从操作时的记录读取目标摘要，历史记录缺少名称时保留编号，前端翻译操作名 | 模拟、隔离真实H5/API |
+| 手动发布公告 | `POST /communities/:id/announcements` | `PublishCommunityAnnouncementInput → CommunityAnnouncement` | 社区所有者、已批准社区管理员或平台管理员，社区正常 | `HookService.publishAnnouncement` 按社区鉴权，重复请求复用公告，同事务写入操作记录 | 模拟、隔离真实 H5/API |
 | 我的成员状态 | `GET /communities/:id/me` | 路径 ID → `CommunityViewerState` | 已登录 | 已实现，`CommunityService.getViewerState` 查询成员和待审申请 | 模拟 · 待联调 |
 | 加入社区 | `POST /communities/:id/join` | `JoinCommunityInput → JoinCommunityResult` | 已登录 | 已实现，`CommunityService.join` 写成员或待审申请 | 模拟 · 待联调 |
 | 退出社区 | `POST /communities/:id/leave` | `— → LeaveCommunityResult` | 已批准成员，所有者及社区管理员先移交职责 | 仅模拟，后端待实现。旧成员状态无退出能力字段 | 模拟 · 待后端 |
@@ -49,11 +53,11 @@ FE-05 可从首页的放大镜打开检索，从个人中心进入“我的帖�
 
 FE-06 可从“城市漫游记录 25”检查评论翻页、二级回复、评论图片和可修改的 1–5 分评分。帖子 `22` 已关闭评论和评分，`23` 的评论提交后待审，评分范围为 1–10 分且提交后不可改。帖子 `26` 仅允许社区成员发表评论。账号 `removed` 在城市漫游被禁言，账号 `momo` 可管理城市漫游的评论。已有模拟会话可重置以加载这组初始场景。
 
-FE-07 的社区管理由 `/management/communities` 提供模拟响应。范围包括管理社区列表与资料、加入申请审批、成员限制与移除、分区及定时规则、标签与操作记录。现有 `CommunityController` 只具备公共读取、本人状态及申请加入，以上管理操作均待后端实现。
+早期FE-07的社区管理由 `/management/communities` 提供模拟响应。范围包括管理社区列表与资料、加入申请审批、成员限制与移除、分区及定时规则、标签与操作记录。当前`CommunityManagementController`已提供社区管理列表与资料、加入申请、成员、分区和操作记录接口。
 
 FE-08 的平台账号查询、禁用、解禁、删除、社区创建、停用、启用、任命及平台记录使用 `/management/platform`。现有认证已检查账号状态和会话有效性，平台状态变更、会话撤销及社区任命接口待后端实现。
 
-FE-09 的 `/management/moderation`、社区审核策略、平台及社区词条、审核媒体和本人评论状态全部待后端实现。可在模拟发布或评论请求注入 `moderation: { status: "SUCCESS", risk: "HIGH" }`，或设置 `TIMEOUT`、`ERROR`、`INVALID_OUTPUT` 检查降级。模拟审核在传输的业务处理器内运行。
+早期FE-09使用`/management/moderation`模拟审核。当前真实接口使用`/moderation`查询内容，使用`/communities/:id/moderation`读取和更新策略。可在模拟发布或评论请求注入 `moderation: { status: "SUCCESS", risk: "HIGH" }`，或设置 `TIMEOUT`、`ERROR`、`INVALID_OUTPUT` 检查降级。模拟审核在传输的业务处理器内运行。
 
 ## 模拟账号和社区
 
@@ -79,7 +83,7 @@ FE-09 的 `/management/moderation`、社区审核策略、平台及社区词条�
 
 ## FE-10 主题与卡片
 
-既有草稿、发布、回滚和公开读取保留原服务。扩展主题、卡片停用、版本快照比较和 COMMUNITY_BACKGROUND 上传均待后端接入。模拟 H5 通过“管理卡片”验证，未启用卡片的社区继续展示默认主页。
+既有草稿、发布、回滚和公开读取保留原服务。扩展主题、卡片停用、版本快照比较和 COMMUNITY_BACKGROUND 上传均待后端接入。模拟 H5 可从「社区管理 → 社区卡片」验证首页卡片，未启用卡片的社区继续展示默认主页。
 
 ## FE-11 好友与通知
 
@@ -101,7 +105,7 @@ POLL、SCORE 类型配置、截止与参与接口、可选附带评论均待后�
 | --- | --- | --- |
 | 云盘列表、上传、引用与下载 | 社区首页“社区云盘”。使用 `demo` 上传文本样本，进入发帖或评论选择云盘文件。访客可从公开详情将样本下载到本地。 | 待文件服务接入。复测社区配额、格式限制、跨社区引用、临时地址过期及文件移动或删除。 |
 | 频道管理、消息与增量事件 | 社区首页“社区频道”。`momo` 在城市漫游创建分组，在组内创建、编辑或关闭频道。`demo` 和 `momo` 可在默认文字频道验证准入与消息权限。 | 真实模式通过频道目录及管理接口读写，用 WebSocket 接收消息和语音信令，历史通过 REST 读取。 |
-| 自定义字段与资料卡片 | 城市漫游的社区管理中用 `momo` 管理字段、成员字段值和卡片顺序。访客从帖子详情或榜单打开成员的社区资料卡片。 | 待自定义字段服务接入。复测类型与现有数据兼容性、批量校验和字段可见性。 |
+| 自定义字段与资料卡片 | 城市漫游的社区管理中用 `momo` 管理字段和成员字段值。访客从帖子详情或榜单打开成员的社区资料卡片。 | 正式资料接口返回当前社区全部启用的公开字段，兼容已有成员值与默认值。批量编辑沿用成员字段接口。 |
 | 排行榜 | 访客从社区首页查看。管理员选择启用的公开数值字段，配置顺序、周期和人数。城市漫游内置步行次数榜。 | 待统计服务接入。复测计算时间、周期边界、空值、同分与字段停用。 |
 
 新增业务请求和文件下载使用本地模拟传输。频道调试可用 `window.perfectlyMock.channelPeerMessage(701, "demo", "西桥可以通行")` 模拟另一账号发来的消息。可用模拟重置命令恢复初始数据。

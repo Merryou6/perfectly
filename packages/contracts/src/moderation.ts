@@ -10,13 +10,29 @@ export type ModerationVerdict = "PASS" | "REJECT" | "HIDE" | "DELETE" | "RESTORE
 export type ModerationPolicyAction = "PASS" | "REVIEW" | "REJECT";
 export type ModerationPolicyScope = "CONTENT" | "CLOUD";
 export type SensitiveWordAction = "BLOCK" | "REVISE" | "REVIEW";
+export type ModerationMode = "MODEL" | "PASS" | "MANUAL";
+export type ModerationRule = { text: string; enabled: boolean };
+export type MatchedModerationRule = { id: string; text: string };
 
 export interface CommunityModerationPolicy {
-  enabled: boolean;
+  mode: ModerationMode;
+  rules: ModerationRule[];
   lowAction: ModerationPolicyAction;
   mediumAction: ModerationPolicyAction | null;
   highAction: "REVIEW";
   fallbackAction: ModerationPolicyAction;
+}
+
+export interface ModerationPreviewInput {
+  text: string;
+  modelResult?: ModerationRisk | "FAILURE";
+  sectionReview?: boolean;
+}
+
+export interface ModerationPreviewResult {
+  action: ModerationPolicyAction | "REVISE";
+  source: "WORD" | "MODEL" | "FAILURE" | "MANUAL" | "PASS" | "SECTION";
+  wordHits?: number;
 }
 
 export interface SensitiveWordInput {
@@ -31,6 +47,8 @@ export interface SensitiveWord extends SensitiveWordInput {
 }
 
 export interface ModerationQuery extends PaginationQuery {
+  targetId?: number;
+  keyword?: string;
   communityId?: number;
   sectionId?: number;
   author?: string;
@@ -53,6 +71,7 @@ export interface ModerationModelReview {
   createdAt: string;
   latencyMs: number;
   fallbackReason: string | null;
+  matchedRules?: MatchedModerationRule[];
 }
 
 export interface ModerationAuditEntry {

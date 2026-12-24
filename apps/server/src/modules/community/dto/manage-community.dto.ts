@@ -1,10 +1,11 @@
 import { Type } from "class-transformer";
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString,
+  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString,
   Matches, MaxLength, Min, MinLength, ValidateNested,
 } from "class-validator";
 import { SearchQueryDto } from "../../../common/dto/search-query.dto";
 import { PaginationQueryDto } from "../../../common/dto/pagination-query.dto";
+import type { ReorderSectionsInput } from "@perfectly/contracts";
 
 export class ListManagedCommunitiesDto extends SearchQueryDto {
   @IsOptional()
@@ -109,6 +110,15 @@ export class SectionDto {
   @ValidateNested()
   @Type(() => PostingRulesDto)
   postingRules?: PostingRulesDto | null;
+}
+
+export class ReorderSectionsDto implements ReorderSectionsInput {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayUnique()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  sectionIds: number[];
 }
 
 export class JoinRequestsDto extends PaginationQueryDto {

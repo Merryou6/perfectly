@@ -42,6 +42,7 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
     const page = await context.newPage(); page.setDefaultTimeout(15_000);
     await signIn(page, "momo");
     await route(page, `/pages/community-admin/index?communityId=${id}&tab=hooks`);
+    await role(page, "新建回调").click();
     const name = "回调验收" + runId;
     const announcement = "自动发布公告 " + runId;
     await page.getByLabel("回调名称", { exact: true }).fill(name);
@@ -124,7 +125,7 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
       await reader.getByRole("region", { name: "社区公告" }).getByText(announcement, { exact: false }).waitFor();
     } finally { await second.close(); }
     await route(page, `/pages/community-admin/index?communityId=${id}&tab=hooks`);
-    await chooseDropdown(page.getByRole("combobox", { name: "回调", exact: true }), hook.id);
+    await role(page, name).click();
     await page.getByText(/真实触发 · 成功/).first().waitFor();
     await role(page, "停用回调").click(); await page.getByText("已停用", { exact: true }).waitFor();
     await role(page, "删除回调").click(); await page.getByText("确认删除", { exact: true }).click();

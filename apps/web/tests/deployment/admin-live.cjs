@@ -51,10 +51,11 @@ async function run() {
     await loginInBrowser(ownerPage, "demo");
     await ownerPage.goto(base + "/#/pages/community-admin/index?communityId=" + id);
     await ownerPage.getByRole("button", { name: "加入申请", exact: true }).click();
+    await ownerPage.getByRole("listitem").filter({ hasText: "@" + username }).getByRole("button", { name: "批准", exact: true }).click();
     await ownerPage.getByLabel("审批说明 " + username).fill("集成审批通过");
-    await ownerPage.getByRole("button", { name: "提交审批", exact: true }).click();
+    await ownerPage.getByRole("button", { name: "确认批准", exact: true }).click();
     await expect.poll(async () => (await request("/communities/" + id + "/me", { token: applicant })).membership?.status).toBe("APPROVED");
-    await ownerPage.getByRole("button", { name: "成员", exact: true }).click();
+    await ownerPage.getByRole("button", { name: "成员管理", exact: true }).click();
     await ownerPage.getByLabel("用户名或昵称").fill(username);
     await Promise.all([
       ownerPage.waitForResponse((response) => {
@@ -67,12 +68,12 @@ async function run() {
     const memberRow = ownerPage.getByRole("listitem").filter({
       has: ownerPage.getByText("验收账号 " + tag + " · @" + username, { exact: true }),
     });
-    await chooseDropdown(memberRow.getByRole("combobox", { name: /^成员操作/ }), "RESTRICT");
+    await memberRow.getByRole("button", { name: "限制发帖" }).click();
     await memberRow.getByLabel("处理原因 " + username).fill("集成限制发帖");
     const [memberUpdate] = await Promise.all([
       ownerPage.waitForResponse((response) => response.request().method() === "PATCH" &&
         new URL(response.url()).pathname === "/api/v1/communities/" + id + "/members/" + user.id),
-      memberRow.getByRole("button", { name: "更新成员", exact: true }).click(),
+      memberRow.getByRole("button", { name: "确认限制发帖", exact: true }).click(),
     ]);
     const update = await memberUpdate.json();
     assert.equal(update.code, 0, "Browser member update: " + update.message);
@@ -90,12 +91,22 @@ async function run() {
     } });
     assert.equal(post.status, "PENDING");
     await request("/posts/" + post.id, { code: 404 });
+    const queue = "/moderation?communityId=" + id + "&targetType=POST&status=PENDING";
+    const matched = await request(queue + "&targetId=" + post.id + "&keyword=" + encodeURIComponent(title), { token: owner });
+    assert.equal(matched.total, 1);
+    assert.equal(matched.items[0].targetId, post.id);
+    assert.equal((await request(queue + "&targetId=" + (post.id + 1) + "&keyword=" + encodeURIComponent(title), { token: owner })).total, 0);
+    await request(queue + "&targetId=0", { token: owner, code: 400 });
     const stale = await request("/moderation/" + post.id + "?targetType=POST", { token: owner });
     await ownerPage.getByRole("button", { name: "内容审核", exact: true }).click();
     await ownerPage.getByRole("button", { name: "查看帖子 " + post.id, exact: true }).click();
     await ownerPage.getByLabel("处置原因").fill("验收放行");
-    await ownerPage.getByRole("button", { name: "提交处置" }).click();
+    await ownerPage.getByRole("button", { name: "通过", exact: true }).click();
     await expect.poll(async () => (await request("/moderation/" + post.id + "?targetType=POST", { token: owner })).item.status).toBe("PASS");
+    await expect(ownerPage.getByRole("button", { name: "查看帖子 " + post.id, exact: true })).toHaveCount(0);
+    await chooseDropdown(ownerPage.getByRole("combobox", { name: "内容状态" }), "PUBLISHED");
+    await ownerPage.getByRole("button", { name: "查看帖子 " + post.id, exact: true }).click();
+    await ownerPage.locator("summary").filter({ hasText: "处置记录" }).click();
     await expect(ownerPage.getByText("验收放行", { exact: true })).toBeVisible();
     const publicPost = await request("/posts/" + post.id);
     assert.equal(publicPost.title, title);

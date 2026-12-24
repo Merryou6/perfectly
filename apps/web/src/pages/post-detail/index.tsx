@@ -7,7 +7,7 @@ import { LiveAttachment } from "@/components/media/LivePostMedia";
 import { MediaAttachment } from "@/components/media/MediaAttachment";
 import { postsApi, postExtensionsApi, interactionsAvailable } from "@/services/api";
 import { backOrHome, confirmAction, openMemberProfile, useSignedInRoute } from "@/services/navigation";
-import { customizationApi, customizationAvailable, visibleProfileFields } from "@/services/customization";
+import { customizationApi, customizationAvailable } from "@/services/customization";
 import { ApiError } from "@/services/transport";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
@@ -25,7 +25,7 @@ function AuthorCommunityProfile({ communityId, userId }: { communityId: number; 
   useEffect(() => {
     const controller = new AbortController();
     void customizationApi.profileCard(communityId, userId, controller.signal).then((profile) => {
-      if (!controller.signal.aborted) setAvailable(visibleProfileFields(profile).length > 0);
+      if (!controller.signal.aborted) setAvailable(profile.fields.length > 0);
     }, () => {});
     return () => controller.abort();
   }, [communityId, userId]);

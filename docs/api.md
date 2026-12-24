@@ -38,7 +38,8 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `PATCH /communities/:id` | 社区管理员，提交 `{name?, description?, joinApprovalRequired?, memberPostingOnly?, status?}` |
 | `GET /communities/:id/sections`、`GET /communities/:id/members` | 公开，成员列表分页并返回公开资料 |
 | `GET /communities/:id/manage/sections`、`GET /communities/:id/manage/members` | 社区管理员，包含管理字段和已停用分区 |
-| `POST /communities/:id/sections`、`PATCH /sections/:id` | 社区管理员，提交 `{name?, description?, sortOrder?, status?, postingRules?}`。新建时名称必填；发帖规则可含 `allowedTypes`、`requiredFields`、`guidelines`、`reviewRequired` 和含时区的 `effectiveAt` |
+| `POST /communities/:id/sections`、`PATCH /sections/:id` | 社区管理员，提交 `{name?, description?, sortOrder?, status?, postingRules?}`。新建时名称必填。发帖规则可含 `allowedTypes`、`guidelines`、`reviewRequired` 和含时区的 `effectiveAt`。旧请求中的 `requiredFields` 仍可传入，服务端统一使用标题必填规则。 |
+| `PATCH /communities/:id/sections/order` | 社区管理员，提交 `{sectionIds: number[]}`，按显示顺序列出社区的全部分区（含停用分区），返回排好序的分区数组。分区清单已变化时返回 `409` |
 | `GET /communities/:id/me` | 本人，返回 `membership` 和当前待处理 `joinRequest` |
 | `POST /communities/:id/join`、`POST /communities/:id/leave` | 本人，加入可提交 `{reason?}`。退出也会撤回待审申请 |
 | `GET /communities/:id/join-requests` | 社区管理员，分页，`status` 默认 `PENDING` |
@@ -46,7 +47,9 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `PATCH /communities/:id/members/:userId` | 社区管理员可设置 `{postingRestricted?, muted?, status?, reason?}`，`role` 仅平台管理员可设置 |
 | `DELETE /communities/:id/members/:userId` | 社区管理员，将成员移出社区 |
 
-社区状态为 `NORMAL`、`FROZEN`、`ARCHIVED`。分区状态为 `NORMAL` 或 `DISABLED`。停止接收新内容后，历史公开内容仍可浏览。分区规则示例为 `{allowedTypes: ["NORMAL", "POLL"], requiredFields: ["title"], effectiveAt: "2026-12-07T00:00:00+08:00"}`。新规则生效前继续执行原有规则。
+社区状态为 `NORMAL`、`FROZEN`、`ARCHIVED`。分区状态为 `NORMAL` 或 `DISABLED`。停止接收新内容后，历史公开内容仍可浏览。管理面板保存分区规则时省略 `effectiveAt`，规则立即生效，并替换该分区原先的定时规则。兼容旧调用方传入未来生效时间，届时仍按约定在生效前执行原有规则。
+
+新增分区未指定 `sortOrder` 时追加到列表末尾。前台分区导航按已保存顺序展示启用分区。
 
 ## 帖子、标签、评论和评分
 
@@ -55,7 +58,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `GET /posts` | 公开，支持 `communityId`、`sectionId`、`authorId`、`keyword`、`tags=1,2`、`from`、`to`。条件取交集，关键词匹配标题或正文 |
 | `GET /posts/:id` | 公开，仅展示已发布内容 |
 | `GET /posts/mine`、`GET /posts/mine/:id` | 作者查看自己的公开、待审和隐藏帖子 |
-| `POST /posts` | 登录，提交 `{communityId, sectionId, title?, body?, tagIds?, fileIds?, commentsEnabled?, ratingEnabled?, postType?, special?}` |
+| `POST /posts` | 登录，提交 `{communityId, sectionId, title, body?, tagIds?, fileIds?, commentsEnabled?, ratingEnabled?, postType?, special?}` |
 | `PATCH /posts/:id` | 作者或有权管理员，提交需要修改的字段，数组按全量替换处理 |
 | `DELETE /posts/:id` | 作者或有权管理员，软删除 |
 | `GET /tags`、`GET /admin/tags` | 前者公开且只列启用标签，后者供平台管理员查询全部 |
@@ -65,7 +68,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `PATCH /comments/:id`、`DELETE /comments/:id` | 编辑仅作者，删除允许作者或有权管理员 |
 | `POST /posts/:id/rating`、`GET /posts/:id/rating/me` | 登录，提交 `{ score }` 为 1–5 的整数。新的评分覆盖本人旧评分 |
 
-正文和附件至少提供一种。每个帖子最多 5 个去重后的标签，停用的标签保留在历史帖子中。附件按传入顺序展示。帖子或评论写接口返回 `status`，分别为 `PUBLISHED`、`PENDING`、`HIDDEN`、`DELETED`。待审和隐藏内容不进公开列表。详情响应包含评分汇总、评论数、标签和附件。
+所有分区的新帖和编辑保存均须有非空标题，正文和附件至少提供一种。标签可选，每个帖子最多 5 个去重后的标签，停用的标签保留在历史帖子中。附件按传入顺序展示。帖子或评论写接口返回 `status`，分别为 `PUBLISHED`、`PENDING`、`HIDDEN`、`DELETED`。待审和隐藏内容不进公开列表。详情响应包含评分汇总、评论数、标签和附件。
 
 ### 特殊帖子
 
@@ -111,11 +114,13 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 
 | 方法和路径 | 权限与参数 |
 | --- | --- |
-| `GET /moderation`、`GET /admin/contents` | 社区管理员，分页，支持 `communityId`、`sectionId`、`targetType`、`status`、`authorId`、`from`、`to`、`keyword`。传 `status=PENDING` 查看待审，省略状态查看全部 |
+| `GET /management/communities/:id/records` | 社区管理操作记录。action保留操作码，target优先使用操作时保存的名称、公告标题或审核范围，缺失时保留编号或空占位。 |
+| `GET /moderation`、`GET /admin/contents` | 社区管理员，分页，支持 `communityId`、`sectionId`、`targetType`、`status`、`targetId`（正整数，精确匹配内容编号）、`authorId`、`from`、`to`、`keyword`（标题、正文或文件名，最多100字）。传 `status=PENDING` 查看待审，省略状态查看全部 |
 | `GET /moderation/:targetId?targetType=POST` | 内容快照、AI 结果和人工处置记录 |
 | `GET /moderation/:targetId/ai-review`、`GET /moderation/:targetId/ai-reviews` | 当前决策关联模型结果或历次 AI 调用，均需要 `targetType` 查询参数 |
 | `POST /moderation/:targetId/review` | 社区管理员，提交 `{targetType, verdict, reason}`，结论为 `PASS`、`HIDE` 或 `DELETE` |
-| `GET /communities/:id/moderation`、`PUT /communities/:id/moderation` | 社区管理员，查询参数 `scope` 可取 `CONTENT`（默认）或 `CLOUD`。读取或保存该范围的 `{communityId, aiEnabled, lowRisk, mediumRisk, onFailure}`，PUT 请求体可省略未修改的策略字段；高风险固定转人工 |
+| `GET /communities/:id/moderation`、`PUT /communities/:id/moderation` | 社区管理员，`scope` 为 `CONTENT`（默认）或 `CLOUD`。保存 `{mode?, modelRules?, lowRisk?, mediumRisk?, onFailure?}`，`mode` 为 `MODEL / PASS / MANUAL`，`modelRules` 为有序的 `{text,enabled}[]`，最多 20 条，每条 500 字符。兼容旧 `aiEnabled`，显式 `mode` 优先 |
+| `POST /communities/:id/moderation/preview` | 社区管理员，按已保存策略试跑 `{text,modelResult?,sectionReview?}`。输入模拟的模型结果，返回处置和原因分支，无外部模型调用或业务写入 |
 | `GET /sensitive-words`、`POST /sensitive-words` | 社区管理员，`communityId` 使用查询参数，平台词库为 `0` |
 | `PATCH /sensitive-words/:id`、`DELETE /sensitive-words/:id` | 同上。维护参数为 `{word?, action?: "BLOCK" \| "REVISE" \| "PENDING", active?}` |
 | `GET /admin/users`、`GET /admin/users/:id` | 平台管理员，列表支持 `keyword`、`status`、`from`、`to` |
@@ -123,6 +128,8 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `GET /admin/statistics` | 管理员，使用 `communityId?`、`from?`、`to?`，返回总量、按日趋势、社区及分区明细 |
 
 审核支持 `POST`、`COMMENT`、`COMMENT_ATTACHMENT`、`CHANNEL_MESSAGE`、`FILE`。账号状态通过用户管理接口处置。AI 高风险转人工、低风险自动通过，中风险默认待审，可设为通过。模型失败后使用规范化敏感词与社区降级策略，允许 `PASS`、`PENDING`、`BLOCK`。失败记录区分 `FALLBACK`、`ERROR`、`TIMEOUT`、`INVALID_OUTPUT`。人工处置追加审计记录，并通知作者。启用 AI 的社区上传语音时，通过配置的转写服务将语音内容纳入敏感词和 AI 审核。未配置转写、服务失败或输出无效时，按社区的 `onFailure` 设置处置并记录原因。
+
+词库检查优先于审核方式。未命中时，`PASS` 直接放行，`MANUAL` 直接待审，只有 `MODEL` 调用模型。分区的发帖审核要求仍生效。模型提示词附上当前范围启用的社区规则，命中规则编号及当时的规则文本随审核结果保存。
 
 共享到社区云盘的文件（`shared=true`）处理完成时使用 `CLOUD` 策略。非共享附件上传只做文件校验和处理，帖文和评论提交时按 `CONTENT` 策略一并审核正文与直传媒体。模型审核启用后，有视觉配置时使用图片或视频首帧，音频使用配置的转写服务。已存在的独立审核结果保留。两种策略独立保存，沿用同一组平台和社区敏感词。
 
@@ -154,16 +161,25 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | `POST /communities/:id/pages/:pageKey/cards/:cardId/action` | 解析卡片动作及参数，并校验身份、作用域和目标可见性。真正提交仍走业务 API |
 | `GET /communities/:id/theme`、`PUT /communities/:id/theme`、`DELETE /communities/:id/theme` | 读取、保存或重置主题。配置包含 `accentColor`、`mode`、`backgroundFileId` |
 | `POST /communities/:id/theme/preview` | 管理员预览，不写入正式主题 |
-| `GET /communities/:id/custom-fields`、`POST /communities/:id/custom-fields`、`PATCH /communities/:id/custom-fields/:fieldId` | 管理字段定义。配置 `{key,name,kind,defaultValue?,constraints?,public?,memberEditable?,active?}`。类型为 `NUMBER`、`TEXT`、`BOOLEAN`、`DATE`，限制包含数值 `min/max` 或文本 `maxLength` |
-| `GET /communities/:id/profile-card`、`PUT /communities/:id/profile-card` | 读取公开资料卡字段配置。管理员提交有序的 `{fieldIds}` |
-| `GET /communities/:id/profiles/:userId` | 读取已加入成员的公开字段 |
+| `GET /communities/:id/custom-fields`、`POST /communities/:id/custom-fields`、`PATCH /communities/:id/custom-fields/:fieldId` | 管理字段定义。配置 `{key,name,kind,defaultValue?,constraints?,public?,memberEditable?,adminEditable?,hookEditable?,active?}`。创建时省略 `public` 默认为 `true`。类型为 `NUMBER`、`TEXT`、`BOOLEAN`、`DATE`，限制包含数值 `min/max` 或文本 `maxLength` |
+| `GET /communities/:id/profiles/:userId` | 按字段 ID 升序读取已加入成员在当前社区全部已启用的公开字段。成员值优先，其次使用字段默认值，均未填写时返回 `null` |
 | `GET /communities/:id/profiles/:userId/fields`、`PUT /communities/:id/profiles/:userId/fields/:fieldId` | 本人或社区管理员。设置时提交 `{value}`，`null` 清空 |
 | `GET /communities/:id/leaderboards`、`GET /communities/:id/leaderboards/:boardId` | 访客读公开榜。成员版为 `/leaderboards/member` 及 `/leaderboards/:boardId/member` |
 | `GET /communities/:id/manage/leaderboards`、`POST /communities/:id/leaderboards`、`PATCH /communities/:id/leaderboards/:boardId`、`DELETE /communities/:id/leaderboards/:boardId` | 管理员维护榜单，字段必须是本社区启用的公开数值字段。配置 `{name,description?,fieldId,direction?,limit?,active?,public?}` |
 
+成员本人通过 `memberEditable` 获准编辑自己的值，社区管理员通过 `adminEditable` 获准编辑成员的值，回调通过 `hookEditable` 获准更新当前事件成员的数值字段。权限独立，任意组合均可，三项关闭时字段值只读。管理员编辑自己的值时，满足本人或管理员任一授权即可。更新字段定义时，省略的权限保留原值。
+
+新增字段或成员加入时，系统按字段定义提供默认值。已有成员和新成员在无单独字段值时使用字段当前的默认值，清空单独值后恢复继承。排行榜和绑定该字段的社区卡片也读取默认值。排行榜将数值 `0` 计入排序，跳过没有可用数值的成员。
+
+## 社区公告发布
+
+社区管理员通过 `POST /communities/:id/announcements` 发布，提交 `PublishCommunityAnnouncementInput`，即 `{text,clientRequestId}`。正文去除首尾空白后必须有内容，提交的原文最多 255 个字符。请求编号为 32 位小写十六进制字符。客户端有标题和正文时用空行分隔，整体作为纯文本存储。
+
+社区所有者、已批准的本社区管理员及平台管理员可向正常社区发布。访客返回 401，无管理权限返回 403，社区不存在或已停用返回 404，字段无效返回 400。成功返回 201 和 `CommunityAnnouncement`。同一社区、同一管理员及同一请求编号重复提交时返回原公告，若正文不同则返回 409。发布与操作记录在同一事务写入。公告立即进入原有的公开列表，回调公告使用同一列表。
+
 ## 事件回调
 
-`GET /hooks/events` 返回事件、字段与动作清单。社区管理员可用 `GET /communities/:id/hooks` 和 `POST /communities/:id/hooks` 查看或建立回调，提交 `{name,event,program}`。通过 `PATCH /hooks/:id` 编辑，或提交 `{enabled:true,version}` 启用；修改配置后需重新启用。已停用规则可用 `DELETE /hooks/:id?version=...` 归档，日志保留；版本冲突返回 409。未保存的规则可用 `POST /communities/:id/hooks/preview` 提交 `{event,program,context}`，仅返回匹配和动作，不写入执行业务。验证接口为 `POST /hooks/:id/validate`，试运行为 `POST /hooks/:id/test`，接收 `{context}`，执行记录由 `GET /hooks/:id/runs` 分页返回。自然语言生成使用 `POST /communities/:id/hooks/generate`，提交 `{event,prompt}`，只返回草稿。公告由 `GET /communities/:id/announcements` 读取。
+`GET /hooks/events` 返回事件、字段与动作清单。社区管理员可用 `GET /communities/:id/hooks` 和 `POST /communities/:id/hooks` 查看或建立回调，提交 `{name,event,program}`。通过 `PATCH /hooks/:id` 编辑，或提交 `{enabled:true,version}` 启用；修改配置后需重新启用。已停用规则可用 `DELETE /hooks/:id?version=...` 归档，日志保留；版本冲突返回 409。未保存的规则可用 `POST /communities/:id/hooks/preview` 提交 `{event,program,context}`，仅返回匹配和动作，不写入执行业务。验证接口为 `POST /hooks/:id/validate`，试运行为 `POST /hooks/:id/test`，接收 `{context}`，执行记录由 `GET /hooks/:id/runs` 分页返回。自然语言生成使用 `POST /communities/:id/hooks/generate`，提交 `{event,prompt}`，只返回草稿。公告由公开的 `GET /communities/:id/announcements?page=1&pageSize=5` 读取，按 ID 倒序返回 `PageResult<CommunityAnnouncement>`。每项包含 `id`、完整纯文本 `text` 和 ISO 时间 `createdAt`。社区首页取前三项，弹窗复用该接口逐页浏览，正文直接使用列表已返回的内容。
 
 回调字段标明值类型和触发时机；`actor.signedIn` 是布尔值，`actor.communityRole` 仅暴露角色（非已加入成员为 null）。访客读帖能触发授权的公告动作，不会更新用户字段。预演不会写公告或个人字段。回调使用受控 JSON，支持 `USER_ONLINE`、`BEFORE_POST_VIEW`、`AFTER_POST_VIEW`、`AFTER_POST_PUBLISH`、`AFTER_COMMENT`。例如 `{"when":[{"field":"actor.id","op":"eq","value":7}],"actions":[{"type":"INCREMENT","fieldKey":"points","amount":1}]}`。访问前事件仅可用 `DENY`，其他事件可发布 `ANNOUNCE` 或 `INCREMENT` 已开放的数值字段。每次最多 8 个条件与 5 个动作，同一事件最多启用 8 个回调。试运行已保存规则仅写入执行日志。写动作有事务超时与频率限制，同一个回调 5 秒内最多执行一次写动作。
 

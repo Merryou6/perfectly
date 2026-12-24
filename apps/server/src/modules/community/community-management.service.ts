@@ -5,7 +5,7 @@ import type { SearchQueryDto } from "../../common/dto/search-query.dto";
 import { pagination } from "../../common/query";
 import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { PrismaService } from "../../prisma/prisma.service";
-import { activePostingRules } from "./posting-rules";
+import { activePostingRules, postRequiredFields } from "./posting-rules";
 import { defaultChannelGroups } from "../channel/default-channels";
 import type { AuthUser } from "../auth/current-user.decorator";
 import type { CreateCommunityDto, JoinRequestsDto, ListManagedCommunitiesDto, MemberDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
@@ -77,7 +77,7 @@ export class CommunityManagementService {
     });
     const byId = new Map(actors.map((actor) => [actor.id, actor]));
     return { items: rows.map((row) => ({
-      id: row.id, action: row.action, target: row.targetId == null ? "—" : "#" + row.targetId,
+      id: row.id, action: row.action, target: recordTarget(row),
       actor: byId.get(row.actorId) ?? { id: row.actorId, displayName: "用户 #" + row.actorId },
       reason: row.details && typeof row.details === "object" && "reason" in row.details && typeof row.details.reason === "string" ? row.details.reason : null,
       createdAt: row.createdAt,
@@ -152,25 +152,52 @@ export class CommunityManagementService {
       let postingRules: Prisma.InputJsonValue | typeof Prisma.DbNull | undefined;
       if (dto.postingRules === null) postingRules = Prisma.DbNull;
       if (dto.postingRules) {
-        const { allowedTypes, requiredFields, effectiveAt, guidelines, reviewRequired } = dto.postingRules;
+        const { allowedTypes, effectiveAt, guidelines, reviewRequired } = dto.postingRules;
         const previous = activePostingRules(latest?.postingRules ?? null);
         postingRules = {
           allowedTypes: [...new Set(allowedTypes ?? ["NORMAL"])],
-          requiredFields: [...new Set(requiredFields ?? [])],
+          requiredFields: postRequiredFields,
           guidelines: [...new Set((guidelines ?? []).map((item) => item.trim()).filter(Boolean))],
           reviewRequired: reviewRequired ?? false,
           effectiveAt: effectiveAt ?? null,
           ...(effectiveAt && Date.parse(effectiveAt) > Date.now() ? { previous } : {}),
         };
       }
-      const data = { name, description: dto.description?.trim(), sortOrder: dto.sortOrder, status: dto.status, postingRules };
+      let sortOrder = dto.sortOrder;
+      if (!section && sortOrder === undefined) {
+        const { _max } = await tx.section.aggregate({ where: { communityId }, _max: { sortOrder: true } });
+        sortOrder = (_max.sortOrder ?? -1) + 1;
+      }
+      const data = { name, description: dto.description?.trim(), sortOrder, status: dto.status, postingRules };
       const result = section
         ? await tx.section.update({ where: { id: section.id }, data })
         : await tx.section.create({ data: { ...data, name: name!, communityId } });
       await tx.auditLog.create({
-        data: { actorId: user.sub, communityId, action: section ? "UPDATE_SECTION" : "CREATE_SECTION", targetId: result.id },
+        data: { actorId: user.sub, communityId, action: section ? "UPDATE_SECTION" : "CREATE_SECTION", targetId: result.id, details: { name: result.name } },
       });
       return result;
+    });
+  }
+
+  async reorderSections(user: AuthUser, communityId: number, sectionIds: number[]) {
+    await this.permissions.assertCanManageCommunity(user, communityId);
+    return this.prisma.$transaction(async (tx) => {
+      await lockCommunity(tx, communityId);
+      const current = await tx.section.findMany({ where: { communityId } });
+      const sections = new Map(current.map(section => [section.id, section]));
+      if (sectionIds.length !== sections.size || sectionIds.some(id => !sections.has(id))) {
+        throw new ConflictException("分区列表已变化，请刷新后重新排序");
+      }
+      const ordered = sectionIds.map(id => sections.get(id)!);
+      if (ordered.every((section, index) => section.sortOrder === index)) return ordered;
+
+      for (const [sortOrder, section] of ordered.entries()) {
+        if (section.sortOrder !== sortOrder) {
+          await tx.section.update({ where: { id: section.id }, data: { sortOrder } });
+        }
+      }
+      await tx.auditLog.create({ data: { actorId: user.sub, communityId, action: "REORDER_SECTIONS", details: { sectionIds } } });
+      return ordered.map((section, sortOrder) => ({ ...section, sortOrder }));
     });
   }
 
@@ -278,4 +305,21 @@ export class CommunityManagementService {
       return { ...result, manageable: result.status === "APPROVED" && (user.role === "ADMIN" || result.role !== "ADMIN") };
     });
   }
+}
+
+function recordTarget({ action, targetId, details }: { action: string; targetId: number | null; details: unknown }) {
+  const ref = targetId == null ? "" : "#" + targetId;
+  if (details && typeof details === "object") {
+    if (action === "UPDATE_MODERATION_POLICY" && "scope" in details) {
+      if (details.scope === "CONTENT") return "帖子与评论";
+      if (details.scope === "CLOUD") return "社区云盘";
+    }
+    if (action === "PUBLISH_ANNOUNCEMENT" && "title" in details && typeof details.title === "string")
+      return [details.title, ref].filter(Boolean).join(" ");
+    if ((action === "CREATE_SECTION" || action === "UPDATE_SECTION") && "name" in details && typeof details.name === "string")
+      return [details.name, ref].filter(Boolean).join(" ");
+    if (action === "REORDER_SECTIONS" && "sectionIds" in details && Array.isArray(details.sectionIds) && details.sectionIds.length)
+      return details.sectionIds.map(id => "#" + id).join(" → ");
+  }
+  return ref || "—";
 }

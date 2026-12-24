@@ -256,7 +256,7 @@ await check("S-COMM-07/08", "分区创建、必填规则与停用", async () => 
   assert.equal(listed.description, "分区介绍");
   assert.deepEqual(listed.postingRules.guidelines, ["请填写正文"]);
   const missingTitle = await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: section.id, body: "只有正文缺少标题" }, status: 400 });
-  assert.match(missingTitle.message, /该分区要求填写标题/);
+  assert.match(missingTitle.message, /请填写标题/);
   const wrongType = await request("posts", {
     token: userB.token,
     data: { communityId: approvalCommunity.id, sectionId: section.id, title: "类型不允许", body: "正文", postType: "POLL", special: { topic: "规则投票", options: ["甲", "乙"] } },
@@ -587,8 +587,9 @@ await check("S-CUST-01..06", "主题、自定义字段约束、资料卡与排�
 
   await request(`communities/${approvalCommunity.id}/custom-fields`, { token: momoLogin.token, data: { name: "非法范围", key: "bad_" + runId, kind: "NUMBER", constraints: { min: 10, max: 1 } }, status: 400 });
   const numberField = await request(`communities/${approvalCommunity.id}/custom-fields`, {
-    token: momoLogin.token, data: { name: "积分", key: "pts_" + runId, kind: "NUMBER", constraints: { min: 0, max: 100 }, public: true, memberEditable: true },
+    token: momoLogin.token, data: { name: "积分", key: "pts_" + runId, kind: "NUMBER", constraints: { min: 0, max: 100 }, memberEditable: true },
   });
+  assert.equal(numberField.public, true);
   await request(`communities/${approvalCommunity.id}/custom-fields`, { token: momoLogin.token, data: { name: "重复", key: "pts_" + runId, kind: "NUMBER" }, status: 409 });
   await request(`communities/${approvalCommunity.id}/custom-fields/${numberField.id}`, { token: momoLogin.token, method: "PATCH", data: { kind: "TEXT" }, status: 400 });
   const textField = await request(`communities/${approvalCommunity.id}/custom-fields`, {
@@ -600,10 +601,9 @@ await check("S-CUST-01..06", "主题、自定义字段约束、资料卡与排�
   await request(`communities/${approvalCommunity.id}/profiles/${userB.user.id}/fields`, { token: userB.token, method: "PUT", data: { values: [{ fieldId: numberField.id, value: 50 }] } });
   const profile = await request(`communities/${approvalCommunity.id}/profiles/${userB.user.id}/fields`, { token: userB.token });
   assert.equal(profile.fields.find((item) => item.id === numberField.id).value, 50);
-  const card = await request(`communities/${approvalCommunity.id}/profile-card`, { token: momoLogin.token, method: "PUT", data: { fieldIds: [numberField.id, textField.id] } });
-  assert.deepEqual(card.fieldIds, [numberField.id, textField.id]);
   const publicProfile = await request(`communities/${approvalCommunity.id}/profiles/${userB.user.id}`);
   assert(publicProfile.fields.some((item) => item.id === numberField.id && item.value === 50));
+  assert.equal(publicProfile.fields.find(({ id }) => id === textField.id)?.value, null);
 
   await request(`communities/${approvalCommunity.id}/leaderboards`, { token: momoLogin.token, data: { name: "非法榜单", fieldId: textField.id }, status: 400 });
   const board = await request(`communities/${approvalCommunity.id}/leaderboards`, {

@@ -4,7 +4,7 @@ import { AdminRead, ManagementFrame, useAdminRead } from "@/components/managemen
 import { PageState } from "@/components/PageState";
 import { Avatar } from "@/components/Avatar";
 import { communitiesApi } from "@/services/api";
-import { customizationApi, customizationAvailable, visibleProfileFields } from "@/services/customization";
+import { customizationApi, customizationAvailable } from "@/services/customization";
 import { openMemberProfile } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
 import { fullDate } from "@/utils/date";
@@ -54,7 +54,7 @@ function ProfileCard({ id, target, revision }: { id: number; target: number; rev
       <h2>{profile.user.displayName}</h2>
       <button type="button" className="secondary-button" onClick={() => openMemberProfile(profile.user.id)}>查看个人主页</button>
     </div>
-    <dl className="profile-field-list">{visibleProfileFields(profile).map((field) => <div key={field.id}>
+    <dl className="profile-field-list">{profile.fields.map((field) => <div key={field.id}>
       <dt>{field.name}</dt><dd>{formatFieldValue(field.value)}</dd>
     </div>)}</dl>
   </section>}</AdminRead>;

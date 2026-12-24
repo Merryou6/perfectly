@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import type { PublishCommunityAnnouncementInput } from "@perfectly/contracts";
 import { lockApprovedCommunityMember } from "../../common/permissions/community-member-lock";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { pagination } from "../../common/query";
@@ -54,8 +55,8 @@ export class HookService {
     const name = dto.name === undefined ? existing?.name : dto.name.trim();
     if (!name || !event || !hookEvents.includes(event)) throw new BadRequestException("请填写回调名称并选择有效事件");
     const program = validateProgram(event, dto.program ?? existing?.program);
-    await this.validateFields(communityId, program.actions);
     const changed = dto.program !== undefined || dto.event !== undefined;
+    if (changed || dto.enabled !== false) await this.validateFields(communityId, program.actions);
     if (dto.enabled && (!existing || changed)) throw new BadRequestException("请先保存规则，再单独启用回调");
     return this.prisma.$transaction(async (tx) => {
       const enabled = changed ? false : dto.enabled ?? existing?.enabled ?? false;
@@ -162,11 +163,37 @@ export class HookService {
     return { items, total, page, pageSize };
   }
 
+  async publishAnnouncement(user: AuthUser, communityId: number, input: PublishCommunityAnnouncementInput) {
+    const text = input.text.trim();
+    return this.prisma.$transaction(async (tx) => {
+      await lockCommunity(tx, communityId);
+      const { status } = await tx.community.findUniqueOrThrow({ where: { id: communityId }, select: { status: true } });
+      if (status !== "NORMAL") throw new NotFoundException("社区已停用");
+      await this.permissions.assertCanManageCommunity(user, communityId, tx);
+
+      const audit = { actorId: user.sub, communityId, action: "PUBLISH_ANNOUNCEMENT" };
+      const previous = await tx.auditLog.findFirst({
+        where: { ...audit, details: { path: "$.clientRequestId", equals: input.clientRequestId } },
+        select: { targetId: true },
+      });
+      const select = { id: true, text: true, createdAt: true } as const;
+      if (previous?.targetId != null) {
+        const announcement = await tx.communityAnnouncement.findUniqueOrThrow({ where: { id: previous.targetId, communityId }, select });
+        if (announcement.text !== text) throw new ConflictException("此发布请求已使用其他公告内容");
+        return announcement;
+      }
+
+      const announcement = await tx.communityAnnouncement.create({ data: { communityId, text }, select });
+      await tx.auditLog.create({ data: { ...audit, targetId: announcement.id, details: { clientRequestId: input.clientRequestId, title: text.split("\n", 1)[0] } } });
+      return announcement;
+    });
+  }
+
   async generate(user: AuthUser, communityId: number, event: HookEvent, prompt: string) {
     await this.permissions.assertCanManageCommunity(user, communityId);
     if (!prompt.trim()) throw new BadRequestException("请输入规则描述");
     const fields = await this.prisma.customField.findMany({
-      where: { communityId, kind: "NUMBER", active: true, memberEditable: true }, select: { key: true, name: true },
+      where: { communityId, kind: "NUMBER", active: true, hookEditable: true }, select: { key: true, name: true },
     });
     try {
       const result = await this.ai.generate("HOOKS",
@@ -302,8 +329,10 @@ export class HookService {
     const keys = [...new Set(actions.flatMap((action) => action.type === "INCREMENT" ? [action.fieldKey] : []))];
     const values = new Map<string, LockedField>();
     if (!keys.length || !(await lockApprovedCommunityMember(tx, communityId, userId))) return values;
+    await tx.$queryRaw`SELECT id FROM custom_field
+      WHERE community_id = ${communityId} AND \`key\` IN (${Prisma.join(keys)}) ORDER BY id LOCK IN SHARE MODE`;
     const fields = await tx.customField.findMany({
-      where: { communityId, key: { in: keys }, kind: "NUMBER", active: true, memberEditable: true }, orderBy: { id: "asc" },
+      where: { communityId, key: { in: keys }, kind: "NUMBER", active: true, hookEditable: true }, orderBy: { id: "asc" },
     });
     if (fields.length !== keys.length) throw new BadRequestException("回调未获准修改该字段");
     const rows = await tx.customFieldValue.findMany({
@@ -320,8 +349,8 @@ export class HookService {
   private async validateFields(communityId: number, actions: HookAction[]) {
     const keys = new Set(actions.flatMap((action) => action.type === "INCREMENT" ? [action.fieldKey] : []));
     if (keys.size && await this.prisma.customField.count({
-      where: { communityId, key: { in: [...keys] }, kind: "NUMBER", active: true, memberEditable: true },
-    }) !== keys.size) throw new BadRequestException("回调使用了未开放的数值字段");
+      where: { communityId, key: { in: [...keys] }, kind: "NUMBER", active: true, hookEditable: true },
+    }) !== keys.size) throw new BadRequestException("请在数值字段的值编辑权限中勾选“回调”");
   }
 
   private async managed(user: AuthUser, id: number) {

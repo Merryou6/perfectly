@@ -1,7 +1,7 @@
 import { CommunityAnnouncements } from "./CommunityAnnouncements";
 import { useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
-import { FileText, HardDrive, LayoutGrid, LoaderCircle, Megaphone, MessageSquare, MessagesSquare, PenLine, RotateCcw, Settings2, Trophy, Users } from "lucide-react";
+import { FileText, HardDrive, LoaderCircle, MessageSquare, MessagesSquare, PenLine, RotateCcw, Settings2, Trophy, Users } from "lucide-react";
 import type { CommunityCardAction, CommunitySummary, Post } from "@perfectly/contracts";
 import { AppHeader } from "@/components/AppHeader";
 import { LiveCommunityCards } from "@/components/LiveCommunityCards";
@@ -34,8 +34,7 @@ export default function FeedPage() {
   const { params } = useRouter();
   const { user, token } = useAuthStore();
   const directory = useCommunityDirectory();
-  const pageKey = params.pageKey === "announcements" ? "announcements" : "home";
-  const feed = useCommunityFeed(routeId(params.communityId), routeId(params.sectionId), pageKey);
+  const feed = useCommunityFeed(routeId(params.communityId), routeId(params.sectionId));
   const { community, sectionId, selection } = feed;
   const initialized = useRef(false);
   const [returnCount, setReturnCount] = useState(0);
@@ -124,12 +123,7 @@ export default function FeedPage() {
     community && (
       driveAvailable ||
       channelsAvailable ||
-      customizationAvailable ||
-      (managementAvailable && canManageCards) ||
-      canManageCards ||
-      pageKey === "announcements" ||
-      !__MOCK_MODE__ ||
-      feed.announcementsAvailable
+      customizationAvailable
     ),
   );
   const showRail = Boolean(hasTools || feed.cardPage);
@@ -237,6 +231,10 @@ export default function FeedPage() {
                       </div>
                     </div>
                     <div className="community-hero__actions">
+                      {managementAvailable && canManageCards && <button type="button" className="secondary-button" onClick={() =>
+                        void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${community.id}` })}>
+                        <Settings2 size={15} aria-hidden="true" />社区管理
+                      </button>}
                       <CommunityMembership
                         signedIn={Boolean(user)}
                         requiresApproval={community.joinApprovalRequired}
@@ -252,7 +250,7 @@ export default function FeedPage() {
                   </div>
                 </div>
 
-                {!__MOCK_MODE__ && <CommunityAnnouncements key={community.id} id={community.id} showEmpty={pageKey === "announcements"} />}
+                <CommunityAnnouncements key={community.id} id={community.id} refreshKey={returnCount} />
 
                 <div className={`feed-columns${showRail ? " feed-columns--with-rail" : ""}`}>
                   <div className="feed-stream">
@@ -369,38 +367,6 @@ export default function FeedPage() {
                               void Taro.navigateTo({ url: `/pages/customization/index?communityId=${community.id}&mine=1` })}>
                               <span className="community-tool__icon" aria-hidden="true"><Users size={15} /></span>
                               <span className="community-tool__copy"><span className="community-tool__title">我的社区资料</span></span>
-                            </button>
-                          ) : null}
-                          {(pageKey === "announcements" || !__MOCK_MODE__ || feed.announcementsAvailable) ? (
-                            <button type="button" className="secondary-button community-tool" onClick={() =>
-                              void Taro.navigateTo({
-                                url: `/pages/feed/index?communityId=${community.id}&pageKey=${pageKey === "home" ? "announcements" : "home"}`,
-                              })}>
-                              <span className="community-tool__icon" aria-hidden="true"><Megaphone size={15} /></span>
-                              <span className="community-tool__copy">
-                                <span className="community-tool__title">{pageKey === "home" ? "社区公告页" : "社区首页"}</span>
-                                <span className="community-tool__sub" aria-hidden="true">{pageKey === "home" ? "社区公告" : "返回主页"}</span>
-                              </span>
-                            </button>
-                          ) : null}
-                          {managementAvailable && canManageCards ? (
-                            <button type="button" className="secondary-button community-tool" onClick={() =>
-                              void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${community.id}` })}>
-                              <span className="community-tool__icon" aria-hidden="true"><Settings2 size={15} /></span>
-                              <span className="community-tool__copy">
-                                <span className="community-tool__title">社区管理</span>
-                                <span className="community-tool__sub" aria-hidden="true">成员与审核</span>
-                              </span>
-                            </button>
-                          ) : null}
-                          {canManageCards ? (
-                            <button type="button" className="secondary-button community-tool" onClick={() =>
-                              void Taro.navigateTo({ url: `/pages/card-editor/index?communityId=${community.id}&pageKey=${pageKey}` })}>
-                              <span className="community-tool__icon" aria-hidden="true"><LayoutGrid size={15} /></span>
-                              <span className="community-tool__copy">
-                                <span className="community-tool__title">管理卡片</span>
-                                <span className="community-tool__sub" aria-hidden="true">编辑首页</span>
-                              </span>
                             </button>
                           ) : null}
                         </div>

@@ -1,0 +1,101 @@
+.announcement-compose { max-width: 900px; }
+
+.announcement-compose fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px clamp(20px, 3vw, 40px);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.announcement-compose__fields { display: grid; min-width: 0; gap: 6px; }
+.announcement-compose .management-field { margin: 0; }
+
+.announcement-compose textarea {
+  min-height: 136px;
+  resize: vertical;
+}
+
+.announcement-compose__hint {
+  margin: 0 0 12px;
+  color: var(--label-3);
+  font-size: 12px;
+}
+
+.announcement-compose__hint[data-invalid] { color: var(--red); }
+
+.announcement-compose__actions,
+.announcement-compose__success {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.announcement-compose__actions {
+  grid-column: 1 / -1;
+  padding-block: 12px 0;
+  border-top: 1px solid var(--sep);
+  color: var(--label-2);
+}
+
+.announcement-compose__success {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--sep);
+  border-radius: var(--r-group);
+  background: var(--bg-inset);
+  color: var(--ok);
+}
+
+.announcement-compose__success span { display: inline-flex; align-items: center; gap: 6px; }
+
+.announcement-compose__preview {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--sep);
+  border-radius: var(--r-group);
+  background: var(--bg-hover);
+  overflow-wrap: anywhere;
+}
+
+.announcement-compose__preview h3 {
+  margin: 0;
+  color: var(--label-2);
+  font-size: 13px;
+}
+
+.announcement-compose__preview h4 {
+  margin: 12px 0 0;
+  font-size: 21px;
+  line-height: 1.35;
+}
+
+.announcement-compose__preview p {
+  margin: 10px 0 0;
+  color: var(--label-body);
+  white-space: pre-wrap;
+}
+
+.announcement-compose__preview > p { color: var(--label-3); }
+
+@media (max-width: 739px) {
+  .announcement-compose fieldset { grid-template-columns: minmax(0, 1fr); }
+}
+
+.admin-announcements .community-announcements { max-width: 900px; margin: 30px 0 0; padding: 0; border: 0; }
+.admin-announcements .community-announcements__heading { padding-inline: 0; }
+.admin-announcements .community-announcements__content .announcement-row {
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  min-height: 46px; padding-inline: 0;
+}
+@media (max-width: 550px) {
+  .admin-announcements .community-announcements__content .announcement-row {
+    grid-template-columns: minmax(0,1fr) auto; gap: 3px 8px;
+  }
+  .admin-announcements .community-announcements__content time { grid-column: 1 / -1; }
+}

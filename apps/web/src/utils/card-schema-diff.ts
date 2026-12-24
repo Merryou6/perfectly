@@ -1,7 +1,5 @@
 import type { CardSchemaChange, CommunityPageSchema } from "@perfectly/contracts";
 
-export const cardPageLabels = { home: "社区首页", announcements: "社区公告页" } as const;
-
 export function cardSchemaDiff(before: CommunityPageSchema, after: CommunityPageSchema): CardSchemaChange[] {
   const changes: CardSchemaChange[] = [];
   const change = (path: string, label: string, oldValue: unknown, newValue: unknown) => {

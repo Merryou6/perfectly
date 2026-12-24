@@ -1,5 +1,6 @@
 import { chooseDropdown } from "../dropdown.cjs";
 import { expect, test } from "@playwright/test";
+import { openCommunityCards } from "./admin-navigation";
 
 for (const width of [375, 768, 1440]) {
   test(`卡片预览与发布复用数据绑定（${width}px）`, async ({ page, browser }) => {
@@ -15,7 +16,7 @@ for (const width of [375, 768, 1440]) {
     await page.getByLabel("用户名", { exact: true }).fill("momo");
     await page.getByLabel("密码", { exact: true }).fill("demo12345");
     await page.locator(".auth-submit").click();
-    await page.getByRole("button", { name: "管理卡片", exact: true }).click();
+    await openCommunityCards(page);
     await page.getByRole("button", { name: "数据卡", exact: true }).click();
     const editor = page.locator(".editor-card").last();
     await chooseDropdown(editor.getByRole("combobox", { name: "数据源", exact: true }), "custom-field");

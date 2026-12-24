@@ -104,27 +104,8 @@ function ContentDetail({ selected, onSaved }: { selected: ModerationItem; onSave
     <h3>{item.title || `${types[item.type]} #${item.id}`}</h3>
     <p>{statuses[item.status]} · @{item.author.username} · 社区 #{item.communityId}{item.sectionId == null ? "" : " / 分区 #" + item.sectionId} · {fullDate(item.createdAt)}</p>
     {item.body ? <p className="management-content">{item.body}</p> : null}
-    {item.attachments.length ? <div className="post-attachments" aria-label="待审媒体">
-      {item.attachments.map(({ file, altText }) => <div key={file.id}>
-        <p>{file.name} · {file.mimeType} · {file.size} B · {file.availability}</p>
-        <MediaAttachment file={file} altText={altText} active={visible} moderation={{ type: item.type, id: item.id }} />
-      </div>)}
-    </div> : null}
-    {visible && item.liveAttachments?.length ? <div className="post-attachments" aria-label="待审媒体">
-      {item.liveAttachments.map((file) => <div key={file.id}>
-        <p>{file.name} · {file.mimeType} · {file.size} B</p>
-        <LiveAttachment file={file} />
-      </div>)}
-    </div> : null}
-    <h3>模型调用记录</h3>
-    {item.reviews.length ? <ul className="management-list">{item.reviews.map((review) => <li key={review.id}>
-      <strong>{review.status} · {review.risk ?? "无风险结果"}</strong>
-      <p>{review.provider} / {review.modelName} {review.modelVersion} · {fullDate(review.createdAt)} · {review.latencyMs} ms</p>
-      {review.labels.length ? <p>标签：{review.labels.join("、")}</p> : null}
-      {review.recommendation ? <p>建议：{review.recommendation}</p> : null}
-      {review.rationale ? <p>模型理由：{review.rationale}</p> : null}
-      {review.fallbackReason ? <p>降级原因：{review.fallbackReason}</p> : null}
-    </li>)}</ul> : <p>暂无模型记录</p>}
+    <ReviewMedia item={item} visible={visible} />
+    <ReviewHistory item={item} />
     <h3>处置记录</h3>
     <AuditList items={item.audit} />
     {item.allowed.length ? <ReviewForm key={item.revision} item={item} save={async (verdict, reason) => {
@@ -165,3 +146,45 @@ function ReviewForm({ item, save }: { item: ModerationItemDetail; save: (verdict
       onChange={(event) => setReason(event.target.value)} /></label>
   </AdminForm>;
 }
+
+export function ReviewMedia({ item, visible }: { item: ModerationItemDetail; visible: boolean }) {
+  return <>
+    {item.attachments.length ? <div className="post-attachments" aria-label="待审媒体">
+      {item.attachments.map(({ file, altText }) => <div key={file.id}>
+        <p>{file.name} · {file.mimeType} · {file.size} B · {file.availability}</p>
+        <MediaAttachment file={file} altText={altText} active={visible} moderation={{ type: item.type, id: item.id }} />
+      </div>)}
+    </div> : null}
+    {visible && item.liveAttachments?.length ? <div className="post-attachments" aria-label="待审媒体">
+      {item.liveAttachments.map((file) => <div key={file.id}>
+        <p>{file.name} · {file.mimeType} · {file.size} B</p>
+        <LiveAttachment file={file} />
+      </div>)}
+    </div> : null}
+  </>;
+}
+
+const modelStates = { SUCCESS: "模型审核完成", TIMEOUT: "模型超时", ERROR: "调用失败", INVALID_OUTPUT: "返回格式有误", FALLBACK: "已用备用策略" };
+export const riskLabels = { HIGH: "高风险", MEDIUM: "中风险", LOW: "低风险" };
+export const recommendationLabels = { PASS: "通过", REVIEW: "转人工", REJECT: "驳回" };
+
+export function ReviewHistory({ item }: { item: ModerationItemDetail }) {
+  return <>
+    <h3>模型调用记录</h3>
+    {item.reviews.length ? <ul className="management-list">{item.reviews.map((review) => <li key={review.id}>
+      <strong>{modelStates[review.status]} · {review.risk ? riskLabels[review.risk] : "无风险结果"}</strong>
+      <p>{fullDate(review.createdAt)}</p>
+      <details><summary>技术详情</summary>
+        <p>{review.provider} / {review.modelName} {review.modelVersion} · {review.latencyMs} ms</p>
+        <p>{review.status} · {review.risk ?? "—"} · {review.recommendation ?? "—"}</p>
+      </details>
+      {review.labels.length ? <p>标签：{review.labels.join("、")}</p> : null}
+      {review.recommendation ? <p>建议：{recommendationLabels[review.recommendation]}</p> : null}
+      {review.rationale ? <p>{review.fallbackReason ? "规则说明" : "模型理由"}：{review.rationale}</p> : null}
+      {review.matchedRules?.length ? <ul aria-label="命中的审核规则">{review.matchedRules.map(rule => <li key={rule.id}>{rule.id} · {rule.text}</li>)}</ul> : null}
+      {review.fallbackReason ? <p>启用备用策略的原因：{review.fallbackReason}</p> : null}
+    </li>)}</ul> : <p>暂无模型记录</p>}
+  </>;
+}
+
+export { types as reviewTypes, statuses as reviewStatuses, verdicts as reviewVerdicts };

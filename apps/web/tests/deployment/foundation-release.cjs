@@ -125,8 +125,9 @@ async function signIn(page, user, secret) {
   await post({ body: "旧规则仍生效" }, 400);
   await new Promise((resolve) => setTimeout(resolve, Math.max(0, Date.parse(publishLater) - Date.now() + 200)));
   current = (await request(prefix)).sections.find(({ id }) => section.id === id);
-  assert.deepEqual(current.postingRules.requiredFields, []);
-  const changing = await post({ body: "新规则生效后的原文" });
+  assert.deepEqual(current.postingRules.requiredFields, ["title"]);
+  await post({ body: "新规则仍要求标题" }, 400);
+  const changing = await post({ title: "新审核规则", body: "新规则生效后的原文" });
   assert.equal(changing.status, "PUBLISHED");
   const updated = await patch("posts/" + changing.id, member, { body: "编辑后保留的内容 " + id });
   assert.equal((await request("posts/" + changing.id)).body, updated.body);
@@ -143,7 +144,7 @@ async function signIn(page, user, secret) {
   await post({ title: "退出后", body: "不能新发" }, 403);
   assert.equal((await request("posts/" + queued.id)).status, "PUBLISHED");
   await patch(prefix, owner, { memberPostingOnly: false });
-  assert.equal((await post({ body: "开放发帖后非成员也可以参与" })).status, "PUBLISHED");
+  assert.equal((await post({ title: "开放发帖", body: "开放发帖后非成员也可以参与" })).status, "PUBLISHED");
   assert((await request( "admin/statistics?communityId=" + c.id + "&from=" + today + "&to=" + today, { token: owner })).totals.posts > 0);
   await request("admin/statistics", { token: member, status: 403 });
   const users = await request("admin/users?" + new URLSearchParams({ username, displayName: named, status: "ACTIVE", from: today, to: today }), { token: admin });

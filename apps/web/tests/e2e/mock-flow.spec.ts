@@ -1,6 +1,7 @@
 import { chooseDropdown } from "../dropdown.cjs";
 import { chooseDate } from "../date-picker.cjs";
 import { expect, test, type Page } from "@playwright/test";
+import { openCommunityCards } from "./admin-navigation";
 import { resolve } from "node:path";
 import type { MockScenario } from "../../src/mocks/transport";
 
@@ -126,7 +127,7 @@ for (const width of widths) {
       test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
       await page.getByRole("button", { name: "登录", exact: true }).click();
       await signIn(page, "momo");
-      await page.getByRole("button", { name: "管理卡片", exact: true }).click();
+      await openCommunityCards(page);
       await expect(page.getByText("发布效果预览", { exact: true })).toBeVisible();
       await assertViewport(page, width);
       const title = `社区卡片草稿 ${width}`;
@@ -154,10 +155,10 @@ for (const width of widths) {
       }
       await page.getByRole("button", { name: "保存草稿", exact: true }).click();
       await expect(page.getByText("草稿已保存", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "返回", exact: true }).click();
+      await page.getByRole("button", { name: "返回社区", exact: true }).click();
       await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
       await expect(page.getByText(title, { exact: true })).toHaveCount(0);
-      await page.getByRole("button", { name: "管理卡片", exact: true }).click();
+      await openCommunityCards(page);
       await expect(cardTitle).toHaveValue(title);
       await page.getByLabel("发布说明").fill("调整城市漫游首页");
       await fault(page, { method: "POST", path: "/communities/1/pages/home/publish", failure: { status: 503, message: "发布暂时失败" } });
@@ -172,7 +173,7 @@ for (const width of widths) {
       await page.getByRole("button", { name: "查看 v2 差异" }).click();
       await expect(page.getByRole("region", { name: "版本差异" })).toContainText(title);
       await expect(page.getByText("调整城市漫游首页", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "返回", exact: true }).click();
+      await page.getByRole("button", { name: "返回社区", exact: true }).click();
       await expect(page.getByText(title, { exact: true })).toBeVisible();
       await expect.poll(() => page.locator("img.community-theme__background").evaluate((node: HTMLImageElement) =>
         node.naturalWidth)).toBe(160);
@@ -181,7 +182,7 @@ for (const width of widths) {
       await expect(page.locator(".card-page")).toHaveCount(0);
       await expect(page.locator("img.community-theme__background")).toHaveCount(0);
       await page.getByRole("button", { name: /^城市漫游/ }).click();
-      await page.getByRole("button", { name: "管理卡片", exact: true }).click();
+      await openCommunityCards(page);
       await fault(page, { method: "POST", path: "/communities/1/pages/home/rollback", failure: { status: 503, message: "回滚暂时失败" } });
       await page.getByRole("button", { name: "回滚", exact: true }).click();
       await page.getByText("回滚", { exact: true }).last().click();
@@ -421,7 +422,7 @@ for (const width of widths) {
 test("published card and theme failures leave the community usable", async ({ page }) => {
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await signIn(page, "momo");
-  await page.getByRole("button", { name: "管理卡片", exact: true }).click();
+  await openCommunityCards(page);
   await page.getByRole("button", { name: "恢复默认主题" }).click();
   await page.getByLabel("显示此卡片").last().uncheck();
   await page.getByRole("button", { name: "发布", exact: true }).click();
@@ -448,9 +449,9 @@ test("permission scope, stale response, session invalidation and reset", async (
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await signIn(page, "demo");
   await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "管理卡片" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "社区管理", exact: true })).toHaveCount(0);
   await page.goto("/#/pages/card-editor/index?communityId=1");
-  await expect(page.getByText("没有管理该社区的权限", { exact: true })).toBeVisible();
+  await expect(page.getByText("没有此社区的管理权限", { exact: true })).toBeVisible();
 
   await page.goto("/");
   await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
@@ -459,11 +460,11 @@ test("permission scope, stale response, session invalidation and reset", async (
   await expect(page.getByText("正在加载帖子", { exact: true })).toBeVisible();
   await page.locator(".community-chip:visible, .community-nav button:visible").filter({ hasText: "胶片俱乐部" }).click();
   await expect(page.locator(".community-hero__title")).toHaveText("胶片俱乐部");
-  await expect(page.getByRole("button", { name: "管理卡片" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "社区管理", exact: true })).toBeVisible();
   await expect(page.getByText("第一次自己冲洗黑白胶卷", { exact: true })).toBeVisible();
 
   await fault(page, { method: "GET", path: "/communities/2/pages/home/draft", failure: { status: 401, message: "失效" } });
-  await page.getByRole("button", { name: "管理卡片" }).click();
+  await openCommunityCards(page);
   await expect(page.locator(".auth-submit")).toBeVisible();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("perfectly_mock_session"))).toBeNull();
   await page.evaluate(() => window.perfectlyMock!.reset());

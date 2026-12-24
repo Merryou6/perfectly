@@ -78,17 +78,13 @@ function describePost(state: MockState, post: Post, includeConfig = true) {
   };
 }
 
-function validateContent(rules: SectionSummary["postingRules"], type: string, title: string | null, text: string, attachments: Post["attachments"], tags: Post["tags"]) {
+function validateContent(rules: SectionSummary["postingRules"], type: string, title: string | null, text: string, attachments: Post["attachments"]) {
   if (rules?.allowedTypes && !rules.allowedTypes.some((item) => item === type)) throw new MockError(422, "此分区不允许发布该类型的帖子");
-  if (!title && rules?.requiresTitle) throw new MockError(422, "此分区要求填写标题");
-  if (!text && rules?.requiresBody) throw new MockError(422, "此分区要求填写正文");
   const hasReadyAttachment = attachments?.some(({ file }) => canSubmitAttachment(file));
-  if (rules?.requiredFields?.includes("attachments") && !hasReadyAttachment) throw new MockError(422, "此分区要求添加附件");
-  if (rules?.requiredFields?.includes("tags") && !tags?.length) throw new MockError(422, "此分区要求选择标签");
   if (!text && !hasReadyAttachment) {
     throw new MockError(400, "请填写正文或添加至少一个已就绪的附件");
   }
-  if (!text && !title) throw new MockError(400, "只发布附件时请填写标题");
+  if (!title) throw new MockError(400, "请填写标题");
 }
 
 function postTagOptions(state: MockState, id: number): PostTagOptions {
@@ -200,7 +196,7 @@ export const postRoutes: MockRoute[] = [
     const title = data.title == null ? null : inputText(data.title, 100, "标题") || null;
     const rules = effectiveRules(state, section);
     const tags = data.tagIds === undefined ? undefined : selectTags(state, community.id, data.tagIds);
-    validateContent(rules, data.postType ?? "NORMAL", title, text, attachments, tags);
+    validateContent(rules, data.postType ?? "NORMAL", title, text, attachments);
     const special = parseSpecialPost(data);
     const evaluation = evaluateSubmission(state, community.id, moderationText(title, text, special),
       Boolean(rules?.reviewRequired), context.moderationScenario);
@@ -238,7 +234,7 @@ export const postRoutes: MockRoute[] = [
       : readAttachmentInput(context.state, attachments, user.id, { communityId: post.community.id, purpose: "POST" }, post.attachments);
     const tags = tagIds === undefined ? post.tags : selectTags(context.state, post.community.id, tagIds, post.tags);
     const rules = effectiveRules(context.state, section);
-    validateContent(rules, post.postType, nextTitle, nextBody, nextAttachments, tags);
+    validateContent(rules, post.postType, nextTitle, nextBody, nextAttachments);
     const evaluation = evaluateSubmission(context.state, post.community.id,
       moderationText(nextTitle, nextBody, context.state.specialPosts?.[post.id]),
       Boolean(rules?.reviewRequired), context.moderationScenario);

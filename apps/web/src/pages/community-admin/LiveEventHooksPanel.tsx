@@ -19,27 +19,28 @@ function json(text: string, field: string): unknown {
 export function LiveEventHooksPanel({ id }: { id: number }) {
   const list = useAdminRead((signal) => liveHooks.list(id, signal), [id]);
   const events = useAdminRead(liveHooks.events, []);
-  const [selected, select] = useState<number>();
+  const [selected, select] = useState<number | null>();
   const [editKey, remount] = useState(0);
   const save = (hook: LiveHook) => {
     list.setData([...(list.data ?? []).filter(({ id }) => id !== hook.id), hook].sort((a, b) => a.id - b.id));
     select(hook.id);
   };
   return <AdminRead result={list}>{(hooks) => <AdminRead result={events}>{(definitions) => <>
-    <div className="management-field"><label htmlFor="live-hook-choice">回调</label>
-      <DropdownSelect
-        label="回调"
-        id="live-hook-choice"
-        value={selected ?? ""}
-        options={[
-          { value: "", label: "新建回调" },
-          ...(hooks.map((hook) => ({ value: hook.id, label: `${hook.name} · ${hook.deletedAt ? "已删除" : hook.enabled ? "已启用" : "已停用"}` }))),
-        ]}
-        onChange={(nextValue) => { select(Number(nextValue) || undefined); remount((n) => n + 1); }}
-      />
+    <div className="hook-workspace">
+      <section aria-label="回调列表">
+        <div className="management-actions"><h3>回调列表</h3>
+          <button className="secondary-button" onClick={() => select(null)}>新建回调</button>
+        </div>
+        {!hooks.length && <p>当前社区还没有回调。</p>}
+        <ul className="hook-list">{hooks.map(hook => <li key={hook.id}>
+          <button className="text-button" aria-pressed={selected === hook.id} onClick={() => select(hook.id)}>{hook.name}</button>
+          <span>{eventLabels[hook.event] ?? hook.event} · {hook.deletedAt ? "已删除" : hook.enabled ? "已启用" : "已停用"}</span>
+        </li>)}</ul>
+      </section>
+      {selected === undefined ? <p className="admin-hint">选择回调查看规则和执行日志。新建后可先试运行，启用后才会处理社区事件。</p> :
+      <HookEditor key={`${selected ?? "new"}:${editKey}`} id={id} events={definitions}
+      hook={hooks.find((hook) => hook.id === selected)} onSave={save} onReload={() => { list.retry(); remount((n) => n + 1); }} />}
     </div>
-    <HookEditor key={`${selected ?? "new"}:${editKey}`} id={id} events={definitions}
-      hook={hooks.find((hook) => hook.id === selected)} onSave={save} onReload={() => { list.retry(); remount((n) => n + 1); }} />
   </>}</AdminRead>}</AdminRead>;
 }
 
@@ -65,7 +66,8 @@ function HookEditor({ id, events, hook, onSave, onReload }: {
     try { await operation(); } catch (e) { setError(e instanceof Error ? e.message : "回调操作失败"); }
     finally { setPending(false); }
   };
-  return <div className="hook-editor">
+  return <div className="hook-editor live-hook-editor">
+    <h3>{hook ? hook.name : "新建回调"}</h3>
     <fieldset disabled={pending || archived}>
       <label className="management-field">回调名称<input className="text-input" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label className="management-field">触发事件
@@ -79,10 +81,15 @@ function HookEditor({ id, events, hook, onSave, onReload }: {
         }}
         />
       </label>
-      <p className="account-field-hint">{definition?.description} 条件字段：{definition?.fields.map((field) => definition.fieldTypes?.[field] ? `${field} (${definition.fieldTypes[field]})` : field).join("、")}。可用动作：{definition?.actions.join("、")}。规则仅支持 JSON，不运行脚本。</p>
-      <div className="management-field"><label htmlFor="live-hook-rule">回调规则（JSON）</label><textarea id="live-hook-rule" className="text-input" rows={9} value={source} onChange={(e) => setSource(e.target.value)} /></div>
-      <div className="management-field"><label htmlFor="live-hook-sample">试运行样例（JSON）</label><textarea id="live-hook-sample" className="text-input" rows={3} value={sample} onChange={(e) => setSample(e.target.value)} /></div>
-      <div className="management-actions">
+      <div className="hook-reference management-wide">
+        <p>{definition?.description} 可用动作有{definition?.actions.join("、")}。</p>
+        <details><summary>查看条件字段和类型</summary>
+          <ul>{definition?.fields.map(field => <li key={field}><code>{field}</code> {definition.fieldTypes?.[field]}</li>)}</ul>
+        </details>
+      </div>
+      <div className="management-field management-wide"><label htmlFor="live-hook-rule">回调规则（JSON）</label><textarea id="live-hook-rule" className="text-input" rows={9} value={source} onChange={(e) => setSource(e.target.value)} /></div>
+      <div className="management-field management-wide"><label htmlFor="live-hook-sample">试运行样例（JSON）</label><textarea id="live-hook-sample" className="text-input" rows={3} value={sample} onChange={(e) => setSample(e.target.value)} /></div>
+      <div className="management-actions management-wide">
         <button className="secondary-button" type="button" onClick={() => void run(async () => {
           const context = json(sample, "样例");
           const preview = hook && !dirty ? await liveHooks.test(hook.id, context)
@@ -105,7 +112,7 @@ function HookEditor({ id, events, hook, onSave, onReload }: {
           await liveHooks.remove(hook); onSave({ ...hook, deletedAt: new Date().toISOString() }); setStatus("已删除，日志仍可查看");
         })}>删除回调</button>}
       </div>
-      <details><summary>用自然语言起草规则</summary>
+      <details className="management-wide"><summary>用自然语言起草规则</summary>
         <label className="management-field">描述规则<textarea className="text-input" rows={3} maxLength={500} value={prompt} onChange={(e) => setPrompt(e.target.value)} /></label>
         <button type="button" className="secondary-button" disabled={!prompt.trim()} onClick={() => void run(async () => {
           const draft = await liveHooks.generate(id, event, prompt.trim());
@@ -131,8 +138,9 @@ function RunHistory({ id, recheck }: { id: number; recheck: number }) {
         <summary>{item.test ? "试运行" : "真实触发"} · {item.success ? "成功" : "失败"} · {new Date(item.createdAt).toLocaleString("zh-CN")}</summary>
         <pre className="hook-output">{format(item.info)}</pre>
       </details></li>)}</ul> : <p>暂无日志</p>}
+      {total > pageSize && <>
       <button type="button" className="secondary-button" disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</button>
-      <button type="button" className="secondary-button" disabled={page * pageSize >= total} onClick={() => setPage(page + 1)}>下一页</button>
+      <button type="button" className="secondary-button" disabled={page * pageSize >= total} onClick={() => setPage(page + 1)}>下一页</button></>}
     </>}</AdminRead>
   </section>;
 }

@@ -1,3 +1,4 @@
+import { openAdminPage } from "./admin-navigation";
 import { chooseDropdown } from "../dropdown.cjs";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
@@ -105,7 +106,7 @@ for (const width of [375, 768, 1440]) {
       expect(failures).toEqual([]);
     });
 
-    test("public profiles and rankings reflect community settings", async ({ page }) => {
+    test("community profiles show public fields automatically and rankings use defaults", async ({ page }) => {
       const failures = monitor(page);
       await page.goto("/");
       await page.getByRole("button", { name: "社区排行榜", exact: true }).click();
@@ -118,22 +119,37 @@ for (const width of [375, 768, 1440]) {
       if (width === 375) {
         await login(page, "momo");
         await page.getByRole("button", { name: "社区管理", exact: true }).click();
-        await page.getByRole("button", { name: "管理自定义字段和排行榜" }).click();
+        await openAdminPage(page, "成员资料卡");
         await page.getByRole("button", { name: "新增自定义字段" }).click();
         await page.getByLabel("字段名称").fill("路线积分");
         await page.getByLabel("字段标识").fill("routePoints");
+        const permissions = page.getByRole("group", { name: "值编辑权限" });
+        await expect(permissions.getByRole("checkbox", { name: "回调", exact: true })).toBeDisabled();
         await chooseDropdown(page.getByRole("combobox", { name: "字段类型", exact: true }), "NUMBER");
+        await permissions.getByRole("checkbox", { name: "用户本人", exact: true }).uncheck();
+        await permissions.getByRole("checkbox", { name: "回调", exact: true }).check();
         await page.getByLabel("最小值").fill("0");
         await page.getByLabel("默认值").fill("2");
         await page.getByRole("button", { name: "创建字段", exact: true }).click();
-        await expect(page.getByRole("button", { name: "编辑 路线积分", exact: true })).toBeVisible();
-        await page.getByRole("button", { name: "资料卡片设置", exact: true }).click();
-        await page.getByRole("checkbox", { name: "路线积分" }).check();
-        await page.getByRole("button", { name: "保存资料卡片设置" }).click();
-        await expect(page.getByText("已保存", { exact: true })).toBeVisible();
-        await page.goto("/#/pages/customization/index?communityId=1&userId=1");
-        await expect(page.locator("dt", { hasText: "路线积分" })).toBeVisible();
-        await expect(page.locator("dd", { hasText: "2" }).last()).toHaveText("2");
+        await page.getByRole("button", { name: "编辑 路线积分", exact: true }).click();
+        await expect(permissions.getByRole("checkbox", { name: "用户本人", exact: true })).not.toBeChecked();
+        await expect(permissions.getByRole("checkbox", { name: "管理员", exact: true })).toBeChecked();
+        await expect(permissions.getByRole("checkbox", { name: "回调", exact: true })).toBeChecked();
+        await page.getByRole("button", { name: "返回字段列表", exact: true }).click();
+        await expect(page.getByRole("button", { name: "资料卡片设置", exact: true })).toHaveCount(0);
+        await page.goto("/#/pages/post-detail/index?id=1");
+        await page.getByRole("button", { name: "社区资料卡片", exact: true }).click();
+        await expect(page.locator(".profile-field-list div").filter({ hasText: "路线积分" }).locator("dd")).toHaveText("2");
+        await page.goto("/#/pages/community-admin/index?communityId=1&tab=boards");
+        await page.getByRole("button", { name: "新增排行榜", exact: true }).click();
+        await page.getByLabel("榜单名称").fill("路线积分榜");
+        await page.getByRole("combobox", { name: "排名字段", exact: true }).click();
+        await page.getByRole("option", { name: "路线积分", exact: true }).click();
+        await page.getByRole("button", { name: "创建排行榜", exact: true }).click();
+        await expect(page.getByRole("button", { name: "编辑 路线积分榜", exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "查看社区排行榜", exact: true }).click();
+        const newBoard = page.locator("section.management-panel").filter({ has: page.getByRole("heading", { name: "路线积分榜" }) });
+        await expect(newBoard.getByRole("cell", { name: "2", exact: true })).toHaveCount(2);
       }
       expect(failures).toEqual([]);
     });

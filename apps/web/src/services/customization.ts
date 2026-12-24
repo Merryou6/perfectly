@@ -1,5 +1,5 @@
 import type {
-  CustomField, CustomFieldInput, EditableProfileFields, FieldValue, FieldLimits, CustomFieldType, UserSummary, Leaderboard, LeaderboardInput, LeaderboardResult, ProfileCardConfig, PublicProfileCard,
+  CustomField, CustomFieldInput, EditableProfileFields, FieldValue, FieldLimits, CustomFieldType, UserSummary, Leaderboard, LeaderboardInput, LeaderboardResult, PublicProfileCard,
 } from "@perfectly/contracts";
 import { request } from "./request";
 
@@ -11,7 +11,7 @@ function customRequest<T>(options: Parameters<typeof request<T>>[0]) {
 
 const mockCustomization = {
   management: (id: number, signal?: AbortSignal) =>
-    customRequest<{ fields: CustomField[]; fieldIds: number[]; boards: Leaderboard[] }>({ path: `/communities/${id}/customization`, signal }),
+    customRequest<{ fields: CustomField[]; boards: Leaderboard[] }>({ path: `/communities/${id}/customization`, signal }),
   createField: (id: number, data: CustomFieldInput) =>
     customRequest<CustomField>({ path: `/communities/${id}/custom-fields`, method: "POST", data }),
   updateField: (id: number, fieldId: number, data: Partial<CustomFieldInput> & { active?: boolean }) =>
@@ -22,8 +22,6 @@ const mockCustomization = {
     customRequest<EditableProfileFields>({ path: `/communities/${id}/custom-fields/values/${userId}`, method: "PUT", data: { values } }),
   profileCard: (id: number, userId: number, signal?: AbortSignal) =>
     customRequest<PublicProfileCard>({ path: `/communities/${id}/profile-card/${userId}`, signal }),
-  saveProfileCard: (id: number, fieldIds: number[]) =>
-    customRequest<ProfileCardConfig>({ path: `/communities/${id}/profile-card`, method: "PUT", data: { fieldIds } }),
   leaderboards: (id: number, signal?: AbortSignal, _member?: boolean) =>
     customRequest<LeaderboardResult[]>({ path: `/communities/${id}/leaderboards`, signal }),
   createLeaderboard: (id: number, data: LeaderboardInput) =>
@@ -35,7 +33,7 @@ const mockCustomization = {
 };
 
 type LiveField = Pick<CustomField, "id" | "communityId" | "key" | "name" | "active" | "defaultValue"> & {
-  kind: CustomFieldType; public: boolean; memberEditable: boolean; constraints: FieldLimits | null;
+  kind: CustomFieldType; public: boolean; memberEditable: boolean; adminEditable: boolean; hookEditable: boolean; constraints: FieldLimits | null;
 };
 type LiveProfile = { user: UserSummary; fields: Array<LiveField & { value: FieldValue; canEdit?: boolean }> };
 type LiveBoard = Pick<Leaderboard, "id" | "communityId" | "fieldId" | "name" | "active" | "description" | "limit"> & {
@@ -44,11 +42,13 @@ type LiveBoard = Pick<Leaderboard, "id" | "communityId" | "fieldId" | "name" | "
 function fieldFromLive(field: LiveField): CustomField {
   return { id: field.id, key: field.key, name: field.name, communityId: field.communityId, type: field.kind,
     defaultValue: field.defaultValue, active: field.active, description: "", required: false, limits: field.constraints ?? {},
-    visibility: field.public ? "PUBLIC" : "PRIVATE", editableBy: field.memberEditable ? "USER" : "ADMIN" };
+    visibility: field.public ? "PUBLIC" : "PRIVATE",
+    editPermissions: { self: field.memberEditable, admin: field.adminEditable, hook: field.hookEditable } };
 }
-function fieldToLive({ type, visibility, editableBy, limits, name, key, defaultValue, active }: Partial<CustomFieldInput> & { active?: boolean }) {
+function fieldToLive({ type, visibility, editPermissions, limits, name, key, defaultValue, active }: Partial<CustomFieldInput> & { active?: boolean }) {
   return { kind: type, public: visibility === undefined ? undefined : visibility === "PUBLIC",
-    memberEditable: editableBy === undefined ? undefined : editableBy === "USER", constraints: limits, name, key, defaultValue, active };
+    memberEditable: editPermissions?.self, adminEditable: editPermissions?.admin, hookEditable: editPermissions?.hook,
+    constraints: limits, name, key, defaultValue, active };
 }
 function boardFromLive({ direction, ...board }: LiveBoard): Leaderboard {
   return { ...board, period: "ALL_TIME", sort: direction };
@@ -62,13 +62,11 @@ function editProfile({ user, fields }: LiveProfile): EditableProfileFields {
 }
 const liveCustomization: typeof mockCustomization = {
   async management(id, signal) {
-    const [fields, card, boards] = await Promise.all([
+    const [fields, boards] = await Promise.all([
       customRequest<LiveField[]>({ path: path(id, "custom-fields"), signal }),
-      request<{ fieldIds: number[] | null }>({ path: path(id, "profile-card"), signal }),
       customRequest<LiveBoard[]>({ path: path(id, "manage/leaderboards"), signal }),
     ]);
-    const mapped = fields.map(fieldFromLive);
-    return { fields: mapped, fieldIds: card.fieldIds ?? mapped.filter((field) => field.active && field.visibility === "PUBLIC").map((field) => field.id), boards: boards.map(boardFromLive) };
+    return { fields: fields.map(fieldFromLive), boards: boards.map(boardFromLive) };
   },
   async createField(id, data) {
     return fieldFromLive(await customRequest<LiveField>({ path: path(id, "custom-fields"), method: "POST", data: fieldToLive(data) }));
@@ -85,10 +83,6 @@ const liveCustomization: typeof mockCustomization = {
   async profileCard(id, userId, signal) {
     const { user, fields } = await request<LiveProfile>({ path: path(id, `profiles/${userId}`), signal });
     return { user, fields: fields.map(({ id, name, value }) => ({ id, name, value })) };
-  },
-  async saveProfileCard(id, fieldIds) {
-    const saved = await customRequest<{ fieldIds: number[] }>({ path: path(id, "profile-card"), method: "PUT", data: { fieldIds } });
-    return { communityId: id, ...saved };
   },
   async leaderboards(id, signal, member = false) {
     const suffix = member ? "/member" : "";
@@ -110,10 +104,6 @@ const liveCustomization: typeof mockCustomization = {
 };
 
 export const customizationApi = __MOCK_MODE__ ? mockCustomization : liveCustomization;
-
-export function visibleProfileFields(profile: PublicProfileCard) {
-  return profile.fields.filter(({ value }) => value !== null && (typeof value !== "string" || value.trim() !== ""));
-}
 
 export type LiveThemeInput = { accentColor: string; mode: "LIGHT" | "DARK" | "SYSTEM"; backgroundFileId: string | null };
 export type LiveTheme = LiveThemeInput & { backgroundUrl: string | null };

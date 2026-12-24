@@ -1,3 +1,4 @@
+import { openAdminPage } from "./admin-navigation";
 import { expect, test, type Page } from "@playwright/test";
 import type { MockScenario } from "../../src/mocks/transport";
 
@@ -64,6 +65,7 @@ test("platform actor checks, account status, and scoped appointments", async ({ 
   await expect(main.getByRole("list", { name: "平台社区列表" }).getByRole("listitem").filter({ hasText: "浏览器自习室" })).toContainText("已停用");
   await community.getByRole("button", { name: "进入社区管理" }).click();
   await expect(page.getByRole("heading", { name: "社区管理", exact: true })).toBeVisible();
+  await openAdminPage(page, "社区资料");
   await expect(page.getByLabel("社区名称", { exact: true }).filter({ visible: true })).toHaveValue("浏览器自习室");
   expect(issues).toEqual([]);
 });

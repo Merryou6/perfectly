@@ -2,15 +2,16 @@ import { notify, notifyReply } from "./notification-events";
 import { dispatchHook } from "./event-hooks";
 import type {
   CommunityModerationPolicy, ModerationContentStatus, ModerationItem, ModerationItemDetail,
-  ModerationTargetType, ModerationVerdict, ReviewContentInput, SensitiveWord, SensitiveWordInput,
+  ModerationPreviewInput, ModerationTargetType, ModerationVerdict, ReviewContentInput, SensitiveWord, SensitiveWordInput,
 } from "@perfectly/contracts";
+import { moderationModes, moderationRuleLength, moderationRuleLimit } from "@perfectly/contracts/moderation-policy";
 import { bool, fields, requireCommunityAdmin, requirePlatformAdmin, requiredText, userSummary } from "./admin-support";
 import { describeAttachments, moderationFile } from "./files";
 import { recordEvent } from "./channels";
 import type { MockState } from "./fixtures";
-import { addAudit, historyKey, historyOf, policyOf, wordKey, wordsOf } from "./moderation-engine";
+import { addAudit, historyKey, historyOf, policyOf, previewSubmission, wordKey, wordsOf } from "./moderation-engine";
 import { specialConfigText } from "./special-posts";
-import { canManage, dateFilter, inputText, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
+import { body, canManage, dateFilter, inputText, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 
 const itemStatuses = ["PUBLISHED", "PENDING", "HIDDEN", "REJECTED", "DELETED"];
 const policyActions = ["PASS", "REVIEW", "REJECT"];
@@ -93,6 +94,8 @@ function readItems(context: MockContext) {
   if (type && !["POST", "COMMENT", "FILE"].includes(type)) throw new MockError(400, "内容类型无效");
   if (status && !itemStatuses.includes(status)) throw new MockError(400, "内容状态无效");
   const sectionId = query.has("sectionId") ? positiveInt(query.get("sectionId")) : null;
+  const keyword = inputText(query.get("keyword") ?? "", 100, "关键词").toLowerCase();
+  const targetId = query.has("targetId") ? positiveInt(query.get("targetId")) : null;
   const author = inputText(query.get("author") ?? "", 64, "作者").toLowerCase();
   const inRange = dateFilter(query);
   const scopedPosts = state.posts.filter((post) => (communityId === null || post.community.id === communityId) &&
@@ -105,6 +108,8 @@ function readItems(context: MockContext) {
       (communityId === null || file.communityId === communityId) && canManage(state, file.communityId, user))
     .map(({ summary }) => contentItem(state, "FILE", summary.id)) : [];
   return paginate([...posts, ...comments, ...files].filter((row) => (!status || status === row.status) &&
+    (targetId === null || row.id === targetId) &&
+    (!keyword || [row.title, row.body].some(value => value?.toLowerCase().includes(keyword))) &&
     (row.author.username.toLowerCase().includes(author) || row.author.displayName.toLowerCase().includes(author)) &&
     inRange(row.createdAt)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id), query);
 }
@@ -116,18 +121,17 @@ function typeOf(value: string): ModerationTargetType {
 function savePolicy(context: MockContext) {
   const { state } = context;
   const { community } = requireCommunityAdmin(context);
-  const data = fields<CommunityModerationPolicy>(context, "enabled", "lowAction", "mediumAction", "highAction", "fallbackAction");
-  const enabled = bool(data.enabled);
-  if (!policyActions.includes(data.lowAction) ||
+  const data = fields<CommunityModerationPolicy>(context, "mode", "rules", "lowAction", "mediumAction", "highAction", "fallbackAction");
+  if (!moderationModes.includes(data.mode) || !policyActions.includes(data.lowAction) ||
       (data.mediumAction !== null && !policyActions.includes(data.mediumAction)) ||
       data.highAction !== "REVIEW" || !policyActions.includes(data.fallbackAction)) {
     throw new MockError(400, "风险分流配置无效");
   }
+  if (!Array.isArray(data.rules) || data.rules.length > moderationRuleLimit) throw new MockError(400, "审核规则数量无效");
+  const rules = data.rules.map(rule => ({ text: requiredText(rule?.text, moderationRuleLength, "审核规则"), enabled: bool(rule?.enabled) }));
   const scope = policyScope(context);
-  const cloud = state.cloudModerationPolicies ??= {};
-  cloud[community.id] ??= policyOf(state, community.id, "CLOUD");
-  const policies = scope === "CLOUD" ? cloud : (state.moderationPolicies ??= {});
-  return policies[community.id] = { ...data, enabled };
+  const policies = scope === "CLOUD" ? (state.cloudModerationPolicies ??= {}) : (state.moderationPolicies ??= {});
+  return policies[community.id] = { ...data, rules };
 }
 
 function policyScope(context: MockContext) {
@@ -211,7 +215,18 @@ export const moderationRoutes: MockRoute[] = [
   }],
   ["GET", /^\/management\/communities\/(\d+)\/moderation-policy$/, (context) => policyOf(context.state, requireCommunityAdmin(context).community.id, policyScope(context))],
   ["PUT", /^\/management\/communities\/(\d+)\/moderation-policy$/, savePolicy],
-  ["GET", /^\/management\/sensitive-words\/(platform|\d+)$/, (context) => paginate(wordsOf(context.state, wordScope(context)), context.query)],
+  ["POST", /^\/management\/communities\/(\d+)\/moderation-policy\/preview$/, (context) => {
+    const { community } = requireCommunityAdmin(context);
+    const input = body<ModerationPreviewInput>(context.request);
+    requiredText(input.text, 1000, "试跑内容");
+    return previewSubmission(context.state, community.id, policyScope(context), input);
+  }],
+  ["GET", /^\/management\/sensitive-words\/(platform|\d+)$/, (context) => {
+    const keyword = context.query.get("keyword")?.toLowerCase();
+    const state = context.query.get("state");
+    return paginate(wordsOf(context.state, wordScope(context)).filter(word => (!keyword || word.term.toLowerCase().includes(keyword)) &&
+      (!state || word.enabled === (state === "enabled"))), context.query);
+  }],
   ["POST", /^\/management\/sensitive-words\/(platform|\d+)$/, saveWord],
   ["PUT", /^\/management\/sensitive-words\/(platform|\d+)\/(\d+)$/, saveWord],
   ["DELETE", /^\/management\/sensitive-words\/(platform|\d+)\/(\d+)$/, (context) => {

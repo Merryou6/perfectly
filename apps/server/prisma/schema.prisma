@@ -508,6 +508,7 @@ model AiReviewResult {
   targetId       Int                  @map("target_id")
   riskLevel      ModerationRisk       @map("risk_level")
   labels         Json
+  matchedRules   Json?                @map("matched_rules")
   recommendation String               @db.VarChar(40)
   rationale      String               @db.VarChar(1000)
   provider       String               @db.VarChar(64)
@@ -528,6 +529,8 @@ model AiReviewResult {
 model ModerationPolicy {
   communityId Int       @id @map("community_id")
   aiEnabled   Boolean   @default(true) @map("ai_enabled")
+  mode        ModerationMode @default(MODEL)
+  modelRules  Json?     @map("model_rules")
   lowRisk     String    @default("PASS") @map("low_risk") @db.VarChar(16)
   mediumRisk  String    @default("PENDING") @map("medium_risk") @db.VarChar(16)
   onFailure   String    @default("PASS") @map("on_failure") @db.VarChar(16)
@@ -539,12 +542,20 @@ model ModerationPolicy {
 model CloudModerationPolicy {
   communityId Int       @id @map("community_id")
   aiEnabled   Boolean   @default(true) @map("ai_enabled")
+  mode        ModerationMode @default(MODEL)
+  modelRules  Json?     @map("model_rules")
   lowRisk     String    @default("PASS") @map("low_risk") @db.VarChar(16)
   mediumRisk  String    @default("PENDING") @map("medium_risk") @db.VarChar(16)
   onFailure   String    @default("PASS") @map("on_failure") @db.VarChar(16)
   community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
 
   @@map("cloud_moderation_policy")
+}
+
+enum ModerationMode {
+  MODEL
+  PASS
+  MANUAL
 }
 
 model SensitiveWord {
@@ -699,6 +710,8 @@ model CustomField {
   kind           String             @db.VarChar(16)
   public         Boolean            @default(false)
   memberEditable Boolean            @default(false) @map("member_editable")
+  adminEditable  Boolean            @default(true) @map("admin_editable")
+  hookEditable   Boolean            @default(false) @map("hook_editable")
   defaultValue   Json?              @map("default_value")
   constraints    Json?
   active         Boolean            @default(true)

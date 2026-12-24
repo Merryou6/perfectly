@@ -136,7 +136,7 @@
 | S-CUST-01 | 主题读取/保存/重置/预览不写入、权限、非法颜色拒绝 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
 | S-CUST-02 | 自定义字段定义 CRUD、类型约束（数值范围/文本长度/日期）、标识规则、停用保留历史 | 通过 | `verify-scriptable-acceptance.mjs`、`customization.service.spec.ts`、`customization-live.cjs` |
 | S-CUST-03 | 成员字段值批量写入原子性、权限、可见性、约束校验、清空 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
-| S-CUST-04 | 资料卡片字段顺序配置、公开资料读取、成员/访客可见性 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
+| S-CUST-04 | 资料卡片自动显示已启用的公开字段，验证成员值、空值与访客可见性 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
 | S-CUST-05 | 排行榜 CRUD、仅公开数值字段可建榜、排序/空值/同分/可见性 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
 | S-CUST-06 | 主题/字段/排行榜跨社区与普通用户越权拒绝 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
 

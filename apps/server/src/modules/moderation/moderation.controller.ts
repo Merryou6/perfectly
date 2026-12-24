@@ -4,7 +4,7 @@ import { IsInt, Min } from "class-validator";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
-import { ModerationPolicyDto, ModerationPolicyScopeDto, ModerationQueryDto, ReviewDto, SensitiveWordDto, TargetDto } from "./moderation.dto";
+import { ModerationPolicyDto, ModerationPolicyScopeDto, ModerationPreviewDto, ModerationQueryDto, ReviewDto, SensitiveWordDto, TargetDto } from "./moderation.dto";
 import { ModerationService } from "./moderation.service";
 
 class WordScopeDto {
@@ -57,6 +57,11 @@ export class ModerationController {
   @Get("communities/:id/moderation/blocked")
   blocked(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Query() query: PaginationQueryDto) {
     return this.service.blocked(user, id, query);
+  }
+
+  @Post("communities/:id/moderation/preview")
+  preview(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Query() query: ModerationPolicyScopeDto, @Body() dto: ModerationPreviewDto) {
+    return this.service.preview(user, id, query.scope ?? "CONTENT", dto);
   }
 
   @Put("communities/:id/moderation")

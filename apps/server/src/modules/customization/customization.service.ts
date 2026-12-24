@@ -9,6 +9,10 @@ import type { FieldDto, LeaderboardDto, ThemeDto } from "./customization.dto";
 const profile = { id: true, username: true, displayName: true, avatarUrl: true } as const;
 const defaultTheme = { accentColor: "#31704A", mode: "SYSTEM", backgroundFileId: null };
 
+function canEditFieldValue(field: { memberEditable: boolean; adminEditable: boolean }, own: boolean, admin: boolean) {
+  return (own && field.memberEditable) || (admin && field.adminEditable);
+}
+
 @Injectable()
 export class CustomizationService {
   constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionService) {}
@@ -32,17 +36,20 @@ export class CustomizationService {
           throw new BadRequestException("已建立的字段不能更换类型或标识");
         }
         const kind = existing?.kind ?? dto.kind!;
+        if (dto.hookEditable && kind !== "NUMBER") throw new BadRequestException("回调只能修改数值字段");
         const limits = fieldConstraints(kind, dto.constraints === undefined ? existing?.constraints : dto.constraints);
         const defaultValue = dto.defaultValue === undefined ? existing?.defaultValue : dto.defaultValue;
         if (defaultValue !== null && defaultValue !== undefined) validFieldValue(kind, limits, defaultValue);
         const data = {
-          name, public: dto.public ?? undefined, memberEditable: dto.memberEditable ?? undefined, active: dto.active ?? undefined,
+          name, public: dto.public ?? undefined, active: dto.active ?? undefined,
+          memberEditable: dto.memberEditable ?? undefined, adminEditable: dto.adminEditable ?? undefined,
+          hookEditable: dto.hookEditable ?? undefined,
           constraints: limits,
           defaultValue: defaultValue === undefined || defaultValue === null ? Prisma.DbNull : defaultValue as Prisma.InputJsonValue,
         };
         const field = existing
           ? await tx.customField.update({ where: { id: existing.id }, data })
-          : await tx.customField.create({ data: { ...data, communityId, name: name!, key: dto.key!, kind: dto.kind! } });
+          : await tx.customField.create({ data: { ...data, public: dto.public ?? true, communityId, name: name!, key: dto.key!, kind: dto.kind! } });
         await tx.auditLog.create({ data: { actorId: user.sub, communityId, action: "SAVE_CUSTOM_FIELD", targetId: field.id } });
         return field;
       });
@@ -59,16 +66,13 @@ export class CustomizationService {
       where: { communityId, userId, status: "APPROVED", user: { status: "ACTIVE" } }, select: { user: { select: profile } },
     });
     if (!member) throw new NotFoundException("社区成员不存在");
-    const visible = reader ? undefined : (await this.profileCard(communityId)).fieldIds;
-    const where = { communityId, active: true, public: reader ? undefined : true,
-      id: visible === null || visible === undefined ? undefined : { in: visible } };
     const fields = await this.prisma.customField.findMany({
-      where, include: { values: { where: { userId }, select: { value: true } } }, orderBy: { id: "asc" },
+      where: { communityId, active: true, public: reader ? undefined : true },
+      include: { values: { where: { userId }, select: { value: true } } }, orderBy: { id: "asc" },
     });
-    if (visible) fields.sort((a, b) => visible.indexOf(a.id) - visible.indexOf(b.id));
     return { ...member, fields: fields.map(({ values, ...field }) => ({
       ...field, value: values[0]?.value ?? field.defaultValue,
-      ...(reader ? { canEdit: admin || field.memberEditable } : {}),
+      ...(reader ? { canEdit: canEditFieldValue(field, reader.sub === userId, admin) } : {}),
     })) };
   }
 
@@ -84,13 +88,17 @@ export class CustomizationService {
     return this.prisma.$transaction(async (tx) => {
       if (!(await lockApprovedCommunityMember(tx, communityId, userId)) ||
         !(await tx.user.count({ where: { id: userId, status: "ACTIVE" } }))) throw new NotFoundException("社区成员不存在");
-      const fields = await tx.customField.findMany({ where: { id: { in: values.map(({ fieldId }) => fieldId) }, communityId, active: true } });
+      if (!values.length) return [];
+      const fieldIds = values.map(({ fieldId }) => fieldId);
+      await tx.$queryRaw`SELECT id FROM custom_field
+        WHERE community_id = ${communityId} AND id IN (${Prisma.join(fieldIds)}) ORDER BY id LOCK IN SHARE MODE`;
+      const fields = await tx.customField.findMany({ where: { id: { in: fieldIds }, communityId, active: true } });
       const byId = new Map(fields.map((field) => [field.id, field]));
       const result = [];
       for (const { fieldId, value } of values) {
         const field = byId.get(fieldId);
         if (!field) throw new NotFoundException("字段不存在或未启用");
-        if (!admin && !field.memberEditable) throw new ForbiddenException("没有权限修改此字段");
+        if (!canEditFieldValue(field, user.sub === userId, admin)) throw new ForbiddenException("没有权限修改此字段");
         if (value === null) {
           await tx.customFieldValue.deleteMany({ where: { fieldId, userId } });
           result.push(null);
@@ -102,31 +110,6 @@ export class CustomizationService {
       }
       return result;
     }, { isolationLevel: "ReadCommitted" });
-  }
-
-  async profileCard(communityId: number) {
-    const community = await this.prisma.community.findUnique({ where: { id: communityId }, select: { profileFields: true } });
-    if (!community) throw new NotFoundException("社区不存在");
-    if (!Array.isArray(community.profileFields)) return { fieldIds: null };
-    const ids = community.profileFields.filter((id): id is number => typeof id === "number");
-    const fields = await this.prisma.customField.findMany({
-      where: { communityId, active: true, public: true, id: { in: ids } }, select: { id: true },
-    });
-    const enabled = new Set(fields.map(({ id }) => id));
-    return { fieldIds: ids.filter((id) => enabled.has(id)) };
-  }
-
-  async setProfileCard(user: AuthUser, communityId: number, input: number[]) {
-    await this.permissions.assertCanManageCommunity(user, communityId);
-    const fieldIds = [...new Set(input)];
-    if (await this.prisma.customField.count({ where: { id: { in: fieldIds }, communityId, active: true, public: true } }) !== fieldIds.length) {
-      throw new BadRequestException("资料卡只能选择本社区已启用的公开字段");
-    }
-    await this.prisma.$transaction(async (tx) => {
-      await tx.community.update({ where: { id: communityId }, data: { profileFields: fieldIds } });
-      await tx.auditLog.create({ data: { actorId: user.sub, communityId, action: "UPDATE_PROFILE_CARD", details: { fieldIds } } });
-    });
-    return { fieldIds };
   }
 
   async boards(communityId: number, user?: AuthUser) {
@@ -145,21 +128,29 @@ export class CustomizationService {
 
   async leaderboard(communityId: number, id: number, user?: AuthUser) {
     const where = { id, communityId, active: true, field: { active: true, public: true, kind: "NUMBER" } };
-    const board = await this.prisma.leaderboard.findFirst({ where });
-    if (!board) throw new NotFoundException("排行榜不可用");
+    const found = await this.prisma.leaderboard.findFirst({ where, include: { field: { select: { defaultValue: true } } } });
+    if (!found) throw new NotFoundException("排行榜不可用");
+    const { field, ...board } = found;
     if (!board.public) {
       if (!user) throw new NotFoundException("排行榜不可用");
       await this.permissions.assertCanAccessSharedFiles(user, communityId);
     }
-    const ranks = await this.prisma.customFieldValue.findMany({
-      where: { fieldId: board.fieldId, numericValue: { not: null }, user: {
-        status: "ACTIVE", memberships: { some: { communityId, status: "APPROVED" } },
-      } },
-      select: { numericValue: true, user: { select: profile } },
-      orderBy: [{ numericValue: board.direction === "ASC" ? "asc" : "desc" }, { userId: "asc" }],
-      take: board.limit,
-    });
-    return { ...board, calculatedAt: new Date().toISOString(), items: ranks.map(({ numericValue, user }, index) => ({ rank: index + 1, user, value: numericValue })) };
+    const defaultValue = typeof field.defaultValue === "number" ? field.defaultValue : null;
+    const direction = board.direction === "ASC" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    const ranks = await this.prisma.$queryRaw<Array<{
+      id: number; username: string; displayName: string; avatarUrl: string | null; value: number;
+    }>>`
+      SELECT u.id, u.username, u.display_name AS displayName, u.avatar_url AS avatarUrl,
+             COALESCE(v.numeric_value, CAST(${defaultValue} AS DOUBLE)) AS value
+      FROM community_member m
+      JOIN \`user\` u ON u.id = m.user_id AND u.status = 'ACTIVE'
+      LEFT JOIN custom_field_value v ON v.user_id = u.id AND v.field_id = ${board.fieldId}
+      WHERE m.community_id = ${communityId} AND m.status = 'APPROVED'
+        AND (v.numeric_value IS NOT NULL OR ${defaultValue} IS NOT NULL)
+      ORDER BY value ${direction}, u.id ASC
+      LIMIT ${board.limit}
+    `;
+    return { ...board, calculatedAt: new Date().toISOString(), items: ranks.map(({ value, ...user }, index) => ({ rank: index + 1, user, value })) };
   }
 
   async saveBoard(user: AuthUser, communityId: number, dto: LeaderboardDto, id?: number) {

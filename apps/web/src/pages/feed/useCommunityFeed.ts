@@ -11,7 +11,7 @@ function fetchPosts(communityId: number, sectionId: number | null, page: number)
   return postsApi.list({ communityId, sectionId: sectionId ?? undefined, page, pageSize: POST_PAGE_SIZE });
 }
 
-export function useCommunityFeed(initialCommunityId: number | null, initialSectionId: number | null, pageKey = "home") {
+export function useCommunityFeed(initialCommunityId: number | null, initialSectionId: number | null) {
   const [community, setCommunity] = useState<CommunityDetail | null>(null);
   const [selectedId, setSelectedId] = useState(initialCommunityId);
   const [sectionId, setSectionId] = useState(initialSectionId);
@@ -19,7 +19,6 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
   const token = useAuthStore((state) => state.token);
   const [cardToken, setCardToken] = useState(token);
   const cardPage = __MOCK_MODE__ || token === cardToken ? storedCardPage : null;
-  const [announcementsAvailable, setAnnouncementsAvailable] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
   const [postTotal, setPostTotal] = useState(0);
   const [hasMorePosts, setHasMorePosts] = useState(false);
@@ -124,7 +123,6 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
       setLoading(true);
       setCommunity(null);
       setCardPage(null);
-      setAnnouncementsAvailable(false);
       setListLoading(false);
     }
     try {
@@ -137,7 +135,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
         void readPosts(detail, latestSection, refresh);
       }
       const cardViewer = useAuthStore.getState().token;
-      void cardsApi.published(id, pageKey).then(
+      void cardsApi.published(id, "home").then(
         (page) => {
           if (request === communityRequest.current && (__MOCK_MODE__ || cardViewer === useAuthStore.getState().token)) {
             setCardToken(cardViewer);
@@ -146,12 +144,6 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
         },
         () => { if (request === communityRequest.current && !refresh) setCardPage(null); },
       );
-      if (__MOCK_MODE__ && pageKey === "home") {
-        void cardsApi.published(id, "announcements").then(
-          (page) => { if (request === communityRequest.current) setAnnouncementsAvailable(Boolean(page)); },
-          () => { if (request === communityRequest.current) setAnnouncementsAvailable(false); },
-        );
-      }
     } catch (err) {
       if (request !== communityRequest.current) return;
       const unavailable = err instanceof ApiError && err.statusCode === 404;
@@ -215,7 +207,7 @@ export function useCommunityFeed(initialCommunityId: number | null, initialSecti
   };
 
   return {
-    community, selectedId, sectionId, cardPage, announcementsAvailable, posts, postTotal, hasMorePosts, loading,
+    community, selectedId, sectionId, cardPage, posts, postTotal, hasMorePosts, loading,
     listLoading, loadingMore, error, postError, refreshFailed, sectionUnavailable, selection,
     loadCommunity, selectSection, retryPosts, loadMore,
   };
