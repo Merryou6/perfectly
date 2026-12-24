@@ -59,7 +59,7 @@
 .dc-editor .dc-scope { padding:10px 0; min-height:54px; flex:none; }
 .dc-scope span { color:#53647a; }
 .dc-viewport { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; min-height:0; flex:1; }
-.dc-canvas { margin:auto; min-height:100%; background:white; }
+.dc-canvas { display:grid; grid-template-columns:minmax(0,1fr); margin:auto; min-height:100%; background:white; }
 .dc-canvas .dc-surface { min-height:100dvh; }
 .dc-guest { padding:36px; }
 .dc-editable { position:relative; cursor:pointer; min-height:40px; }
@@ -111,6 +111,7 @@
 
 .dc-post-preview { padding: 16px 0 44px; overflow-wrap:anywhere; }
 .dc-preview-top, .dc-preview-error { display:flex; align-items:center; justify-content:space-between; gap:16px; width:min(100% - 28px, var(--dc-width)); margin:0 auto 14px; color:var(--label-2); }
+.dc-preview-top > span { font-size:14px; color:var(--label); background:var(--bg-elevated); padding:6px 10px; border-radius:var(--r-ctl); }
 .dc-preview-top button, .dc-preview-file { display:flex; align-items:center; gap:6px; }
 .dc-preview-error, .dc-preview-file { background:var(--bg-elevated); color:var(--label); border-radius:var(--r-card); padding:16px; }
 .dc-preview-file { background:var(--fill); }

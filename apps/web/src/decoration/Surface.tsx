@@ -47,7 +47,7 @@ export function Picture({ asset, mobile, manage = false, animate = true, poster,
 }) {
   const actual = mobile && asset?.mobile !== undefined ? asset.mobile : asset;
   const url = useAsset(actual,manage);
-  const fallback = useAsset(mobile && poster?.mobile !== undefined ? poster.mobile : poster, manage);
+  const fallback = useAsset(!actual ? undefined : mobile && poster?.mobile !== undefined ? poster.mobile : poster, manage);
   const [failed,setFailed] = useState<string>();
   const ref = useRef<HTMLVideoElement>(null);
   const video = actual?.fileId && actual.kind === "VIDEO";
@@ -60,13 +60,13 @@ export function Picture({ asset, mobile, manage = false, animate = true, poster,
     void el.play().catch(() => { if (active) setFailed(url); });
     return () => { active = false; el.pause(); el.removeAttribute("src"); el.load(); };
   },[url,source]);
-  if (!source || !asset) return null;
+  if (!source || !asset || !actual || source === failed) return null;
   const position = "calc("+(asset.x ?? 50)+"% + "+(asset.offsetX ?? 0)+"px) calc("+(asset.y ?? 50)+"% + "+(asset.offsetY ?? 0)+"px)";
   const style: CSSProperties = { objectFit: asset.fit === "original" ? "none" : asset.fit === "contain" ? "contain" : "cover", objectPosition:position,
     transform: asset.fit === "scale" ? "scale("+(asset.scale ?? 100)/100+")" : undefined };
   if (video && source === url) return <video ref={ref} className="dc-picture" muted loop playsInline poster={fallback ?? undefined} src={url!} style={style} tabIndex={-1} onError={()=>setFailed(url!)} />;
   if (asset.fit === "tile") return <div className="dc-picture" style={{backgroundImage:'url("'+source+'")',backgroundPosition:position}} />;
-  return <img className="dc-picture" style={style} alt={decorative ? "" : asset.alt ?? ""} src={source} loading="lazy" />;
+  return <img className="dc-picture" style={style} alt={decorative ? "" : asset.alt ?? ""} src={source} loading="lazy" onError={()=>setFailed(source)} />;
 }
 function Particles({ bg }: { bg: DecorationBackground }) {
   const ref = useRef<HTMLCanvasElement>(null);
