@@ -1,3 +1,4 @@
+import { CommunitySurface } from "@/decoration/CommunitySurface";
 import { useState } from "react";
 import Taro, { useDidShow, useRouter } from "@tarojs/taro";
 import { AdminRead, ManagementFrame, useAdminRead } from "@/components/management/AdminUi";
@@ -36,14 +37,14 @@ function CommunityData({ id, userId, target, mine }: { id: number; userId?: numb
     const membership = userId ? await communitiesApi.viewer(id) : null;
     return membership?.membership?.status === "APPROVED";
   }, [id, userId, revision]);
-  return <>
+  return <CommunitySurface id={scope.data ? id : undefined}>
     {mine ? null : target !== undefined ? <ProfileCard id={id} target={target} revision={revision} /> : <Rankings id={id} revision={revision} member={scope.data === true} />}
     <AdminRead result={scope}>{(member) => member && userId && (target === undefined || target === userId)
       ? <section className="management-panel">
         <h2>我的社区资料</h2>
         <ProfileValues id={id} target={userId} onSaved={() => setRevision((value) => value + 1)} />
       </section> : mine ? <PageState kind="error" title="加入社区后可编辑社区资料" /> : null}</AdminRead>
-  </>;
+  </CommunitySurface>;
 }
 
 function ProfileCard({ id, target, revision }: { id: number; target: number; revision: number }) {
@@ -61,9 +62,10 @@ function ProfileCard({ id, target, revision }: { id: number; target: number; rev
 }
 
 function Rankings({ id, revision, member }: { id: number; revision: number; member: boolean }) {
+  const {params}=useRouter();
   const boards = useAdminRead((signal) => customizationApi.leaderboards(id, signal, member), [id, revision, member]);
   return <AdminRead result={boards}>{(items) => items.length ? <>
-    {items.map(({ leaderboard, entries, calculatedAt }) => <section className="management-panel" key={leaderboard.id}>
+    {items.filter(x=>!params.leaderboardId||x.leaderboard.id===Number(params.leaderboardId)).map(({ leaderboard, entries, calculatedAt }) => <section className="management-panel" key={leaderboard.id}>
       <h2>{leaderboard.name}</h2>
       {leaderboard.description ? <p>{leaderboard.description}</p> : null}
       <p className="muted">{periods[leaderboard.period]} · {fullDate(calculatedAt)}</p>

@@ -152,7 +152,7 @@ export default function FeedPage() {
                             <PageState kind="loading" message="正在加载帖子" />
                           ) : feed.posts.length ? (
                             <>
-                              <div className="post-list">
+                              <div className={"post-list dc-list-"+((sectionId && view?.sectionOverrides[sectionId]?.list)??view?.postDefaults.list??"summary")}>
                                 {feed.posts.map((post) => <PostCard key={post.id} post={post} onOpen={openPost} active={visible} />)}
                               </div>
                               <div className={`post-list-footer ${feed.postError ? "post-list-footer--error" : ""}`}>

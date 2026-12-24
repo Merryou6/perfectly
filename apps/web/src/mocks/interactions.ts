@@ -62,6 +62,7 @@ function describeComment(state: MockState, post: Post, comment: MockComment, use
   const canParticipate = commentPermission(state, post, user).allowed;
   return {
     id, postId, parentId, status, createdAt, updatedAt,
+    floorNo: parentId===null ? 2+(state.comments??[]).filter(c=>c.postId===postId && c.parentId===null && c.id<id).length : undefined,
     author: !deleted && author ? {
       id: author.id, username: author.username, displayName: author.displayName, avatarUrl: author.avatarUrl,
       ...(author.avatarFileId !== undefined ? { avatarFileId: author.avatarFileId } : {}),

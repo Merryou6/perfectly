@@ -1,19 +1,12 @@
+import { usePublishedAppearance } from "@/decoration/CommunitySurface";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { themeApi, type LiveTheme } from "@/services/customization";
 import { useCommunityFileUrl } from "./media/useCommunityFileUrl";
 import "./community-theme.css";
 
 export function useLiveTheme(id: number | undefined, revision: number) {
-  const [current, setCurrent] = useState<{ id: number; theme: LiveTheme }>();
-  useEffect(() => {
-    if (__MOCK_MODE__ || id === undefined) return;
-    const controller = new AbortController();
-    void themeApi.get(id, controller.signal).then((theme) => {
-      if (!controller.signal.aborted) setCurrent({ id, theme });
-    }, () => { if (!controller.signal.aborted) setCurrent(undefined); });
-    return () => controller.abort();
-  }, [id, revision]);
-  return current?.id === id ? current?.theme : undefined;
+  const appearance=usePublishedAppearance(id,undefined,revision);
+  return appearance ? {accentColor:appearance.theme.primary,mode:appearance.theme.mode,backgroundFileId:appearance.background.media?.fileId??null,backgroundUrl:null} : undefined;
 }
 
 export function useThemeAppearance(theme?: LiveTheme, manage = false) {

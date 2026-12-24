@@ -1,3 +1,5 @@
+import { CommunitySurface } from "@/decoration/CommunitySurface";
+import { useRouter } from "@tarojs/taro";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Taro from "@tarojs/taro";
 import { ChevronDown, FolderPlus, Hash, House, Menu, MicOff, MoreHorizontal, Pencil, PhoneOff, Plus, Settings, Volume2, X } from "lucide-react";
@@ -33,7 +35,8 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
 }) {
   const directory = useAdminRead((signal) => api.directory(communityId, signal), [communityId, api]);
   const [communities, setCommunities] = useState<Array<{ id: number; name: string }>>([]);
-  const [selectedId, setSelectedId] = useState<number>();
+  const {params}=useRouter();
+  const [selectedId, setSelectedId] = useState<number>(Number(params.channelId));
   const [voice, setVoice] = useState<{ id: number; attempt: number; joined: boolean }>();
   const [showVoice, setShowVoice] = useState(false);
   const [voiceError, setVoiceError] = useState("");
@@ -136,7 +139,7 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
     saveVoiceSettings(next);
   }
 
-  return <main className="channel-workspace" data-drawer-open={drawerOpen}
+  return <CommunitySurface id={data ? communityId : undefined}><main className="channel-workspace" data-drawer-open={drawerOpen}
     onKeyDown={(event) => {
       if (event.key !== "Escape" || modal || settingsOpen) return;
       if (editMenu) closeEditMenu();
@@ -311,7 +314,7 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
       }
       setModal(undefined);
     }} /> : null}
-  </main>;
+  </main></CommunitySurface>;
 }
 
 type FormValues = UpdateChannelInput & { type: ChannelType };
