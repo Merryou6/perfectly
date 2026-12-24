@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { DecorationTemplate } from "@perfectly/contracts";
+import { createFixtures } from "../../src/mocks/fixtures";
+import { createMockTransport } from "../../src/mocks/transport";
+import { createRequest } from "../../src/services/transport";
+import type { AuthSession, DecorationPreview, DecorationTemplate } from "@perfectly/contracts";
 import { decorationChanges, decorationIssues } from "@perfectly/contracts/decoration-policy";
 import { applyLook, copyPage, effectiveBlock, insertBlock, moveBlock, removeBlock, template, templateNames } from "../../src/decoration/model";
 import { contrast, samplePalettes } from "../../src/decoration/palette";
@@ -72,4 +75,30 @@ test("取色忽略透明像素，合并相近颜色，明暗主题分别校正�
     assert.ok(contrast(computed.tokens.text, computed.tokens.surface) >= 4.5);
   }
   assert.deepEqual(theme, before);
+});
+
+test("帖子详情预览不执行阅读回调，无成员准入的管理员只能看访客页面", async () => {
+  const state = createFixtures();
+  const mock = createMockTransport({initialState:state});
+  let token = "";
+  const request = createRequest(mock.send, { getToken: () => token, invalidate: () => { token = ""; } });
+  const login = async (username:string) => {
+    token = (await request<AuthSession>({path:"/auth/login",method:"POST",data:{username,password:"demo12345"}})).token;
+  };
+  const preview = (perspective="member") => request<DecorationPreview>({
+    path:"/communities/1/decoration/preview",method:"POST",auth:true,
+    data:{perspective,document:template("city"),pageKey:"home",postId:25},
+  });
+  await login("admin");
+  await assert.rejects(preview(), { statusCode:403 });
+  assert.equal((await preview("guest")).view,null);
+  await login("momo");
+  const record = {id:11,communityId:1,name:"阅读限制",event:"BEFORE_POST_VIEW",enabled:true,script:"return false",version:1};
+  state.hooks = [record] as unknown as typeof state.hooks;
+  const before = structuredClone(state.hookLogs);
+  await assert.rejects(preview(), { statusCode:403, message:"该帖需要执行阅读规则，预览仅显示摘要" });
+  assert.deepEqual(state.hookLogs,before);
+  record.enabled=false;
+  assert.equal((await preview()).post?.id,25);
+  assert.deepEqual(state.hookLogs,before);
 });

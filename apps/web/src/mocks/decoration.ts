@@ -125,7 +125,14 @@ function mockDecoration(c: MockContext) {
     const {document,perspective,pageKey,blockId,page,sectionId,postId} = body<DecorationPreviewInput>(c.request);
     const issues = decorationIssues(document);
     const base = { community:{id,name:community.name,description:community.description},issues };
-    if (perspective==="guest" || !canReadCommunity(state,id,user)) return {...base,view:null};
+    if (perspective==="guest") return {...base,view:null};
+    if (!canReadCommunity(state,id,user)) throw new MockError(403,"当前账号没有社区内容查看权限，无法预览成员内容");
+    if (postId) {
+      const beforeRead = (hook: {communityId: number; enabled: boolean; event?: string; eventType?: string}) =>
+        hook.communityId === id && hook.enabled && (hook.event === "BEFORE_POST_VIEW" || hook.eventType === "post.beforeView");
+      if (state.hooks?.some(beforeRead)) throw new MockError(403,"该帖需要执行阅读规则，预览仅显示摘要");
+      if (!posts.some(p=>p.id===postId)) throw new MockError(404,"帖子不可用");
+    }
     const view = {...appearance(document),...project(document,pageKey,false)};
     return {...base,view, data:blockId ? data(view.page,blockId,page??1,sectionId) : undefined,post:postId ? posts.find(p=>p.id===postId) : undefined};
   }

@@ -27,6 +27,12 @@ async function readMockState(): Promise<MockState | undefined> {
   if (!stored) return;
   const state = JSON.parse(stored) as StoredMockState;
   let migrated = false;
+  for (const key of ["pages", "cardGenerations"]) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      Reflect.deleteProperty(state, key);
+      migrated = true;
+    }
+  }
   if ("ratings" in state) {
     delete state.ratings;
     migrated = true;

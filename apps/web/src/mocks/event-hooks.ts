@@ -1,6 +1,5 @@
-import type { CardInteraction, EventHook, HookAssistDraft, HookAssistInput, HookInput, HookLog } from "@perfectly/contracts";
+import type { EventHook, HookInput, HookLog } from "@perfectly/contracts";
 import { catalog } from "@perfectly/contracts/hook-catalog";
-import { cardInteractions, cardSources } from "../utils/community-cards";
 import type { MockState } from "./fixtures";
 import { body, canManage, requireCommunityContent, communityById, inputText, MockError, paginate, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
 
@@ -41,22 +40,6 @@ export function dispatchHook(state: MockState, community: { id: number }, event:
   }
   return null;
 }
-function assist(context: MockContext): HookAssistDraft {
-  managed(context);
-  const data = body<HookAssistInput>(context.request);
-  const prompt = inputText(data.prompt, 1000, "生成要求");
-  if (data.kind !== "card-action" || !Object.prototype.hasOwnProperty.call(cardSources, data.source)) {
-    throw new MockError(422, "无效的生成目标");
-  }
-  const action: CardInteraction | undefined = /筛选|过滤/.test(prompt) ? "filter" : /刷新|重新加载/.test(prompt) ? "refresh"
-    : /帖子详情|打开帖子/.test(prompt) ? "post-detail" : /加入|申请/.test(prompt) ? "join-community"
-    : /浏览帖子|跳转/.test(prompt) ? "browse-posts" : undefined;
-  if (!action || (action === "post-detail" && data.source !== "posts")) throw new MockError(422, "此数据源不支持所请求的动作");
-  return { kind: "card-action", action, purpose: cardInteractions[action], parameters: action === "post-detail" ? ["公开帖子 ID"] : [],
-    permission: "读取当前社区公开数据，提交时由业务接口重新鉴权",
-    impact: action === "join-community" ? "访客确认身份后可提交本社区加入申请" : "只改变当前页面的显示或导航" };
-}
-
 export const eventHookRoutes: MockRoute[] = [
   ["POST", /^\/communities\/(\d+)\/presence-ticket$/, context => {
     const id = positiveInt(context.params[1]);
@@ -68,7 +51,6 @@ export const eventHookRoutes: MockRoute[] = [
   }],
   ["GET", /^\/hooks\/events$/, context => { sessionAccount(context); return catalog; }],
   ["GET", route(), context => managed(context)],
-  ["POST", route("/assist"), assist],
   ["POST", route("/generate"), context => {
     managed(context);
     const { event, prompt } = body<{ event: string; prompt: string }>(context.request);

@@ -1,11 +1,10 @@
 import type {
-  AuthSession, BrowserSessionInput, ChangePasswordInput, CommunityDetail, CommunityPageDraftState, CommunityPageVersionDetail,
+  AuthSession, BrowserSessionInput, ChangePasswordInput, CommunityDetail,
   Comment, CommentWriteResult, CommunitySummary, CommunityViewerState, CreateCommentInput, CreatePostInput, JoinCommunityInput,
   JoinCommunityResult, LeaveCommunityResult, ListCommentsQuery, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
-  Post, PostInteractionState, PostTagOptions, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
+  Post, PostInteractionState, PostTagOptions, RegisterInput,
   OwnCommentStatus, UpdateCommentInput,
-  GenerateCardDraftInput, GeneratedCardDraft,
-  SavePageDraftInput, Tag, UpdatePostInput, UpdateProfileInput, User,
+  Tag, UpdatePostInput, UpdateProfileInput, User,
 } from "@perfectly/contracts";
 import { request } from "./request";
 import { liveSpecialPayload, toLivePostType } from "./live-special";
@@ -138,28 +137,4 @@ export const interactionsApi = {
       data: __MOCK_MODE__ ? data : liveCommentWrite(data), auth: true, signal }),
   remove: (id: number, signal: AbortSignal) =>
     request<CommentWriteResult>({ path: `/comments/${id}${__MOCK_MODE__ ? "" : "?view=discussion"}`, method: "DELETE", auth: true, signal }),
-};
-
-function pagePath(id: number, key: string) {
-  return `/communities/${id}/pages/${encodeURIComponent(key)}`;
-}
-
-export const cardsApi = {
-  published: (id: number, key: string) =>
-    request<PublishedCommunityPage | null>({ path: pagePath(id, key), auth: true }),
-  draft: (id: number, key: string) =>
-    request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/draft`, auth: true }),
-  save: (id: number, key: string, data: SavePageDraftInput) =>
-    request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/draft`, method: "PUT", data, auth: true }),
-  publish: (id: number, key: string, data: PublishPageInput) =>
-    request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/publish`, method: "POST", data, auth: true }),
-  rollback: (id: number, key: string, data: RollbackPageInput) =>
-    request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/rollback`, method: "POST", data, auth: true }),
-  generate: (id: number, key: string, data: GenerateCardDraftInput, signal: AbortSignal) =>
-    request<GeneratedCardDraft>({ path: `${pagePath(id, key)}/drafts`, method: "POST", data, auth: true, signal }),
-  discardGenerated: (id: number, key: string, draftId: number) =>
-    request<null>({ path: `${pagePath(id, key)}/drafts/${draftId}`, method: "DELETE", auth: true }),
-  version: (id: number, key: string, versionId: number) => __MOCK_MODE__
-    ? request<CommunityPageVersionDetail>({ path: `${pagePath(id, key)}/versions/${versionId}`, auth: true })
-    : Promise.reject(new Error("版本快照尚未接入")),
 };

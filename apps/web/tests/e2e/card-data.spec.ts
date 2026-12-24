@@ -28,7 +28,7 @@ for(const width of [375,768,1440]) {
     await preview.getByText("加载更多").click();
     await expect(preview.locator(".post-card")).toHaveCount(4);
     await preview.locator(".post-card").first().click();
-    await expect(editor.locator(".dc-notice")).toContainText("城市漫游记录");
+    await expect(editor.locator(".dc-post-preview .detail-title")).toContainText("城市漫游记录");
     await clickEditor(page,"返回编辑");
     await clickEditor(page,"发布");await clickEditor(page,"确认发布");
     await expect(editor.locator(".dc-bar")).toContainText("线上版本 1");

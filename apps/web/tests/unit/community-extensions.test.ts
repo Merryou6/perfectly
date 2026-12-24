@@ -1,9 +1,10 @@
+import { classicDecoration } from "@perfectly/contracts/decoration-policy";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type {
   AuthSession, ChannelEvents, ChannelHistory, ChannelMessageAck, CustomField, DriveDownload, DriveFileList,
-  CardDataRow, CardIssue, CommunityPageDraftState, CommunityPageSchema, GeneratedCardDraft, LeaderboardResult, PageResult, Post,
-  EventHook, HookAssistDraft, HookEventDefinition, HookInput, HookLog, PublicProfileCard, UploadResult,
+  DecorationDraftState, DecorationView, DecorationData, DecorationCandidate, LeaderboardResult, PageResult, Post,
+  EventHook, HookEventDefinition, HookInput, HookLog, PublicProfileCard, UploadResult,
   ModerationItemDetail,
 } from "@perfectly/contracts";
 import { createFixtures } from "../../src/mocks/fixtures";
@@ -57,91 +58,68 @@ test("event hooks scope all changes, retain logs and cannot override post visibi
   await assert.rejects(guest.read("/posts/25"));
   await assert.rejects(admin.write("DELETE", item + "?version=" + saved.version), { statusCode: 409 });
   const hooksBeforeAssist = await admin.read(root);
-  const draft = await admin.write<HookAssistDraft>("POST", `${root}/assist`, {
+  await assert.rejects(admin.write("POST", root + "/assist", {
     kind: "card-action", source: "posts", prompt: "打开帖子详情",
-  });
-  assert.equal(draft.kind === "card-action" && draft.action, "post-detail");
+  }), { statusCode: 410 });
   assert.deepEqual(await admin.read(root), hooksBeforeAssist);
 });
 
-test("generated cards use scoped snapshots, preserve online state and retain generation audit", async () => {
+test("装修候选和草稿隔离，发布后旧版本组件请求失效，回滚产生新版本", async () => {
   const { client } = fixture();
-  const admin = client();
-  const guest = client();
+  const admin = client(), member = client();
   await admin.login("momo");
-  const path = "/communities/1/pages/home";
-  const { versions, published } = await admin.read<CommunityPageDraftState>(`${path}/draft`);
-  const basePublishedVersionId = versions[0].id;
-  const first = await admin.write<GeneratedCardDraft>("POST", `${path}/drafts`, {
-    prompt: "两列显示公开帖子和排行榜", baseVersionId: basePublishedVersionId, basePublishedVersionId,
+  await member.login("demo");
+  const path = "/communities/1/decoration";
+  const doc = classicDecoration();
+  const revision = { expectedRevision: 0, baseVersionId: null };
+  const read = () => member.read<DecorationView>(path);
+  const before = await read();
+  await assert.rejects(member.read(path + "/draft"), { statusCode: 403 });
+  const candidate = await admin.write<DecorationCandidate>("POST", path + "/generate", {
+    ...revision, document: doc, scope: "theme", prompt: "主色改为墨绿色", pageKey: "home",
   });
-  assert.equal(first.status, "DRAFT");
-  assert.equal(first.schema.cards.filter(({ type }) => type === "data").length, 2);
-  const second = await admin.write<GeneratedCardDraft>("POST", `${path}/drafts`, {
-    prompt: "改成蓝色", baseVersionId: first.audit.id, basePublishedVersionId,
+  assert.notEqual(candidate.document.theme.primary, doc.theme.primary);
+  assert.deepEqual(await read(), before);
+  const draft = await admin.write<DecorationDraftState>("PUT", path + "/draft", { ...revision, document: candidate.document });
+  assert.deepEqual(await read(), before);
+  await assert.rejects(admin.write("PUT", path + "/draft", { ...revision, document: doc }), { statusCode: 409 });
+  const publish = (state: DecorationDraftState) => admin.write<DecorationDraftState>("POST", path + "/publish", {
+    expectedRevision: state.revision, baseVersionId: state.baseVersionId, operationId: crypto.randomUUID(),
   });
-  assert.equal(second.schema.cards.length, first.schema.cards.length);
-  assert.equal(second.schema.theme.accent, "ocean");
-  await assert.rejects(guest.read(path), { statusCode: 403 });
-  assert.deepEqual(await admin.read(path), published);
-  await assert.rejects(admin.write("POST", "/communities/1/pages/announcements/drafts", {
-    prompt: "改成蓝色", baseVersionId: first.audit.id, basePublishedVersionId: null,
-  }), { statusCode: 404 });
-  const saved = await admin.write<CommunityPageDraftState>("PUT", `${path}/draft`, { schema: second.schema, generationId: second.audit.id });
-  assert.equal(saved.draftGeneration?.id, second.audit.id);
-  assert.deepEqual(saved.published, published);
-  const online = await admin.write<CommunityPageDraftState>("POST", `${path}/publish`, {
-    schema: saved.draftSchema, generationId: second.audit.id,
+  const first = await publish(draft);
+  assert.equal((await read()).theme.primary, candidate.document.theme.primary);
+  await assert.rejects(member.read(path + "/pages/home/blocks/feed/data?versionId=default"), { statusCode: 409 });
+  const next = await publish(await admin.write<DecorationDraftState>("PUT", path + "/draft", {
+    expectedRevision: first.revision, baseVersionId: first.baseVersionId, document: doc,
+  }));
+  const rolled = await admin.write<DecorationDraftState>("POST", path + "/rollback", {
+    expectedRevision: next.revision, baseVersionId: next.baseVersionId, targetVersionId: first.currentVersionId, operationId: crypto.randomUUID(),
   });
-  assert.deepEqual(online.versions[0].generation, second.audit);
-  await assert.rejects(admin.write("POST", `${path}/publish`, { schema: first.schema, generationId: first.audit.id }), { statusCode: 409 });
-  const restored = await admin.write<CommunityPageDraftState>("POST", `${path}/rollback`, { versionId: basePublishedVersionId });
-  assert.deepEqual(restored.published?.schema, published?.schema);
-  assert.equal(restored.versions[1].generation?.id, second.audit.id);
+  assert.equal(rolled.current?.versionNo, 3);
+  assert.deepEqual(rolled.current?.document, first.current?.document);
 });
 
-test("card data validates paths and isolates published resources and drafts", async () => {
-  const { client, state } = fixture();
-  const admin = client();
-  const guest = client();
-  const outsider = client();
+test("装修组件隐藏后成员无法读取，访客不可调用，管理员预览不改变线上页面", async () => {
+  const { client } = fixture();
+  const admin = client(), member = client(), guest = client();
   await admin.login("momo");
-  await outsider.login("newbie");
-  const path = "/communities/1/pages/home";
-  const { draftSchema } = await admin.read<CommunityPageDraftState>(`${path}/draft`);
-  const schema: CommunityPageSchema = { ...draftSchema, version: 2, cards: [...draftSchema.cards, {
-    id: "board", type: "data", title: "步行排名", body: "", action: null,
-    binding: { source: "leaderboard", resourceId: 901, titleField: "name", detailField: "rank", pageSize: 2 },
-  }] };
-  const validation = (input: unknown) => admin.write<CardIssue[]>("POST", `${path}/validate`, { schema: input });
-  assert.deepEqual(await validation(schema), []);
-  const invalid = structuredClone(schema);
-  const binding = invalid.cards.at(-1)!.binding!;
-  const index = invalid.cards.length - 1;
-  binding.resourceId = 1234;
-  assert.equal((await validation(invalid))[0].path, `cards.${index}.binding.resourceId`);
-  await assert.rejects(admin.write("POST", `${path}/publish`, { schema: invalid }), { statusCode: 422 });
-  Object.assign(binding, { source: "cards.board", script: { nested: { nested: "ignored" } } });
-  assert.deepEqual((await validation(invalid)).map(({ path }) => path), [
-    `cards.${index}.binding.script`, `cards.${index}.binding.source`,
-  ]);
-  assert.equal((await validation({ ...schema, version: 9 }))[0].path, "version");
-  await assert.rejects(guest.write("POST", `${path}/preview-data`, { binding: schema.cards.at(-1)!.binding, page: 1 }), { statusCode: 401 });
-  const online = await admin.write<CommunityPageDraftState>("POST", `${path}/publish`, { schema });
-  assert.ok(online.published);
-  const rows = `${path}/card-data/board?versionNo=${online.published.versionNo}`;
-  assert.ok((await admin.read<PageResult<CardDataRow>>(rows)).total > 0);
-  await admin.write("PUT", `${path}/draft`, { schema: draftSchema });
-  assert.ok((await admin.read<PageResult<CardDataRow>>(rows)).total > 0);
-  schema.cards.at(-1)!.binding!.audience = "members";
-  const memberPage = await admin.write<CommunityPageDraftState>("POST", `${path}/publish`, { schema });
-  const memberRows = `${path}/card-data/board?versionNo=${memberPage.published!.versionNo}`;
-  await assert.rejects(guest.read(memberRows), { statusCode: 403 });
-  await assert.rejects(outsider.read(memberRows), { statusCode: 403 });
-  assert.ok((await admin.read<PageResult<CardDataRow>>(memberRows)).total > 0);
-  state.leaderboards![0].active = false;
-  await assert.rejects(admin.read(memberRows), { statusCode: 404 });
-  await assert.rejects(admin.read(`${path}/card-data/board?versionNo=99`), { statusCode: 409 });
+  await member.login("demo");
+  const path = "/communities/1/decoration";
+  const data = path + "/pages/home/blocks/feed/data?versionId=default";
+  assert.ok((await member.read<DecorationData>(data)).total > 0);
+  await assert.rejects(guest.read(data));
+  const document = classicDecoration();
+  document.pages[0].blocks.feed.access = "admins";
+  const before = await member.read(path);
+  await admin.write("POST", path + "/preview", { document, perspective: "member", pageKey: "home" });
+  assert.deepEqual(await member.read(path), before);
+  await admin.write("PUT", path + "/draft", { expectedRevision: 0, baseVersionId: null, document });
+  const state = await admin.write<DecorationDraftState>("POST", path + "/publish", {
+    expectedRevision: 1, baseVersionId: null, operationId: crypto.randomUUID(),
+  });
+  const view = await member.read<DecorationView>(path);
+  assert.equal(view.page.blocks.feed, undefined);
+  await assert.rejects(member.read(data.replace("default", String(state.currentVersionId))), { statusCode: 404 });
 });
 
 test("drive scope, quota, unlinked file bytes and timed downloads", async (t) => {

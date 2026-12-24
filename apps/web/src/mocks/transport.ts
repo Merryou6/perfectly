@@ -2,7 +2,7 @@ import { decorationRoutes } from "./decoration";
 import type { Transport, TransportRequest, TransportResponse } from "../services/transport";
 import { authRoutes } from "./auth";
 import { memberProfileRoutes } from "./member-profile";
-import { cardRoutes } from "./cards";
+import { retiredPageRoutes } from "./retired-pages";
 import { communityRoutes } from "./communities";
 import { communityAdminRoutes } from "./community-admin";
 import { createFixtures, type MockState } from "./fixtures";
@@ -23,10 +23,10 @@ import { isPublicPost, MockError, requireCommunityContent, sessionAccount, type 
 import { wait } from "./wait";
 
 const routes = [...decorationRoutes, ...authRoutes, ...memberProfileRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
-  ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes,
+  ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...retiredPageRoutes, ...fileRoutes, ...socialRoutes,
   ...channelRoutes, ...customizationRoutes, ...eventHookRoutes, ...statisticsRoutes];
 
-const communityReads = /^\/communities\/(\d+)\/(?:announcements|sections|members|files|channels|channel-directory|leaderboards|profile-card\/\d+|pages\/[\w-]+(?:\/card-data\/[\w-]+)?)$/;
+const communityReads = /^\/communities\/(\d+)\/(?:announcements|sections|members|files|channels|channel-directory|leaderboards|profile-card\/\d+)$/;
 const postContent = /^\/posts\/(\d+)\/(?:interaction|comments|poll|score|qa|prediction|lottery)(?:\/.*)?$/;
 
 function checkCommunityContent(path: string, context: MockContext) {
@@ -46,7 +46,6 @@ export interface MockScenario {
   delayMs?: number;
   media?: MediaScenario;
   moderation?: ModerationScenario;
-  invalidCardGeneration?: boolean;
   channel?: { dropAck?: boolean; reorderEvents?: boolean };
   failure?: { status: number; message: string } | "network" | "timeout";
 }
@@ -109,7 +108,7 @@ export function createMockTransport({
       let mutatedRead = false;
       const context: MockContext = { state, request, query, params: pattern.exec(pathname)!, media,
         mediaScenario: scenario?.media, moderationScenario: scenario?.moderation,
-        invalidCardGeneration: scenario?.invalidCardGeneration, persistRead: () => { mutatedRead = true; } };
+        persistRead: () => { mutatedRead = true; } };
       checkCommunityContent(pathname, context);
       const result = handler(context);
       const data = result instanceof Promise ? await result : result;

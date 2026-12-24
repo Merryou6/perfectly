@@ -6,7 +6,6 @@ import { AdminForm, AdminRead, AdminTabs, confirmDiscard, useAdminRead, useAdmin
 import { customizationApi } from "@/services/customization";
 import { communityAdminApi } from "@/services/management";
 import { confirmAction } from "@/services/navigation";
-import { ThemeSettings } from "./ThemeSettings";
 import { FieldDefinitionForm, periods, ProfileValues, visibility } from "./FieldForms";
 
 const memberTabs = [
@@ -14,9 +13,7 @@ const memberTabs = [
 ] as const;
 const tabs = [
   ...memberTabs, { id: "boards", label: "排行榜设置" },
-  { id: "theme", label: "社区主题" },
 ] as const;
-const visibleTabs = tabs.filter(({ id }) => !__MOCK_MODE__ || id !== "theme");
 
 type MemberView = "fields" | "values" | "boards";
 export type BoardDraft = { board?: Leaderboard; initial: LeaderboardInput; value: LeaderboardInput; changed: boolean };
@@ -35,7 +32,7 @@ export function CustomizationAdmin({ id, view, onSelect, username, onBack, onDir
   const state = useAdminRead((signal) => customizationApi.management(id, signal), [id]);
   return <AdminRead result={state}>{({ fields, boards }) => <>
     {view ? view !== "boards" && <AdminTabs selected={view} tabs={memberTabs} onSelect={next => onSelect?.(next)} />
-      : <AdminTabs selected={tab} tabs={visibleTabs} onSelect={async next => { if (!dirty || await confirmDiscard()) { setDirty(false); setTab(next); } }} />}
+      : <AdminTabs selected={tab} tabs={tabs} onSelect={async next => { if (!dirty || await confirmDiscard()) { setDirty(false); setTab(next); } }} />}
     <section className="management-panel" aria-label={tabs.find((item) => item.id === tab)?.label}>
       {tab === "fields" && boardDraft && <div className="admin-resume">
         <span>正在编辑榜单 · {boardDraft.value.name || "新排行榜"}</span>
@@ -44,7 +41,6 @@ export function CustomizationAdmin({ id, view, onSelect, username, onBack, onDir
       {tab === "fields" ? <FieldDefinitions id={id} fields={fields} dirty={dirty} onDirty={changed} refresh={state.retry} /> : null}
       {onBack && <button className="text-button" onClick={onBack}>返回成员管理</button>}
       {tab === "values" ? <MemberValues id={id} username={username} dirty={dirty} onDirty={changed} /> : null}
-      {tab === "theme" ? <ThemeSettings id={id} /> : null}
       {view === "boards" && <div className="management-actions board-links">
         <button className="text-button" onClick={() => onSelect?.("fields")}>管理排名字段</button>
         <button className="text-button" onClick={() => void Taro.navigateTo({ url: `/pages/customization/index?communityId=${id}` })}>查看社区排行榜</button>

@@ -6,6 +6,7 @@ import { classicDecoration, decorationChanges, decorationIssues } from "@perfect
 import { decorationApi } from "@/services/decoration";
 import { ApiError } from "@/services/transport";
 import { DecorationPage } from "./Page";
+import { PostPreview } from "./PostPreview";
 import { Surface, useMediaQuery } from "./Surface";
 import { PagesSettings, Templates } from "./PagesSettings";
 import { BackgroundSettings, PostSettings, ThemeSettings } from "./AppearanceSettings";
@@ -42,6 +43,8 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   const [blockId,selectBlock]=useState(""); const [tab,open]=useState<typeof tabs[number]>("模板");
   const [drawer,setDrawer]=useState<"tools"|"props"|null>(null);
   const [preview,setPreview]=useState<"guest"|"member"|"edit">("edit");
+  const [previewPost,setPreviewPost]=useState<number>();
+  const listPosition=useRef(0);
   const [projected,project]=useState<DecorationView|null>();
   const [history,setHistory]=useState<DecorationVersion[]>([]);const [more,setMore]=useState<number|null>(1);
   const [old,inspect]=useState<DecorationRelease>();const [source,setSource]=useState(saved.sourceVersionId);
@@ -78,6 +81,7 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
     window.addEventListener("beforeunload",prevent);return ()=>window.removeEventListener("beforeunload",prevent);
   },[dirty]);
   useEffect(()=>{
+    setPreviewPost(undefined);
     if(!readOnly) return;
     const abort=new AbortController(); project(undefined);
     void api.preview({document:shown,pageKey:page.pageKey,perspective:preview==="guest"?"guest":"member"},abort.signal)
@@ -145,10 +149,12 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   });
   const previewTarget=(target:DecorationTarget)=>{
     if(target.type==="page")return choose(target.pageKey);
-    if(target.type==="post")return void task("读取预览",async()=>{
-      const result=await api.preview({document:shown,pageKey:page.pageKey,perspective:"member",postId:target.id});
-      tell(result.post?String(result.post.title??"")+"　"+String(result.post.body??""):"预览不会触发阅读回调");
-    });
+    if(target.type==="post"){
+      listPosition.current=viewport.current?.scrollTop??0;
+      viewport.current?.scrollTo(0,0);
+      setPreviewPost(target.id);
+      return;
+    }
     tell("预览中不会执行此操作");
   };
   const view:DecorationView={...shown,communityId:id,page,versionId:saved.currentVersionId,versionNo:saved.current?.versionNo??0};
@@ -191,8 +197,12 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   }
   const scale=Math.min(1,(available||width)/width);
   const stage=readOnly?projected:view;
-  const closePreview=()=>{setPreview("edit");propose(undefined);inspect(undefined);};
-  return <dialog ref={dialog} className="dc-editor" aria-label="社区装修" onCancel={e=>{e.preventDefault();if(confirming)confirmOp(undefined);else if(drawer)setDrawer(null);else if(readOnly)closePreview();else exit();}}>
+  const returnToList=()=>{
+    setPreviewPost(undefined);
+    requestAnimationFrame(()=>viewport.current?.scrollTo(0,listPosition.current));
+  };
+  const closePreview=()=>{setPreviewPost(undefined);setPreview("edit");propose(undefined);inspect(undefined);};
+  return <dialog ref={dialog} className="dc-editor" aria-label="社区装修" onCancel={e=>{e.preventDefault();if(confirming)confirmOp(undefined);else if(drawer)setDrawer(null);else if(previewPost)returnToList();else if(readOnly)closePreview();else exit();}}>
     <header className="dc-bar">
       <button aria-label="退出装修" onClick={exit}><ArrowLeft size={18}/></button><strong>{community.name}</strong>
       <span role="status">{busy||(dirty?"本地修改":saved.draft?"已保存未发布":"线上版本 "+(saved.current?.versionNo??0))}</span>
@@ -217,8 +227,9 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
       </div><div ref={viewport} className="dc-viewport">
         <div className="dc-canvas" style={{width,zoom:Math.max(.1,scale)}}>
           {stage ? <Surface appearance={stage} mobile={mobile} preview media={stage.page.background}>
-            <DecorationPage key={stage.page.pageKey} active mobile={mobile} view={stage} community={community} refresh={0} preview={shown} onTarget={previewTarget} wrap={readOnly?undefined:wrap}/>
-          </Surface> : stage===null ? <section className="dc-guest"><h1>{community.name}</h1><p>{community.description}</p><h2>你还没有加入社区</h2><button disabled>加入社区</button></section>:<p>正在读取预览</p>}
+            {previewPost && readOnly && preview==="member" && <PostPreview communityId={id} postId={previewPost} doc={shown} pageKey={stage.page.pageKey} back={returnToList}/>}
+            <div hidden={!!previewPost}><DecorationPage key={stage.page.pageKey} active mobile={mobile} view={stage} community={community} refresh={0} preview={shown} onTarget={previewTarget} wrap={readOnly?undefined:wrap}/></div>
+          </Surface> : stage===null && preview!=="guest" ? <p className="dc-guest">当前账号无法预览该页面的成员内容</p> : stage===null ? <section className="dc-guest"><h1>{community.name}</h1><p>{community.description}</p><h2>你还没有加入社区</h2><button disabled>加入社区</button></section>:<p>正在读取预览</p>}
         </div></div></main>
       <aside className="dc-props dc-panel" data-open={drawer==="props"}>
         {!readOnly && block ? <BlockSettings key={blockId} {...controls} page={page} block={block} mobile={mobile}/> : <><h3>{old?"历史版本":candidate?"候选修改":"当前页面"}</h3><p>{page.name}</p>

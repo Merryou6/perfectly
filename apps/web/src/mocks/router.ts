@@ -18,7 +18,6 @@ export interface MockContext {
   media: MediaStorage;
   mediaScenario?: MediaScenario;
   moderationScenario?: ModerationScenario;
-  invalidCardGeneration?: boolean;
   persistRead?: () => void;
 }
 

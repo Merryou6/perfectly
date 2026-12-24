@@ -104,14 +104,3 @@ const liveCustomization: typeof mockCustomization = {
 };
 
 export const customizationApi = __MOCK_MODE__ ? mockCustomization : liveCustomization;
-
-export type LiveThemeInput = { accentColor: string; mode: "LIGHT" | "DARK" | "SYSTEM"; backgroundFileId: string | null };
-export type LiveTheme = LiveThemeInput & { backgroundUrl: string | null };
-const themeData = ({ accentColor, mode, backgroundFileId }: LiveThemeInput): LiveThemeInput => ({ accentColor, mode, backgroundFileId });
-export const themeApi = {
-  get: (id: number, signal?: AbortSignal) => request<LiveTheme>({ path: path(id, "theme"), auth: true, signal }),
-  manage: (id: number, signal?: AbortSignal) => customRequest<LiveTheme>({ path: path(id, "manage/theme"), signal }),
-  preview: (id: number, data: LiveThemeInput) => customRequest<LiveTheme>({ path: path(id, "theme/preview"), method: "POST", data: themeData(data) }),
-  save: (id: number, data: LiveThemeInput) => customRequest<LiveTheme>({ path: path(id, "theme"), method: "PUT", data: themeData(data) }),
-  reset: (id: number) => customRequest<LiveTheme>({ path: path(id, "theme"), method: "DELETE" }),
-};

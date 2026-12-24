@@ -19,15 +19,21 @@ export function usePublishedAppearance(id?: number, section?:number, revision=0)
   },[id,token,revision,section]);
   return current?.token===token&&current.appearance.communityId===id ? current.appearance : undefined;
 }
+export function postTemplateProps(appearance?: Pick<DecorationAppearance,"postDefaults"|"sectionOverrides">, section?: number) {
+  const rules = { ...appearance?.postDefaults, ...(section && appearance?.sectionOverrides[section] || {}) };
+  const style = {
+    "--dc-article-width": rules.width ? rules.width + "px" : undefined,
+    "--dc-media-height": rules.mediaHeight ? rules.mediaHeight + "px" : undefined,
+  } as CSSProperties;
+  return { "data-detail": rules.detail ?? "modern", "data-density": rules.density, "data-author": rules.showAuthor, style };
+}
 const defaults=classicDecoration();
 export function CommunitySurface({children,id,section,detail=false}:{children:ReactNode;id?:number;section?:number;detail?:boolean}) {
   const [visible,setVisible]=useState(true);
   useDidShow(()=>setVisible(true));useDidHide(()=>setVisible(false));
   const mobile=useMediaQuery("(max-width:640px)");
   const appearance=usePublishedAppearance(visible?id:undefined,section);
-  const rules={...appearance?.postDefaults,...(section&&appearance?.sectionOverrides[section]||{})};
-  const style={"--dc-article-width":rules.width?rules.width+"px":undefined,"--dc-media-height":rules.mediaHeight?rules.mediaHeight+"px":undefined} as CSSProperties;
   return <Surface appearance={appearance??defaults} active={visible && !!appearance} mobile={mobile} extraClass="dc-route">
-    <div data-detail={detail?rules.detail??"modern":undefined} data-density={rules.density} data-author={rules.showAuthor} style={style}>{children}</div>
+    <div {...(detail ? postTemplateProps(appearance, section) : {})}>{children}</div>
   </Surface>;
 }
