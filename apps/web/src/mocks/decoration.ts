@@ -1,3 +1,4 @@
+import { cityAnnouncements } from './communities';
 import type { DecorationDocument, DecorationDraftState, DecorationRelease, DecorationBlock, DecorationPreviewInput, DecorationResource, SaveDecoration, RollbackDecoration, GenerateDecoration, DecorationPage } from "@perfectly/contracts";
 import { classicDecoration, decorationChanges, decorationIssues } from "@perfectly/contracts/decoration-policy";
 import { body, communityById, canManage, canReadCommunity, isPublicPost, MockError, paginate, requireCommunityContent, sessionAccount, type MockContext, type MockRoute } from "./router";
@@ -79,6 +80,7 @@ function mockDecoration(c: MockContext) {
           (f.sort === "oldest" ? 1 : -1)*a.createdAt.localeCompare(b.createdAt)) || b.id-a.id);
     } else if (b.type === "post") rows = posts.filter(p=>p.id === b.props?.postId);
     else if (b.type === "members") rows = members;
+    else if (b.type === "announcements") rows = [...(state.publishedAnnouncements?.[id] ?? []).map(x=>x.announcement),...(id===1 ? cityAnnouncements : [])];
     else if (b.type === "leaderboard") {
       const board = state.leaderboards?.find(x=>x.id===b.props?.leaderboardId && x.communityId===id && x.active);
       if (board) rows = leaderboardResult(state,board,Date.now()).entries;

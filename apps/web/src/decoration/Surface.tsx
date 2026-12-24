@@ -38,35 +38,53 @@ function artwork(art: string) {
   return 'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" width="960" height="260">'+body+'</svg>');
 }
 const images = Object.fromEntries(["map","classic","paper","tactical","film","sakura"].map(k=>[k,artwork(k)]));
-export function useAsset(asset?: DecorationAssetSource | null, manage = false) {
-  const url = useCommunityFileUrl(asset?.fileId, manage);
+export function useAsset(asset?: DecorationAssetSource | null, manage = false, attempt = 0) {
+  const url = useCommunityFileUrl(asset?.fileId, manage, attempt);
   return asset?.builtin ? images[asset.builtin] : url;
 }
 export function Picture({ asset, mobile, manage = false, animate = true, poster, decorative = false }: {
   asset?: AssetRef | null; mobile: boolean; manage?: boolean; animate?: boolean; poster?: AssetRef | null; decorative?: boolean;
 }) {
   const actual = mobile && asset?.mobile !== undefined ? asset.mobile : asset;
-  const url = useAsset(actual,manage);
-  const fallback = useAsset(mobile && poster?.mobile !== undefined ? poster.mobile : poster, manage);
+  const cover = mobile && poster?.mobile !== undefined ? poster.mobile : poster;
+  const [renewed,retry] = useState<string>();
+  const [posterRetry,renewPoster] = useState<string>();
+  const [missing,hidePoster] = useState<string>();
+  const url = useAsset(actual,manage,actual?.fileId && renewed===actual.fileId ? 1 : 0);
+  const posterUrl = useAsset(cover,manage,cover?.fileId && posterRetry===cover.fileId ? 1 : 0);
+  const fallback = posterUrl === missing ? null : posterUrl;
   const [failed,setFailed] = useState<string>();
   const ref = useRef<HTMLVideoElement>(null);
   const video = actual?.fileId && actual.kind === "VIDEO";
   const source = url && url !== failed && (!video || animate) ? url : fallback;
+  const unavailable = () => {
+    if(source && source===url){
+      if(actual?.fileId && renewed!==actual.fileId) retry(actual.fileId);
+      else setFailed(source);
+    } else if(source) {
+      if(cover?.fileId && posterRetry!==cover.fileId) renewPoster(cover.fileId);
+      else hidePoster(source);
+    }
+  };
   useEffect(() => {
     const el = ref.current;
     if (!el || !url || source !== url) return;
     let active = true;
     el.muted = true;
-    void el.play().catch(() => { if (active) setFailed(url); });
+    void el.play().catch(error => {
+      if (!active) return;
+      if (error.name === "NotAllowedError") setFailed(url);
+      else if (error.name !== "AbortError") unavailable();
+    });
     return () => { active = false; el.pause(); el.removeAttribute("src"); el.load(); };
   },[url,source]);
   if (!source || !asset) return null;
   const position = "calc("+(asset.x ?? 50)+"% + "+(asset.offsetX ?? 0)+"px) calc("+(asset.y ?? 50)+"% + "+(asset.offsetY ?? 0)+"px)";
   const style: CSSProperties = { objectFit: asset.fit === "original" ? "none" : asset.fit === "contain" ? "contain" : "cover", objectPosition:position,
     transform: asset.fit === "scale" ? "scale("+(asset.scale ?? 100)/100+")" : undefined };
-  if (video && source === url) return <video ref={ref} className="dc-picture" muted loop playsInline poster={fallback ?? undefined} src={url!} style={style} tabIndex={-1} onError={()=>setFailed(url!)} />;
-  if (asset.fit === "tile") return <div className="dc-picture" style={{backgroundImage:'url("'+source+'")',backgroundPosition:position}} />;
-  return <img className="dc-picture" style={style} alt={decorative ? "" : asset.alt ?? ""} src={source} loading="lazy" />;
+  if (video && source === url) return <video ref={ref} className="dc-picture" muted loop playsInline poster={fallback ?? undefined} src={url!} style={style} tabIndex={-1} onError={unavailable} />;
+  if (asset.fit === "tile") return <div className="dc-picture" style={{backgroundImage:'url("'+source+'")',backgroundPosition:position}}><img hidden alt="" src={source} onError={unavailable}/></div>;
+  return <img className="dc-picture" style={style} alt={decorative ? "" : asset.alt ?? ""} src={source} onError={unavailable} loading="lazy" />;
 }
 function Particles({ bg }: { bg: DecorationBackground }) {
   const ref = useRef<HTMLCanvasElement>(null);

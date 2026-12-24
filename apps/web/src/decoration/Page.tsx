@@ -1,5 +1,5 @@
-import { useEffect, useState, useRef, type ReactNode } from "react";
-import type { CommunityDetail, DecorationBlock as Block, DecorationDocument, DecorationView, DecorationTarget, DecorationData, DecorationNav, Post, AssetRef } from "@perfectly/contracts";
+import { useMemo, useEffect, useState, useRef, type ReactNode } from "react";
+import type { CommunityAnnouncement, CommunityDetail, DecorationBlock as Block, DecorationDocument, DecorationView, DecorationTarget, DecorationData, DecorationNav, Post, AssetRef } from "@perfectly/contracts";
 import { Archive, ExternalLink, HardDrive, MessageCircle, RefreshCcw, Trophy } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
 import { Avatar } from "@/components/Avatar";
@@ -49,6 +49,14 @@ function Rows({block,rows,props,filter}:{block:Block;rows:DecorationData["items"
       {"value" in item && !(block.type === "leaderboard" && block.props?.value===false) && <strong>{String(item.value??"未填写")}</strong>}
     </li>;
   })}</ul>;
+}
+function PreviewAnnouncements({document,communityId,pageKey,block,limit}:{document:DecorationDocument;communityId:number;pageKey:string;block:Block;limit:number}) {
+  const load=useMemo(()=>async(id:number,page:number,signal:AbortSignal)=>{
+    const {data}=await decorationApi(id).preview({document,perspective:"member",pageKey,blockId:block.id,page},signal);
+    if(!data) throw new Error("预览中暂时无法读取公告");
+    return {...data,items:data.items as unknown as CommunityAnnouncement[]};
+  },[document,pageKey,block.id]);
+  return <CommunityAnnouncements id={communityId} load={load} refreshKey={0} hideWhenEmpty={block.hideWhenEmpty} previewLimit={limit}/>;
 }
 function DataBlock({block,props,filter}:{block:Block;props:Props;filter?:number}) {
   const {view,preview,active,refresh,community} = props;
@@ -126,7 +134,7 @@ export function DecorationPage(props:Props) {
           <small>{community.memberCount} 位成员 · {community.postCount} 篇帖子 · {community.joinApprovalRequired ? "加入需审核" : "可直接加入"}</small>
           {b.props?.navigation && links(view.navigation,run,"cover")}</div>
       </div>;
-      case "announcements":return <CommunityAnnouncements id={community.id} refreshKey={props.refresh} hideWhenEmpty={b.hideWhenEmpty} previewLimit={b.variant==="single" ? 1 : b.props?.limit??3}/>;
+      case "announcements":return preview ? <PreviewAnnouncements document={preview} pageKey={page.pageKey} communityId={community.id} block={b} limit={b.variant==="single" ? 1 : b.props?.limit??3}/> : <CommunityAnnouncements id={community.id} refreshKey={props.refresh} hideWhenEmpty={b.hideWhenEmpty} previewLimit={b.variant==="single" ? 1 : b.props?.limit??3}/>;
       case "stats":return <div className="dc-stats">{(b.props?.fields??["members","posts","sections"]).map(field=><div key={field}><strong>{{members:community.memberCount,posts:community.postCount,sections:community.sections.length}[field]}</strong>{{members:"成员",posts:"帖子",sections:"分区"}[field]}</div>)}</div>;
       case "shortcuts":return links(b.props?.source==="custom" ? b.props.links??[] : view.navigation,run,b.variant);
       case "sections": {

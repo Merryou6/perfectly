@@ -6,6 +6,17 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 function retired(): never { throw new GoneException('旧社区卡片已停用，请进入社区管理的社区装修') }
 
+@Controller('communities/:communityId/hooks')
+@UseGuards(JwtAuthGuard)
+export class RetiredCardAssistController {
+  constructor(private readonly permissions: PermissionService) {}
+  @Post('assist')
+  async assist(@CurrentUser() user:AuthUser,@Param('communityId',ParseIntPipe) id:number){
+    await this.permissions.assertCanManageCommunity(user,id);
+    return retired();
+  }
+}
+
 @Controller('communities/:communityId/pages/:pageKey')
 export class CommunityPageController {
   constructor(private readonly permissions: PermissionService) {}

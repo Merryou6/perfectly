@@ -7,7 +7,7 @@ import {
   body, canManage, canReadCommunity, communityById, inputText, membershipOf, MockError, optionalViewer, paginate, sessionAccount, type MockRoute,
 } from "./router";
 
-const cityAnnouncements: CommunityAnnouncement[] = [
+export const cityAnnouncements: CommunityAnnouncement[] = [
   { id: 7, createdAt: "2026-12-23T02:30:00.000Z", text: "本周六一起走老城河岸线\n\n周六上午 9 点在望江桥北侧集合，沿河步行约 4 公里，预计 11 点半到达旧码头。中途会在桥下平台停留，可以带相机记录冬天的河岸。\n\n遇雨顺延，新的集合时间会在社区公告更新。" },
   { id: 6, createdAt: "2026-12-20T07:00:00.000Z", text: "路线推荐分区新增无障碍路线标注\n\n分享路线时，可以在正文注明坡道、台阶和公共卫生间的位置，方便需要的朋友提前规划。" },
   { id: 5, createdAt: "2026-12-16T06:00:00.000Z", text: "十二月街巷摄影征集已开放\n\n欢迎在随手分享分区发布本月拍到的街巷照片，每张照片可以附上拍摄地点和日期。" },

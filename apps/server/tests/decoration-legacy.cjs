@@ -7,6 +7,8 @@ const {classicDecoration}=require('@perfectly/contracts/decoration-policy');
   const manager=await login('momo'),user=await login('demo');
   const old='/communities/1/pages/home',theme='/communities/1/theme';
   assert.equal(await api(old,user),null);
+  await api('/communities/1/hooks/assist',manager,'POST',{},410);
+  await api('/communities/1/hooks/assist',user,'POST',{},403);
   await api(old+'/draft',user,'GET',undefined,403);
   await api(old+'/draft',manager,'PUT',{},410);
   await api('/community-pages/1/versions/1',manager,'GET',undefined,410);

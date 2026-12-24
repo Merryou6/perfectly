@@ -18,6 +18,7 @@ function published(context: MockContext) {
 }
 
 export const retiredPageRoutes: MockRoute[] = [
+  ["POST", new RegExp("^/communities/([0-9]+)/hooks/assist$"), retired],
   ["GET", /^\/communities\/(\d+)\/pages\/[\w-]+(\/(?:cards\/[\w-]+\/data|card-data\/[\w-]+))?$/, published],
   ["POST", /^\/communities\/(\d+)\/pages\/[\w-]+(\/cards\/[\w-]+\/action)$/, published],
   ["GET", /^\/communities\/(\d+)\/pages\/[\w-]+\/(?:draft|resources|(?:versions|drafts)\/\d+)$/, retired],

@@ -46,7 +46,9 @@ function AnnouncementArticle({ item }: { item: CommunityAnnouncement }) {
   </>;
 }
 
-function AnnouncementDialog({ id, firstPage, initialItem, onClose }: {
+type LoadPage = typeof communityAnnouncementsApi.list;
+function AnnouncementDialog({ id, firstPage, initialItem, onClose, load }: {
+  load: LoadPage;
   id: number;
   firstPage: PageResult<CommunityAnnouncement>;
   initialItem: CommunityAnnouncement | null;
@@ -96,7 +98,7 @@ function AnnouncementDialog({ id, firstPage, initialItem, onClose }: {
     setLoading(true);
     setError(false);
     try {
-      const nextPage = await communityAnnouncementsApi.list(id, lastPage.page + 1, controller.signal);
+      const nextPage = await load(id, lastPage.page + 1, controller.signal);
       if (controller.signal.aborted) return;
       if (document.activeElement === button) {
         focusAfterLoad.current = nextPage.items.find((item) => !items.some(({ id }) => id === item.id))?.id;
@@ -157,9 +159,9 @@ function AnnouncementDialog({ id, firstPage, initialItem, onClose }: {
   </dialog>;
 }
 
-export function CommunityAnnouncements({ id, refreshKey, recent = false, previewLimit = 3, hideWhenEmpty = false }: { previewLimit?: number; hideWhenEmpty?: boolean; id: number; refreshKey: number; recent?: boolean }) {
+export function CommunityAnnouncements({ id, refreshKey, recent = false, previewLimit = 3, hideWhenEmpty = false, load = communityAnnouncementsApi.list }: { load?: LoadPage; previewLimit?: number; hideWhenEmpty?: boolean; id: number; refreshKey: number; recent?: boolean }) {
   const headingId = useId();
-  const { data, loading, error, retry } = useAdminRead((signal) => communityAnnouncementsApi.list(id, 1, signal), [id, refreshKey]);
+  const { data, loading, error, retry } = useAdminRead((signal) => load(id, 1, signal), [id, refreshKey, load]);
   const [opening, setOpening] = useState<{
     firstPage: PageResult<CommunityAnnouncement>;
     item: CommunityAnnouncement | null;
@@ -184,6 +186,6 @@ export function CommunityAnnouncements({ id, refreshKey, recent = false, preview
           公告加载失败 <button type="button" className="announcement-link" onClick={retry}>重试</button>
         </div> : <p className="community-announcements__status">暂无公告</p>}
     </div>
-    {opening ? <AnnouncementDialog id={id} firstPage={opening.firstPage} initialItem={opening.item} onClose={() => setOpening(undefined)} /> : null}
+    {opening ? <AnnouncementDialog load={load} id={id} firstPage={opening.firstPage} initialItem={opening.item} onClose={() => setOpening(undefined)} /> : null}
   </section>;
 }
