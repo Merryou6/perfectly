@@ -90,13 +90,13 @@ async function run(browser, width, manager, admin) {
     await button(member, '写评论').click();
     await label(member, '发表评论').fill(comment);
     await button(member, '发布评论').click();
-    await member.getByText(comment, { exact: true }).waitFor();
+    await expect(member.locator('.comment-body:visible')).toContainText([comment]);
     await route(owner, 'post-detail', { id: first.id });
     await owner.getByText(comment, { exact: true }).waitFor();
     await button(owner, '回复').first().click();
     await owner.getByLabel(/^回复 /).fill(reply);
     await button(owner, '发布回复').click();
-    await owner.getByText(reply, { exact: true }).waitFor();
+    await expect(owner.locator('.comment-body:visible')).toContainText([comment, reply]);
     await route(member, 'feed', loc);
     await button(member, /^通知中心/).first().click();
     const note = member.getByRole('article').filter({ hasText: '评论回复' }).first();
