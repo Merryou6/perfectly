@@ -1,3 +1,6 @@
+import { RequireCommunityContent } from '../../common/permissions/community-content.guard';
+import { DecorationReader } from './decoration-reader.service';
+import { ViewDto, PreviewDto, ResourcesDto, ActionDto, DataDto, AppearanceDto } from './decoration.dto';
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -8,7 +11,15 @@ const CommunityId=()=>Param('communityId',ParseIntPipe);
 @Controller('communities/:communityId/decoration')
 @UseGuards(JwtAuthGuard)
 export class DecorationController {
-  constructor(private readonly service:DecorationService){}
+  constructor(private readonly service:DecorationService,private readonly reader:DecorationReader){}
+  @Get() @RequireCommunityContent() view(@CommunityId() id:number,@CurrentUser() user:AuthUser,@Query() q:ViewDto){return this.reader.view(id,user,q.pageKey)}
+  @Get('appearance') @RequireCommunityContent() appearance(@CommunityId() id:number,@Query() q:AppearanceDto){return this.reader.appearance(id,q.sectionId)}
+  @Get('resources') resources(@CommunityId() id:number,@CurrentUser() user:AuthUser,@Query() q:ResourcesDto){return this.reader.resources(id,user,q)}
+  @Post('preview') preview(@CommunityId() id:number,@CurrentUser() user:AuthUser,@Body() dto:PreviewDto){return this.reader.preview(id,user,dto)}
+  @Get('pages/:key/blocks/:block/data') @RequireCommunityContent()
+  data(@CommunityId() id:number,@CurrentUser() user:AuthUser,@Param('key') key:string,@Param('block') block:string,@Query() q:DataDto){return this.reader.data(id,user,key,block,q)}
+  @Post('pages/:key/blocks/:block/action') @RequireCommunityContent()
+  action(@CommunityId() id:number,@CurrentUser() user:AuthUser,@Param('key') key:string,@Param('block') block:string,@Body() dto:ActionDto){return this.reader.action(id,user,key,block,dto)}
   @Get('draft') draft(@CommunityId() id:number,@CurrentUser() user:AuthUser){return this.service.draft(id,user)}
   @Put('draft') save(@CommunityId() id:number,@CurrentUser() user:AuthUser,@Body() dto:DraftDto){return this.service.save(id,user,dto)}
   @Delete('draft') discard(@CommunityId() id:number,@CurrentUser() user:AuthUser,@Body() dto:RevisionDto){return this.service.save(id,user,dto)}

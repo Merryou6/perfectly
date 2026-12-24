@@ -13,5 +13,6 @@ import { TagsController } from "./tags.controller";
   imports: [AuthModule, FileModule, ModerationModule, HookModule],
   controllers: [PostsController, TagsController],
   providers: [PostsService],
+  exports: [PostsService],
 })
 export class PostsModule {}

@@ -74,10 +74,11 @@ export class PostsService {
     });
   }
 
-  private async findMany(query: ListPostsDto, where: Prisma.PostWhereInput) {
+  async findMany(query: {page?:number; pageSize?:number}, where: Prisma.PostWhereInput,
+    orderBy:Prisma.PostOrderByWithRelationInput[]=[{createdAt:'desc'},{id:'desc'}]) {
     const { page, pageSize, skip } = pagination(query);
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.post.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: pageSize, select: postSelect }),
+      this.prisma.post.findMany({ where, orderBy, skip, take: pageSize, select: postSelect }),
       this.prisma.post.count({ where }),
     ]);
     const scoredPosts = items.filter((post) => post.postType === "RATING" && post.special);

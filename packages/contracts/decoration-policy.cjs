@@ -76,7 +76,7 @@ const props = {
   members:numbers('limit'),'post-list':feed,post:{postId:id},gallery:feed,sections:{targetBlockId:key},shortcuts:{source:choice('navigation custom'),links:nav},
   leaderboard:{leaderboardId:id,...numbers('limit'),avatar:bool,value:bool,podium:bool},fields:{fieldIds:list(id,30),subject:choice('self member'),userId:id},
 };
-const variants = {'post-list':'compact summary grid stream',gallery:'grid stream',announcements:'list single',shortcuts:'horizontal vertical cover',sections:'horizontal vertical',stats:'compact list',members:'list grid'};
+const variants = {'post-list':'compact summary grid stream',gallery:'compact summary grid stream',announcements:'list single',shortcuts:'horizontal vertical cover',sections:'horizontal vertical',stats:'compact list',members:'list grid'};
 const variant = type=>choice('default '+(Object.hasOwn(variants,type)?variants[type]:''));
 const block = {select:v=>object({id:key,type:choice(Object.keys(props).join(' ')),...optFields({enabled:bool,access,title:text(80),showTitle:bool,
   material:choice('inherit solid transparent glass'),hideWhenEmpty:bool,variant:variant(v.type),props:object(optFields(Object.hasOwn(props,v.type)?props[v.type]:{}))})})};

@@ -75,11 +75,18 @@ export class InteractionService {
       this.prisma.comment.count({ where }),
       user ? this.permissions.canManageCommunity(user, post.communityId) : false,
     ]);
+    // Hidden or deleted floors keep their number. Replies use the parent floor.
+    const roots = [...new Set(items.map(c=>c.parentId??c.id))];
+    const floors = new Map<number,number>();
+    if(roots.length){
+      const all=await this.prisma.comment.findMany({where:{postId,parentId:null,id:{lte:Math.max(...roots)}},select:{id:true},orderBy:{id:'asc'}});
+      all.forEach(({id},i)=>floors.set(id,i+2));
+    }
     const acceptedId = post.postType === "QNA" ? (post.special?.result as { commentId?: number } | null)?.commentId : undefined;
     return { items: items.map(({ _count, ...comment }) => {
       const own = user?.sub === comment.authorId;
       const { attachments, ...data } = publicComment(comment, acceptedId);
-      return { ...data, attachments: [], liveAttachments: attachments, replyCount: _count.replies,
+      return { ...data, floorNo:floors.get(comment.parentId??comment.id), attachments: [], liveAttachments: attachments, replyCount: _count.replies,
         actions: { reply: comments.allowed && comment.parentId === null, edit: own && comments.allowed, remove: own || canManage } };
     }), total, page, pageSize };
   }
