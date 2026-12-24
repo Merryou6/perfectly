@@ -13,6 +13,32 @@ async function measure(page) {
     return [{name:node.className,x,y,width,height:node.matches('.feed-main')?0:height,fontSize,fontFamily,borderRadius,boxShadow,opacity}];
   }));
 }
+async function glassBounds(page,width){
+  const faces=await page.evaluate(()=>{
+    const layer=selector=>{
+      const element=document.querySelector(selector);
+      const css=getComputedStyle(element,'::before');
+      return {width:parseFloat(css.width),height:parseFloat(css.height),background:css.backgroundImage,filter:css.backdropFilter,opacity:css.opacity};
+    };
+    const dock=document.querySelector('.app-header__mob-dock');
+    const nav=document.querySelector('.community-nav');
+    const max=nav.scrollWidth-nav.clientWidth;
+    nav.scrollLeft=max;
+    const offset=nav.scrollLeft;
+    nav.scrollLeft=0;
+    return {top:layer('.app-header__topbar'),side:layer('.feed-sidebar'),max,offset,
+      dock:[dock.offsetWidth,dock.offsetHeight,getComputedStyle(dock).backgroundColor]};
+  });
+  for(const layer of [faces.top,faces.side]){
+    assert.ok(layer.width>0 && layer.height>0,JSON.stringify(layer));
+    assert.ok(layer.background.includes('linear-gradient'));
+    assert.equal(layer.opacity,'0.94');assert.match(layer.filter,/blur\(18px\)/);
+  }
+  if(width<=900)assert.equal(faces.max,faces.offset);
+  if(width<=640)assert.ok(faces.dock[0] && faces.dock[1]);
+  fs.writeFileSync(root+'/faces'+width+'.json',JSON.stringify(faces,null,2));
+  console.log('faces',width,faces.top.width,faces.top.height,faces.side.width,faces.side.height,faces.offset,faces.dock);
+}
 async function transitions(page, width, baseline) {
   const search = page.locator('.app-header__search-input');
   if (await search.isVisible()) await search.fill('保留搜索内容');
@@ -63,18 +89,36 @@ async function transitions(page, width, baseline) {
   await page.locator('main').getByRole('button',{name:'重试',exact:true}).click();await wait('胶片俱乐部');
   const navigate=async name=>{await choose(name);await wait(name);};
   await navigate('城市漫游');
+  const resources=async()=>{
+    await page.waitForTimeout(480);
+    const state=await page.evaluate(()=>({
+      motions:document.getAnimations().filter(animation=>animation.playState==='running').length,
+      media:document.querySelectorAll('.feed-shell video,.feed-shell audio,.dc-scene canvas').length,
+      requests:performance.getEntriesByType('resource').filter(r=>r.name.includes('/files/')).length,
+    }));
+    for(const [expression,events] of [['window',['resize']],['document',['visibilitychange']],["document.querySelector('.dc-back')",['load','error']]]){
+      const {result}=await cdp.send('Runtime.evaluate',{expression});
+      const {listeners}=await cdp.send('DOMDebugger.getEventListeners',{objectId:result.objectId});
+      await cdp.send('Runtime.releaseObject',{objectId:result.objectId});
+      for(const name of events)state[name]=listeners.filter(item=>item.type===name).length;
+    }
+    return state;
+  };
+  const warm=await resources();
   const times=[];
   for(let i=0;i<10;i++){
     const t=Date.now();await navigate('胶片俱乐部');await navigate('城市漫游');times.push(Date.now()-t);
   }
-  await page.waitForTimeout(400);
+  const settled=await resources();
+  console.log('resources',width,JSON.stringify(warm),JSON.stringify(settled));
+  assert.deepEqual(settled,warm);
   console.log({width,max,samples:samples.length,duration,first,last:await heap(),times});
 }
 (async()=>{
   const browser=await chromium.launch();
   try {
     console.log('Chromium',browser.version(),stage);
-    for(const width of [375,768,1440]){
+    for(const width of [375,640,641,768,900,901,1440]){
       const page=await browser.newPage({viewport:{width,height:812}});
       page.setDefaultTimeout(12000);
       await page.goto(base+'/#/pages/feed/index?communityId=1');
@@ -97,7 +141,10 @@ async function transitions(page, width, baseline) {
           else assert.equal(result[i][k],r[k]);
         }));
       }
-      if(stage==='after') await transitions(page,width,result);
+      if(stage==='after') {
+        await glassBounds(page,width);
+        if([375,768,1440].includes(width))await transitions(page,width,result);
+      }
       await page.close();
     }
   } finally {await browser.close()}

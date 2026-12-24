@@ -11,6 +11,18 @@ const {randomUUID}=require('node:crypto');
   const rev={expectedRevision:state.revision,baseVersionId:state.currentVersionId};
   const doc=classicDecoration();const p=doc.pages[0];
   p.blocks.secure={type:'rich-text',id:'secure',access:'admins',props:{text:'manager-only'}};
+  const extra=[
+    {type:'intro',props:{text:'路线创作'}},
+    {type:'image-text',props:{asset:{builtin:'map'},direction:'right',text:'路线地图'}},
+    {type:'videos',variant:'grid',props:{limit:3,paginate:true}},
+    {type:'channel',props:{label:'实时讨论'}},{type:'drive',props:{label:'路线资料'}},
+    {type:'links',props:{source:'custom',links:[
+      {id:'public',title:'全部讨论',target:{type:'discussion'}},
+      {id:'restricted',title:'管理页',access:'admins',target:{type:'page',pageKey:'private'}},
+    ]}},
+  ];
+  for(const block of extra){p.blocks[block.type]={id:block.type,...block};p.order.push(block.type)}
+  p.colors={primary:'#165d51'};doc.background.fade='sides';doc.theme.navigationTintPercent=70;
   p.order.push('secure');p.mobile={order:[...p.order].reverse(),overrides:{secure:{hidden:true}}};
   doc.pages.push({pageKey:'private',name:'管理页',access:'admins',order:[],blocks:{}});
   doc.navigation.push({id:'internal',title:'管理页',target:{type:'page',pageKey:'private'}});
@@ -36,6 +48,16 @@ const {randomUUID}=require('node:crypto');
   await api(root+'?pageKey=private',user,'GET',undefined,404);
   await api(root+'/pages/home/blocks/secure/data?versionId='+view.versionId,user,'GET',undefined,404);
   await api(root+'/pages/home/blocks/feed/data?versionId=default',user,'GET',undefined,409);
+  assert.equal(view.theme.navigationTintPercent,70);
+  assert.deepEqual(view.page.colors,p.colors);assert.equal(view.background.fade,'sides');
+  for(const block of extra)assert.equal(view.page.blocks[block.type].type,block.type);
+  const videos=await api(root+'/pages/home/blocks/videos/data?versionId='+view.versionId,user);
+  assert.equal(videos.pageSize,3);
+  for(const [name,type] of [['drive','drive'],['channel','channels'],['links','discussion']]){
+    const target=await api(root+'/pages/home/blocks/'+name+'/action',user,'POST',{versionId:view.versionId,...(name==='links'&&{itemId:'public'})});
+    assert.equal(target.type,type);
+  }
+  await api(root+'/pages/home/blocks/links/action',user,'POST',{versionId:view.versionId,itemId:'restricted'},404);
   const started=Date.now();
   const list=await api(root+'/pages/home/blocks/feed/data?versionId='+view.versionId,user);
   console.log('列表耗时',Date.now()-started,'ms');assert.equal(list.total,preview.data.total);

@@ -127,6 +127,8 @@ test("静音视频循环，减少动效或播放受限时显示海报，发布�
   await upload(page,"water.webm","video/webm",bytes);
   await page.goto("/");await openCommunityCards(page);await tool(page,"背景装饰");
   const fields=page.locator(".dc-tools"), back=page.locator(".dc-canvas .dc-back");
+  const edge=()=>page.locator(".dc-preview-shell").evaluate(el=>el.style.getPropertyValue("--dc-edge-0"));
+  const base=await edge();
   await fields.getByText("视频海报",{exact:true}).click();
   await select(panel(fields,"视频海报"),"素材来源").selectOption("film");
   await fields.getByText("背景图片或视频",{exact:true}).click();
@@ -138,6 +140,13 @@ test("静音视频循环，减少动效或播放受限时显示海报，发布�
   await expect(video).toHaveJSProperty("loop",true);
   await expect(video).toHaveJSProperty("paused",false);
   await expect.poll(()=>video.evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(0);
+  await expect.poll(edge).not.toBe(base);
+  const poster=await edge();
+  await select(panel(fields,"视频海报"),"素材来源").selectOption("");
+  await expect.poll(edge).toBe(base);
+  await expect(video).toHaveJSProperty("paused",false);
+  await select(panel(fields,"视频海报"),"素材来源").selectOption("film");
+  await expect.poll(edge).toBe(poster);
   await page.emulateMedia({reducedMotion:"reduce"});
   await expect(video).toHaveCount(0);await expect(back.locator("img")).toHaveAttribute("src",/^data:image/);
   await page.evaluate(()=>{HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException("blocked","NotAllowedError"));});
@@ -151,4 +160,78 @@ test("静音视频循环，减少动效或播放受限时显示海报，发布�
   await clickEditor(page,"退出装修");await page.getByRole("button",{name:"返回社区",exact:true}).click();
   await expect(page.locator(".dc-back img")).toHaveJSProperty("naturalWidth",960);
   await expect(page.locator(".dc-back video")).toHaveCount(0);
+});
+
+test("首屏图片五点取色复用已解码素材，透明处、手机替换、遮罩及取样失败回退",async({page})=>{
+  await drive(page);
+  for(const name of ["edges.png","transparent.png"]) {
+    const bytes=await page.evaluate(async name=>{
+      const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=756;
+      const ctx=canvas.getContext("2d")!;
+      if(name==="edges.png"){
+        ctx.fillStyle="#165d51";ctx.fillRect(0,0,600,756);
+        ctx.fillStyle="#ff9940";ctx.fillRect(600,0,600,756);
+      }
+      const blob=await new Promise<Blob>(resolve=>canvas.toBlob(result=>resolve(result!)));
+      return Array.from(new Uint8Array(await blob.arrayBuffer()));
+    },name);
+    await upload(page,name,"image/png",bytes);
+  }
+  await page.goto("/");await openCommunityCards(page);await tool(page,"背景装饰");
+  const fields=page.locator(".dc-tools"), shell=page.locator(".dc-preview-shell");
+  const edges=()=>shell.evaluate(el=>[0,1,2,3,4].map(i=>el.style.getPropertyValue("--dc-edge-"+i)));
+  const plain=await edges();
+  await page.emulateMedia({colorScheme:"dark"});
+  await expect.poll(edges).not.toEqual(plain);
+  await page.emulateMedia({colorScheme:"light"});
+  await expect.poll(edges).toEqual(plain);
+  await fields.getByText("背景图片或视频",{exact:true}).click();
+  const area=panel(fields,"背景图片或视频");
+  await select(area,"素材来源").selectOption("drive");
+  await select(area,"素材").selectOption({label:"edges.png"});
+  await expect.poll(async()=>(await edges())[0]).toBe("#99b8b4");
+  const split=await edges();
+  expect(split[4]).toBe(split[0]); expect(split[2]).toBe("#fbd1ad");
+  await select(area,"手机显示").selectOption("drive");
+  await select(area,"手机素材").selectOption({label:"transparent.png"});
+  const fileId=await select(area,"素材").inputValue();
+  await page.evaluate(fileId=>window.perfectlyMock!.enqueue({method:"GET",path:"/files/"+fileId+"/access",failure:{status:403,message:"授权已撤销"}}),fileId);
+  await clickEditor(page,"手机预览");
+  await expect.poll(edges).toEqual(plain);
+  await clickEditor(page,"桌面预览");
+  await expect(shell.locator(".dc-back img")).toHaveCount(0);
+  await expect.poll(edges).toEqual(plain);
+  await clickEditor(page,"手机预览");
+  await expect.poll(edges).toEqual(plain);
+  await clickEditor(page,"桌面预览");
+  await expect.poll(edges).toEqual(split);
+  await select(fields,"背景渐隐").selectOption("top");
+  expect((await edges())[0]).not.toBe(split[0]);
+  await select(fields,"背景渐隐").selectOption("none");
+  const range=(name:string)=>fields.getByRole("slider",{name,exact:true});
+  await range("遮罩透明度").fill("100");expect(new Set(await edges()).size).toBe(1);
+  await range("遮罩透明度").fill("0");
+  await range("图像存在感").fill("0");expect(await edges()).toEqual(plain);
+  await range("图像存在感").fill("100");await expect.poll(edges).toEqual(split);
+  await page.evaluate(()=>{
+    let reads=0;
+    const original=CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData=function(...args:Parameters<typeof original>){
+      if(this.canvas.width===64 && this.canvas.height===64)document.body.dataset.reads=String(++reads);
+      return original.apply(this,args);
+    };
+  });
+  await tool(page,"主题");
+  await fields.getByLabel("主色十六进制",{exact:true}).fill("#923344");
+  expect(await edges()).toEqual(split);
+  await fields.getByText("阅读与材质",{exact:true}).click();
+  const before=await page.locator("body").getAttribute("data-reads");
+  for(const n of [0,42,100])await range("导航染色比例").fill(String(n));
+  expect(await page.locator("body").getAttribute("data-reads")).toEqual(before);
+  await range("导航染色比例").fill("42");
+  await page.evaluate(()=>{
+    CanvasRenderingContext2D.prototype.drawImage=function(){throw new DOMException("不可取样","SecurityError")};
+    window.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(edges).toEqual(plain);
 });

@@ -45,8 +45,18 @@ async function run(){
       const tpl=editor.locator('.dc-template').filter({hasText:title});
       await button(tpl,'仅外观').click();
       await button(editor,'撤销').click();
+      await button(tpl,'仅内容编排').click();
+      const order=()=>editor.locator('.dc-editable [data-block]').evaluateAll(nodes=>nodes.map(n=>n.dataset.block));
+      const once=await order();assert.ok(once.length>0);
+      await button(tpl,'仅内容编排').click();assert.deepEqual(await order(),once);
+      await button(editor,'撤销').click();
       await button(tpl,'整套应用').click();
       await button(editor,'撤销').click();await button(editor,'重做').click();
+      const applied=await order();
+      await button(tpl,'整套应用').click();assert.deepEqual(await order(),applied);
+      await button(editor,'恢复默认').click();await editor.locator('.dc-surface.dc-classic').waitFor();
+      await button(editor,'撤销').click();await editor.locator('.dc-surface.dc-'+key).waitFor();
+      assert.deepEqual(await order(),applied);
       await editor.getByLabel('预览视角').selectOption('guest');await editor.locator('.dc-guest').waitFor();
       await editor.getByLabel('预览视角').selectOption('member');await editor.locator('.dc-surface.dc-'+key).waitFor();
       for(const device of ['手机','平板','桌面']){

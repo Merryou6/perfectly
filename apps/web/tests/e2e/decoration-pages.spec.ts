@@ -5,6 +5,7 @@ import { clickEditor, loginEditor, openCommunityCards, tool } from "./admin-navi
 
 const types = {
   "rich-text":"富文本", image:"图片", button:"按钮", divider:"分隔线", carousel:"轮播图",
+  "image-text":"图文", intro:"社区简介", videos:"视频展示", links:"链接导航", channel:"频道入口", drive:"云盘入口",
   cover:"社区封面", announcements:"公告", stats:"社区统计", members:"成员列表",
   "post-list":"帖子列表", post:"指定帖子", gallery:"媒体展厅", sections:"分区导航",
   shortcuts:"快捷入口", leaderboard:"排行榜", fields:"自定义字段展示",
@@ -58,6 +59,11 @@ async function configure(props:Locator,type:string) {
       await input("正文").fill("河畔导览");
       await click("插入图片");await click("添加段落");
       await input("段落").fill("从南门出发");await input("粗体").check();break;
+    case "image-text":await input("正文").fill("沿河向南");await input("图片位置").selectOption("right");break;
+    case "intro":await input("简介（留空使用社区简介）").fill("城市散步指南");break;
+    case "videos":await input("每页数量").fill("3");break;
+    case "links":await input("展示方式").selectOption("horizontal");break;
+    case "channel":case "drive":await input("入口名称").fill(type==="channel"?"进入会客厅":"打开资料库");break;
     case "image":
       await props.getByText("图片或视频",{exact:true}).click();
       await input("素材来源").selectOption("sakura");await input("替代文字").fill("河边樱花");break;
@@ -79,7 +85,7 @@ async function configure(props:Locator,type:string) {
 }
 
 test.use({viewport:{width:1440,height:900}});
-test("16种组件逐项配置、移动、复制、隐藏、删除，保存后核对双端顺序和成员数据", async({page})=>{
+test("22种组件逐项配置、移动、复制、隐藏、删除，保存后核对双端顺序和成员数据", async({page})=>{
   test.setTimeout(120_000);
   await loginEditor(page);await publishImage(page);
   await createPage(page,"walk","沿河散步");
@@ -105,7 +111,7 @@ test("16种组件逐项配置、移动、复制、隐藏、删除，保存后核
   }
   await expect(page.locator(".dc-notice")).toHaveCount(0);
   const initial=await order(canvas(page));
-  expect(initial).toHaveLength(16);
+  expect(initial).toHaveLength(22);
   for(const [,name] of entries){
     await test.step("移动、复制并删除"+name,async()=>{
       const item=edit(page,name);
@@ -138,14 +144,14 @@ test("16种组件逐项配置、移动、复制、隐藏、删除，保存后核
   const walk=draft.pages.find(p=>p.pageKey==="walk")!;
   expect(walk.order).toEqual(desktop);
   expect(walk.mobile?.order).toEqual(phone);
-  expect(Object.keys(walk.mobile?.overrides??{})).toHaveLength(16);
+  expect(Object.keys(walk.mobile?.overrides??{})).toHaveLength(22);
   expect(Object.values(walk.blocks).map(b=>b.type).sort()).toEqual(Object.keys(types).sort());
   await page.reload();
   await expect(current(page)).toHaveValue("walk");
   expect(await order(canvas(page))).toEqual(desktop);
   await clickEditor(page,"手机预览");
   expect(await order(canvas(page))).toEqual(phone);
-  await expect(canvas(page).locator("[data-disabled=true]")).toHaveCount(16);
+  await expect(canvas(page).locator("[data-disabled=true]")).toHaveCount(22);
   await page.getByLabel("预览视角").selectOption("member");
   await expect(canvas(page).locator(".dc-page")).toBeVisible();
   await expect(canvas(page).locator("[data-block]")).toHaveCount(0);
@@ -177,7 +183,7 @@ test("16种组件逐项配置、移动、复制、隐藏、删除，保存后核
   await expect(fields).toContainText("管理员备注");
   await publish(page);
   const home=page.locator(".dc-page");
-  await expect(home.locator("[data-block]")).toHaveCount(16);
+  await expect(home.locator("[data-block]")).toHaveCount(22);
   for(const width of [1440,768,640,375,641]){
     await page.setViewportSize({width,height:900});
     await expect.poll(()=>order(home)).toEqual(width<=640 ? phone : desktop);
@@ -186,6 +192,11 @@ test("16种组件逐项配置、移动、复制、隐藏、删除，保存后核
   await expect(block("rich-text")).toHaveText("河畔富文本河畔导览从南门出发");
   await expect(block("rich-text").locator("img")).toHaveCount(1);
   await expect(block("rich-text").locator("span")).toHaveCSS("font-weight","700");
+  await expect(block("image-text")).toContainText("沿河向南");
+  await expect(block("intro")).toContainText("城市散步指南");
+  await expect(block("links").locator("nav")).toHaveClass(/dc-links-horizontal/);
+  await expect(block("channel")).toContainText("进入会客厅");
+  await expect(block("drive")).toContainText("打开资料库");
   await expect(block("image").getByAltText("河边樱花")).toBeVisible();
   await expect(block("button").getByText("回到本页")).toBeVisible();
   await expect(block("divider").locator("hr")).toHaveCSS("border-top-width","3px");
