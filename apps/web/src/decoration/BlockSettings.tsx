@@ -1,6 +1,6 @@
 import type { DecorationBlock as Block, DecorationPage as Page, DecorationMobileOverride, AssetRef, DecorationProps } from "@perfectly/contracts";
 import { Asset, Resource, Section, Target, Links, check, field, range, select, type EditProps } from "./Controls";
-import { names, variants } from "./model";
+import { createBlock, names, variants } from "./model";
 
 function toggle<T>(values:T[], v:T) { return values.includes(v) ? values.filter(x=>x!==v) : [...values,v]; }
 export function BlockSettings({id,doc,update,page,block:b,mobile}:{page:Page;block:Block;mobile:boolean}&EditProps) {
@@ -22,6 +22,7 @@ export function BlockSettings({id,doc,update,page,block:b,mobile}:{page:Page;blo
   const variant = variants[b.type];
   const common=<>
     {field("标题",b.title,v=>patch({title:v},"title"))}
+    {check("显示边框",b.showBorder!==false,showBorder=>patch({showBorder}))}
     {check("显示标题",b.showTitle,v=>patch({showTitle:v}))}
     {check("启用组件",b.enabled!==false,v=>patch({enabled:v}))}
     {select("谁可以看到",b.access??"members",{members:"社区成员",admins:"仅管理员"},v=>patch({access:v}))}
@@ -31,6 +32,16 @@ export function BlockSettings({id,doc,update,page,block:b,mobile}:{page:Page;blo
   </>;
   const specific=()=>{
     switch(b.type) {
+      case "intro":return field("简介（留空使用社区简介）",b.props?.text,text=>props({text},"intro"),true);
+      case "channel":case "drive":return <>
+        {field("入口名称",b.props?.label,label=>props({label},"label"))}
+        {b.type==="channel" && <Resource id={id} label="指定频道（留空打开频道列表）" kind="channels" value={b.props?.channelId} pick={x=>props({channelId:x?Number(x.id):undefined})}/>}
+      </>;
+      case "image-text":return <>
+        {field("正文",b.props?.text,text=>props({text},"text"),true)}
+        {select("图片位置",b.props?.direction??"left",{left:"左侧",right:"右侧",top:"上方"},direction=>props({direction}))}
+        <Asset id={id} label="配图" imageOnly value={b.props?.asset} change={asset=>props({asset})}/>
+      </>;
       case "cover":case "image":return <>
         {b.type==="cover" && <>{range("height","封面高度",b.props?.height??180,height=>props({height},"height"))}
           {check("显示简介",b.props?.description!==false,description=>props({description}))}{check("融入社区导航",b.props?.navigation,navigation=>props({navigation}))}</>}
@@ -54,16 +65,16 @@ export function BlockSettings({id,doc,update,page,block:b,mobile}:{page:Page;blo
         return (["members","posts","sections"] as const).map((key,i)=><div key={key}>{check(["成员数","帖子数","分区数"][i],current.includes(key),()=>props({fields:toggle(current,key)}))}</div>);
       }
       case "announcements":case "members":return range("limit","显示数量",b.props?.limit??3,limit=>props({limit},"limit"));
-      case "post-list":case "gallery":return <>
+      case "post-list":case "gallery":case "videos":return <>
         <Resource id={id} label="绑定分区" kind="sections" value={b.props?.sectionId} pick={x=>props({sectionId:x?Number(x.id):undefined})}/>
         {field("关键词",b.props?.query,query=>props({query},"query"))}
         {select("排序",b.props?.sort??"newest",{newest:"最新发布",oldest:"最早发布",comments:"评论最多"},sort=>props({sort}))}
-        {select("媒体筛选",b.props?.media??"all",{all:"全部",image:"仅有图",video:"仅视频",mixed:"图片或视频"},media=>props({media}))}
+        {b.type!=="videos" && select("媒体筛选",b.props?.media??"all",{all:"全部",image:"仅有图",video:"仅视频",mixed:"图片或视频"},media=>props({media}))}
         {range("limit","每页数量",b.props?.limit??20,limit=>props({limit},"limit"))}{check("允许分页",b.props?.paginate!==false,paginate=>props({paginate}))}
         <Resource id={id} label="标签" kind="tags" multiple value={b.props?.tagIds} pick={x=>props({tagIds:toggle(b.props?.tagIds??[],Number(x?.id))})}/></>;
       case "post":return <Resource id={id} label="指定帖子" kind="posts" value={b.props?.postId} pick={x=>props({postId:x?Number(x.id):undefined})}/>;
-      case "sections":return select("关联列表",b.props?.targetBlockId??"",{"":"打开分区讨论",...Object.fromEntries(Object.values(page.blocks).filter(x=>x.type==="post-list"||x.type==="gallery").map(x=>[x.id,x.title||names[x.type]]))},v=>props({targetBlockId:v||undefined}));
-      case "shortcuts":return <>{select("入口来源",b.props?.source??"navigation",{navigation:"社区导航",custom:"自定义链接"},source=>props({source}))}
+      case "sections":return select("关联列表",b.props?.targetBlockId??"",{"":"打开分区讨论",...Object.fromEntries(Object.values(page.blocks).filter(x=>x.type==="post-list"||x.type==="gallery"||x.type==="videos").map(x=>[x.id,x.title||names[x.type]]))},v=>props({targetBlockId:v||undefined}));
+      case "links":case "shortcuts":return <>{select("入口来源",b.props?.source??"navigation",{navigation:"社区导航",custom:"自定义链接"},source=>props({source}))}
         {b.props?.source==="custom" && <Links id={id} doc={doc} items={b.props.links??[]} change={links=>props({links})}/>}</>;
       case "leaderboard":return <><Resource id={id} label="选择榜单" kind="leaderboards" value={b.props?.leaderboardId} pick={x=>props({leaderboardId:x?Number(x.id):undefined})}/>
         {range("limit","展示人数",b.props?.limit??10,limit=>props({limit},"limit"))}
@@ -77,10 +88,19 @@ export function BlockSettings({id,doc,update,page,block:b,mobile}:{page:Page;blo
     {mobile && <Section title="手机设置" open>
       {check("手机隐藏",override?.hidden,hidden=>phone({hidden}))}
       {variant && select("手机展示",override?.variant??"default",{default:"继承",...variant},v=>phone({variant:v==="default"?undefined:v}))}
-      {(b.type==="cover"||b.type==="image") && <Asset id={id} label="替换手机素材" value={override?.asset} change={asset=>phone({asset})}/>}
+      {(b.type==="cover"||b.type==="image"||b.type==="image-text") && <Asset id={id} label="替换手机素材" value={override?.asset} change={asset=>phone({asset})}/>}
       {b.type==="carousel" && addSlides(override?.slides??b.props?.slides??[],slides=>phone({slides}))}
       <button onClick={()=>phone()}>恢复手机继承</button>
     </Section>}
     {specific()}{common}
+    <button onClick={()=>{
+      const next=createBlock(b.type,b.id);
+      if(b.origin)next.origin=b.origin;
+      if(b.access)next.access=b.access;
+      if(b.enabled===false)next.enabled=false;
+      const d=structuredClone(doc);
+      d.pages.find(p=>p.pageKey===page.pageKey)!.blocks[b.id]=next;
+      update(d);
+    }}>恢复组件默认设置</button>
   </div>;
 }

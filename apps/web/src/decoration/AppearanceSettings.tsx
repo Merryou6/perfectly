@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { DecorationBackground, DecorationPostRules, DecorationTheme, DecorationToken } from "@perfectly/contracts";
 import { Asset, Section, Color, check, range, select, Resource, type EditProps } from "./Controls";
-import { details, lists, template } from "./model";
+import { details, lists, template, names } from "./model";
 import { useAsset } from "./Surface";
 import { themeColors, tokenNames } from "./theme";
 import { sampleImage, samplePalettes } from "./palette";
@@ -14,6 +14,7 @@ const shapes = {round:"圆角",square:"方形",pill:"胶囊"};
 const densities = {compact:"紧凑",normal:"标准",relaxed:"宽松"};
 function keys<T extends object>(obj:T){return Object.keys(obj) as Array<keyof T>;}
 export function ThemeSettings({id,doc,update}:EditProps) {
+  const gesture=useRef(0);
   const t=doc.theme;
   const change=(values:Partial<DecorationTheme>,group?:string)=>update({...doc,theme:{...t,...values}},group);
   const [mode,setMode]=useState<"light"|"dark">(t.mode==="DARK"?"dark":"light");
@@ -40,7 +41,20 @@ export function ThemeSettings({id,doc,update}:EditProps) {
   };
   return <div className="dc-fields">
     <Section title="图片取色"><Asset id={id} imageOnly label="取样图片" value={sample} change={value=>{request.current++;choose(value);set([]);setNotice("");}}/><button onClick={propose} disabled={!!sample&&!url}>提取配色</button>{notice}
-      {proposals.map((p,i)=><button key={i} className="dc-swatch" style={{background:p.background,color:p.text}} onClick={()=>change(p)}><b style={{background:p.panel}}>社区讨论</b><span style={{color:p.primary}}>查看帖子</span><span style={{background:p.secondary}}/></button>)}
+      {proposals.map((p,i)=>{
+        const colors=themeColors({...t,...p},mode==="dark");
+        const home=doc.pages.find(item=>item.pageKey===doc.homePageKey)!;
+        return <button key={i} className="dc-swatch" style={{background:colors.background,color:colors.tokens.text}} onClick={()=>change(p)}>
+          <b style={{color:colors.accent}}>{home.name} · 配色{i+1}</b>
+          {home.order.filter(id=>home.blocks[id].enabled!==false).slice(0,3).map(id=>{
+            const block=home.blocks[id];
+            return <span key={id} style={{background:colors.tokens.surface,borderColor:colors.tokens.divider}}>
+              <strong style={{color:colors.tokens.heading}}>{block.title||names[block.type]}</strong>
+              <i style={{background:colors.tokens.muted}}/><i style={{background:colors.accent}}/>
+            </span>;
+          })}
+        </button>;
+      })}
     </Section>
     {select("明暗策略",t.mode,{SYSTEM:"跟随系统",LIGHT:"浅色",DARK:"深色"},mode=>change({mode}))}
     {keys(baseColors).map(k=><Color key={k} label={baseColors[k]} value={t[k]} change={v=>change({[k]:v},k)}/>)}
@@ -48,7 +62,15 @@ export function ThemeSettings({id,doc,update}:EditProps) {
       {select("字体",t.font,{system:"系统字体",sans:"无衬线",serif:"宋体"},font=>change({font}))}
       {select("内容密度",t.density,densities,density=>change({density}))}
       {select("按钮",t.button,shapes,button=>change({button}))}{select("标签",t.tag,shapes,tag=>change({tag}))}
-      {keys(themeRanges).map(k=>range(k,themeRanges[k],t[k],v=>change({[k]:v},k)))}
+      {keys(themeRanges).map(k=><div key={k}>
+        {range(k,themeRanges[k],t[k],v=>change({[k]:v},k))}
+        {k==="tint" && <div className="dc-navigation-tint">
+          {range("navigationTintPercent","导航染色比例",t.navigationTintPercent??42,
+            navigationTintPercent=>change({navigationTintPercent},"navigationTint-"+gesture.current),true,()=>gesture.current++)}
+          <button type="button" onClick={()=>change({navigationTintPercent:42})} disabled={(t.navigationTintPercent??42)===42}>恢复默认</button>
+          <small>调整顶部栏和社区导航从背景中吸收的颜色。比例越高，背景颜色越明显。不会改变正文和玻璃透明度。</small>
+        </div>}
+      </div>)}
     </Section>
     <Section title="高级配色">
       {select<"light"|"dark">("覆盖模式",mode,{light:"浅色",dark:"深色"},setMode)}
@@ -68,6 +90,7 @@ export function BackgroundSettings({id,doc,update}:EditProps) {
       {bg.colors.map((value,i)=><Color key={i} label={"颜色"+(i+1)} value={value} change={v=>change({colors:bg.colors.map((c,j)=>i===j?v:c)},"color"+i)} reset={bg.colors.length>2?()=>change({colors:bg.colors.filter((_,j)=>i!==j)}):undefined}/>)}
       <button disabled={bg.colors.length>=8} onClick={()=>change({colors:[...bg.colors,doc.theme.primary]})}>添加渐变色</button></>}
     <Asset id={id} label="背景图片或视频" value={bg.media} change={media=>change({media})}/><Asset id={id} imageOnly label="视频海报" value={bg.poster} change={poster=>change({poster})}/>
+    {select("背景渐隐",bg.fade??"none",{none:"无",top:"顶部",bottom:"底部",sides:"两侧",radial:"径向"},fade=>change({fade}))}
     {select("滚动方式",bg.scroll,{fixed:"固定",scroll:"随页滚动",parallax:"视差"},scroll=>change({scroll}))}
     <Section title="装饰图层">{keys(slots).map(k=><Asset key={k} id={id} label={slots[k]} value={bg.layers[k]} change={asset=>change({layers:{...bg.layers,[k]:asset}})}/>)}</Section>
     {select("背景动效",bg.effect,{none:"无",snow:"飘雪",sakura:"樱花",particles:"粒子",gradient:"动态渐变"},effect=>change({effect}))}

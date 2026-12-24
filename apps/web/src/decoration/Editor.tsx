@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useMemo, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, GripVertical, Monitor, Redo2, Smartphone, Tablet, Trash2, Undo2, X } from "lucide-react";
+import { Type, Image, PanelsTopLeft, MousePointerClick, Minus, GalleryHorizontal, PanelTop, AlignLeft,
+  Megaphone, ChartColumn, Users, List, FileText, Images, Video, ListFilter, LayoutGrid, Link, Trophy,
+  MessagesSquare, HardDrive, ListChecks, type LucideIcon, ArrowDown, ArrowLeft, ArrowUp, Copy, GripVertical, Monitor, Redo2, Smartphone, Tablet, Trash2, Undo2, X } from "lucide-react";
 import type { CommunityAdminDetail, DecorationBlock, DecorationBlockType, DecorationCandidate, DecorationDocument, DecorationDraftState, DecorationIssue, DecorationPage as Page, DecorationRelease, DecorationVersion, DecorationView, GenerateDecoration, DecorationTarget } from "@perfectly/contracts";
 import { classicDecoration, decorationChanges, decorationIssues } from "@perfectly/contracts/decoration-policy";
 import { decorationApi } from "@/services/decoration";
 import { ApiError } from "@/services/transport";
 import { DecorationPage } from "./Page";
 import { PostPreview } from "./PostPreview";
+import { useNavigationGlass, pageTheme } from "./useNavigationGlass";
 import { Surface, useMediaQuery } from "./Surface";
 import { PagesSettings, Templates } from "./PagesSettings";
 import { BackgroundSettings, PostSettings, ThemeSettings } from "./AppearanceSettings";
@@ -16,6 +19,13 @@ import { createBlock, insertBlock, moveBlock, names, removeBlock, uid } from "./
 import { themeColors, tokenNames } from "./theme";
 import "./editor.css";
 
+const catalog:Record<string,[DecorationBlockType,LucideIcon][]>={
+  基础:[["rich-text",Type],["image",Image],["image-text",PanelsTopLeft],["button",MousePointerClick],["divider",Minus],["carousel",GalleryHorizontal]],
+  社区:[["cover",PanelTop],["intro",AlignLeft],["announcements",Megaphone],["stats",ChartColumn],["members",Users]],
+  内容:[["post-list",List],["post",FileText],["gallery",Images],["videos",Video]],
+  导航:[["sections",ListFilter],["shortcuts",LayoutGrid],["links",Link]],
+  扩展:[["leaderboard",Trophy],["channel",MessagesSquare],["drive",HardDrive],["fields",ListChecks]],
+};
 const tabs=["模板","主题","背景装饰","页面与导航","组件库","帖子样式","AI装修","历史版本"] as const;
 const sizes = [[1440,"桌面",Monitor],[768,"平板",Tablet],[375,"手机",Smartphone]] as const;
 const clone = (doc:DecorationDocument) => structuredClone(doc);
@@ -65,6 +75,7 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
     document: DecorationDocument; pageKey: string; perspective: typeof preview; view: DecorationView|null;
   }>();
   const [history,setHistory]=useState<DecorationVersion[]>([]);const [more,setMore]=useState<number|null>(1);
+  const [comparison,compare]=useState<DecorationRelease>();
   const [old,inspect]=useState<DecorationRelease>();const [source,setSource]=useState(saved.sourceVersionId);
   const [candidate,propose]=useState<DecorationCandidate>(); const generation=useRef<string>();
   const [scope,setScope]=useState<GenerateDecoration["scope"]>("theme");const [prompt,setPrompt]=useState("");
@@ -78,19 +89,26 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   const sequence=useRef(0); const drag=useRef("");const [drop,setDrop]=useState("");
   const dialog=useRef<HTMLDialogElement>(null);const viewport=useRef<HTMLDivElement>(null);
   const [available,setAvailable]=useState(0);
+  const [viewportHeight,setViewportHeight]=useState(0);
   const shown = old?.document??candidate?.document??doc;
   const page = shown.pages.find(p=>p.pageKey===key)??shown.pages.find(p=>p.pageKey===shown.homePageKey)??shown.pages[0];
   const block=page.blocks[blockId];
   const readOnly=!!old||!!candidate||preview!=="edit";
   const dirty=JSON.stringify(doc)!==JSON.stringify(initial(saved));
   const problems = [...decorationIssues(doc),...remoteIssues];
-  const lowContrast = [false,true].flatMap(dark=>themeColors(doc.theme,dark).problems).map(p=>tokenNames[p.token]);
+  const lowContrast = [false,true].flatMap(dark=>[
+    ...themeColors(doc.theme,dark).problems.map(p=>tokenNames[p.token]),
+    ...doc.pages.flatMap(page=>page.colors ? themeColors({...doc.theme,...page.colors},dark).problems.map(p=>page.name+" · "+tokenNames[p.token]) : []),
+  ]);
   const changes=decorationChanges(saved.current?.document??classicDecoration(),shown);
   const editKey=useRef(""); editKey.current=key+":"+blockId+":"+sequence.current+":"+saved.revision;
   useEffect(()=>{onDirty(dirty);},[dirty]);
   useEffect(()=>{
     const dlg=dialog.current!; dlg.showModal();
-    const resize=new ResizeObserver(()=>setAvailable(viewport.current?.clientWidth??0));resize.observe(viewport.current!);
+    const resize=new ResizeObserver(()=>{
+      setAvailable(viewport.current?.clientWidth??0);
+      setViewportHeight(viewport.current?.clientHeight??0);
+    });resize.observe(viewport.current!);
     return ()=>{resize.disconnect();dlg.close();onDirty(false);};
   },[]);
   useEffect(()=>{
@@ -120,7 +138,7 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   }
   function update(next:DecorationDocument,group="") {
     const now=Date.now();const groupKey=group+blockId+key;
-    if(!group||timer.current.key!==groupKey||now-timer.current.time>650)undo.current=[...undo.current.slice(-59),doc];
+    if(!group||timer.current.key!==groupKey||(!group.startsWith("navigationTint-") && now-timer.current.time>650))undo.current=[...undo.current.slice(-59),doc];
     redo.current=[];timer.current={key:groupKey,time:now};replace(next);
   }
   function mutate(fn:(p:Page)=>void){const d=clone(doc);fn(d.pages.find(p=>p.pageKey===page.pageKey)!);update(d);}
@@ -129,6 +147,26 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
     const target=from.pop();if(target){to.push(doc);replace(target);timer.current.key="";}
   }
   function choose(k:string){setKey(k);selectBlock("");viewport.current?.scrollTo(0,0);}
+  function locateIssue(issue:DecorationIssue) {
+    if(issue.pageKey)choose(issue.pageKey);
+    if(issue.blockId)select(issue.blockId);
+    else {
+      const field=issue.path.split(".")[1];
+      open(field==="theme"?"主题":field==="background"?"背景装饰":field==="postDefaults"||field==="sectionOverrides"?"帖子样式":"页面与导航");
+      if(narrow)setDrawer("tools");
+    }
+    requestAnimationFrame(()=>{
+      const area=dialog.current?.querySelector(issue.blockId?".dc-props":".dc-tools .dc-panel");
+      if(!area)return;
+      const section=issue.path.includes(".colors")?"页面配色":issue.path.includes(".navigation")?"社区导航":
+        issue.path.includes(".media")?"背景图片或视频":issue.path.includes(".poster")?"视频海报":
+        issue.path.includes(".layers")?"装饰图层":issue.path.includes(".theme.")?"高级配色":undefined;
+      const parent=section && Array.from(area.querySelectorAll("details")).find(item=>item.querySelector("summary")?.textContent===section);
+      if(parent)parent.open=true;
+      const input=(parent||area).querySelector<HTMLElement>('[aria-invalid="true"], select, textarea, input, summary');
+      input?.focus();input?.scrollIntoView({block:"center"});
+    });
+  }
   function select(id:string){selectBlock(id);if(narrow)setDrawer("props");}
   function reorder(id:string,to:number){mutate(p=>moveBlock(p,id,to,mobile));selectBlock(id);}
   function reset(s:DecorationDraftState){setSaved(s);replace(initial(s));setSource(s.sourceVersionId);mark(false);setIssues(s.issues);undo.current=[];redo.current=[];}
@@ -179,12 +217,12 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   };
   const view:DecorationView={...shown,communityId:id,page,versionId:saved.currentVersionId,versionNo:saved.current?.versionNo??0};
   const controls={doc,id,update};
-  const library=<div className="dc-library">{(Object.keys(names) as DecorationBlockType[]).map(type=><button key={type} onClick={()=>{
+  const library=<div className="dc-library">{Object.entries(catalog).map(([category,entries])=><section key={category}><h3>{category}</h3>{entries.map(([type,Icon])=><button key={type} onClick={()=>{
     const b=createBlock(type);mutate(p=>insertBlock(p,b));select(b.id);
     requestAnimationFrame(()=>document.getElementById("dc-edit-"+b.id)?.scrollIntoView({block:"center"}));
-  }}>{names[type]}</button>)}</div>;
+  }}><Icon size={21} aria-hidden/>{names[type]}</button>)}</section>)}</div>;
   const tools={
-    "模板":<Templates {...controls} choose={choose}/>,"主题":<ThemeSettings {...controls}/>,"背景装饰":<BackgroundSettings {...controls}/>,
+    "模板":<Templates {...controls} choose={choose} pageKey={page.pageKey}/>,"主题":<ThemeSettings {...controls}/>,"背景装饰":<BackgroundSettings {...controls}/>,
     "帖子样式":<PostSettings {...controls}/>,"页面与导航":<PagesSettings {...controls} page={page} choose={choose}/>,"组件库":library,
     "AI装修":<div className="dc-fields">{selectScope(scope,setScope)}{field("装修需求",prompt,setPrompt,true)}
       <button className="primary-button" disabled={!!busy||!prompt.trim()||scope==="block"&&!block} onClick={generate}>{candidate?"再次生成":"生成候选"}</button>
@@ -193,10 +231,19 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
         <button onClick={()=>{propose(undefined);setPreview("edit");}}>放弃候选</button></>}
     </div>,
     "历史版本":<div className="dc-fields dc-history">{!history.length && <p>暂未发布版本</p>}{history.map(v=><button key={v.versionId} aria-pressed={old?.versionId===v.versionId} onClick={()=>task("读取版本",async()=>{
-      const record=await api.version(v.versionId); inspect(record);propose(undefined);setPreview("member");choose(record.document.homePageKey);
+      const record=await api.version(v.versionId); inspect(record);compare(undefined);propose(undefined);setPreview("member");choose(record.document.homePageKey);
     })}><span>第{v.versionNo}版 · {v.changeSummary}</span><small>{new Date(v.createdAt).toLocaleString("zh-CN", { hour12: false })} · 操作者{v.createdById}</small></button>)}
     {!!more && <button onClick={()=>task("加载中",async()=>{const r=await api.versions(more);setHistory([...history,...r.items]);setMore(r.total>r.page*r.pageSize?more+1:null);})}>加载更多</button>}
-    {old && <><p>{old.changes.join("、")}</p><button onClick={()=>request("rollback")}>回滚到此版本</button><button onClick={()=>{update(old.document);setSource(old.versionId);}}>复制为本地草稿</button></>}
+    {old && <><p>{old.changes.join("、")}</p>
+      <label className="dc-field">对比版本<select value={comparison?.versionId??""} disabled={!!busy} onChange={e=>{
+        const id=Number(e.target.value);
+        if(!id)compare(undefined);
+        else void task("读取对比版本",async()=>compare(await api.version(id)));
+      }}><option value="">当前线上版本</option>{history.filter(v=>v.versionId!==old.versionId).map(v=><option key={v.versionId} value={v.versionId}>第{v.versionNo}版</option>)}</select></label>
+      <section aria-label="版本差异"><strong>第{comparison?.versionNo??saved.current?.versionNo??0}版 → 第{old.versionNo}版</strong>
+        <p>{decorationChanges(comparison?.document??saved.current?.document??classicDecoration(),old.document).join("、")||"两版配置相同"}</p>
+        {old.issues.map(issue=><p key={issue.path}>{issueLabel(old.document,issue)}</p>)}
+      </section><button onClick={()=>request("rollback")}>回滚到此版本</button><button onClick={()=>{update(old.document);setSource(old.versionId);}}>复制为本地草稿</button></>}
     </div>,
   }[tab];
   function wrap(b:DecorationBlock,node:ReactNode,i:number){
@@ -210,7 +257,7 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
       <div className="dc-move" onClick={e=>e.stopPropagation()}><GripVertical size={14}/>{b.title||names[b.type]}
         <button aria-label="上移组件" disabled={!i} onClick={()=>reorder(b.id,i-1)}><ArrowUp/></button>
         <button aria-label="下移组件" disabled={i===page.order.length-1} onClick={()=>reorder(b.id,i+1)}><ArrowDown/></button>
-        <button aria-label="复制组件" onClick={()=>{const next={...structuredClone(page.blocks[b.id]),id:uid()};mutate(p=>insertBlock(p,next));selectBlock(next.id);}}><Copy/></button>
+        <button aria-label="复制组件" onClick={()=>{const next={...structuredClone(page.blocks[b.id]),id:uid()};delete next.origin;mutate(p=>insertBlock(p,next));selectBlock(next.id);}}><Copy/></button>
         <button aria-label="删除组件" onClick={()=>{mutate(p=>removeBlock(p,b.id));selectBlock("");}}><Trash2/></button>
       </div>
     </div>;
@@ -218,6 +265,11 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   const scale=Math.min(1,(available||width)/width);
   const matchesPreview = projected?.document === shown && projected.pageKey === page.pageKey && projected.perspective === preview;
   const stage = readOnly ? (matchesPreview ? projected.view : undefined) : view;
+  const glass=useNavigationGlass(stage,{previewWidth:width,mobile});
+  // Navigation tint is applied locally. Data blocks only need a new projection
+  // when their input document changes beyond this display-only percentage.
+  const previewKey=JSON.stringify(shown,(name,value)=>name==="navigationTintPercent"?undefined:value);
+  const dataDocument=useMemo(()=>shown,[previewKey]);
   const returnToList=()=>{
     setPreviewPost(undefined);
     requestAnimationFrame(()=>viewport.current?.scrollTo(0,listPosition.current));
@@ -235,32 +287,42 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
       <button className="primary-button" disabled={!!busy||readOnly||(!dirty&&!saved.draft)} onClick={()=>request("publish")}>发布</button>
     </header>
     {(notice||error||problems.length>0) && <div className="dc-notice" role={error?"alert":"status"}>{error||notice}
-      {problems.slice(0,3).map((p,i)=>p.pageKey && !readOnly
-        ? <button key={i} data-issue-path={p.path} onClick={()=>{choose(p.pageKey!);if(p.blockId)select(p.blockId);}}>{issueLabel(doc,p)}</button>
+      {problems.slice(0,3).map((p,i)=>!readOnly
+        ? <button key={i} data-issue-path={p.path} onClick={()=>locateIssue(p)}>{issueLabel(doc,p)}</button>
         : <span key={i}>{issueLabel(doc,p)}</span>)}
-      {conflict && <button onClick={()=>task("读取最新草稿",async()=>{const latest=await api.draft();setSaved(latest);mark(false);tell("已更新修订号，本地修改保留。可撤销本地修改或重新保存。");})}>保留本地修改并读取最新版本</button>}
+      {conflict && <button onClick={()=>task("读取最新草稿",async()=>{const latest=await api.draft();
+        const diff=decorationChanges(initial(latest),doc);
+        undo.current=[...undo.current.slice(-59),initial(latest)];redo.current=[];
+        setSaved(latest);mark(false);tell("已读取最新版本，本地修改已保留。撤销可切回最新版本。差异为"+(diff.join("、")||"无"));})}>保留本地修改并读取最新版本</button>}
       {(error || notice) && <button aria-label="关闭提示" onClick={()=>{fail("");tell("");}}><X size={16}/></button>}</div>}
     <div className="dc-work">
       <aside className="dc-tools" data-open={drawer==="tools"}><div className="dc-tools-tabs">{tabs.map(t=><button key={t} aria-pressed={t===tab} onClick={()=>{open(t);if(old||candidate)closePreview();}}>{t}</button>)}</div>
-        <div className="dc-panel" key={tab}><h3>{tab}</h3>{tools}</div></aside>
+        <div className="dc-panel" key={tab}><h3>{tab}</h3>
+          {readOnly && tab!=="历史版本" && tab!=="AI装修" ? <p>预览时只能浏览内容。要修改设置，请先退出预览。</p> : tools}
+        </div></aside>
       <main className="dc-workspace"><div className="dc-scope">
         <select aria-label="当前页面" value={page.pageKey} onChange={e=>choose(e.target.value)}>{shown.pages.map(p=><option value={p.pageKey} key={p.pageKey}>{p.name}</option>)}</select>
-        <span>{width}px</span>{mobile && !readOnly && <button onClick={()=>mutate(p=>{if(p.mobile)delete p.mobile.order;})}>继承默认顺序</button>}
+        <span>{width}px</span>{glass.corrected && <small role="status">已为导航文字调整底色</small>}{mobile && !readOnly && <button onClick={()=>mutate(p=>{if(p.mobile)delete p.mobile.order;})}>继承默认顺序</button>}
         {readOnly && <button onClick={closePreview}>返回编辑</button>}
       </div><div ref={viewport} className="dc-viewport">
-        <div className="dc-canvas" style={{width,zoom:Math.max(.1,scale)}}>
-          {stage ? <Surface appearance={stage} mobile={mobile} preview media={stage.page.background}>
+        <div className="dc-canvas" style={{width,zoom:Math.max(.1,scale),"--dc-preview-height":Math.ceil(viewportHeight/Math.max(.1,scale))+"px"} as React.CSSProperties}>
+          <div className="dc-preview-shell" data-horizontal={width<=900} data-detail-open={!!previewPost} ref={glass.ref}>
+          <div className="dc-glass-top" aria-hidden="true"><strong>Perfectly</strong>{!mobile && <span>搜索社区、帖子或标签</span>}
+            {mobile ? <small>{preview==="guest"?"登录":"退出"}</small> : <b>{preview==="guest"?"登录":"发布帖子"}</b>}</div>
+          <div className="dc-preview-side" aria-hidden="true"><span>浏览社区</span><strong>{community.name}</strong></div>
+          {stage ? <Surface appearance={{...stage,theme:pageTheme(stage)}} mobile={mobile} preview media={stage.page.background}>
             {previewPost && readOnly && preview==="member" && <PostPreview communityId={id} postId={previewPost} doc={shown} pageKey={stage.page.pageKey} back={returnToList}/>}
-            <div hidden={!!previewPost}><DecorationPage key={stage.page.pageKey} active mobile={mobile} view={stage} community={community} refresh={0} preview={shown} onTarget={previewTarget} wrap={readOnly?undefined:wrap}/></div>
+            <div hidden={!!previewPost}><DecorationPage key={stage.page.pageKey} active mobile={mobile} view={stage} community={community} refresh={0} preview={dataDocument} onTarget={previewTarget} wrap={readOnly?undefined:wrap}/></div>
           </Surface> : stage===null && preview!=="guest" ? <p className="dc-guest">当前账号无法预览该页面的成员内容</p> : stage===null ? <section className="dc-guest"><h1>{community.name}</h1><p>{community.description}</p><h2>你还没有加入社区</h2><button disabled>加入社区</button></section>:<p>正在读取预览</p>}
+          </div>
         </div></div></main>
       <aside className="dc-props dc-panel" data-open={drawer==="props"}>
         {!readOnly && block ? <BlockSettings key={blockId} {...controls} page={page} block={block} mobile={mobile}/> : <><h3>{old?"历史版本":candidate?"候选修改":"当前页面"}</h3><p>{page.name}</p>
           {!readOnly && page.order.map(item=><button key={item} onClick={()=>select(item)}>{page.blocks[item].title||names[page.blocks[item].type]}</button>)}
           {!readOnly && <button onClick={()=>{open("组件库");setDrawer("tools");}}>添加组件</button>}</>}
         <hr/><h3>变更摘要</h3><p>{changes.join("、")||"与线上版本相同"}</p>
-        {dirty && <button onClick={()=>{if(confirm("放弃本地修改？"))reset(saved);}}>放弃本地修改</button>}
-        {saved.draft && <button disabled={!!busy||dirty} onClick={()=>{if(confirm("清除已保存的草稿？"))void task("清除中",async()=>reset(await api.clear(revision(saved))));}}>清除已保存草稿</button>}
+        {!readOnly && dirty && <button onClick={()=>{if(confirm("放弃本地修改？"))reset(saved);}}>放弃本地修改</button>}
+        {!readOnly && saved.draft && <button disabled={!!busy||dirty} onClick={()=>{if(confirm("清除已保存的草稿？"))void task("清除中",async()=>reset(await api.clear(revision(saved))));}}>清除已保存草稿</button>}
       </aside>
     </div>
     {narrow && <footer><button onClick={()=>setDrawer(drawer==="tools"?null:"tools")}>{drawer==="tools"?"收起工具":"工具与模板"}</button><button onClick={()=>setDrawer(null)}>查看页面</button><button onClick={()=>setDrawer(drawer==="props"?null:"props")}>{drawer==="props"?"收起属性":"组件属性"}</button></footer>}

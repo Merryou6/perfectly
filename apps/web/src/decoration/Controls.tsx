@@ -19,9 +19,9 @@ export function select<T extends string>(label:string,value:string|undefined,ite
     {Object.entries(items as Record<string,string>).map(([k,name])=><option value={k} key={k}>{name}</option>)}
   </select></label>;
 }
-export function range(key:string,label:string,value:number,change:(v:number)=>void) {
+export function range(key:string,label:string,value:number,change:(v:number)=>void, percent=false, begin?:()=>void) {
   const [min,max] = decorationRanges[key];
-  return <label key={key} className="dc-range"><span>{label}</span><output>{value}</output><input aria-label={label} type="range" min={min} max={max} step={["speed","lineHeight"].includes(key)?0.1:key==="weight"?100:1} value={value} onChange={e=>change(Number(e.target.value))}/></label>;
+  return <label key={key} className="dc-range"><span>{label}</span><output>{value}{percent?"%":""}</output><input aria-label={label} aria-valuetext={percent?value+"%":undefined} onPointerDown={begin} onKeyDown={e=>{if(!e.repeat)begin?.();}} type="range" min={min} max={max} step={["speed","lineHeight"].includes(key)?0.1:key==="weight"?100:1} value={value} onChange={e=>change(Number(e.target.value))}/></label>;
 }
 export function Color({label,value,change,reset}:{label:string;value:string;change:(v:string)=>void;reset?:()=>void}) {
   const [text,set] = useState(value);
