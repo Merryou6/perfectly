@@ -66,6 +66,7 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
   const path = data?.path ?? [];
   const root = data?.path[0];
   const current = data?.path.at(-1);
+  const activeFolder = !listing.loading && query.view === "FOLDER" && current?.id === (query.folderId ?? root?.id) ? current : undefined;
   const expanded = useMemo(() => new Set(data?.path.map(folder => folder.id)), [data?.path]);
   const selectable = (entry: DriveEntry) => !picker || entry.type === "FILE" && !picker.excluded.includes(entry.file.id) &&
     (entry.file.available || entry.file.reviewStatus === "PENDING" && entry.owner?.id === userId);
@@ -145,7 +146,9 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
     }, true);
   };
   const addUploads = (files: File[]) => {
-    if (current && data?.canUpload && files.length) { setJobsOpen(true); uploads.add(files, current.id, current.name); }
+    if (activeFolder && data?.canUpload && files.length) {
+      setJobsOpen(true); uploads.add(files, activeFolder.id, activeFolder.name);
+    }
   };
   const dropMove = (folderId: string, event: DragEvent) => {
     const id = event.dataTransfer.getData(dragType);
@@ -180,8 +183,8 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
         <progress aria-label="云盘用量" max={data.quota.maxBytes} value={Math.min(data.quota.maxBytes, data.quota.usedBytes)} /></div>}
     </aside>
     <section className="drive-content" aria-label={picker ? "可引用云盘文件" : "云盘文件"}
-      onDragOver={!picker && data?.canUpload ? event => event.preventDefault() : undefined}
-      onDrop={!picker && data?.canUpload ? event => {
+      onDragOver={!picker && data?.canUpload && activeFolder ? event => event.preventDefault() : undefined}
+      onDrop={!picker && data?.canUpload && activeFolder ? event => {
         event.preventDefault(); if (event.dataTransfer.getData(dragType)) return;
         const incoming = Array.from(event.dataTransfer.items);
         if (incoming.some(item => item.webkitGetAsEntry()?.isDirectory)) setResults("暂不支持上传文件夹");
@@ -192,10 +195,11 @@ export function DriveBrowser({ communityId, picker, initialFile }: { communityId
       <div className="drive-toolbar">
         <button type="button" className="icon-button drive-sidebar-toggle" aria-label="目录导航" onClick={() => setSidebar(!sidebar)}><PanelLeft size={19} /></button>
         <button type="button" className="icon-button drive-sidebar-fold" aria-label={folded ? "展开侧栏" : "折叠侧栏"} onClick={() => setFolded(!folded)}><PanelLeft size={19} /></button>
-        {!picker && data?.canUpload && query.view === "FOLDER" && <><input className="drive-upload-input" type="file" aria-label="上传云盘文件" ref={input} multiple
+        {!picker && data?.canUpload && query.view === "FOLDER" && <><input className="drive-upload-input" type="file" aria-label="上传云盘文件" ref={input} multiple disabled={!activeFolder}
           onChange={event => { addUploads(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ""; }} />
-          <button type="button" className="primary-button" onClick={() => input.current?.click()}><Upload size={16} />上传</button></>}
-        {!picker && data?.canCreateFolder && query.view === "FOLDER" && <button type="button" className="secondary-button" onClick={() => setDialog({ type: "create" })}><FolderPlus size={17} />新建文件夹</button>}
+          <button type="button" className="primary-button" disabled={!activeFolder} onClick={() => input.current?.click()}><Upload size={16} />上传</button></>}
+        {!picker && data?.canCreateFolder && query.view === "FOLDER" && <button type="button" className="secondary-button" disabled={!activeFolder}
+          onClick={() => setDialog({ type: "create" })}><FolderPlus size={17} />新建文件夹</button>}
         <div className="drive-search"><Search size={16} /><input aria-label="搜索云盘文件" placeholder="搜索云盘文件" value={keyword}
           onChange={event => setKeyword(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); search(); } }} />
           <button type="button" className="text-button" onClick={search}>搜索</button></div>
