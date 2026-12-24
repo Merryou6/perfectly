@@ -8,7 +8,7 @@ import { fullDate } from "@/utils/date";
 import { hasNextPage, mergePages } from "@/utils/pagination";
 import "./announcements.css";
 
-const previewLimit = 3;
+
 const shortDate = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric" });
 
 function AnnouncementRows({ items, onOpen, preview = false, showTime }: {
@@ -157,7 +157,7 @@ function AnnouncementDialog({ id, firstPage, initialItem, onClose }: {
   </dialog>;
 }
 
-export function CommunityAnnouncements({ id, refreshKey, recent = false }: { id: number; refreshKey: number; recent?: boolean }) {
+export function CommunityAnnouncements({ id, refreshKey, recent = false, previewLimit = 3, hideWhenEmpty = false }: { previewLimit?: number; hideWhenEmpty?: boolean; id: number; refreshKey: number; recent?: boolean }) {
   const headingId = useId();
   const { data, loading, error, retry } = useAdminRead((signal) => communityAnnouncementsApi.list(id, 1, signal), [id, refreshKey]);
   const [opening, setOpening] = useState<{
@@ -165,6 +165,7 @@ export function CommunityAnnouncements({ id, refreshKey, recent = false }: { id:
     item: CommunityAnnouncement | null;
   }>();
 
+  if (hideWhenEmpty && !loading && !error && !data?.items?.length) return null;
   return <section className="community-announcements" aria-labelledby={headingId}>
     {recent ? <h3 className="community-announcements__heading" id={headingId}>最近发布</h3> :
       <h2 className="community-announcements__heading" id={headingId}>

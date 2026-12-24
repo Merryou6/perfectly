@@ -15,7 +15,7 @@ import { moderationApi } from "@/services/moderation";
 import { backOrHome, useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
 import { CustomizationAdmin, type BoardDraft } from "../customization/CustomizationAdmin";
-import { ThemeSettings } from "../customization/ThemeSettings";
+
 import { CommunitySettingsForm, SectionsPanel, TagsPanel } from "./SettingsPanels";
 import { MemberPanel, RequestsPanel } from "./MembersPanels";
 import { EventHooksPanel } from "./EventHooksPanel";
@@ -25,13 +25,13 @@ import { PublishAnnouncementPanel } from "./PublishAnnouncementPanel";
 import { ModerationPolicyWorkspace } from "./ModerationPolicyWorkspace";
 import "./workspace.css";
 
-const CardEditor = lazy(() => import("../card-editor/CardEditor"));
+const DecorationEditor = lazy(() => import("@/decoration/Editor"));
 
 const groups = [
   ["日常管理", [["moderation", "内容审核", Inbox], ["announcements", "社区公告", Megaphone],
     ["requests", "加入申请", UserRoundPlus], ["members", "成员管理", Users]]],
   ["社区设置", [["settings", "社区资料", Settings2], ["sections", "分区与发帖规则", Layers3],
-    ["theme", "社区主题", Palette], ["cards", "社区卡片", PanelsTopLeft],
+    ["decoration", "社区装修", Palette],
     ["fields", "成员资料卡", Contact], ["boards", "排行榜", Trophy]]],
   ["内容安全", [["policy", "审核策略", ShieldCheck], ["hooks", "事件回调", Zap]]],
   ["数据与记录", [["statistics", "社区统计", ChartNoAxesCombined], ["records", "操作记录", History]]],
@@ -39,10 +39,10 @@ const groups = [
 const pages = groups.flatMap(([, entries]) => [...entries]);
 const subpages = { tags: "sections", words: "policy", blocked: "policy", values: "fields" } as const;
 type Tab = typeof groups[number][1][number][0] | keyof typeof subpages;
-const restricted = new Set<string>(["announcements", "theme", "cards", "fields", "values", "boards"]);
+const restricted = new Set<string>(["announcements", "decoration", "fields", "values", "boards"]);
 function available(tab: string, active: boolean): tab is Tab {
   if (!active && restricted.has(tab)) return false;
-  if (__MOCK_MODE__ ? tab === "theme" : tab === "tags") return false;
+  if (!__MOCK_MODE__ && tab === "tags") return false;
   return pages.some(([key]) => key === tab) || Object.prototype.hasOwnProperty.call(subpages, tab);
 }
 
@@ -88,7 +88,7 @@ function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab,
   const user = useAuthStore(state => state.user);
   const detail = useAdminRead(signal => communityAdminApi.detail(id, signal), [id]);
   const active = (detail.data ?? choice).status === "NORMAL";
-  const initialTab = requestedTab === "card" ? "fields" : requestedTab;
+  const initialTab = requestedTab === "card" ? "fields" : requestedTab === "theme" || requestedTab === "cards" ? "decoration" : requestedTab;
   const [tab, setTab] = useState<Tab>(initialTab && available(initialTab, active) ? initialTab : "moderation");
   const [invalidTab, setInvalidTab] = useState(!!initialTab && !available(initialTab, active));
   const current = tab in subpages ? subpages[tab as keyof typeof subpages] : tab;
@@ -186,8 +186,8 @@ function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab,
       <div className="admin-body" ref={body}>
         <AdminRead result={detail}>{data => tab === "moderation" ? <ReviewWorkspace community={data} memory={review.current}
           onCount={setPending} onSaved={() => setRevision(n => n + 1)} requests={requests.data?.total} navigate={navigate} /> :
-          tab === "cards" ? active && <Suspense fallback={<PageState kind="loading" message="正在准备卡片编辑器" />}>
-            <CardEditor community={data} onDirty={setDirty} />
+          tab === "decoration" ? active && <Suspense fallback={<PageState kind="loading" message="正在准备装修编辑器" />}>
+            <DecorationEditor community={data} onDirty={setDirty} onExit={()=>{setDirty(false);setTab("settings");}} />
           </Suspense> :
           <section key={tab} className={`management-panel admin-page admin-${tab}`} aria-label={label}>
             <h2>{label}</h2>
@@ -201,7 +201,6 @@ function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab,
             {__MOCK_MODE__ && current === "sections" && <AdminTabs tabs={[{ id: "sections", label: "分区" }, { id: "tags", label: "标签" }]} selected={tab} onSelect={navigate} />}
             {tab === "sections" && <SectionsPanel community={data} update={detail.setData} onDirty={setDirty} />}
             {__MOCK_MODE__ && tab === "tags" && <TagsPanel community={data} update={detail.setData} />}
-            {active && !__MOCK_MODE__ && tab === "theme" && <ThemeSettings id={id} community={data} onDirty={setDirty} />}
             {active && (tab === "fields" || tab === "values" || tab === "boards") &&
               <CustomizationAdmin id={id} view={tab} onDirty={setDirty} boardDraft={boardDraft} setBoardDraft={setBoardDraft} onSelect={navigate} username={target}
                 onBack={tab === "values" && target ? () => navigate("members", target) : undefined} />}
