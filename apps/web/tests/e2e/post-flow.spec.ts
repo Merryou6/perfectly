@@ -152,6 +152,44 @@ for (const width of [375, 768, 1440]) {
       await expect(page.locator(".compose-prompt")).toBeVisible();
     });
 
+    test("without Navigation API, draft guards reuse history entries and release after save", async ({ page }) => {
+      await page.addInitScript(() => { Object.defineProperty(window, "navigation", { value: undefined, configurable: true }); });
+      await page.reload();
+      await signIn(page);
+      const home = page.locator(".compose-prompt");
+      const dialog = page.getByRole("dialog");
+      const entry = () => page.evaluate(() => [location.href, history.length, history.state.idx, history.state.key]);
+      const back = () => page.evaluate(() => history.back());
+      const keepDraft = async (label: string, text: string) => {
+        const field = page.getByLabel(label, { exact: true });
+        await field.fill(text);
+        const current = await entry();
+        await back();
+        await dialog.getByRole("button", { name: "继续编辑" }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(field).toHaveValue(text);
+        expect(await entry()).toEqual(current);
+      };
+      await home.click();
+      await keepDraft("正文", "沿着河边散步");
+      await back();
+      await dialog.getByRole("button", { name: "放弃更改" }).click();
+      await expect(home).toBeVisible();
+      await home.click();
+      await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("周五的散步路线");
+      await keepDraft("正文", "从旧车站出发");
+      await page.locator(".publish-topbar__submit").click();
+      await expect(page.locator(".detail-title")).toHaveText("周五的散步路线");
+      const comments = page.getByRole("region", { name: "帖子评论" });
+      await comments.getByRole("button", { name: "写评论" }).click();
+      await keepDraft("发表评论", "傍晚见");
+      await comments.getByRole("button", { name: "发布评论", exact: true }).click();
+      await expect(comments.getByText("傍晚见", { exact: true })).toBeVisible();
+      await back();
+      await expect(home).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+    });
+
     test("publish body scrolls without changing height", async ({ page, browser }) => {
       test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
       await signIn(page);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { confirmAction } from "@/services/navigation";
+import { guardHashHistory } from "./draftHistory";
 
 export function useDraftGuard(dirty: boolean, subject: string) {
   const leaving = useRef(false);
@@ -37,9 +38,11 @@ export function useDraftGuard(dirty: boolean, subject: string) {
     };
     window.addEventListener("beforeunload", unload);
     navigation?.addEventListener("navigate", traverse);
+    const unguard = !navigation ? guardHashHistory(leave, leaving) : undefined;
     return () => {
       window.removeEventListener("beforeunload", unload);
       navigation?.removeEventListener("navigate", traverse);
+      unguard?.();
     };
   }, [dirty, leave]);
 
