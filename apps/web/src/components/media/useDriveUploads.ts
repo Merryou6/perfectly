@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import uploadPolicy from "@perfectly/contracts/upload-policy.json";
 import { driveWorkspace, uploadWorkspaceFile, workspaceUploadState } from "@/services/drive-workspace";
 import { formatFileSize } from "@/utils/file-size";
@@ -15,6 +16,14 @@ export interface DriveUploadTask {
   fileId?: string;
   uploadId: string;
   error?: string;
+}
+
+function newUploadId() {
+  const bytes = randomBytes(16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytesToHex(bytes);
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
 function pause(signal: AbortSignal) {
@@ -82,7 +91,7 @@ export function useDriveUploads(communityId: number, changed: () => void) {
           file = { id: file.id, ...await workspaceUploadState(file.id, signal) };
         }
         if (file.status !== "READY" || file.reviewStatus === "HIDDEN" || file.reviewStatus === "REJECTED") {
-          if (file.status === "FAILED") update(job.key, { fileId: undefined, uploadId: crypto.randomUUID() });
+          if (file.status === "FAILED") update(job.key, { fileId: undefined, uploadId: newUploadId() });
           throw new Error(file.error || "文件处理失败或审核未通过");
         }
         update(job.key, { status: file.reviewStatus === "PENDING" ? "pending" : "published", percent: 100 });
@@ -102,7 +111,7 @@ export function useDriveUploads(communityId: number, changed: () => void) {
     jobs,
     add: (files: File[], folderId: string, folderName: string) => setJobs(current => [...current, ...files.map((file): DriveUploadTask => {
       const error = !file.size ? "请选择非空文件" : file.size > uploadPolicy.maxUploadBytes ? "单文件最多200 MiB" : undefined;
-      return { key: ++nextId.current, uploadId: crypto.randomUUID(), status: error ? "failed" : "queued", error, file, folderId, folderName, percent: 0 };
+      return { key: ++nextId.current, uploadId: newUploadId(), status: error ? "failed" : "queued", error, file, folderId, folderName, percent: 0 };
     })]),
     cancel: (key: number) => { operations.current.get(key)?.abort(); update(key, { status: "cancelled" }); },
     retry: (key: number) => update(key, { status: "queued", percent: 0, error: undefined }),

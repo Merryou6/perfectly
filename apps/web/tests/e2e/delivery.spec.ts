@@ -167,6 +167,8 @@ for (const width of [375, 768, 1440]) {
       await cloud.getByRole("button", { name: "从社区云盘选择" }).click();
       await expect(cloud.locator(".drive-picker__panel")).toBeVisible();
       expect(await measureTools(cloud, cloudButtons)).toEqual([uploadFile, selectFile]);
+      await page.getByRole("dialog", { name: "从社区云盘选择" }).getByRole("button", { name: "关闭", exact: true }).click();
+      await expect(cloud.getByRole("button", { name: "从社区云盘选择" })).toBeFocused();
 
       await toolbar.getByRole("button", { name: "音频", exact: true }).click();
       const audioTools = page.getByRole("group", { name: "音频操作" });
