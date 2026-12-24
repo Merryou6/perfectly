@@ -1,4 +1,5 @@
 import { useEffect, type PropsWithChildren } from "react";
+import "./components/draftHistory";
 import "./app.css";
 import "./components/DropdownSelect.css";
 import "./components/special-posts/PollDeadlinePicker.css";
