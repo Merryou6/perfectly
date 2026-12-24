@@ -19,6 +19,22 @@ test("装修从同一社区云盘选择图片，手机覆盖不改动桌面内�
   await upload.setInputFiles({name:"river.png",mimeType:"image/png",buffer});
   await expect(page.getByRole("region", { name: "云盘文件" }).getByText("river.png", {exact:true})).toBeVisible();
   await page.goto("/");
+  await page.evaluate(() => {
+    const active = new Set<string>();
+    const create = URL.createObjectURL.bind(URL);
+    const release = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = value => {
+      const url = create(value);
+      active.add(url);
+      return url;
+    };
+    URL.revokeObjectURL = url => {
+      active.delete(url);
+      release(url);
+    };
+    Object.defineProperty(window, "testAssetUrls", { value: active });
+  });
+  const activeUrls = () => page.evaluate(() => (window as Window & { testAssetUrls?: Set<string> }).testAssetUrls?.size);
   await openCommunityCards(page);
   const editor = page.locator(".dc-editor");
   await tool(page,"组件库");
@@ -44,5 +60,18 @@ test("装修从同一社区云盘选择图片，手机覆盖不改动桌面内�
   await expect(publicImage).toHaveAttribute("src",/^blob:/);
   await publicImage.scrollIntoViewIfNeeded();
   await expect(publicImage).toHaveJSProperty("naturalWidth",96);
+  await page.setViewportSize({width:641,height:812});
+  await expect(publicImage).toHaveAttribute("src", /^data:image/);
+  await expect.poll(activeUrls).toBe(0);
+  await page.setViewportSize({width:640,height:812});
+  await expect(publicImage).toHaveAttribute("src", /^blob:/);
+  for (let i=0;i<10;i++) {
+    await page.getByRole("button",{name:/^胶片俱乐部/}).click();
+    await expect(page.locator(".community-hero__title")).toHaveText("胶片俱乐部");
+    await expect.poll(activeUrls).toBe(0);
+    await page.getByRole("button",{name:/^城市漫游/}).first().click();
+    await expect(publicImage).toHaveAttribute("src", /^blob:/);
+    await expect.poll(activeUrls).toBe(1);
+  }
   expect(failed).toEqual([]);
 });
