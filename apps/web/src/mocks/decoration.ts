@@ -1,22 +1,21 @@
 import { cityAnnouncements } from './communities';
 import type { DecorationDocument, DecorationDraftState, DecorationRelease, DecorationBlock, DecorationPreviewInput, DecorationResource, SaveDecoration, RollbackDecoration, GenerateDecoration, DecorationPage } from "@perfectly/contracts";
 import { contrastIssues } from "@perfectly/contracts/decoration-colors";
-import { candidateReview, classicDecoration, decorationChanges, decorationIssues } from "@perfectly/contracts/decoration-policy";
+import { candidateReview, classicDecoration, decorationChanges, decorationIssues, decorationUsesAsset } from "@perfectly/contracts/decoration-policy";
 import { body, communityById, canManage, canReadCommunity, isPublicPost, MockError, paginate, requireCommunityContent, sessionAccount, type MockContext, type MockRoute } from "./router";
 import { leaderboardResult } from "./customization";
 import { tagsIn, type MockState } from "./fixtures";
 
 import type { MockFile } from "./files";
+import { mockDecorationFileId } from "./decoration-file-id";
 
-// Keep numeric fixture keys in IndexedDB and use stable UUIDs in decoration documents.
-const assetKey = (id:number) => "00000000-0000-4000-8000-" + String(id).padStart(12,"0");
 function availableAsset(file?:MockFile) {
-  if (!file || !file.communityId || file.purpose!=="DRIVE" || file.private || file.processingError || file.contentError) return;
+  if (!file || !file.communityId || (file.purpose!=="DRIVE" && file.purpose!=="DECORATION") || file.private || file.processingError || file.contentError) return;
   const f=file.summary;
   if (f.availability!=="AVAILABLE" || (f.reviewStatus && f.reviewStatus!=="PUBLISHED")) return;
   if (f.kind!=="IMAGE" && f.kind!=="VIDEO") return;
   if (f.video && Date.now()<file.uploadedAt+(file.processingMs??2400)) return;
-  return {id:assetKey(f.id),name:f.name,kind:f.kind} satisfies DecorationResource;
+  return {id:mockDecorationFileId(f.id),name:f.name,kind:f.kind} satisfies DecorationResource;
 }
 function checkAssets(state:MockState,communityId:number,value:unknown) {
   if (!value || typeof value!=="object") return;
@@ -209,9 +208,20 @@ export const decorationRoutes: MockRoute[] = [
   ["GET",/^\/files\/00000000-0000-4000-8000-(\d{12})\/access$/,async c=>{
     const file=c.state.files?.[Number(c.params[1])];
     if (!file?.communityId || !availableAsset(file)) throw new MockError(404,"装修素材不可用");
-    requireCommunityContent(c,file.communityId);
+    if (file.purpose==="DECORATION" && c.query.get("manage")==="1") {
+      if (!canManage(c.state,file.communityId,sessionAccount(c).account.user)) throw new MockError(403,"需要社区管理权限");
+    } else {
+      requireCommunityContent(c,file.communityId);
+      if (file.purpose==="DECORATION") {
+        const published=(c.state as WithStore).decorations?.[file.communityId]?.state.current?.document;
+        const user=sessionAccount(c).account.user;
+        if (!decorationUsesAsset(published,mockDecorationFileId(file.summary.id),canManage(c.state,file.communityId,user))) {
+          throw new MockError(404,"装修素材不可用");
+        }
+      }
+    }
     const content=await c.media.get(file.summary.id);
-    if (!content) throw new MockError(404,"云盘文件内容不存在");
+    if (!content) throw new MockError(404,"装修素材内容不存在");
     return content;
   }],
   ["GET",/^\/communities\/(\d+)\/decoration(\/(?:appearance|draft|resources|versions(?:\/\d+)?|pages\/[\w-]+\/blocks\/[\w-]+\/data))?$/,mockDecoration],

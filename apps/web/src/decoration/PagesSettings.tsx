@@ -40,7 +40,7 @@ export function PagesSettings({page,choose,id,doc,update}:EditProps&{page:Decora
     <div className="dc-row">{[-1,1].map(n=><button key={n} disabled={!doc.pages[index+n]} onClick={()=>{const pages=doc.pages.slice();pages.splice(index+n,0,...pages.splice(index,1));update({...doc,pages});}}>{n===-1?"上移":"下移"}</button>)}
       <button disabled={home || page.access==="admins"} onClick={()=>update({...doc,homePageKey:page.pageKey})}>设为首页</button><button disabled={home} onClick={remove}>删除页面</button></div>
     <button onClick={()=>update({...doc,navigation:[...doc.navigation,{id:uid(),title:page.name,target:{type:"page",pageKey:page.pageKey}}]})}>添加到社区导航</button>
-    <Asset id={id} label="页面背景" value={page.background} change={background=>patch({background})}/>
+    <Asset key={page.pageKey} id={id} label="页面背景" value={page.background} change={background=>patch({background})}/>
     <Section title="页面配色">
       {(["background","panel","text","primary"] as const).map((key,i)=><Color key={key} label={["页面底色","面板底色","文字基调","主色"][i]}
         value={page.colors?.[key]??doc.theme[key]} change={color=>patch({colors:{...page.colors,[key]:color}})}

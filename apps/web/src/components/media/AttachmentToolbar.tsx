@@ -2,8 +2,8 @@ import { FileAudio, HardDrive, Image, PenTool, Upload, Video, type LucideIcon } 
 import { useId, useState, type ReactNode } from "react";
 import { VoiceRecorder } from "./VoiceRecorder";
 
-const imageAccept = ".png,.jpg,.jpeg,.gif,.webp";
-const videoAccept = ".mp4,.mov,.m4v,.webm";
+export const imageAccept = ".png,.jpg,.jpeg,.gif,.webp";
+export const videoAccept = ".mp4,.mov,.m4v,.webm";
 const audioAccept = ".mp3,.m4a,.mp4,.wav,.ogg,.opus,.webm";
 export const mediaAccept = [imageAccept, videoAccept, audioAccept].join(",");
 

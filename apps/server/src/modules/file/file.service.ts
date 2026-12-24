@@ -13,6 +13,8 @@ import { copyFile, mkdir, open, readFile, rm, stat } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { promisify } from "node:util";
 import uploadPolicy from "@perfectly/contracts/upload-policy.json";
+import { decorationUsesAsset } from "@perfectly/contracts/decoration-policy";
+import type { DecorationUpload } from "@perfectly/contracts";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { pagination } from "../../common/query";
 import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
@@ -128,15 +130,16 @@ export class FileService {
   }
 
   async stage(user: AuthUser, communityId: number, shared: boolean, upload: Upload | undefined,
-    options: { doodle: boolean; reusable: boolean; originalId?: string; reviewType: FileReviewType; folderId?: string; uploadId?: string }) {
-    const { doodle, reusable, originalId, reviewType, folderId, uploadId } = options;
+    options: { doodle: boolean; reusable: boolean; originalId?: string; reviewType: FileReviewType; folderId?: string; uploadId?: string; decorationAsset?: boolean }) {
+    const { doodle, reusable, originalId, reviewType, folderId, uploadId, decorationAsset = false } = options;
     if (!upload || upload.size <= 0) throw new BadRequestException("请上传非空文件");
     if (upload.size > MAX_UPLOAD_BYTES) throw new HttpException("文件超过 200 MiB 上限", HttpStatus.PAYLOAD_TOO_LARGE);
     const community = await this.prisma.community.findUnique({ where: { id: communityId } });
     if (!community) throw new NotFoundException("社区不存在");
     if (community.status !== "NORMAL") throw new ForbiddenException("社区当前不可上传文件");
-    await this.permissions.assertCanReadCommunity(user, communityId);
-    if (!shared && (folderId || uploadId)) throw new BadRequestException("直传附件不能指定云盘目录或上传编号");
+    if (decorationAsset) await this.permissions.assertCanManageCommunity(user, communityId);
+    else await this.permissions.assertCanReadCommunity(user, communityId);
+    if (!shared && !decorationAsset && (folderId || uploadId)) throw new BadRequestException("直传附件不能指定云盘目录或上传编号");
     const name = shared ? driveName(decodeUploadName(upload.originalname)) : normalizeUploadName(upload.originalname);
     if (!name || name.length > 255) throw new BadRequestException("文件名长度不合法");
     const extension = extname(name).toLowerCase();
@@ -148,6 +151,7 @@ export class FileService {
       && (entry.mimes as readonly string[]).includes(upload.mimetype) && entry.matches(header.subarray(0, bytesRead)),
     );
     const kind = format?.kind ?? "FILE";
+    if (decorationAsset && kind !== "IMAGE" && kind !== "VIDEO") throw new BadRequestException("装修只支持有效的图片或视频");
     if (kind === "FILE" && !shared) throw new BadRequestException("直传仅支持有效的图片、音频或视频，其他文件请上传到社区云盘");
     if ((doodle && kind !== "IMAGE") || ((reusable || originalId) && !doodle)) throw new BadRequestException("只有图片涂鸦支持复用");
     if (originalId && !await this.prisma.driveFile.findFirst({ where: {
@@ -172,7 +176,7 @@ export class FileService {
         if (uploadId) {
           const existing = await tx.driveFile.findUnique({ where: { id }, include: { driveEntry: { select: { parentId: true } } } });
           if (existing) {
-            if (!existing.shared || existing.communityId !== communityId || existing.uploaderId !== user.sub ||
+            if (existing.shared !== shared || existing.decorationAsset !== decorationAsset || existing.communityId !== communityId || existing.uploaderId !== user.sub ||
               existing.driveEntry?.parentId !== folder?.id || existing.status === "DELETED") throw new ConflictException("此上传编号已失效");
             return { file: existing, reused: true };
           }
@@ -187,7 +191,7 @@ export class FileService {
         const displayName = folder ? (await findAvailableName(tx, folder, name, "AUTO_RENAME"))! : name;
         const file = await tx.driveFile.create({
           data: { id, communityId, uploaderId: user.sub, name: displayName, mimeType: format ? upload.mimetype : "application/octet-stream",
-            kind, size: upload.size, status: "PROCESSING", reviewStatus: "PENDING", shared, doodle, reusable, copiedFromId: originalId,
+            kind, size: upload.size, status: "PROCESSING", reviewStatus: decorationAsset ? "PUBLISHED" : "PENDING", shared, decorationAsset, doodle, reusable, copiedFromId: originalId,
             driveCategory: folder ? driveCategory(kind, name) : undefined,
             driveEntry: folder ? { create: { communityId, parentId: folder.id, ownerId: user.sub, name: displayName, nameKey: displayName } } : undefined },
         });
@@ -259,6 +263,7 @@ export class FileService {
           ], { timeout: 120_000, maxBuffer: 256_000 });
           mimeType = "video/mp4";
         } else {
+          if (staged.decorationAsset) throw new BadRequestException("装修视频必须包含视频画面");
           if (!data.streams?.some(({ codec_type }) => codec_type === "audio")) throw new Error("Missing audio stream");
           if (staged.kind === "VIDEO" && extension !== ".webm") throw new Error("Missing video stream");
           kind = "AUDIO";
@@ -292,7 +297,7 @@ export class FileService {
             driveCategory: staged.shared ? driveCategory(kind, transition.name) : undefined,
             firstPublishedAt: transition.firstPublication ? new Date() : undefined,
             processingLease: null, leaseExpiresAt: null,
-            draftExpiresAt: this.retentionMs && !staged.shared
+            draftExpiresAt: this.retentionMs && !staged.shared && !staged.decorationAsset
               ? new Date(Date.now() + this.retentionMs) : null },
         });
         const rejected = transition.status === "PUBLISHED" && completed.shared
@@ -487,6 +492,7 @@ export class FileService {
     const map = new Map(files.map((file) => [file.id, file]));
     if (map.size !== ids.length) throw new BadRequestException("附件不存在、尚未就绪或不属于当前社区");
     const added = files.filter((file) => !existing.includes(file.id));
+    if (added.some((file) => file.decorationAsset)) throw new BadRequestException("装修素材不能用作附件");
     if (added.some((file) => file.kind === "FILE" && !file.shared)) {
       throw new BadRequestException("普通文件必须从社区云盘引用");
     }
@@ -535,6 +541,19 @@ export class FileService {
 
   async inspect(user: AuthUser, id: string) {
     return this.describe(await this.authorizedFile(user, id));
+  }
+
+  async inspectDecorationUpload(user: AuthUser, communityId: number, id: string) {
+    await this.permissions.assertCanManageCommunity(user, communityId);
+    const file = await this.prisma.driveFile.findFirst({ where: { id, communityId, decorationAsset: true } });
+    if (!file) throw new NotFoundException("装修素材不存在");
+    return this.describeDecorationUpload(file);
+  }
+
+  describeDecorationUpload(file: Pick<DriveFile, "id" | "name" | "kind" | "status" | "error">): DecorationUpload {
+    const { id, name, kind, status, error } = file;
+    if (status === "DELETED" || (kind !== "IMAGE" && kind !== "VIDEO")) throw new NotFoundException("装修素材不存在");
+    return { id, name, kind, status, error };
   }
 
   async remove(user: AuthUser, id: string) {
@@ -613,6 +632,7 @@ export class FileService {
     const file = await this.prisma.driveFile.findUnique({ where: { id } });
     if (!file || file.status === "DELETED") throw new NotFoundException("文件不存在");
     if (!file.shared && await this.permissions.canManageCommunity(user, file.communityId)) return file;
+    if (file.decorationAsset) throw new NotFoundException("文件不存在");
     await this.permissions.assertCanReadCommunity(user, file.communityId);
     if (file.uploaderId === user.sub || await this.permissions.canManageCommunity(user, file.communityId)) return file;
     if (!file.shared || file.reviewStatus !== "PUBLISHED") throw new NotFoundException("文件不存在");
@@ -630,7 +650,7 @@ export class FileService {
 
   async contentAccess(user: AuthUser, id: string, manage = false) {
     if (manage) {
-      const file = await this.prisma.driveFile.findFirst({ where: { id, shared: true, status: "READY", reviewStatus: "PUBLISHED" } });
+      const file = await this.prisma.driveFile.findFirst({ where: { id, OR: [{ shared: true }, { decorationAsset: true }], status: "READY", reviewStatus: "PUBLISHED" } });
       if (!file) throw new NotFoundException("文件不存在或不可访问");
       await this.permissions.assertCanManageCommunity(user, file.communityId);
       return { url: this.preview(file, user).url };
@@ -663,9 +683,18 @@ export class FileService {
     }
     const file = await this.prisma.driveFile.findFirst({
       where: { id, status: "READY", reviewStatus: "PUBLISHED",
-        community: this.permissions.contentScope(user), OR: user ? [...visibleFile, { uploaderId: user.sub }] : visibleFile },
+        community: this.permissions.contentScope(user),
+        OR: [{ decorationAsset: true }, { decorationAsset: false, OR: user ? [...visibleFile, { uploaderId: user.sub }] : visibleFile }] },
     });
     if (!file) throw new NotFoundException("文件不存在或不可访问");
+    if (file.decorationAsset) {
+      const published = await this.prisma.communityDecoration.findUnique({
+        where: { communityId: file.communityId }, select: { currentVersion: { select: { document: true } } },
+      });
+      if (!user || !decorationUsesAsset(published?.currentVersion?.document, id, await this.permissions.canManageCommunity(user, file.communityId))) {
+        throw new NotFoundException("文件不存在或不可访问");
+      }
+    }
     return { file, path: this.storagePath(file), user };
   }
 

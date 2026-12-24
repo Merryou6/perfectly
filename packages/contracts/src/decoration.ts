@@ -15,6 +15,13 @@ export interface DecorationTheme {
 }
 export type DecorationAssetSource = { builtin: 'map' | 'film' | 'sakura' | 'tactical' | 'paper' | 'classic'; fileId?: never } |
   { fileId: string; kind: 'IMAGE' | 'VIDEO'; builtin?: never };
+export interface DecorationUpload {
+  id: string;
+  name: string;
+  kind: 'IMAGE' | 'VIDEO';
+  status: 'PROCESSING' | 'READY' | 'FAILED';
+  error: string | null;
+}
 export type AssetRef = DecorationAssetSource & {
   alt?: string; fit?: 'cover' | 'contain' | 'original' | 'scale' | 'tile'; x?: number; y?: number;
   offsetX?: number; offsetY?: number; scale?: number; mobile?: DecorationAssetSource | null;
@@ -55,7 +62,8 @@ export type DecorationVariant = DecorationList | 'list' | 'single' | 'horizontal
 export type DecorationBlock = { [K in DecorationBlockType]: {
   id: string; type: K; enabled?: boolean; access?: DecorationAccess; title?: string; showTitle?: boolean;
   origin?: { template: DecorationTemplate; id: string }; showBorder?: boolean;
-  material?: 'inherit' | 'solid' | 'transparent' | 'glass'; hideWhenEmpty?: boolean; variant?: DecorationVariant;
+  material?: 'inherit' | 'solid' | 'transparent' | 'glass'; glassOpacity?: number; glassBlur?: number;
+  hideWhenEmpty?: boolean; variant?: DecorationVariant;
   props?: DecorationProps[K];
 } }[DecorationBlockType];
 export interface DecorationMobileOverride { hidden?: boolean; variant?: DecorationVariant; asset?: AssetRef; slides?: AssetRef[] }

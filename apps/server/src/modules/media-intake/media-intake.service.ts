@@ -32,11 +32,22 @@ export class MediaIntakeService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   async upload(user: AuthUser, communityId: number, shared: boolean, upload: Parameters<FileService["stage"]>[3],
-    options: { doodle: boolean; reusable: boolean; originalId?: string; reviewType: FileReviewType; folderId?: string; uploadId?: string }) {
+    options: { doodle: boolean; reusable: boolean; originalId?: string; reviewType: FileReviewType; folderId?: string; uploadId?: string; decorationAsset?: boolean }) {
     const job = await this.files.stage(user, communityId, shared, upload, options);
     if (job.lease) return this.files.completeUpload(job.file, job.lease, this.review, true);
     this.wake();
     return this.files.describe(job.file);
+  }
+
+  async uploadDecoration(user: AuthUser, communityId: number, upload: Parameters<FileService["stage"]>[3], uploadId?: string) {
+    const file = await this.upload(user, communityId, false, upload, {
+      doodle: false, reusable: false, reviewType: "FILE", decorationAsset: true, uploadId,
+    });
+    return this.files.describeDecorationUpload(file);
+  }
+
+  decorationStatus(user: AuthUser, communityId: number, id: string) {
+    return this.files.inspectDecorationUpload(user, communityId, id);
   }
 
   private wake() {

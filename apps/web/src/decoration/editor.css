@@ -76,7 +76,7 @@ body:has(> .dc-editor[open]) > .taro_router { overflow:clip; }
 .dc-canvas { display:grid; grid-template-columns:minmax(0,1fr); margin:auto; min-height:100%; background:white; }
 .dc-canvas .dc-surface { min-height:var(--dc-preview-height,100dvh); }
 .dc-preview-shell[data-detail-open=true] { display:block; }
-.dc-preview-shell[data-detail-open=true] :is(.dc-preview-side,.dc-glass-top) { display:none; }
+.dc-preview-shell[data-detail-open=true] :is(.dc-preview-side,.dc-preview-header) { display:none; }
 .dc-guest { padding:36px; }
 .dc-editable { position:relative; cursor:pointer; min-height:40px; }
 .dc-editable:has(.dc-block[data-disabled]) { background:#bed2f536; }

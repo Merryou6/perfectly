@@ -1,7 +1,7 @@
 import { effectiveBlock } from "@/decoration/model";
 import { DecorationPage } from "@/decoration/Page";
 import { Surface, useMediaQuery } from "@/decoration/Surface";
-import { pageTheme, useNavigationGlass } from "@/decoration/useNavigationGlass";
+import { pageTheme, useNavigationTint } from "@/decoration/useNavigationTint";
 import { useCommunityPresence } from "@/services/presence";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
@@ -55,8 +55,8 @@ export default function FeedPage() {
   useEffect(()=>{
     if (!pendingNav) previousNav.current=authorized && feed.view ? token : undefined;
   },[authorized,token,pendingNav,feed.view]);
-  const glass = useNavigationGlass(authorized && !pendingNav ? feed.view : undefined, {
-    mobile,session:token,pending:pendingNav,discussion:feed.pageKey==="discussion",
+  const navigationRef = useNavigationTint(authorized && !pendingNav ? feed.view : undefined, {
+    session:token,pending:pendingNav,discussion:feed.pageKey==="discussion",
   });
   useCommunityPresence(canRead && !switching ? community?.id : undefined);
   const approved = membership.viewer?.membership?.status === "APPROVED";
@@ -262,7 +262,7 @@ export default function FeedPage() {
   </div>;
   return (
     <PageFrame className="feed-page-frame">
-      <div className="feed-shell" ref={glass.ref}>
+      <div className="feed-shell" ref={navigationRef}>
         <AppHeader onPublish={canRead || pendingNav ? openPublish : undefined} active={visible} />
         <div className="feed-layout">
           <aside className="feed-sidebar">

@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AssetRef, DecorationAppearance, DecorationBackground, DecorationAssetSource } from "@perfectly/contracts";
 import { useCommunityFileUrl } from "@/components/media/useCommunityFileUrl";
-import { fadeMask } from "./navigation";
 import { themeStyles } from "./theme";
 import "./surface.css";
+
+function fadeMask(fade:DecorationBackground["fade"]) {
+  switch (fade) {
+    case "top": return "linear-gradient(transparent, black 45%)";
+    case "bottom": return "linear-gradient(black 55%, transparent)";
+    case "sides": return "linear-gradient(90deg, transparent, black 25% 75%, transparent)";
+    case "radial": return "radial-gradient(ellipse farthest-corner, black 40%, transparent)";
+  }
+}
 
 export function useMediaQuery(query: string) {
   const [matches,setMatches] = useState(() => matchMedia(query).matches);

@@ -8,7 +8,33 @@ test('数据库重排对象键不产生变更，组件顺序仍参与比较',()=
   after.pages[0].order.reverse();
   assert.match(decorationChanges(before,after)[0],/组件顺序/);
 });
-const {classicDecoration,decorationIssues,decorationRanges,decorationByteLimit}=require('./decoration-policy.cjs');
+const {classicDecoration,decorationIssues,decorationRanges,decorationByteLimit,decorationUsesAsset}=require('./decoration-policy.cjs');
+test('装修文件只随当前可见页面和组件公开',()=>{
+  const fileId='1a63ed2d-c1b7-4a48-8a19-d4c461014102';
+  const document=classicDecoration();
+  const page=document.pages[0];
+  page.order.push('photo');
+  page.blocks.photo={id:'photo',type:'image',props:{asset:{fileId,kind:'IMAGE'}}};
+  assert.equal(decorationUsesAsset(undefined,fileId),false);
+  assert.equal(decorationUsesAsset(document,fileId),true);
+  page.blocks.photo.access='admins';
+  assert.equal(decorationUsesAsset(document,fileId),false);
+  assert.equal(decorationUsesAsset(document,fileId,true),true);
+  page.blocks.photo.enabled=false;
+  assert.equal(decorationUsesAsset(document,fileId,true),false);
+});
+test('组件玻璃参数可缺省且只接受约定范围',()=>{
+  const document=classicDecoration();
+  assert.deepEqual(decorationIssues(document),[]);
+  const block=document.pages[0].blocks.tools;
+  Object.assign(block,{material:'glass',glassOpacity:0,glassBlur:40});
+  assert.deepEqual(decorationIssues(document),[]);
+  block.glassBlur=41;
+  assert.equal(decorationIssues(document)[0].path,'document.pages.0.blocks.tools.glassBlur');
+  block.glassBlur=16;
+  block.glassOpacity=101;
+  assert.equal(decorationIssues(document)[0].path,'document.pages.0.blocks.tools.glassOpacity');
+});
 test('路线页的两份顺序和主内容区边界',()=>{
   const d=classicDecoration();
   const p={pageKey:'walks',name:'城市路线',order:['cover','feed','news'],blocks:{cover:{id:'cover',type:'cover'},feed:{id:'feed',type:'post-list',variant:'summary'},news:{id:'news',type:'announcements',variant:'list'}},mobile:{order:['cover','news','feed'],overrides:{news:{variant:'single'}}}};
@@ -25,6 +51,7 @@ test('所有数值边界',()=>{
     const d=classicDecoration(); const b=d.pages[0].blocks;
     const set=value=>{
       if(['x','y','offsetX','offsetY','scale'].includes(name))d.background.media={builtin:'map',[name]:value};
+      else if(name==='glassOpacity'||name==='glassBlur')b.tools[name]=value;
       else if(name==='mediaHeight')d.postDefaults.mediaHeight=value;
       else if(['interval','height','thickness','limit'].includes(name))b.cover={id:'cover',type:({interval:'carousel',height:'cover',thickness:'divider',limit:'members'})[name],props:{[name]:value,...(name==='interval'?{slides:[{builtin:'map'}]}:{})}};
       else if(name in d.background)d.background[name]=value;

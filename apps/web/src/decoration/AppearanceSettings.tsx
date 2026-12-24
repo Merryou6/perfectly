@@ -40,6 +40,10 @@ export function ThemeSettings({id,doc,update}:EditProps) {
     change({[mode]:values},v===undefined ? undefined : token);
   };
   return <div className="dc-fields">
+    <Section title="基础配色" open>
+      {select("明暗策略",t.mode,{SYSTEM:"跟随系统",LIGHT:"浅色",DARK:"深色"},mode=>change({mode}))}
+      {keys(baseColors).map(k=><Color key={k} label={baseColors[k]} value={t[k]} change={v=>change({[k]:v},k)}/>)}
+    </Section>
     <Section title="图片取色"><Asset id={id} imageOnly label="取样图片" value={sample} change={value=>{request.current++;choose(value);set([]);setNotice("");}}/><button onClick={propose} disabled={!!sample&&!url}>提取配色</button>{notice}
       {proposals.map((p,i)=>{
         const colors=themeColors({...t,...p},mode==="dark");
@@ -56,8 +60,6 @@ export function ThemeSettings({id,doc,update}:EditProps) {
         </button>;
       })}
     </Section>
-    {select("明暗策略",t.mode,{SYSTEM:"跟随系统",LIGHT:"浅色",DARK:"深色"},mode=>change({mode}))}
-    {keys(baseColors).map(k=><Color key={k} label={baseColors[k]} value={t[k]} change={v=>change({[k]:v},k)}/>)}
     <Section title="阅读与材质">
       {select("字体",t.font,{system:"系统字体",sans:"无衬线",serif:"宋体"},font=>change({font}))}
       {select("内容密度",t.density,densities,density=>change({density}))}
@@ -68,7 +70,7 @@ export function ThemeSettings({id,doc,update}:EditProps) {
           {range("navigationTintPercent","导航染色比例",t.navigationTintPercent??42,
             navigationTintPercent=>change({navigationTintPercent},"navigationTint-"+gesture.current),true,()=>gesture.current++)}
           <button type="button" onClick={()=>change({navigationTintPercent:42})} disabled={(t.navigationTintPercent??42)===42}>恢复默认</button>
-          <small>调整顶部栏和社区导航从背景中吸收的颜色。比例越高，背景颜色越明显。不会改变正文和玻璃透明度。</small>
+          <small>顶部栏和社区导航共用此颜色。0%为平台底色，100%为当前主题主色。</small>
         </div>}
       </div>)}
     </Section>

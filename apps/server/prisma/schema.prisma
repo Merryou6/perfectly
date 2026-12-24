@@ -406,6 +406,7 @@ model DriveFile {
   size            Int
   status          FileStatus
   shared          Boolean                    @default(false)
+  decorationAsset Boolean                    @default(false) @map("decoration_asset")
   duration        Float?
   doodle          Boolean                    @default(false)
   reusable        Boolean                    @default(false)

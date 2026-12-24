@@ -21,9 +21,28 @@
 .dc-page .dc-block { position:relative; min-width:0; overflow-wrap:anywhere; padding:var(--dc-pad); background:var(--bg-elevated); border:var(--dc-border) solid var(--sep); border-radius:var(--r-card); box-shadow:var(--dc-shadow); }
 .dc-block:empty { display:none; }
 .dc-block > h2 { margin:0 0 12px; font-size:1.1em; color:var(--label); }
-.dc-block[data-material=glass] { background:color-mix(in srgb,var(--bg-elevated) var(--dc-opacity),transparent); backdrop-filter:blur(var(--dc-glass)); }
-.dc-block[data-material=transparent] { background:none; border-color:transparent; box-shadow:none; }
-.dc-block[data-material=transparent] > * { background:var(--bg-elevated); }
+.dc-page .dc-block:is([data-material=solid],[data-material=glass]) { background:var(--bg-elevated); }
+.dc-page .dc-block[data-material=transparent] { background:transparent; border-color:transparent; box-shadow:none; }
+.dc-page .dc-block:is([data-material=solid],[data-material=glass],[data-material=transparent]) > :is(.section-filter,.community-announcements) { background:transparent; border:0; }
+.dc-page .dc-block:is([data-material=glass],[data-material=transparent]) { text-shadow:0 0 2px var(--bg-elevated),0 1px 3px var(--bg-elevated); }
+.dc-page .dc-block:is([data-material=glass],[data-material=transparent]) :is(.community-tool,.section-filter__item:not([aria-current=true])) { text-shadow:inherit; }
+@supports (paint-order:stroke fill) {
+  .dc-page .dc-block[data-material=transparent] :is(.community-tool,.section-filter__item:not([aria-current=true])) {
+    -webkit-text-stroke:1px var(--bg-elevated);
+    paint-order:stroke fill;
+  }
+}
+.dc-page .dc-block[data-material=transparent] .community-tool > svg {
+  filter:drop-shadow(0 0 1px var(--bg-elevated));
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  .dc-page .dc-block[data-material=glass] {
+    background:color-mix(in srgb,var(--bg-elevated) var(--dc-glass-opacity),transparent);
+    -webkit-backdrop-filter:blur(var(--dc-glass-blur)) saturate(125%);
+    backdrop-filter:blur(var(--dc-glass-blur)) saturate(125%);
+  }
+  .dc-page .dc-block[data-material=glass]:not([data-border=false]) { box-shadow:inset 0 1px 0 rgb(255 255 255 / 35%),var(--dc-shadow); }
+}
 .dc-block[data-disabled] { opacity:.54; }
 .dc-block.dc-block-cover,.dc-block.dc-block-announcements,.dc-block.dc-block-divider,.dc-block.dc-block-image,.dc-block.dc-block-sections,.dc-block.dc-block-carousel { padding:0; border:0; }
 .dc-block-cover,.dc-block-image,.dc-block-carousel { overflow:clip; }
@@ -145,8 +164,9 @@
   .dc-block .section-filter { width:100%; overflow:auto; }
 }
 @media (max-width:900px) { .feed-main > .dc-surface { margin-top:0; } }
-@media (prefers-reduced-motion:reduce) { .dc-page,.dc-wash,.dc-scroll-parallax .dc-back { animation:none; } .feed-shell .app-header__topbar::before,.feed-shell .feed-sidebar,.feed-shell .community-nav__name { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .dc-page,.dc-wash,.dc-scroll-parallax .dc-back { animation:none; } }
 .dc-intro { overflow:clip; border-radius:var(--r-card); background:var(--bg-elevated); }
+.dc-intro:has(> .dc-block:is([data-material=glass],[data-material=transparent])) { background:transparent; }
 .dc-intro .dc-block-cover { border-radius:0; box-shadow:none; }
 .dc-intro .dc-actions { border-top:1px solid var(--sep); border-radius:0; }
 .dc-actions .compose-prompt { width:auto; min-height:34px; padding:6px 10px; }
@@ -233,5 +253,10 @@
 
 @media (forced-colors:active) {
   .dc-surface .dc-scene,.dc-surface .dc-cover > .dc-picture { display:none; }
-  .dc-surface, .dc-surface .dc-block { background:Canvas; color:CanvasText; box-shadow:none; }
+  .dc-surface, .dc-surface .dc-page .dc-block { background:Canvas; color:CanvasText; box-shadow:none; text-shadow:none; backdrop-filter:none; }
+  .dc-page .dc-block[data-material=transparent] :is(.community-tool,.section-filter__item:not([aria-current=true])) { -webkit-text-stroke:0; }
+  .dc-page .dc-block[data-material=transparent] .community-tool > svg { filter:none; }
+}
+@media (prefers-reduced-transparency:reduce) {
+  .dc-page .dc-block[data-material=glass] { background:var(--bg-elevated); -webkit-backdrop-filter:none; backdrop-filter:none; text-shadow:none; }
 }

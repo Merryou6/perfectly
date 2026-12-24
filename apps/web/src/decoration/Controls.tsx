@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { DecorationResourceKind, DecorationResource, DecorationTarget, DecorationDocument, DecorationNav, AssetRef } from "@perfectly/contracts";
 import { decorationRanges } from "@perfectly/contracts/decoration-policy";
 import { decorationApi } from "@/services/decoration";
+import { AssetUpload, type UploadedAsset } from "./AssetUpload";
 import { uid } from "./model";
 
 export interface EditProps { id:number; doc:DecorationDocument; update:(next:DecorationDocument,group?:string)=>void }
@@ -19,9 +20,11 @@ export function select<T extends string>(label:string,value:string|undefined,ite
     {Object.entries(items as Record<string,string>).map(([k,name])=><option value={k} key={k}>{name}</option>)}
   </select></label>;
 }
-export function range(key:string,label:string,value:number,change:(v:number)=>void, percent=false, begin?:()=>void) {
+export function range(key:string,label:string,value:number,change:(v:number)=>void, unit:boolean|"px"=false, begin?:()=>void) {
   const [min,max] = decorationRanges[key];
-  return <label key={key} className="dc-range"><span>{label}</span><output>{value}{percent?"%":""}</output><input aria-label={label} aria-valuetext={percent?value+"%":undefined} onPointerDown={begin} onKeyDown={e=>{if(!e.repeat)begin?.();}} type="range" min={min} max={max} step={["speed","lineHeight"].includes(key)?0.1:key==="weight"?100:1} value={value} onChange={e=>change(Number(e.target.value))}/></label>;
+  const suffix = unit===true ? "%" : unit || "";
+  const displayValue = value+suffix;
+  return <label key={key} className="dc-range"><span>{label}</span><output>{displayValue}</output><input aria-label={label} aria-valuetext={suffix?displayValue:undefined} onPointerDown={begin} onKeyDown={e=>{if(!e.repeat)begin?.();}} type="range" min={min} max={max} step={["speed","lineHeight"].includes(key)?0.1:key==="weight"?100:1} value={value} onChange={e=>change(Number(e.target.value))}/></label>;
 }
 export function Color({label,value,change,reset}:{label:string;value:string;change:(v:string)=>void;reset?:()=>void}) {
   const [text,set] = useState(value);
@@ -51,24 +54,37 @@ export function Resource({id,label,kind,value,pick,multiple,imageOnly}:{id:numbe
   </div>;
 }
 const builtins = {map:"路线地图",film:"胶片风景",sakura:"樱花枝",tactical:"斜纹",paper:"纸张",classic:"浅色波纹"};
-export function Asset({id,label,value,change,imageOnly}:{id:number;label:string;imageOnly?:boolean;value?:AssetRef|null;change:(asset?:AssetRef)=>void}) {
-  const [drive,set] = useState(false);
-  const [mobileDrive,setMobileDrive] = useState(false);
-  const chooseDrive = drive || !!value?.fileId;
-  const chooseMobileDrive = mobileDrive || !!value?.mobile?.fileId;
-  useEffect(()=>{set(false);setMobileDrive(false);},[id,value?.fileId,value?.builtin]);
+export function Asset({id,label,value,change,imageOnly,slotCount}:{id:number;label:string;imageOnly?:boolean;value?:AssetRef|null;change:(asset?:AssetRef)=>void;slotCount?:number}) {
+  const [custom,setCustom] = useState(false);
+  const [customMobile,setCustomMobile] = useState(false);
+  const [recent,setRecent] = useState<UploadedAsset>();
+  const [recentMobile,setRecentMobile] = useState<UploadedAsset>();
+  useEffect(()=>setCustom(false),[id,value?.fileId,value?.builtin]);
+  useEffect(()=>setCustomMobile(false),[id,value?.mobile?.fileId,value?.mobile?.builtin,value?.mobile===null]);
+  const source = custom || value?.fileId ? "custom" : value?.builtin??"";
+  const mobileSource = customMobile || value?.mobile?.fileId ? "custom" : value?.mobile===null ? "hide" : value?.mobile?.builtin??"";
+  const acceptUpload = (asset:UploadedAsset) => {
+    setRecent(asset);
+    const {builtin: _builtin,...settings} = value ?? {};
+    change({...settings,fileId:asset.fileId,kind:asset.kind});
+  };
   return <Section title={label}>
-    {select("素材来源",chooseDrive?"drive":value?.builtin??"",{"":"无",...builtins,drive:"社区云盘"},key=>{
-      set(key==="drive"); if(key!=="drive") change(key ? {builtin:key} : undefined);
+    {select("素材来源",source,{"":"无",...builtins,custom:"自定义"},key=>{
+      setCustom(key==="custom"); if(key!=="custom") change(key ? {builtin:key} : undefined);
     })}
-    {chooseDrive && <Resource id={id} kind="assets" imageOnly={imageOnly} label="素材" value={value?.fileId} pick={item=>change(item?.kind?{fileId:String(item.id),kind:item.kind}:undefined)}/>}
+    {source==="custom" && <AssetUpload key={[id,slotCount,value?.fileId??value?.builtin].join(":")} id={id} imageOnly={imageOnly}
+      fileId={value?.fileId} fileName={recent?.fileId===value?.fileId ? recent?.name : undefined} apply={acceptUpload}/>}
     {value && <>{field("替代文字",value.alt,v=>change({...value,alt:v}))}
       {select("裁剪",value.fit??"cover",{cover:"铺满",contain:"完整",tile:"平铺",original:"原始",scale:"比例缩放"},fit=>change({...value,fit}))}
       {(["x","y","offsetX","offsetY","scale"] as const).map((key,i)=>range(key,["水平位置","垂直位置","横向偏移","纵向偏移","缩放比例"][i],value[key]??[50,50,0,0,100][i],v=>change({...value,[key]:v})))}
-      {select("手机显示",chooseMobileDrive?"drive":value.mobile===null?"hide":value.mobile?.builtin??"",{"":"继承",hide:"隐藏",...builtins,drive:"社区云盘"},key=>{
-        setMobileDrive(key==="drive");if(key!=="drive")change({...value,mobile:key==="hide"?null:key?{builtin:key}:undefined});
+      {select("手机显示",mobileSource,{"":"继承",hide:"隐藏",...builtins,custom:"自定义"},key=>{
+        setCustomMobile(key==="custom");if(key!=="custom")change({...value,mobile:key==="hide"?null:key?{builtin:key}:undefined});
       })}
-      {chooseMobileDrive && <Resource id={id} kind="assets" imageOnly={imageOnly} label="手机素材" value={value.mobile?.fileId} pick={item=>change({...value,mobile:item?.kind?{fileId:String(item.id),kind:item.kind}:undefined})}/>}
+      {mobileSource==="custom" && <AssetUpload key={[id,slotCount,value.mobile?.fileId??value.mobile?.builtin,value.mobile===null].join(":")}
+        id={id} imageOnly={imageOnly} mobile fileId={value.mobile?.fileId} fileName={recentMobile?.fileId===value.mobile?.fileId ? recentMobile?.name : undefined} apply={asset=>{
+          setRecentMobile(asset);
+          change({...value,mobile:{fileId:asset.fileId,kind:asset.kind}});
+        }}/>}
     </>}
   </Section>;
 }

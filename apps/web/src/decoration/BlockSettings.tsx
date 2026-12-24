@@ -1,6 +1,7 @@
 import type { DecorationBlock as Block, DecorationPage as Page, DecorationMobileOverride, AssetRef, DecorationProps } from "@perfectly/contracts";
 import { Asset, Resource, Section, Target, Links, check, field, range, select, type EditProps } from "./Controls";
 import { createBlock, names, variants } from "./model";
+import { blockGlass } from "./theme";
 
 function toggle<T>(values:T[], v:T) { return values.includes(v) ? values.filter(x=>x!==v) : [...values,v]; }
 export function BlockSettings({id,doc,update,page,block:b,mobile}:{page:Page;block:Block;mobile:boolean}&EditProps) {
@@ -16,10 +17,11 @@ export function BlockSettings({id,doc,update,page,block:b,mobile}:{page:Page;blo
     if(!changes)delete overrides[b.id];else overrides[b.id]={...override,...changes};update(d);
   };
   const addSlides=(slides:AssetRef[],set:(next:AssetRef[])=>void)=><>
-    {slides.map((asset,i)=><div key={i}><Asset id={id} label={"第"+(i+1)+"张"} value={asset} change={a=>set(a ? slides.map((s,j)=>j===i?a:s) : slides.filter((_,j)=>i!==j))}/>
+    {slides.map((asset,i)=><div key={i}><Asset id={id} label={"第"+(i+1)+"张"} value={asset} slotCount={slides.length} change={a=>set(a ? slides.map((s,j)=>j===i?a:s) : slides.filter((_,j)=>i!==j))}/>
       <div className="dc-row"><button disabled={!i} onClick={()=>{const arr=slides.slice();arr.splice(i-1,0,...arr.splice(i,1));set(arr);}}>前移</button><button onClick={()=>set(slides.filter((_,j)=>i!==j))}>移除</button></div></div>)}
     <button onClick={()=>set([...slides,{builtin:"map"}])}>添加图片</button></>;
   const variant = variants[b.type];
+  const glass = blockGlass(doc.theme,b);
   const common=<>
     {field("标题",b.title,v=>patch({title:v},"title"))}
     {check("显示边框",b.showBorder!==false,showBorder=>patch({showBorder}))}
@@ -27,6 +29,17 @@ export function BlockSettings({id,doc,update,page,block:b,mobile}:{page:Page;blo
     {check("启用组件",b.enabled!==false,v=>patch({enabled:v}))}
     {select("谁可以看到",b.access??"members",{members:"社区成员",admins:"仅管理员"},v=>patch({access:v}))}
     {select("材质",b.material??"inherit",{inherit:"继承",solid:"实体",transparent:"透明",glass:"玻璃"},v=>patch({material:v}))}
+    {b.material==="glass" && <>
+      {range("glassOpacity","玻璃底色不透明度",glass.opacity,glassOpacity=>patch({glassOpacity},"glassOpacity"),true)}
+      {range("glassBlur","玻璃模糊半径",glass.blur,glassBlur=>patch({glassBlur},"glassBlur"),"px")}
+      {(b.glassOpacity!==undefined || b.glassBlur!==undefined) && <button type="button" onClick={()=>{
+        const next=structuredClone(doc);
+        const block=next.pages.find(p=>p.pageKey===page.pageKey)!.blocks[b.id];
+        delete block.glassOpacity;
+        delete block.glassBlur;
+        update(next);
+      }}>恢复主题玻璃设置</button>}
+    </>}
     {variant && select("展示方式",b.variant??"default",{default:"继承",...variant},v=>patch({variant:v==="default"?undefined:v}))}
     {check("没有数据时隐藏",b.hideWhenEmpty,v=>patch({hideWhenEmpty:v}))}
   </>;
@@ -50,7 +63,7 @@ export function BlockSettings({id,doc,update,page,block:b,mobile}:{page:Page;blo
         const runs = b.props?.runs ?? [];
         return <>{check("显示社区简介",b.props?.description,description=>props({description}))}
           {field("正文",b.props?.text,text=>props({text},"text"),true)}
-          {runs.map((run,i)=><div key={i}>{"asset" in run ? <Asset id={id} label="插图" value={run.asset} change={asset=>props({runs:asset?runs.map((r,j)=>i===j?{asset}:r):runs.filter((_,j)=>i!==j)})}/> : <>
+          {runs.map((run,i)=><div key={i}>{"asset" in run ? <Asset id={id} label="插图" value={run.asset} slotCount={runs.length} change={asset=>props({runs:asset?runs.map((r,j)=>i===j?{asset}:r):runs.filter((_,j)=>i!==j)})}/> : <>
           {field("段落",run.text,text=>props({runs:runs.map((r,j)=>i===j?{...run,text}:r)},"run"+i),true)}
           {check("粗体",run.bold,bold=>props({runs:runs.map((r,j)=>i===j?{...run,bold}:r)}))}
           {check("斜体",run.italic,italic=>props({runs:runs.map((r,j)=>i===j?{...run,italic}:r)}))}</>}

@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useState, useRef, type ReactNode } from "react";
+import { useMemo, useEffect, useState, useRef, type CSSProperties, type ReactNode } from "react";
 import type { CommunityAnnouncement, CommunityDetail, DecorationBlock as Block, DecorationDocument, DecorationView, DecorationTarget, DecorationData, DecorationNav, Post, AssetRef } from "@perfectly/contracts";
 import { Archive, ExternalLink, HardDrive, MessageCircle, RefreshCcw, Trophy } from "lucide-react";
 import { PostCard } from "@/components/PostCard";
@@ -11,6 +11,7 @@ import { ApiError } from "@/services/transport";
 import { fromLivePost, type LivePost } from "@/services/live-post-contract";
 import { effectiveBlock, names } from "./model";
 import { Picture, useMotion } from "./Surface";
+import { blockGlass } from "./theme";
 
 interface Props {
   community: CommunityDetail; view: DecorationView; mobile: boolean; active: boolean; refresh: number;
@@ -222,7 +223,9 @@ export function DecorationPage(props:Props) {
       const b = effectiveBlock(page,id,mobile);
       if (!b || (!wrap && b.enabled===false)) return null;
       const hidden = b.enabled===false ? "此组件已停用或在当前设备上隐藏" : wrap && (page.access==="admins" || b.access==="admins") ? "仅管理员可见，成员预览不读取此组件" : null;
-      const node = <section className={"dc-block dc-block-"+b.type} key={id} data-block={id} data-border={b.showBorder} data-material={b.material} data-variant={b.variant} data-disabled={!!hidden || undefined}>
+      const glass = b.material==="glass" ? blockGlass(view.theme,b) : undefined;
+      const materialStyle = glass ? {"--dc-glass-opacity":glass.opacity+"%","--dc-glass-blur":glass.blur+"px"} as CSSProperties : undefined;
+      const node = <section className={"dc-block dc-block-"+b.type} key={id} data-block={id} data-border={b.showBorder} data-material={b.material} data-variant={b.variant} data-disabled={!!hidden || undefined} style={materialStyle}>
         {b.showTitle && <h2>{b.title || names[b.type]}</h2>}{hidden ? <p>{hidden}</p> : render(b)}
       </section>;
       return wrap ? wrap(b,node,index) : index===0 && b.type==="cover" ? <div className="dc-intro" key={id}>{node}{actions}</div> : node;

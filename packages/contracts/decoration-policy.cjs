@@ -23,7 +23,7 @@ function classicDecoration() {
 }
 const decorationRanges = {
   navigationTintPercent:[0,100],fontSize:[14,24],weight:[300,900],lineHeight:[1.2,2.4],width:[480,1600],gap:[0,48],radius:[0,48],border:[0,4],
-  angle:[0,360],blur:[0,40],brightness:[0,200],saturation:[0,200],speed:[0,3],scale:[10,400],
+  angle:[0,360],blur:[0,40],glassOpacity:[0,100],glassBlur:[0,40],brightness:[0,200],saturation:[0,200],speed:[0,3],scale:[10,400],
   offsetX:[-1000,1000],offsetY:[-1000,1000],height:[80,800],mediaHeight:[80,800],limit:[1,50],interval:[2,30],thickness:[1,8],
 };
 for(const k of 'x y intensity tint glass shadow opacity maskOpacity presence density strength'.split(' ')) decorationRanges[k]=[0,100];
@@ -82,7 +82,7 @@ const props = {
 const variants = {videos:'grid stream',links:'horizontal vertical cover','post-list':'compact summary grid stream',gallery:'compact summary grid stream',announcements:'list single',shortcuts:'horizontal vertical cover',sections:'horizontal vertical',stats:'compact list',members:'list grid'};
 const variant = type=>choice('default '+(Object.hasOwn(variants,type)?variants[type]:''));
 const block = {select:v=>object({id:key,type:choice(Object.keys(props).join(' ')),...optFields({enabled:bool,access,title:text(80),showTitle:bool,showBorder:bool,origin:object({template,id:key}),
-  material:choice('inherit solid transparent glass'),hideWhenEmpty:bool,variant:variant(v.type),props:object(optFields(Object.hasOwn(props,v.type)?props[v.type]:{}))})})};
+  material:choice('inherit solid transparent glass'),...numbers('glassOpacity glassBlur'),hideWhenEmpty:bool,variant:variant(v.type),props:object(optFields(Object.hasOwn(props,v.type)?props[v.type]:{}))})})};
 const order = list(key,60);
 const page = object({colors:optional(object(optFields(named('primary background panel text',color)))),pageKey,name:text(40,1),access:optional(access),order,blocks:dictionary(key,block,60),background:optional(nullable(asset)),
   mobile:optional(object(optFields({order,overrides:dictionary(key,object(optFields({hidden:bool,variant:text(20),asset,slides:list(asset,20)})),60)})))});
@@ -211,4 +211,21 @@ function candidateReview(before,after,pageKey,blockId){
   }
   return {pageKey,blockId,changes:decorationChanges(before,after),differences,actions};
 }
-module.exports={candidateReview,classicDecoration,decorationIssues,decorationChanges,decorationByteLimit,decorationRanges};
+function decorationUsesAsset(document, fileId, manager = false) {
+  const matches = value => value && typeof value === 'object' &&
+    (value.fileId === fileId || Object.values(value).some(matches));
+  if (matches(document?.background)) return true;
+  if (!Array.isArray(document?.pages)) return false;
+  return document.pages.some(page => {
+    if (!page || (!manager && page.access === 'admins')) return false;
+    if (matches(page.background)) return true;
+    const desktop = Array.isArray(page.order) ? page.order : [];
+    const mobile = Array.isArray(page.mobile?.order) ? page.mobile.order : [];
+    return [...desktop, ...mobile].some(id => {
+      const block = page.blocks?.[id];
+      return block && block.enabled !== false && (manager || block.access !== 'admins') &&
+        (matches(block.props) || matches(page.mobile?.overrides?.[id]));
+    });
+  });
+}
+module.exports={candidateReview,classicDecoration,decorationIssues,decorationChanges,decorationByteLimit,decorationRanges,decorationUsesAsset};

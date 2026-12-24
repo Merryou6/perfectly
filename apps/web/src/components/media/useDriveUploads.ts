@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import uploadPolicy from "@perfectly/contracts/upload-policy.json";
 import { driveWorkspace, uploadWorkspaceFile, workspaceUploadState } from "@/services/drive-workspace";
 import { formatFileSize } from "@/utils/file-size";
 import { ApiError } from "@/services/transport";
+import { newUploadId } from "@/utils/upload-id";
 
 type UploadStatus = "queued" | "sending" | "processing" | "published" | "pending" | "failed" | "cancelled";
 export interface DriveUploadTask {
@@ -16,14 +16,6 @@ export interface DriveUploadTask {
   fileId?: string;
   uploadId: string;
   error?: string;
-}
-
-function newUploadId() {
-  const bytes = randomBytes(16);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = bytesToHex(bytes);
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
 function pause(signal: AbortSignal) {
@@ -90,6 +82,7 @@ export function useDriveUploads(communityId: number, changed: () => void) {
           await pause(signal);
           file = { id: file.id, ...await workspaceUploadState(file.id, signal) };
         }
+        signal.throwIfAborted();
         if (file.status !== "READY" || file.reviewStatus === "HIDDEN" || file.reviewStatus === "REJECTED") {
           if (file.status === "FAILED") update(job.key, { fileId: undefined, uploadId: newUploadId() });
           throw new Error(file.error || "文件处理失败或审核未通过");

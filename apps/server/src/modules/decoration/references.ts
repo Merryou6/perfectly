@@ -18,7 +18,7 @@ export function checkDocument(d: DecorationDocument) {
 export function validDocument(d:unknown): d is DecorationDocument {
   return !decorationIssues(d).some(i=>i.code!=='UNBOUND');
 }
-export const activeAsset = {shared:true,status:'READY',reviewStatus:'PUBLISHED',kind:{in:['IMAGE','VIDEO']}} satisfies Prisma.DriveFileWhereInput;
+export const activeAsset = {OR:[{shared:true},{decorationAsset:true}],status:'READY',reviewStatus:'PUBLISHED',kind:{in:['IMAGE','VIDEO']}} satisfies Prisma.DriveFileWhereInput;
 export const activeBoard = {active:true,field:{active:true,public:true,kind:'NUMBER'}};
 export const activeMember = {status:'APPROVED',user:{status:'ACTIVE'}} satisfies Prisma.CommunityMemberWhereInput;
 export const activePost = {status:'PUBLISHED',section:{status:'NORMAL'}} satisfies Prisma.PostWhereInput;
@@ -95,7 +95,7 @@ export async function inspectReferences(tx:Prisma.TransactionClient,communityId:
     for(const r of group){
       if(available.has(r.id)&&available.get(r.id)===r.media)continue;
       const [,scope,i,field,blockId]=r.path.split('.');
-      issues.push({code:'UNAVAILABLE',message:kind==='assets'?'素材不可用，请重新选择已公开的图片或视频':'绑定的资源不可用，请重新选择',path:r.path,
+      issues.push({code:'UNAVAILABLE',message:kind==='assets'?'素材不可用，请重新上传图片或视频':'绑定的资源不可用，请重新选择',path:r.path,
         ...(scope==='pages'&&{pageKey:d.pages[Number(i)].pageKey}),...(field==='blocks'&&{blockId})});
       if(project)r.remove?.();
     }

@@ -1,5 +1,5 @@
 import type {
-  FileSummary, PostAttachment, PostAttachmentInput, UploadPolicy, UploadPurpose, UploadResult,
+  DecorationUpload, FileSummary, PostAttachment, PostAttachmentInput, UploadPolicy, UploadPurpose, UploadResult,
 } from "@perfectly/contracts";
 import uploadPolicy from "@perfectly/contracts/upload-policy.json";
 import type { MockState } from "./fixtures";
@@ -10,10 +10,11 @@ import { wait } from "./wait";
 import { videoPoster } from "../utils/video-poster";
 import { evaluateSubmission, recordSubmission } from "./moderation-engine";
 import { mockDriveRoutes, driveQuota, mockDriveUsage, reserveMockDriveFile, mockDriveFolder, mockDriveRoot, rejectPendingDriveFiles } from "./drive";
+import { mockDecorationFileId } from "./decoration-file-id";
 
 export interface MockFile {
   summary: FileSummary;
-  purpose: UploadPurpose;
+  purpose: UploadPurpose | "DECORATION";
   ownerId: number;
   communityId?: number;
   uploadedAt: number;
@@ -24,6 +25,7 @@ export interface MockFile {
   driveParentId?: string;
   driveUpdatedAt?: number;
   driveError?: string;
+  decorationUploadId?: string;
 }
 
 export interface MediaScenario {
@@ -252,19 +254,13 @@ async function hasFileHeader(file: File) {
   }
 }
 
-export const fileRoutes: MockRoute[] = [
-  ...mockDriveRoutes,
-  ["GET", /^\/files\/reusable-doodles$/, (context) => {
-    const { user } = sessionAccount(context).account;
-    return reusableDoodles(context.state, (id) => canReadCommunity(context.state, id, user));
-  }],
-  ["GET", /^\/files\/upload-policy$/, ({ query }) => policies[uploadPurpose(query.get("purpose"))]],
-  ["POST", /^\/files$/, async (context): Promise<UploadResult> => {
+async function mockUpload(context: MockContext, decorationCommunityId?: number): Promise<UploadResult> {
     const { state, request, media, mediaScenario } = context;
     sessionAccount(context);
     if (!(request.data instanceof FormData)) throw new MockError(400, "上传需要文件表单");
-    const purpose = uploadPurpose(request.data.get("purpose"));
-    const community = purpose === "COMMENT" || purpose === "COMMUNITY_BACKGROUND" || purpose === "DRIVE" || purpose === "CHANNEL"
+    const purpose = decorationCommunityId === undefined ? uploadPurpose(request.data.get("purpose")) : "DECORATION";
+    const community = decorationCommunityId !== undefined ? communityById(state, decorationCommunityId) :
+      purpose === "COMMENT" || purpose === "COMMUNITY_BACKGROUND" || purpose === "DRIVE" || purpose === "CHANNEL"
       ? communityById(state, positiveInt(request.data.get("communityId"))) : undefined;
     const folderId = request.data.get("folderId");
     if (folderId && (typeof folderId !== "string" || purpose !== "DRIVE")) throw new MockError(400, "直传附件不能指定云盘目录");
@@ -273,7 +269,7 @@ export const fileRoutes: MockRoute[] = [
       if (!community) return;
       communityById(state, community.id);
       const manager = canManage(state, community.id, user);
-      if (purpose === "COMMUNITY_BACKGROUND" && !manager) {
+      if ((purpose === "COMMUNITY_BACKGROUND" || purpose === "DECORATION") && !manager) {
         throw new MockError(403, "没有修改该社区背景的权限");
       }
       if (purpose === "DRIVE" && membershipOf(state, community.id, user.id)?.status !== "APPROVED") {
@@ -283,12 +279,23 @@ export const fileRoutes: MockRoute[] = [
     checkUploadPermission();
     const file = request.data.get("file");
     if (!(file instanceof File) || !file.size) throw new MockError(400, "请选择非空文件");
-    const format = policies[purpose].formats.find(({ mimeTypes }) => mimeTypes.includes(file.type));
+    const formats = purpose === "DECORATION" ? [imageFormat, videoFormat] : policies[purpose].formats;
+    const format = formats.find(({ mimeTypes }) => mimeTypes.includes(file.type));
     const validMedia = format && await hasFileHeader(file);
     if (!validMedia && purpose !== "DRIVE") throw new MockError(422, format ? "文件内容与格式不符或已损坏" : "不支持此文件格式");
     const maxBytes = format?.maxBytes ?? MAX_UPLOAD_BYTES;
     if (file.size > maxBytes) throw new MockError(413, "文件超过上传大小限制");
     const kind = validMedia ? format.kind : "FILE";
+    const uploadId = purpose === "DECORATION" ? request.data.get("uploadId") : null;
+    if (typeof uploadId === "string") {
+      const existing = Object.values(state.files ?? {}).find(item => item.decorationUploadId === uploadId);
+      if (existing) {
+        if (existing.communityId !== community?.id || existing.ownerId !== sessionAccount(context).account.user.id) {
+          throw new MockError(409, "此上传编号已失效");
+        }
+        return {file: describeFile(existing)};
+      }
+    }
     const mimeType = validMedia ? file.type : "application/octet-stream";
     const durationSeconds = kind === "AUDIO" ? await audioDuration(file) : undefined;
     const reusable = request.data.get("doodleReusable");
@@ -324,6 +331,7 @@ export const fileRoutes: MockRoute[] = [
       ...(durationSeconds === undefined ? {} : { durationSeconds }),
       ...(reusable === null ? {} : { doodle: { reusable: reusable === "true", originalId } }),
       ...(purpose === "DRIVE" && community ? { source: "DRIVE" as const, driveCommunityId: community.id } : {}),
+      ...(purpose === "DECORATION" ? { reviewStatus: "PUBLISHED" as const } : {}),
       ...(kind === "VIDEO" ? { video: { status: "PENDING" } } : {}),
     };
     try {
@@ -345,6 +353,7 @@ export const fileRoutes: MockRoute[] = [
       (state.files ??= {})[id] = {
         ...mediaScenario, summary, purpose, ownerId: account.user.id, uploadedAt: Date.now(),
         ...(community ? { communityId: community.id } : {}),
+        ...(typeof uploadId === "string" ? { decorationUploadId: uploadId } : {}),
         ...(community && purpose === "DRIVE" ? { driveParentId: typeof folderId === "string" ? folderId : mockDriveRoot(community.id).id } : {}),
       };
       if (purpose === "DRIVE" && community && summary.reviewStatus === "PUBLISHED") rejectPendingDriveFiles(state, community.id);
@@ -354,6 +363,33 @@ export const fileRoutes: MockRoute[] = [
       await media.remove(id);
       throw error;
     }
+}
+
+function decorationUploadResult(file: FileSummary): DecorationUpload {
+  if (file.kind !== "IMAGE" && file.kind !== "VIDEO") throw new MockError(422, "装修只支持图片或视频");
+  const status = file.availability !== "AVAILABLE" || file.video?.status === "FAILED" ? "FAILED" :
+    file.video && file.video.status !== "READY" ? "PROCESSING" : "READY";
+  return {id: mockDecorationFileId(file.id), name: file.name, kind: file.kind, status, error: file.video?.error ?? null};
+}
+
+export const fileRoutes: MockRoute[] = [
+  ...mockDriveRoutes,
+  ["GET", /^\/files\/reusable-doodles$/, (context) => {
+    const { user } = sessionAccount(context).account;
+    return reusableDoodles(context.state, (id) => canReadCommunity(context.state, id, user));
+  }],
+  ["GET", /^\/files\/upload-policy$/, ({ query }) => policies[uploadPurpose(query.get("purpose"))]],
+  ["POST", /^\/files$/, context => mockUpload(context)],
+  ["POST", /^\/communities\/(\d+)\/decoration\/assets$/, async context => {
+    const {file} = await mockUpload(context, positiveInt(context.params[1]));
+    return decorationUploadResult(file);
+  }],
+  ["GET", /^\/communities\/(\d+)\/decoration\/assets\/00000000-0000-4000-8000-(\d{12})$/, context => {
+    const id = positiveInt(context.params[1]);
+    if (!canManage(context.state, id, sessionAccount(context).account.user)) throw new MockError(403, "需要社区管理权限");
+    const file = resolveFile(context.state, Number(context.params[2]));
+    if (file.purpose !== "DECORATION" || file.communityId !== id) throw new MockError(404, "装修素材不存在");
+    return decorationUploadResult(describeFile(file));
   }],
   ["GET", /^\/communities\/(\d+)\/files$/, (context) => {
     const community = communityById(context.state, positiveInt(context.params[1]));
