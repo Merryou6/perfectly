@@ -572,6 +572,7 @@ async function identityMatrix(browser, c, actors) {
   const media = await readFile(resolve(__dirname, "../fixtures/sample-image.png"));
   const published = await sendFile(c, "成员限定.png", media, { type: "image/png" });
   await setCloudModeration(c, "MANUAL");
+  const entry = await post('/posts', c.token, { communityId:c.id, sectionId:c.sectionId, title:'受限入口', body:'成员帖子' });
   const withPage = async (username, label) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(uiTimeout);
@@ -592,6 +593,13 @@ async function identityMatrix(browser, c, actors) {
         if (await cloudTools.count()) await expect(cloudTools).toBeDisabled();
         await expect(button(page, "从社区云盘选择")).toHaveCount(0);
       }
+      await loc(page, 'post-detail', { id:entry.id, comments:1 });
+      await visible(page.getByRole('heading',{name:'你还没有加入社区'}));
+      await expect(button(page,'从社区云盘选择')).toHaveCount(0);
+      await loc(page, 'channels', { communityId:c.id });
+      await visible(page.locator('.auth-submit, [role=alert], .community-join').first());
+      await expect(button(page,'从社区云盘选择')).toHaveCount(0);
+      await expect(button(page,'云盘文件')).toHaveCount(0);
       assert.deepEqual(requested, []);
     } finally { await page.close(); }
   };
@@ -635,6 +643,22 @@ async function identityMatrix(browser, c, actors) {
   await blocked(outsider.token, 403);
   await withPage("newbie", "申请加入");
   assert.equal((await fetch(new URL(ticket.url, origin))).status, 404);
+  const group = await post(c.root+'/channel-groups',c.token,{name:'引用用量'});
+  const room = await post(c.root+'/channels',c.token,{groupId:group.id,name:'绑定核对',kind:'TEXT'});
+  const messages=c.root+'/channels/'+room.id+'/messages';
+  const reply=await post('/posts/'+entry.id+'/comments',c.token,{body:'引用核对'});
+  const msg=await post(messages,c.token,{body:'引用核对'});
+  const used = async ()=>(await files(c)).quota.usedBytes;
+  const initial = await used();
+  assert.equal(initial,published.size);
+  for(const fileIds of [[published.id],[],[published.id],[]]) {
+    for(const path of ['/posts/'+entry.id,'/comments/'+reply.id,messages+'/'+msg.id]) {
+      const updated=await patch(path,c.token,{body:'引用核对',fileIds});
+      assert.deepEqual(updated.attachments.map(a=>a.id),fileIds);
+      assert.equal(await used(),initial);
+    }
+  }
+  console.log('PASS A11 帖子、评论和频道两次绑定、解绑，12次复查余额不变',initial);
   console.log("PASS A10 多身份浏览准入、管理预览、待审归属、驳回原因和上传者撤回", c.id);
 }
 
