@@ -3,10 +3,11 @@ import type { CommunitySummary } from "@perfectly/contracts";
 import type { useCommunityMembership } from "./useCommunityMembership";
 import "./community-join.css";
 
-export function CommunityJoinGate({ community, signedIn, membership }: {
+export function CommunityJoinGate({ community, signedIn, membership, onLogin }: {
   community: CommunitySummary;
   signedIn: boolean;
   membership: ReturnType<typeof useCommunityMembership>;
+  onLogin?: () => void;
 }) {
   const request = membership.viewer?.joinRequest;
   const status = membership.viewer?.membership?.status;
@@ -39,7 +40,7 @@ export function CommunityJoinGate({ community, signedIn, membership }: {
         {membership.error
           ? <button type="button" className="secondary-button" onClick={() => void membership.load()}>重试成员状态</button>
           : <button type="button" className="primary-button community-join__button" disabled={loading || submitting || reviewing || !joiningAvailable}
-            onClick={() => void membership.change("join")}>
+            onClick={() => { if (!signedIn && onLogin) onLogin(); else void membership.change("join"); }}>
             <Icon size={17} aria-hidden="true" className={loading || submitting ? "community-join__spinner" : undefined} />
             {label}
           </button>}
