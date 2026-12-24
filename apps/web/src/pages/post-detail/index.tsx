@@ -39,7 +39,9 @@ function AuthorCommunityProfile({ communityId, userId }: { communityId: number; 
 }
 
 export default function PostDetailPage() {
-  const { params } = useRouter();
+  const router = useRouter();
+  // The auth store can refresh this hidden page while Taro is still on the login route.
+  const [params] = useState(() => ({ ...router.params }));
   const token = useAuthStore((state) => state.token);
   const id = Number(params.id);
   return params.mine === "1"
