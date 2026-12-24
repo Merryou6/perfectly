@@ -56,3 +56,105 @@ node apps/web/tests/deployment/decoration-navigation.cjs after
 ```
 
 最初分区专项只修改了当前页面的地址片段，命中了已缓存的首页，等待分区列表超时。改为按书签重新打开完整页面，在同一分区发布两版并分别核对列表和详情后通过。移动端先选中组件、收起属性面板，再点下移。补验脚本见`43f154a`。各帖型和各详情样式分组验证，未穷举所有帖型与四种样式的组合。
+
+<a id="glass-complete"></a>
+## 完整方案补测与导航玻璃
+
+2026年12月25日，在`nxxxa23-branch`上以`236ae41`为起点补测。上一节及原A01至A20表保留各自的版本和日期。本次沿用已退役卡片的迁移结果，未再次清理日常库。版本1快照无需改表。隔离库`perfectly_test_glass_1225`执行迁移、生成客户端和种子，使用Node.js 22.22.0、pnpm 11.5.1、Chromium 159.0.8154.6。本节文件路径相对于`.local/glass-1225/`。
+
+[完整方案](Perfectly社区装修与全局视觉系统重构实施方案.md#glass-checks)要求顶部和目录按相邻背景取色，主色用于选中、焦点和交互控件。编辑入口为「社区装修 → 主题 → 阅读与材质 → 导航染色比例」。单项重置和恢复模板主题回到42%，恢复背景、三种模板操作和AI候选都保留原比例。
+
+### A01至A20复核
+
+模拟H5使用独立标签页，实库用分开的管理与成员会话。下表列出本轮结果，旧库升级、账号和业务前置条件见文首。S01契约见`472c812`，S02、S03服务端及模拟数据见`e3972d3`，S04导航见`ba3b8f5`，S05页面见`22a37f8`，S06编辑器见`4cd7e0c`，S07模型候选见`d9240b2`。S08复用原有退役和迁移，S09序列化修复与回归脚本见`473fdcb`、`93a699f`。
+
+| 验收 | 环境和实际结果 | 证据 |
+| --- | --- | --- |
+| A01 | 旧库升级和备份恢复沿用文首记录。隔离空库部署、种子通过 | `deploy.log`、`seed.log` |
+| A02 | 实库社区7的默认模板、首发后旧请求409、损坏版本只读回退通过。模拟旧入口跳转通过 | `decoration-atomic.log`、`more-mock.log` |
+| A03 | 模拟与正式H5分别检查布局、取色、读回与权限，见下表G01至G07 | `nav-final.log`、`glass-final.log`、`switch.log` |
+| A04 | 模拟管理端彩色、近灰、透明图片与双模式手动覆盖通过 | `appearance-final.log` |
+| A05 | 模拟管理端渐变、裁剪、手机替图、海报回退与快照排除临时地址通过 | `affected.log`第10至13项 |
+| A06 | 模拟画布图层、视差、减少动效和组件选择通过 | `appearance-final.log`、`templates-final/` |
+| A07 | 成员切换、退会与换号清除旧色及取址，管理界面保持原配色 | `switch.log`、`assets.log`、`final-init.log` |
+| A08 | 模拟管理员复制与删除页面，修复引用后成员可直达，手机保留讨论入口 | `affected.log`第17项 |
+| A09 | 模拟管理员编辑22种组件，成员独立翻页、重试。实库检查新增组件的读取和动作 | `affected.log`第1至3、16项、`access-extra.log` |
+| A10 | 实库社区10三处同步改名和下架，模拟分区覆盖与默认列表分别生效 | `content-final.log`、`more-mock.log` |
+| A11 | 模拟成员四种详情及阅读拦截、实库业务回调通过 | `affected.log`第18项、`verify.log` |
+| A12 | 模拟管理员键盘排序、触摸撤销、手机素材和双端顺序读回通过 | `more-mock.log`、`affected.log`、`city.log` |
+| A13 | 实库六套模板三种操作与重复应用通过，三档横向溢出均为0 | `templates-final.log`、`content/` |
+| A14 | 实库管理员编辑、成员读回、访客隔离，模拟管理员保存失败后重试通过 | `city.log`、`affected.log`第19项 |
+| A15 | 实库双管理员从修订37至40复测并发、重放与回滚，审计故障没有留下部分发布 | `decoration-live.log`、`decoration-atomic.log` |
+| A16 | 实库管理员比较及回滚，成员读回历史比例，失效素材阻止回滚 | `history.png`、`glass-final.log`、`assets.log` |
+| A17 | 真实模型六种请求与协议夹具异常分开执行，模拟迟到响应未改写本地稿 | `ai-real.log`、`ai-action.log`、`fixture-final.log`、`more-mock.log` |
+| A18 | 实库管理预览和成员取址分离，素材审核、换号和失权通过 | `assets.log` |
+| A19 | 模拟及实库发布、读取、回滚，体积临界值及传输检查通过 | `final-init.log`、`decoration-live.log`、`transport.log` |
+| A20 | 完整回归及后补专项通过。三档滚动和过渡截图、内存及耗时见下文 | `final-init.log`、`affected.log`、`nav-final.log` |
+
+### A03导航专项
+
+| 专项 | 操作与结果 | 可复查证据 |
+| --- | --- | --- |
+| G01 | 方向键从42%到43%，重置后连续拖动到100%，一次撤销回到42%。0%五点均为`#f8fafc`。只调比例时画布底色、取样次数不变。正式H5依次输入0%、42%、100%、42%、70%，取图与预览新增请求均为0。 | `decoration-glass.spec.ts`、`appearance-final.log`、`glass-final.log`、`slider-70.png` |
+| G02 | 云盘上传1200×756左绿右橙PNG，42%时左上和左下均为`#99b8b4`，右上为`#fbd1ad`。只换主色，五个点不变。实库渐变右端取另一种橙色`#fa9940`，70%时左侧为`#63938b`，右上为`#f9b678`。滚动截图未见可辨认的正文穿过导航。 | `decoration-appearance.spec.ts`、`live-70.png`、`templates-final/*-scroll.png` |
+| G03 | 375、640、641、768、900、901、1440px逐个对照基线。三档46、44、45帧最大位移均为0。901px起侧栏宽240px，375px顶部高56px，横排目录实滚214px，底板279×56px。手机发布按钮切换社区前后维持平台蓝色。搜索内容、失败重试和节点尺寸通过原断言。 | [基线脚本](../apps/web/tests/deployment/decoration-navigation.cjs)、`before*`、`after*`、`faces*`、`mid*.png`、`nav-final.log` |
+| G04 | 纯色、两种渐变、透明手机替图、顶部渐隐、遮罩100%、图片存在感0%、403、取样异常、明暗切换、视频有无海报、播放受限、减少动效、减少透明及强制颜色均走过。三档各往返10次，静止后动画、媒体、背景文件请求均为0，窗口尺寸监听3个、可见性监听4个、背景加载及错误监听各1个，切换前后相同。回收后堆用量分别从22.55、22.57、22.57MB到23.42、23.41、23.42MB。 | `appearance-final.log`、`nav-final.log`、`switch.log`。无滤镜路径通过减少透明模拟，未在旧版浏览器实测。 |
+| G05 | `momo`和`demo`分别登录。版本ID 40缺省42%，修改至70%经撤销、重做、保存及刷新，成员仍为42%。发布后读回70%，再发布0%仍为0%。回滚后为42%，原快照逐字段相等。 | [实库双会话脚本](../apps/web/tests/deployment/decoration-glass-live.cjs)、`live-42.png`、`live-0.png`、`history.png` |
+| G06 | 三种模板操作、单项及主题重置、AI保留0%均通过。成员写入403，空值、字符串、小数、负值、101均返回400且修订不变。访客中性，编辑器外层无染色变量，模拟导航没有可聚焦控件。 | `glass-final.log`、`ai-real.log`、`templates-final.log` |
+| G07 | 三档从城市漫游切换到胶片俱乐部，再切街角书架。第二站地图延迟900毫秒，在旧节点脱离后分别触发成功和失败，第三站颜色保持`#fbedc3`，选中项和正文正确。切换中退出登录和主动退会均恢复中性色。六次共442帧，黑底合成时文字最低4.55∶1，焦点色最低3.10∶1，按钮文字及选中标记最低4.63∶1。单测另测白底、最高比例及渐变中段。 | [切换脚本](../apps/web/tests/deployment/decoration-glass-switch.cjs)、`switch-*.json`、`switch.log` |
+
+### 配置、权限与发布
+
+- A01、A02、A15、A16沿用原退役和恢复记录，另在新库重跑`decoration-live.cjs`、`decoration-atomic.cjs`和`decoration-access.cjs`。256KiB边界、跨社区拒绝、并发一次成功一次冲突、发布中断整笔回滚、重复提交、失效动作、损坏快照及版本比较均通过。详见同名日志与`access-extra.log`。
+- A04至A12覆盖五类22种组件和手机覆盖、页面配色、列表独立分页与筛选、四种详情、只读预览和键盘操作。新增图文、社区简介、视频展示、链接导航、频道入口、云盘入口在真实发布版读回，越权链接返回404。列表接口单次用时40毫秒。社区10的帖子40在展厅、讨论和首页同步改名及撤下，37次装修请求中位数50.57毫秒，第95百分位93.50毫秒。见`content-final.log`、`more-mock.log`。
+- A13、A14实库分别发布六套模板第24至29版，逐套验证仅外观、仅内容编排、整套、重复应用、默认恢复及撤销。三档成员首屏、滚动和预览各18张，见`templates-final/`。空社区及长标题另36张，见`content/`。社区8实际完成城市漫游流程，版本ID 30、31、32。桌面榜单显示60、53、46、39、32，手机隐藏，回滚后六项分数及分区、帖子仍在。见`city.log`与`city/70877b38/`。
+- A17协议夹具验证非法响应400、超时503（60040毫秒）及候选不写入草稿，见`fixture-final.log`。真实模型`gpt-6.2-sol`在独立API执行，六次均保留显式0%。主题、排序、公告、平台栏宽拒绝、城市整套分别为`167a58f0-4408-4f21-96d0-52e1516ab6e5`、`34049ed5-ac9e-486f-adb3-4d87585329e3`、`975d7000-ba38-45d4-b15a-67eab6efa608`、`376b231f-8dd9-49e8-8531-d0435d345d3b`、`882dcd16-abe3-4d3c-9069-2c6509ce5366`。城市版经H5确认后发布第6版，成员读回。动作建议`4fcf990c-908a-437a-a2b4-9eab5d6af0d8`将云盘入口改名为“路线资料”，预览列出目标和字段差异，放弃后修订42不变。见`ai-real.log`、`ai-action.log`、`real-member.png`、`real-action.png`。真实模型和60秒超时复测使用工作区已有的模型适配与夹具改动。
+- A18、A19重跑`joint-drive-assets.cjs`。社区11验证待审核资源拒绝、获批后预览及发布、临时地址过期、同标签换号、语音与视频同时运行、撤销成员资格及删除资源后回滚拒绝。管理地址与成员地址隔离，见`assets.log`。模拟未知请求拒绝，实库`node scripts/verify-v1.3.cjs`启用模型夹具，11组通过。正式H5传输拦截测试5项通过，见`verify.log`与`transport.log`。
+
+### A20与复测命令
+
+首次全量运行在装修预览中发现两个同名返回按钮，`event-hooks.spec.ts`无法唯一定位。移除重复按钮后重新执行`./init.ps1`，架构检查、Prisma生成、全仓类型检查、构建、Web单测49项和浏览器139项全部通过，退出码0。见`init.log`与`final-init.log`。全量收集用例后新增AI动作说明断言，模板序列化也补了修复。随后复跑受影响的23项全部通过，含新增用例，与全量有重叠。`pnpm typecheck`、`pnpm build`和最终Web包独立类型检查、构建及49项单测均返回0。H5构建仍有单资源和入口超过244KiB建议值的两类警告。
+
+`contracts.log`中契约6项通过。`server-tests.log`中服务端48项通过、1项按环境跳过。该项为上传草稿清理，在隔离测试库设置`NODE_ENV=test`、`PERFECTLY_MEDIA_RETENTION_LIVE=yes`和`UPLOAD_DRAFT_RETENTION_DAYS=7`后单独执行通过，见`retention.log`。下列复测分组执行，成功的测试命令退出码均为0。
+
+```powershell
+node --test packages/contracts/decoration-policy.test.cjs
+pnpm --filter @perfectly/server exec tsx --test --test-concurrency=2 'src/**/*.spec.ts' 'tests/*.spec.ts'
+./init.ps1
+pnpm --filter @perfectly/web test:e2e:live-contract
+
+# 另开终端运行 pnpm dev:web:mock。先复制同一浏览器和视口下保留的改造前基线。
+$env:DECORATION_EVIDENCE = ".local/glass-$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory -Path $env:DECORATION_EVIDENCE
+Copy-Item .local/glass-1225/before*.json -Destination $env:DECORATION_EVIDENCE
+$env:PERFECTLY_E2E_URL = 'http://127.0.0.1:10087'
+pnpm test:web:e2e card-data.spec.ts card-generation.spec.ts decoration-appearance.spec.ts decoration-assets.spec.ts decoration-glass.spec.ts decoration-pages.spec.ts decoration-preview.spec.ts event-hooks.spec.ts
+node apps/web/tests/deployment/decoration-navigation.cjs after
+node apps/web/tests/deployment/decoration-glass-switch.cjs
+```
+
+新环境没有本地基线时，先在`236ae41`的独立工作树启动模拟H5，回到当前工作树，用本轮支持七档宽度的脚本执行`node apps/web/tests/deployment/decoration-navigation.cjs before`替代复制步骤。再换回本轮模拟H5，沿用证据目录和浏览器执行后续命令。实库按[隔离环境步骤](Perfectly社区装修与全局视觉系统重构实施方案.md#glass-test-commands)启动正式H5、API和模型夹具，在下列终端使用同一个隔离库。社区1需处于无草稿状态。模型夹具与真实模型使用独立进程，真实模型验证按A17的六种请求分别生成、核对候选及草稿，再从H5确认城市模板并以成员身份刷新。
+
+```powershell
+$env:PERFECTLY_LIVE_DISPOSABLE = 'yes'
+$env:PERFECTLY_LIVE_BASE = 'http://127.0.0.1:10187'
+$env:PERFECTLY_MODEL_FIXTURE = '1'
+node scripts/verify-v1.3.cjs
+node apps/server/tests/decoration-live.cjs
+node apps/server/tests/decoration-atomic.cjs
+node apps/server/tests/decoration-access.cjs
+node apps/server/tests/decoration-generation.cjs
+$root = $env:DECORATION_EVIDENCE
+$env:JOINT_EVIDENCE = "$root/city"
+$env:JOINT_DRIVE_ASSET_EVIDENCE = "$root/assets"
+node apps/web/tests/deployment/decoration-glass-live.cjs
+$env:DECORATION_EVIDENCE = "$root/templates-final"
+node apps/web/tests/deployment/decoration-templates.cjs
+$env:DECORATION_EVIDENCE = "$root/content"
+node apps/web/tests/deployment/decoration-content.cjs
+$env:DECORATION_EVIDENCE = $root
+node apps/web/tests/deployment/joint-city-route.cjs
+node apps/web/tests/deployment/joint-drive-assets.cjs
+```
+
+本轮启动的模拟H5（10087、10186）、正式H5代理（10187、10188）、API（10321、10322）和模型夹具（13430）均已停止。原有10086、3000和3307保持运行。隔离库、本地截图和日志保留，未改日常库和环境文件。
