@@ -568,11 +568,6 @@ export class FileService {
         reviewedAt: new Date(), aiReviewResultId: target.latestAiId } });
     }
     await tx.auditLog.create({ data: { actorId: user.sub, communityId: file.communityId, action: "DELETE_FILE", details: { id: file.id } } });
-    const community = await tx.community.findUnique({ where: { id: file.communityId }, select: { theme: true } });
-    const theme = community?.theme as { backgroundFileId?: string } | null;
-    if (theme?.backgroundFileId === file.id) {
-      await tx.community.update({ where: { id: file.communityId }, data: { theme: { ...theme, backgroundFileId: null } } });
-    }
   }
 
   async afterRemoval(file: DriveFile) {

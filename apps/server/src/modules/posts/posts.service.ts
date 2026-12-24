@@ -78,7 +78,11 @@ export class PostsService {
     orderBy:Prisma.PostOrderByWithRelationInput[]=[{createdAt:'desc'},{id:'desc'}]) {
     const { page, pageSize, skip } = pagination(query);
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.post.findMany({ where, orderBy, skip, take: pageSize, select: postSelect }),
+      this.prisma.post.findMany({ where, orderBy, skip, take: pageSize, select: {
+        ...postSelect, community: { select: { ...postSelect.community.select,
+          hooks: { where: { enabled: true, deletedAt: null, event: "BEFORE_POST_VIEW" }, select: { id: true }, take: 1 },
+        } },
+      } }),
       this.prisma.post.count({ where }),
     ]);
     const scoredPosts = items.filter((post) => post.postType === "RATING" && post.special);
@@ -93,7 +97,13 @@ export class PostsService {
       entries.set(postId, records);
     }
     return { items: items.map((post) => {
-      const response = serializePost(post);
+      const { hooks, ...community } = post.community;
+      const response = serializePost({ ...post, community });
+      // List and decoration previews never run a reading rule. Only expose a teaser there.
+      if (hooks.length && response.body) {
+        const text = Array.from(response.body);
+        response.body = text.length > 120 ? text.slice(0, 120).join("") + "…" : "";
+      }
       const config = post.postType === "RATING" ? post.special?.config as { options?: Array<{ id: number; label: string }> } | null : null;
       if (!config?.options) return response;
       const records = entries.get(post.id) ?? [];

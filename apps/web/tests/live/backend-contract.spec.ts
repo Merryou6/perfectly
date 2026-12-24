@@ -1,3 +1,4 @@
+import { memberView, posting } from './community-fixture';
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -24,8 +25,10 @@ async function fixture(page: Page) {
     if (path === "/auth/login") return done({ token: "fixture-token", user, expiresIn: 3600 });
     if (path === "/auth/me") return done(user);
     if (path === "/communities") return done(pageData([community]));
-    if (path === "/communities/1") return done({ ...community, sections: [section] });
-    if (path === "/communities/1/me") return done({ membership: { id: 1, role: "MEMBER", status: "APPROVED" }, joinRequest: null });
+    if (path === "/communities/1") return done({ ...community, canReadContent: !!req.headers().authorization, sections: [section] });
+    if (path === '/communities/1/decoration' || path === '/communities/1/decoration/appearance') return done(memberView);
+    if (path === '/files/'+id+'/access') return done({url:file.url});
+    if (path === "/communities/1/me") return done({ posting, membership: { id: 1, role: "MEMBER", status: "APPROVED" }, joinRequest: null });
     if (path === "/tags") return done(pageData([{ id: 3, name: "摄影", active: true }]));
     if (path === "/files" && req.method() === "POST") {
       expect(req.headers().authorization).toBe("Bearer fixture-token");
@@ -41,7 +44,7 @@ async function fixture(page: Page) {
       return done({ ...file, status: "READY", reviewStatus: "PUBLISHED" });
     }
     if (path === "/posts" && req.method() === "POST") {
-      expect(req.postDataJSON()).toMatchObject({ communityId: 1, sectionId: 2, body: "", fileIds: [id] });
+      expect(req.postDataJSON()).toMatchObject({ communityId: 1, sectionId: 2, title: post.title, body: "", fileIds: [id] });
       expect(req.postDataJSON()).not.toHaveProperty("attachments");
       state.published = true;
       return done(post);
@@ -63,9 +66,12 @@ test("posts an uploaded image by ID and renders fetched attachment after a reloa
   await page.locator(".auth-submit").click();
   await expect(page.getByRole("button", { name: /^个人中心，/ })).toBeVisible();
   await page.locator(".compose-prompt").click();
+  await page.locator('.publish-title input').fill(post.title);
   await page.getByLabel("图片", { exact: true }).setInputFiles({ name: "test.png", mimeType: "image/png", buffer: png });
   await expect(page.getByRole("button", { name: "移除 test.png" })).toBeEnabled();
   await page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true }).click();
+  await page.waitForURL('**/pages/post-detail/index?id=99');
+  await expect(page.getByRole('heading',{name:post.title})).toBeVisible();
   await expect(page.getByRole("img", { name: "test.png" })).toBeVisible();
   await page.reload();
   const image = page.getByRole("img", { name: "test.png" });

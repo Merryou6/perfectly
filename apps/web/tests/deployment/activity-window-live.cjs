@@ -12,10 +12,11 @@ async function api(path, { token, data } = {}) {
 (async () => {
   const { token } = await api("/auth/login", { data: { username: "demo", password: "demo12345" } });
   const { id } = (await api("/communities")).items.find((item) => item.slug === "city-walk");
-  const section = (await api(`/communities/${id}`)).sections.find(({ name }) => name === "日常");
+  const section = (await api(`/communities/${id}`,{token})).sections.find(({ name }) => name === "日常");
   const browser = await chromium.launch({ executablePath: process.env.PERFECTLY_E2E_EXECUTABLE });
   try {
     const page = await browser.newPage();
+    await require("./decoration-templates.cjs").login(page,"momo");
     const open = new Date(Date.now() + 6500).toISOString();
     const close = new Date(Date.now() + 12000).toISOString();
     const post = await api("/posts", { token, data: {
@@ -28,10 +29,10 @@ async function api(path, { token, data } = {}) {
     await expect(activity.getByRole("timer")).toContainText("距开始");
     await expect(activity.getByText("竞猜 · 进行中", { exact: true })).toBeVisible({ timeout: 9000 });
     await expect(activity.getByRole("timer")).toContainText("距截止");
-    await expect(activity.getByRole("button", { name: "登录后参与" })).toBeVisible();
+    await expect(activity.getByRole("button", { name: "提交预测" })).toBeVisible();
     await expect(activity.getByText("竞猜 · 已结束", { exact: true })).toBeVisible({ timeout: 9500 });
     await expect(activity.getByText("已截止，等待公布答案")).toBeVisible();
-    await expect(activity.getByRole("button", { name: "登录后参与" })).toHaveCount(0);
-    console.log("PASS visitor countdown and automatic scheduled → open → closed transitions");
+    await expect(activity.getByRole("button", { name: "提交预测" })).toHaveCount(0);
+    console.log("PASS member countdown and automatic scheduled → open → closed transitions");
   } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

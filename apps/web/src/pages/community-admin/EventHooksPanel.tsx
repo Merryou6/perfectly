@@ -104,7 +104,8 @@ function Editor({ id, events, hook, pending, busy, setDirty, save, status, setSt
           {draft.script && <><pre>{draft.script}</pre><button className="secondary-button" onClick={async () => {
             if (script && !await confirmAction({ title: "替换现有脚本？", content: "替换后仍需手动保存。" })) return;
             setScript(draft.script!); setDraft(undefined);
-          }}>填入编辑器</button></>}</>}
+          }}>填入编辑器</button></>}
+          <button type="button" className="text-button" onClick={() => setDraft(undefined)}>放弃候选</button></>}
       </details>
       <div className="management-actions management-wide">
         <button className="primary-button" disabled={!name.trim() || !script.trim() || !dirty} onClick={() => void run(async () => {
