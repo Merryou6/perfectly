@@ -238,7 +238,7 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 |POST /publish、/rollback|管理。PublishDecoration、RollbackDecoration 返回发布后的编辑状态，操作编号与请求内容共同去重。回滚另传 targetVersionId，草稿存在时先处理草稿。|
 |GET /versions、/versions/:versionId|管理。按版本号倒序分页，详情含完整快照与当前诊断。|
 |GET /resources|管理。kind、query、page、pageSize，返回当前社区可选项。分页从1开始，默认20项，上限50。|
-|POST /preview、/generate|管理。DecorationPreviewInput 按视角只读，可指定组件和页码。GenerateDecoration 传基准、范围与当前文档，只返回候选。|
+|POST /preview、/generate|管理。DecorationPreviewInput 按视角只读，可指定组件和页码。GenerateDecoration 传基准、范围与当前文档，只返回候选。`DecorationCandidate`带回`pageKey`、`blockId`及`changes`摘要，`differences`记录字段路径与`add/remove/change`，`actions`列出新增或修改的入口、名称和结构化目标。差异由服务端比较校验后的两份文档得到，预览不执行动作。|
 |GET /pages/:pageKey/blocks/:blockId/data、POST 同路径 /action|成员。数据查询必传 versionId（无版本填 default），另可传 page、sectionId。动作体传 versionId（无版本传 null）和可选 itemId，仅解析已授权目标。|
 
 保存和发布示例依次为 `{ "document": <完整配置>, "expectedRevision":0, "baseVersionId":null }` 与 `{"expectedRevision":1,"baseVersionId":null,"changeSummary":"路线页","operationId":"publish-walks-001"}`。成功返回修订2和第1版。相同发布重试返回原结果。其他编辑仍提交修订0得到409。错误保留 data:null、requestId，非成员403附 communityAccessRequired，资源不可见404，失效素材400附 issues（如 path 为 document.background.media.fileId），配置超256KiB返回413，模型不可用503。

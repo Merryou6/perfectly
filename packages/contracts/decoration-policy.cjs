@@ -175,4 +175,40 @@ function decorationChanges(before,after){
   }
   return changes;
 }
-module.exports={classicDecoration,decorationIssues,decorationChanges,decorationByteLimit,decorationRanges};
+// Derive the review from validated documents. Never trust a model's description
+// of which fields changed or where a proposed action would take a member.
+function candidateReview(before,after,pageKey,blockId){
+  const differences=[],actions=[];
+  const object=value=>value!==null && typeof value==='object';
+  function diff(a,b,path){
+    if(a===b)return;
+    if(object(a)&&object(b)){
+      for(const field of new Set([...Object.keys(a),...Object.keys(b)])){
+        diff(a[field],b[field],path+'.'+field);
+      }
+    }else differences.push({path,operation:a===undefined?'add':b===undefined?'remove':'change'});
+  }
+  diff(before,after,'document');
+  function targets(doc){
+    const entries=new Map();
+    const add=(path,label,target)=>{if(target)entries.set(path,{path,label,target});};
+    const links=(path,items)=>items?.forEach(item=>add(path+'.'+item.id,item.title,item.target));
+    links('navigation',doc.navigation);
+    for(const page of doc.pages)for(const b of Object.values(page.blocks)){
+      const path='pages.'+page.pageKey+'.blocks.'+b.id;
+      const p=b.props||{};
+      if(b.type==='button')add(path,p.label||'按钮',p.target);
+      if(b.type==='channel')add(path,p.label||'频道',p.channelId?{type:'channel',id:p.channelId}:{type:'channels'});
+      if(b.type==='drive')add(path,p.label||'云盘',{type:'drive'});
+      if((b.type==='shortcuts'||b.type==='links')&&p.source==='custom')links(path+'.links',p.links);
+    }
+    return entries;
+  }
+  const original=targets(before);
+  for(const [path,item] of targets(after)){
+    const previous=original.get(path);
+    if(!previous||previous.label!==item.label||Object.keys(item.target).some(k=>item.target[k]!==previous.target[k]))actions.push(item);
+  }
+  return {pageKey,blockId,changes:decorationChanges(before,after),differences,actions};
+}
+module.exports={candidateReview,classicDecoration,decorationIssues,decorationChanges,decorationByteLimit,decorationRanges};

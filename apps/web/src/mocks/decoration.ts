@@ -1,7 +1,7 @@
 import { cityAnnouncements } from './communities';
 import type { DecorationDocument, DecorationDraftState, DecorationRelease, DecorationBlock, DecorationPreviewInput, DecorationResource, SaveDecoration, RollbackDecoration, GenerateDecoration, DecorationPage } from "@perfectly/contracts";
 import { contrastIssues } from "@perfectly/contracts/decoration-colors";
-import { classicDecoration, decorationChanges, decorationIssues } from "@perfectly/contracts/decoration-policy";
+import { candidateReview, classicDecoration, decorationChanges, decorationIssues } from "@perfectly/contracts/decoration-policy";
 import { body, communityById, canManage, canReadCommunity, isPublicPost, MockError, paginate, requireCommunityContent, sessionAccount, type MockContext, type MockRoute } from "./router";
 import { leaderboardResult } from "./customization";
 import { tagsIn, type MockState } from "./fixtures";
@@ -30,7 +30,7 @@ function checkAssets(state:MockState,communityId:number,value:unknown) {
   for (const child of Object.values(value)) checkAssets(state,communityId,child);
 }
 
-type Store = { state: DecorationDraftState; versions: DecorationRelease[]; operations: Record<string,string> };
+type Store = { draftModel?: string; state: DecorationDraftState; versions: DecorationRelease[]; operations: Record<string,string> };
 type WithStore = MockState & { decorations?: Record<number,Store> };
 function project(doc: DecorationDocument, key: string | undefined, admin: boolean) {
   const page = doc.pages.find(p => p.pageKey === (key || doc.homePageKey));
@@ -172,9 +172,14 @@ function mockDecoration(c: MockContext) {
     if (!unsupported.length) {
       if (input.scope==="block" && input.blockId && page.blocks[input.blockId]) Object.assign(page.blocks[input.blockId],{title:input.prompt.slice(0,20),showTitle:true});
       else if (input.scope==="order") page.order.reverse();
+      else if(input.scope==="all" && /云盘/.test(input.prompt)){
+        const id="b"+crypto.randomUUID().slice(0,12);
+        page.blocks[id]={id,type:"drive",props:{label:"社区云盘"}};
+        page.order.push(id);page.mobile?.order?.push(id);
+      }
       else doc.theme.primary = /绿/.test(input.prompt) ? "#156657" : "#85405a";
     }
-    return {document:doc,unsupported,changes:decorationChanges(input.document,doc),scope:input.scope,generationId:crypto.randomUUID(),model:"mock"};
+    return {document:doc,unsupported,...candidateReview(input.document,doc,input.pageKey,input.blockId),scope:input.scope,generationId:crypto.randomUUID(),model:"mock"};
   }
   if (suffix==="/draft") {
     const draft = method==="DELETE" ? null : structuredClone(input.document);
@@ -182,6 +187,7 @@ function mockDecoration(c: MockContext) {
     const invalid=issues.find(issue=>issue.code!=="UNBOUND");
     if (invalid) throw new MockError(422,invalid.path+" · "+invalid.message);
     s.sourceVersionId=draft ? input.sourceVersionId??null : null;
+    store.draftModel=draft && input.generationId ? "mock" : undefined;
     s.draft=draft; s.issues=draft ? [...issues,...contrastIssues(draft.theme,draft.pages)] : issues; s.changes=draft ? decorationChanges(current,draft) : [];
   } else {
     const source = suffix==="/rollback" ? store.versions.find(v=>v.versionId===input.targetVersionId) : undefined;
@@ -192,7 +198,7 @@ function mockDecoration(c: MockContext) {
     if(problem) throw new MockError(422,problem.path+" · "+problem.message);
     checkAssets(state,id,document);
     const version:DecorationRelease = { communityId:id,versionId:state.nextId++,versionNo:store.versions.length+1,document:structuredClone(document),
-      sourceVersionId:source?.versionId??s.sourceVersionId??null,createdAt:new Date().toISOString(),createdById:user.id,changes:decorationChanges(current,document),changeSummary:input.changeSummary,issues:[] };
+      model:source?source.model:store.draftModel,sourceVersionId:source?.versionId??s.sourceVersionId??null,createdAt:new Date().toISOString(),createdById:user.id,changes:decorationChanges(current,document),changeSummary:input.changeSummary,issues:[] };
     store.versions.unshift(version); s.current=version; s.currentVersionId=s.baseVersionId=version.versionId; s.draft=null;s.sourceVersionId=null;s.changes=[];
     store.operations[input.operationId]=JSON.stringify(input);
   }

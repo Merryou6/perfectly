@@ -14,7 +14,7 @@ import { Surface, useMediaQuery } from "./Surface";
 import { PagesSettings, Templates } from "./PagesSettings";
 import { BackgroundSettings, PostSettings, ThemeSettings } from "./AppearanceSettings";
 import { BlockSettings } from "./BlockSettings";
-import { field, select } from "./Controls";
+import { field, select, targetNames } from "./Controls";
 import { createBlock, insertBlock, moveBlock, names, removeBlock, uid } from "./model";
 import { themeColors, tokenNames } from "./theme";
 import "./editor.css";
@@ -227,6 +227,10 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
     "AI装修":<div className="dc-fields">{selectScope(scope,setScope)}{field("装修需求",prompt,setPrompt,true)}
       <button className="primary-button" disabled={!!busy||!prompt.trim()||scope==="block"&&!block} onClick={generate}>{candidate?"再次生成":"生成候选"}</button>
       {candidate && <><b>{candidate.model}</b>{candidate.unsupported.map(t=><p key={t}>{t}</p>)}{candidate.changes.join("、")}
+        {candidate.actions?.map(({path,label,target})=><p key={path}>「{label}」将打开{targetNames[target.type]}{target.type==="external"?" · "+target.url:target.type==="page"?" · "+target.pageKey:"id" in target?" · "+target.id:""}</p>)}
+        {!!candidate.differences?.length && <details><summary>查看字段差异（{candidate.differences.length}）</summary>
+          {candidate.differences.map(({operation,path})=><p key={path}>{({add:"新增",remove:"删除",change:"修改"})[operation]} <code>{path}</code></p>)}
+        </details>}
         <button disabled={!candidate.changes.length} onClick={()=>{update(candidate.document);generation.current=candidate.generationId;choose(candidate.document.homePageKey);}}>应用候选</button>
         <button onClick={()=>{propose(undefined);setPreview("edit");}}>放弃候选</button></>}
     </div>,
@@ -234,7 +238,7 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
       const record=await api.version(v.versionId); inspect(record);compare(undefined);propose(undefined);setPreview("member");choose(record.document.homePageKey);
     })}><span>第{v.versionNo}版 · {v.changeSummary}</span><small>{new Date(v.createdAt).toLocaleString("zh-CN", { hour12: false })} · 操作者{v.createdById}</small></button>)}
     {!!more && <button onClick={()=>task("加载中",async()=>{const r=await api.versions(more);setHistory([...history,...r.items]);setMore(r.total>r.page*r.pageSize?more+1:null);})}>加载更多</button>}
-    {old && <><p>{old.changes.join("、")}</p>
+    {old && <>{old.model && <p>生成模型　{old.model}</p>}<p>{old.changes.join("、")}</p>
       <label className="dc-field">对比版本<select value={comparison?.versionId??""} disabled={!!busy} onChange={e=>{
         const id=Number(e.target.value);
         if(!id)compare(undefined);

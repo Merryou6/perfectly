@@ -90,7 +90,12 @@ export interface SaveDecoration extends DecorationRevision { document: Decoratio
 export interface PublishDecoration extends DecorationRevision { operationId: string; changeSummary: string }
 export interface RollbackDecoration extends PublishDecoration { targetVersionId: number }
 export interface GenerateDecoration extends DecorationRevision { document: DecorationDocument; prompt: string; scope: 'all' | 'theme' | 'order' | 'block'; pageKey?: string; blockId?: string }
-export interface DecorationCandidate { document: DecorationDocument; changes: string[]; unsupported: string[]; model: string; generationId: string; scope: GenerateDecoration['scope'] }
+export interface DecorationReview {
+  pageKey?: string; blockId?: string; changes: string[];
+  differences: Array<{ path: string; operation: 'add' | 'remove' | 'change' }>;
+  actions: Array<{ path: string; label: string; target: DecorationTarget }>;
+}
+export interface DecorationCandidate extends DecorationReview { document: DecorationDocument; unsupported: string[]; model: string; generationId: string; scope: GenerateDecoration['scope'] }
 export type DecorationResourceKind = 'sections' | 'tags' | 'posts' | 'channels' | 'leaderboards' | 'fields' | 'assets' | 'members';
 export interface DecorationResource { id: number | string; name: string; kind?: 'IMAGE' | 'VIDEO' }
 export interface DecorationData extends PageResult<Record<string, unknown>> { hidden: boolean }

@@ -52,3 +52,27 @@ test('导航染色按整数校验，旧快照与显式默认值等价',()=>{
     assert.equal(decorationIssues(next)[0].path,'document.theme.navigationTintPercent');
   }
 });
+
+test('装修候选差异按字段生成，同名按钮改目标也提示动作',()=>{
+  const {candidateReview}=require('./decoration-policy.cjs');
+  const doc=classicDecoration();
+  const next=structuredClone(doc);
+  next.navigation[0].target={type:'drive'};
+  next.pages[0].blocks.chat={id:'chat',type:'channel',props:{label:'交流'}};
+  next.pages[0].order.push('chat');
+  const review=candidateReview(doc,next,'home');
+  assert.deepEqual(review.actions.map(item=>item.target),[{type:'drive'},{type:'channels'}]);
+  assert.ok(review.differences.some(item=>item.operation==='add'&&item.path==='document.pages.0.blocks.chat'));
+  assert.ok(review.differences.some(item=>item.operation==='change'&&item.path==='document.navigation.0.target.type'));
+  assert.deepEqual(candidateReview(next,structuredClone(next)).actions,[]);
+});
+
+test('局部配色和手动正文冲突时返回具体页面及字段',()=>{
+  const {contrastIssues}=require('./decoration-colors.cjs');
+  const doc=classicDecoration();
+  doc.theme.mode='LIGHT';doc.theme.light.text='#666666';
+  assert.deepEqual(contrastIssues(doc.theme),[]);
+  doc.pages[0].colors={panel:'#888888'};
+  const [issue]=contrastIssues(doc.theme,doc.pages);
+  assert.equal(issue.pageKey,'home');assert.equal(issue.path,'document.pages.0.colors');
+});

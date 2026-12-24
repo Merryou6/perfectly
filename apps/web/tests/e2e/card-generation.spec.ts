@@ -43,3 +43,18 @@ test("装修退出保护和旧书签重定向",async({page})=>{
   await expect(page).toHaveURL(/tab=decoration/);
   await tool(page,"页面与导航");await expect(title).toHaveValue("首页");
 });
+
+test("展示候选入口的用途和字段差异，放弃时不写草稿",async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await loginEditor(page);await tool(page,"AI装修");
+  const panel=page.locator(".dc-tools");
+  await panel.getByLabel("修改范围").selectOption("all");
+  await panel.getByLabel("装修需求").fill("加一个社区云盘入口");
+  await clickEditor(page,"生成候选");
+  await expect(panel).toContainText("将打开社区云盘");
+  await panel.getByText(/查看字段差异/).click();
+  await expect(panel).toContainText("document.pages.0.blocks.");
+  await clickEditor(page,"放弃候选");
+  await expect(page.locator(".dc-bar")).toContainText("线上版本 0");
+  await expect(page.locator(".dc-canvas .dc-block-drive")).toHaveCount(0);
+});

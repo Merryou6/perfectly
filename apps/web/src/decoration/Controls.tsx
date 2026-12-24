@@ -72,8 +72,9 @@ export function Asset({id,label,value,change,imageOnly}:{id:number;label:string;
     </>}
   </Section>;
 }
+export const targetNames = {page:"装修页面",discussion:"全部讨论",section:"分区",post:"指定帖子",channel:"指定频道",channels:"社区频道",leaderboard:"指定榜单",leaderboards:"排行榜",drive:"社区云盘",publish:"发帖",refresh:"刷新",external:"站外链接"};
 export function Target({id,doc,value,change}:{id:number;doc:DecorationDocument;value?:DecorationTarget;change:(target:DecorationTarget)=>void}) {
-  const options = {page:"装修页面",discussion:"全部讨论",section:"分区",post:"指定帖子",channel:"指定频道",channels:"社区频道",leaderboard:"指定榜单",leaderboards:"排行榜",drive:"社区云盘",publish:"发帖",refresh:"刷新",external:"站外链接"};
+  const options = targetNames;
   const kinds = {section:"sections",post:"posts",channel:"channels",leaderboard:"leaderboards"} as const;
   return <>{select("目标",value?.type??"discussion",options,type=>{
     if(type==="page")change({type,pageKey:doc.homePageKey});else if(type==="external")change({type,url:"https://"});

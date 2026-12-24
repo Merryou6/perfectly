@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { decorationChanges } from '@perfectly/contracts/decoration-policy';
+import { candidateReview } from '@perfectly/contracts/decoration-policy';
 import type { DecorationCandidate, DecorationDocument, DecorationResourceKind } from '@perfectly/contracts';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../auth/current-user.decorator';
@@ -18,6 +18,7 @@ const instructions = [
   '页面order和手机order都是所有组件编号的完整排列。组件结构{id,type,title?,variant?,props?}，手机隐藏用mobile.overrides[id].hidden。',
   '类型与props有rich-text{text},image{asset},button{label,target},divider{},carousel{slides},cover{height,description},announcements{limit},stats{},members{limit},post-list{sectionId,limit},post{postId},gallery{media},sections{targetBlockId},shortcuts{source:"navigation"},leaderboard{leaderboardId,limit},fields{fieldIds,subject:"self"}。',
   '颜色为#RRGGBB，mode取LIGHT/DARK/SYSTEM，列表compact/summary/grid/stream，详情modern/classic/article/media。',
+  '按钮和自定义导航项使用target。可建议{type:"discussion"}、{type:"drive"}、{type:"channels"}、{type:"leaderboards"}、{type:"publish"}、{type:"refresh"}，跳转已有页面使用{type:"page",pageKey}。不执行任何动作。',
   '图文image-text{asset,text,direction:left/right/top}、简介intro{text}、视频videos、链接导航links{source,links}、频道channel{label,channelId}、云盘drive{label}。保留theme.navigationTintPercent原值。',
 ].join(' ');
 @Injectable()
@@ -58,6 +59,6 @@ export class DecorationGenerator {
     const model=this.ai.metadata('CARDS').modelName;
     const generationId=randomUUID();
     this.service.rememberGeneration(id,user.sub,generationId,model);
-    return {document:candidate,changes:decorationChanges(document,candidate),unsupported:result.unsupported,scope,model,generationId};
+    return {document:candidate,...candidateReview(document,candidate,pageKey,blockId),unsupported:result.unsupported,scope,model,generationId};
   }
 }
