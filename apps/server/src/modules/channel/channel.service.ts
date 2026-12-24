@@ -1,3 +1,4 @@
+import { HookService } from "../hooks/hook.service";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
@@ -18,7 +19,7 @@ const messageInclude = {
   author, attachments: { orderBy: { displayOrder: "asc" }, select: { file: true } },
 } as const satisfies Prisma.ChannelMessageInclude;
 type Message = Prisma.ChannelMessageGetPayload<{ include: typeof messageInclude }>;
-type MessageInput = { body?: unknown; fileIds?: unknown };
+type MessageInput = { body?: unknown; fileIds?: unknown; clientRequestId?: string };
 
 function describeMessage(message: Message, key: { communityId: number; id: number }) {
   const { attachments, ...data } = message;
@@ -40,7 +41,7 @@ export class ChannelService {
   constructor(
     private readonly prisma: PrismaService, private readonly permissions: PermissionService,
     private readonly moderation: ModerationService, private readonly jwt: JwtService, private readonly config: ConfigService,
-    private readonly files: FileService,
+    private readonly files: FileService, private readonly hooks: HookService,
   ) {
     this.moderation.events.on("channel.review", (id: number) => {
       void this.broadcastReview(id).catch(() => undefined);
@@ -191,7 +192,31 @@ export class ChannelService {
       nextBeforeId: rows.length > pageSize ? items[items.length - 1].id : null };
   }
 
+  private readonly requests = new Map<string, { input: string; expires: number; result: Promise<ReturnType<typeof describeMessage>> }>();
   async send(user: AuthUser, key: ChannelKey, input: MessageInput, editId?: number) {
+    const request = input.clientRequestId;
+    if (editId !== undefined || request === undefined) return this.sendOnce(user, key, input, editId);
+    if (typeof request !== "string" || !request.trim() || request.length > 64) throw new BadRequestException("消息请求编号无效");
+    const now = Date.now();
+    for (const [id, item] of this.requests) {
+      if (item.expires > now && this.requests.size < 2048) break;
+      this.requests.delete(id);
+    }
+    const id = [key.communityId, key.id, user.sub, request].join(":");
+    const previous = this.requests.get(id);
+    const signature = JSON.stringify([input.body, input.fileIds]);
+    if (previous) {
+      await this.access(user, key);
+      if (previous.input !== signature) throw new ConflictException("消息请求编号已用于其他内容");
+      return previous.result;
+    }
+    const result = this.sendOnce(user, key, input);
+    this.requests.set(id, { input: signature, result, expires: now + 120000 });
+    try { return await result; }
+    catch (error) { this.requests.delete(id); throw error; }
+  }
+
+  private async sendOnce(user: AuthUser, key: ChannelKey, input: MessageInput, editId?: number) {
     const channel = await this.access(user, key);
     if (channel.kind === "VOICE" || channel.muted || channel.community.status !== "NORMAL") {
       throw new ForbiddenException("当前无法发送频道消息");
@@ -215,6 +240,11 @@ export class ChannelService {
       fileIds = [...new Set(input.fileIds as string[])];
     }
     if (!body && !fileIds.length) throw new BadRequestException("消息正文和附件至少填写一项");
+    if (!previous && body) {
+      await this.files.attachable(this.prisma, fileIds, key.communityId, user.sub, oldFiles);
+      const denied = await this.hooks.dispatch(key.communityId, "BEFORE_MESSAGE_SEND", { actor: user, channel, message: { id: null, text: body } });
+      if (denied) throw new ForbiddenException(denied);
+    }
     const ref = { targetType: "CHANNEL_MESSAGE" as const, authorId: user.sub, communityId: key.communityId, sectionId: null };
     const message = await this.prisma.$transaction(async (tx) => {
       const current = await tx.channel.findFirst({ where: { id: key.id, active: true, kind: { not: "VOICE" }, community: { status: "NORMAL" } }, include: { community: true } });
@@ -247,6 +277,7 @@ export class ChannelService {
       return describeMessage(saved, key);
     }, { isolationLevel: "Serializable" });
     this.events.emit("message", key, { type: previous ? "message.updated" : "message", message });
+    if (!previous && body) await this.hooks.dispatch(key.communityId, "AFTER_MESSAGE_SEND", { actor: user, channel, message: { id: message.id, text: body } });
     return message;
   }
 

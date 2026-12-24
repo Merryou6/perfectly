@@ -46,7 +46,7 @@ try {
   const hookRoot = `communities/${id}/hooks`;
   const announcement = `审核后才发布公告 ${session}`;
   const rule = await api(hookRoot, { token: owner, data: { name: `审核触发联调 ${session}`, event: "AFTER_POST_PUBLISH",
-    program: { when: [{ field: "post.id", op: "eq", value: high.id }], actions: [{ type: "ANNOUNCE", text: announcement }] },
+    script: `if (post.id === ${high.id}) community.publishAnnouncement(${JSON.stringify(announcement)})`,
   } });
   const active = await api(`hooks/${rule.id}`, { method: "PATCH", token: owner, data: { enabled: true, version: rule.version } });
   try {
@@ -102,43 +102,34 @@ try {
   const route = `communities/${id}/hooks`;
   const count = (await api(route, { token: owner })).length;
   const draft = await api(route + "/generate", { token: owner, data: { event: "AFTER_POST_PUBLISH", prompt: "每次发帖发一条公告" } });
-  assert.equal(draft.enabled, false);
-  assert.equal(draft.model.modelName, "fixture-hooks");
+  assert.match(draft.script, /publishAnnouncement/);
   assert.equal((await api(route, { token: owner })).length, count);
-  assert.equal((await api(route + "/preview", { token: owner, data: { event: draft.event, program: draft.program, context: {} } })).matched, true);
-  console.log("PASS AI hook draft, metadata, no activation or persist, preview-only");
+  console.log("PASS AI hook draft without persistence");
   const field = await api(`communities/${id}/custom-fields`, { token: owner, data: {
-    name: `回调积分 ${session}`, key: `qa_${session}`, kind: "NUMBER", defaultValue: 5, public: true, memberEditable: true,
+    name: `回调积分 ${session}`, key: `qa_${session}`, kind: "NUMBER", defaultValue: 5, public: true, memberEditable: true, hookEditable: true,
   } });
   const account = () => api(`communities/${id}/profiles/${actor.id}/fields`, { token: demo }).then(
     ({ fields }) => fields.find(({ id }) => id === field.id).value);
-  const startHook = async (event, program) => {
-    const created = await api(route, { token: owner, data: { event, name: `审计脚本 ${session}`, program } });
+  const startHook = async (event, script) => {
+    const created = await api(route, { token: owner, data: { event, name: `审计脚本 ${session}`, script } });
     return api(`hooks/${created.id}`, { token: owner, method: "PATCH", data: { enabled: true, version: created.version } });
   };
   const retireHook = async (hook) => {
     const stopped = await api(`hooks/${hook.id}`, { token: owner, method: "PATCH", data: { enabled: false, version: hook.version } });
     await api(`hooks/${hook.id}?version=${stopped.version}`, { token: owner, method: "DELETE" });
   };
-  const increment = await startHook("AFTER_POST_VIEW", { when: [
-    { field: "post.id", op: "eq", value: low.id }, { field: "actor.id", op: "eq", value: actor.id },
-  ], actions: [{ type: "INCREMENT", fieldKey: field.key, amount: 2 }] });
+  const increment = await startHook("AFTER_POST_VIEW", `if(post.id === ${low.id} && user.id === ${actor.id}) user.fields.${field.key} += 2`);
   try {
     assert.equal(await account(), 5);
-    await api(`posts/${low.id}`); // a guest must not mutate a member's account
+    await api(`posts/${low.id}`, { status: 401 }); // a guest must not mutate a member's account
     assert.equal(await account(), 5);
     await api(`posts/${low.id}`, { token: demo });
     for (let i = 0; i < 25 && await account() !== 7; i++) await new Promise((done) => setTimeout(done, 100));
     assert.equal(await account(), 7);
   } finally { await retireHook(increment); }
-  const deny = await startHook("BEFORE_POST_VIEW", { when: [
-    { field: "post.id", op: "eq", value: low.id }, { field: "actor.signedIn", op: "eq", value: false },
-  ], actions: [{ type: "DENY", text: "访客查看受测试规则限制" }] });
-  try {
-    await api(`posts/${low.id}`, { status: 403 });
-    assert.equal((await api(`posts/${low.id}`, { token: demo })).status, "PUBLISHED");
-  } finally { await retireHook(deny); }
-  assert.equal((await api(`posts/${low.id}`)).status, "PUBLISHED");
+  const deny = await startHook("BEFORE_POST_VIEW", `if(post.id === ${low.id}) return false`);
+  try { await api(`posts/${low.id}`, { token: demo, status: 403 }); } finally { await retireHook(deny); }
+  assert.equal((await api(`posts/${low.id}`, { token: demo })).status, "PUBLISHED");
   console.log("PASS live hook can change an allowed member field, guest does not write, and before-view denial is reversible");
   const notifiedPost = await post("通知失效验收用帖");
   await api(`posts/${notifiedPost.id}/comments`, { token: owner, data: { body: "验证通知入口" } });
@@ -166,9 +157,7 @@ try {
   assert.equal((await viewer()).posting.allowed, true);
   const first = await post("fixture-high-risk");
   assert.equal(first.status, "PENDING");
-  const onceOnly = await startHook("AFTER_POST_PUBLISH", { when: [{ field: "post.id", op: "eq", value: first.id }],
-    actions: [{ type: "ANNOUNCE", text: `改稿首次公开 ${session}` }],
-  });
+  const onceOnly = await startHook("AFTER_POST_PUBLISH", `if(post.id === ${first.id}) community.publishAnnouncement("改稿首次公开 ${session}")`);
   try {
     const edit = (body) => api(`posts/${first.id}`, { token: demo, method: "PATCH", data: { body } });
     assert.equal((await edit("调整后可以公开的测试稿")).status, "PUBLISHED");

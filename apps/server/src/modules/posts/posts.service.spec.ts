@@ -92,7 +92,7 @@ function editable({ restricted = false, rules = {}, status = "PUBLISHED", priorP
     post: { findUnique: async () => record, findUniqueOrThrow: async () => ({ ...record, status: "PUBLISHED" }), updateMany: mock.fn(() => ({ count: 1 })) },
     section: { findFirst: async () => ({ postingRules: rules }) },
     community: { findUnique: async () => ({ id: communityId, ownerId: 24, status: "NORMAL" }) },
-    communityMember: { findUnique: async () => ({ postingRestricted: restricted }) },
+    communityMember: { findUnique: async () => ({ status: "APPROVED", postingRestricted: restricted }) },
   };
   const prisma = { ...tx, $transaction: async (fn: (client: typeof tx) => unknown) => await fn(tx) } as unknown as PrismaService;
   const moderation = {
@@ -121,7 +121,7 @@ test("首次获审通过的帖子编辑触发发布事件，已发过的帖子�
   await first.service.update(author, postId, { body: "修改正文" });
   assert.equal(first.moderation.dispatchPublication.mock.callCount(), 1);
   assert.deepEqual(first.moderation.evaluate.mock.calls[0].arguments[1], {
-    title: "原标题", body: "修改正文", attachments: [], activityText: ["活动主题", "方案"],
+    title: "原标题", body: "修改正文", attachments: [], directMedia: [], activityText: ["活动主题", "方案"],
   });
   const already = editable({ status: "PENDING", priorPublication: true });
   await already.service.update(author, postId, { body: "再修改正文" });

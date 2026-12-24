@@ -156,7 +156,7 @@ export class InteractionService {
         : await this.commentPrediction(tx, postId, user.sub, predictionOptionId);
       return { comment: await this.insert(tx, user, post, prepared, { score: dto.score, prediction }), created: true };
     }, { isolationLevel: "Serializable" });
-    if (created) this.commentPublished(user, post, comment);
+    if (created) await this.commentPublished(user, post, comment);
     return comment;
   }
 
@@ -174,19 +174,23 @@ export class InteractionService {
     return { optionId, label: option.label };
   }
 
-  commentPublished(user: AuthUser, post: Post, comment: { id: number; authorId: number; status: string }) {
+  async commentPublished(user: AuthUser, post: Post, comment: { id: number; authorId: number; status: string }, content?: string) {
     if (comment.status === "PUBLISHED") {
-      void this.hooks.dispatch(post.communityId, "AFTER_COMMENT", { actor: user, post, comment });
+      await this.hooks.dispatch(post.communityId, "AFTER_COMMENT", { actor: user, post, comment: content === undefined ? comment : { ...comment, body: content } });
     }
   }
 
-  async prepare(user: AuthUser, post: Post, dto: CommentDto) {
+  async prepare(user: AuthUser, post: Post, dto: CommentDto, content?: string) {
     await this.assertCanComment(this.prisma, user, post.id);
     if (dto.parentId) await this.assertParent(this.prisma, post.id, dto.parentId);
     const body = dto.body?.trim() ?? "";
     const fileIds = [...new Set(dto.fileIds)];
     if (!body && !fileIds.length) throw new BadRequestException("评论正文与附件至少填写一项");
     const files = await this.files.attachable(this.prisma, fileIds, post.communityId, user.sub);
+    const denied = await this.hooks.dispatch(post.communityId, "BEFORE_COMMENT", {
+      actor: user, post, comment: { id: null, authorId: user.sub, parentId: dto.parentId, body: content ?? body },
+    });
+    if (denied) throw new ForbiddenException(denied);
     const ref = { authorId: user.sub, targetType: "COMMENT" as const, communityId: post.communityId, sectionId: post.sectionId };
     const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name), directMedia: files });
     return { body, fileIds, parentId: dto.parentId, ref, decision };
@@ -246,7 +250,7 @@ export class InteractionService {
       if (firstPublication) await this.moderation.notifyCommentPublished(tx, comment.post, current, parent);
       return { updated: publicComment(current), firstPublication };
     }, { isolationLevel: "Serializable" });
-    if (firstPublication) this.commentPublished(user, comment.post, updated);
+    if (firstPublication) await this.commentPublished(user, comment.post, updated);
     return updated;
   }
 

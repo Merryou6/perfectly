@@ -46,14 +46,15 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
     const name = "回调验收" + runId;
     const announcement = "自动发布公告 " + runId;
     await page.getByLabel("回调名称", { exact: true }).fill(name);
-    await page.locator("textarea").first().fill(JSON.stringify({ when: [], actions: [{ type: "ANNOUNCE", text: announcement }] }));
-    await role(page, "试运行").click();
-    await page.getByText("试运行匹配，未执行实际动作", { exact: true }).waitFor();
-    assert(!(await api(`/communities/${id}/announcements`)).items.some(({ text }) => text === announcement));
+    await chooseDropdown(page.getByRole("combobox", { name: "触发事件" }), "AFTER_POST_PUBLISH");
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("community.publishAnnouncement(" + JSON.stringify(announcement) + ")");
+    assert(!(await api(`/communities/${id}/announcements`, { token: owner.token })).items.some(({ text }) => text === announcement));
     await role(page, "保存回调").click();
     await role(page, "启用回调").click();
-    await page.getByText("确认启用", { exact: true }).click();
-    await page.getByText("已启用", { exact: true }).waitFor();
+    await page.getByText("确定", { exact: true }).click();
+    await page.getByText("回调已启用", { exact: true }).waitFor();
     const hook = (await api(`/communities/${id}/hooks`, { token: owner.token })).find((item) => item.name === name);
     assert.equal(hook.enabled, true);
     await api(`/hooks/${hook.id}`, { token: owner.token, method: "PATCH", data: { version: hook.version - 1, enabled: false }, status: 409 });
@@ -126,44 +127,11 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
     } finally { await second.close(); }
     await route(page, `/pages/community-admin/index?communityId=${id}&tab=hooks`);
     await role(page, name).click();
-    await page.getByText(/真实触发 · 成功/).first().waitFor();
-    await role(page, "停用回调").click(); await page.getByText("已停用", { exact: true }).waitFor();
-    await role(page, "删除回调").click(); await page.getByText("确认删除", { exact: true }).click();
-    await page.getByText("已删除，日志仍可查看", { exact: true }).waitFor();
-    await page.getByText(/真实触发 · 成功/).first().waitFor();
-    console.log("PASS real hook dry-run, enable, event, visible announcement, archived logs and access/version checks; reusable doodle attribution");
-    const guestText = `访客查看触发公告 ${runId}`;
-    const guestProgram = { when: [
-      { field: "actor.signedIn", op: "eq", value: false },
-      { field: "post.id", op: "eq", value: data.id },
-    ], actions: [{ type: "ANNOUNCE", text: guestText }] };
-    const guestHook = await api(`/communities/${id}/hooks`, { token: owner.token, data: {
-      name: `访客规则 ${runId}`, event: "AFTER_POST_VIEW", program: guestProgram,
-    } });
-    {
-      const dry = await api(`/hooks/${guestHook.id}/test`, { token: owner.token, data: {
-        context: { "post.id": data.id, "actor.signedIn": false },
-      } });
-      assert.equal(dry.matched, true);
-      assert(!(await api(`/communities/${id}/announcements`)).items.some(({ text }) => text === guestText));
-      await api(`/hooks/${guestHook.id}/test`, { token: owner.token, data: {
-        context: { "post.id": data.id, "actor.signedIn": "false" },
-      }, status: 400 });
-      const enabled = await api(`/hooks/${guestHook.id}`, { token: owner.token, method: "PATCH", data: { enabled: true, version: guestHook.version } });
-      await api(`/posts/${data.id}`, { token: demo.token });
-      const signedInRuns = await api(`/hooks/${guestHook.id}/runs`, { token: owner.token });
-      assert(signedInRuns.items.every(({ test }) => test));
-      const guest = await browser.newPage();
-      try {
-        await route(guest, `/pages/post-detail/index?id=${data.id}`);
-        await guest.locator("audio[controls]").first().waitFor();
-        await route(guest, `/pages/feed/index?communityId=${id}`);
-        await guest.getByRole("region", { name: "社区公告" }).getByText(guestText, { exact: false }).waitFor();
-      } finally { await guest.close(); }
-      const stopped = await api(`/hooks/${guestHook.id}`, { token: owner.token, method: "PATCH", data: { enabled: false, version: enabled.version } });
-      await api(`/hooks/${guestHook.id}?version=${stopped.version}`, { token: owner.token, method: "DELETE" });
-      console.log("PASS guest-only hook from real post view; typed sample and no-write dry run");
-    }
-
+    await page.getByText(/· 成功 ·/).first().waitFor();
+    await role(page, "停用回调").click(); await page.getByText("回调已停用", { exact: true }).waitFor();
+    await role(page, "删除回调").click(); await page.getByText("确定", { exact: true }).click();
+    await page.getByText("回调已删除", { exact: true }).waitFor();
+    assert((await api(`/hooks/${hook.id}/runs`, { token: owner.token })).items.some(item => item.info.status === "SUCCESS"));
+    console.log("PASS real hook save, enable, event, announcement, archived logs and access/version checks");
   } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -40,7 +40,7 @@ test("viewer projection and the create/edit write guard agree with a restricted 
     $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
   };
   const permissions = new PermissionService(prisma as never);
-  const service = new CommunityService(prisma as never, permissions);
+  const service = new CommunityService(prisma as never, permissions, {} as never);
   const viewer = await service.getViewerState(4, regular);
   assert.equal(viewer.membership?.postingRestricted, true);
   assert.deepEqual(viewer.posting, { allowed: false, reason: "你在该社区的发帖权限已受限" });

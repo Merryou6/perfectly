@@ -1,6 +1,7 @@
 import { DecorationPage } from "@/decoration/Page";
 import { Surface, useMediaQuery } from "@/decoration/Surface";
 import { navigationStyles } from "@/decoration/theme";
+import { useCommunityPresence } from "@/services/presence";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
 import { FileText, HardDrive, LoaderCircle, MessageSquare, MessagesSquare, PenLine, RotateCcw, Settings2, Trophy, Users } from "lucide-react";
@@ -42,6 +43,7 @@ export default function FeedPage() {
     }
   });
   const canRead = Boolean(community?.canReadContent && membership.viewer?.membership?.status === "APPROVED");
+  useCommunityPresence(canRead ? community?.id : undefined);
   const approved = membership.viewer?.membership?.status === "APPROVED";
   useEffect(() => {
     if (community && approved && !community.canReadContent) {

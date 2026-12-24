@@ -73,7 +73,6 @@ function fieldDefinition(input: CustomFieldInput): CustomFieldInput {
   if (!editPermissions || [editPermissions.self, editPermissions.admin, editPermissions.hook].some((value) => typeof value !== "boolean")) {
     throw new MockError(400, "值编辑权限无效");
   }
-  if (editPermissions.hook && input.type !== "NUMBER") throw new MockError(400, "回调只能修改数值字段");
   const limits = checkedLimits(input.type, input.limits);
   const defaultValue = valueFor({ type: input.type, limits }, input.defaultValue ?? null);
   return { key, name, description: inputText(input.description ?? "", 200, "字段说明"), limits, defaultValue,

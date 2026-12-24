@@ -30,7 +30,8 @@
 }
 
 .hook-list > li > span {
-  margin-inline-start: 8px;
+  display: block;
+  margin-top: 5px;
   color: var(--label-2);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -102,4 +103,26 @@
   color: var(--accent-text);
   font-size: 13px;
   font-weight: 500;
+}
+
+.hook-filter { width: 100%; margin-block: 12px; }
+.hook-source { min-width: 0; max-width: 100%; overflow: hidden; border-radius: var(--r-field); border: 1px solid var(--sep); background: #fff; color: #1e2e3c; }
+.hook-source .cm-editor { min-height: 200px; height: clamp(210px, 32vh, 440px); text-align: left; font-size: 14px; }
+.hook-source .cm-editor.cm-focused { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.hook-source .cm-scroller { overflow: auto; line-height: 1.65; }
+.hook-source .cm-content { padding-block: 10px; }
+.hook-source .cm-line { padding-inline: 10px; }
+.hook-source .cm-gutters { background: #f3f6f9; color: #5d6f80; }
+.hook-editor .management-field { min-width: 0; }
+.hook-reference dl > div { display: flex; gap: 10px; margin-bottom: 6px; }
+.hook-reference dt { flex: 0 0 92px; font-weight: 600; }
+.hook-reference dd { margin: 0; }
+.hook-reference code { display: block; margin-block: 6px; }
+.hook-run { margin-block: 8px; padding-block: 10px; border-top: 1px solid var(--sep); }
+.hook-run summary { font-variant-numeric: tabular-nums; }
+.hook-editor [role=alert] { color: var(--danger, #b91c1c); margin: 0; }
+@media(max-width: 640px) {
+  .hook-source .cm-editor { font-size: 16px; }
+  .hook-workspace .hook-list { gap: 6px; max-height: 28vh; overflow: auto; }
+  .hook-workspace .hook-list > li { padding: 10px; }
 }

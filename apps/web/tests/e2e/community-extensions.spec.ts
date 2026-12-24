@@ -127,7 +127,7 @@ for (const width of [375, 768, 1440]) {
         await page.getByLabel("字段名称").fill("路线积分");
         await page.getByLabel("字段标识").fill("routePoints");
         const permissions = page.getByRole("group", { name: "值编辑权限" });
-        await expect(permissions.getByRole("checkbox", { name: "回调", exact: true })).toBeDisabled();
+        await expect(permissions.getByRole("checkbox", { name: "回调", exact: true })).toBeEnabled();
         await chooseDropdown(page.getByRole("combobox", { name: "字段类型", exact: true }), "NUMBER");
         await permissions.getByRole("checkbox", { name: "用户本人", exact: true }).uncheck();
         await permissions.getByRole("checkbox", { name: "回调", exact: true }).check();

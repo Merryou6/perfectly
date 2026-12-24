@@ -1,4 +1,5 @@
 import { CommunitySurface } from "@/decoration/CommunitySurface";
+import { useCommunityPresence } from "@/services/presence";
 import { useState } from "react";
 import Taro, { useDidShow, useRouter } from "@tarojs/taro";
 import { AdminRead, ManagementFrame, useAdminRead } from "@/components/management/AdminUi";
@@ -37,6 +38,7 @@ function CommunityData({ id, userId, target, mine }: { id: number; userId?: numb
     const membership = userId ? await communitiesApi.viewer(id) : null;
     return membership?.membership?.status === "APPROVED";
   }, [id, userId, revision]);
+  useCommunityPresence(scope.data ? id : undefined);
   return <CommunitySurface id={scope.data ? id : undefined}>
     {mine ? null : target !== undefined ? <ProfileCard id={id} target={target} revision={revision} /> : <Rankings id={id} revision={revision} member={scope.data === true} />}
     <AdminRead result={scope}>{(member) => member && userId && (target === undefined || target === userId)

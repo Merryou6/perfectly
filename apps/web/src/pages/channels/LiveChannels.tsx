@@ -1,3 +1,4 @@
+import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import { useEffect, useRef, useState } from "react";
 import type { ChannelSummary, ContentAttachment, PageResult, UserSummary, VoiceSpeaker, VoiceSpeakingEvent } from "@perfectly/contracts";
 import { Avatar } from "@/components/Avatar";
@@ -281,16 +282,21 @@ export function LiveRoom({ communityId, channel, canManage, voiceLifecycle }: {
     };
   }, [root, channel.type, attempt]);
 
+  const outgoing = useRef<{ signature: string; id: string }>();
   async function send() {
     if (sending.current || state !== "READY" || !canWrite || media.phase || (!draft.trim() && !media.files.length)) return;
     const control = new AbortController();
     messageUpdatesDuringSend.current.clear();
     sending.current = control; setPending(true); setNotice(""); setError("");
     try {
+      const payload = { body: draft.trim(), fileIds: media.files.map(({ id }) => id) };
+      const signature = JSON.stringify([root, payload]);
+      if (outgoing.current?.signature !== signature) outgoing.current = { signature, id: bytesToHex(randomBytes(16)) };
       const row = await request<Message>({
         path: editId ? `${root}/messages/${editId}` : `${root}/messages`, method: editId ? "PATCH" : "POST", auth: true,
-        data: { body: draft.trim(), fileIds: media.files.map(({ id }) => id) }, signal: control.signal,
+        data: editId ? payload : { ...payload, clientRequestId: outgoing.current.id }, signal: control.signal,
       });
+      outgoing.current = undefined;
       if (row.status === "PUBLISHED") merge([row], !messageUpdatesDuringSend.current.has(row.id));
       else setNotice(row.status === "PENDING" ? "消息已提交审核，暂未公开" : "消息未公开");
       if (row.status !== "PUBLISHED" && editId) setItems((current) => current.filter(({ id }) => id !== editId));

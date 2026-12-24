@@ -1,3 +1,5 @@
+import { HookService } from "../hooks/hook.service";
+import { clearMemberFields, readMemberFields } from "../customization/hook-fields";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { Prisma } from "../../generated/prisma/client";
@@ -13,14 +15,12 @@ import type { CreateCommunityDto, JoinRequestsDto, ListManagedCommunitiesDto, Me
 
 const userSummary = { id: true, username: true, displayName: true, avatarUrl: true } as const;
 
-export async function lockCommunity(tx: Prisma.TransactionClient, id: number) {
-  const rows = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM community WHERE id = ${id} FOR UPDATE`;
-  if (!rows.length) throw new NotFoundException("社区不存在");
-}
+import { lockCommunity } from "./lock-community";
+export { lockCommunity };
 
 @Injectable()
 export class CommunityManagementService {
-  constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionService) {}
+  constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionService, private readonly hooks: HookService) {}
 
   async manageable(user: AuthUser, query: ListManagedCommunitiesDto) {
     const { page, pageSize, skip } = pagination(query);
@@ -218,12 +218,13 @@ export class CommunityManagementService {
 
   async review(user: AuthUser, id: number, requestId: number, dto: ReviewJoinDto) {
     await this.permissions.assertCanManageCommunity(user, id);
-    return this.prisma.$transaction(async (tx) => {
+    const { result, joined } = await this.prisma.$transaction(async (tx) => {
       await lockCommunity(tx, id);
       const request = await tx.communityJoinRequest.findFirst({ where: { id: requestId, communityId: id } });
       if (!request) throw new NotFoundException("加入申请不存在");
       if (request.status !== "PENDING") throw new ConflictException("该申请已处理");
       const joinedAt = dto.status === "APPROVED" ? new Date() : null;
+      const joined = Boolean(joinedAt) && !await tx.communityMember.count({ where: { communityId: id, userId: request.userId, status: "APPROVED" } });
       await tx.communityMember.upsert({
         where: { communityId_userId: { communityId: id, userId: request.userId } },
         create: { communityId: id, userId: request.userId, status: dto.status, joinedAt },
@@ -245,8 +246,10 @@ export class CommunityManagementService {
           data: { communityId: id, requestId, status: dto.status, reason: dto.reason?.trim() ?? null },
         },
       });
-      return result;
+      return { result, joined };
     });
+    if (joined) await this.hooks.dispatch(id, "AFTER_MEMBER_JOIN", { actor: { sub: result.userId }, source: "ADMIN" });
+    return result;
   }
 
   async members(user: AuthUser | undefined, id: number, query: SearchQueryDto) {
@@ -276,7 +279,7 @@ export class CommunityManagementService {
     if (dto.role !== undefined) this.permissions.assertPlatformAdmin(user);
     const { reason, ...data } = dto;
     if (!Object.keys(data).length) throw new BadRequestException("没有需要更新的成员信息");
-    return this.prisma.$transaction(async (tx) => {
+    const { result, snapshot, joined } = await this.prisma.$transaction(async (tx) => {
       await lockCommunity(tx, id);
       const community = await tx.community.findUniqueOrThrow({ where: { id } });
       if (community.ownerId === userId) throw new BadRequestException("不能修改社区所有者的成员权限");
@@ -289,6 +292,8 @@ export class CommunityManagementService {
       if (member?.role === "ADMIN" && user.role !== "ADMIN") {
         throw new BadRequestException("只有平台管理员可以修改管理员的成员权限");
       }
+      const snapshot = dto.status === "LEFT" && member?.status === "APPROVED" ? await readMemberFields(tx, id, userId) : undefined;
+      if (snapshot) await clearMemberFields(tx, id, userId);
       const result = await tx.communityMember.upsert({
         where: { communityId_userId: { communityId: id, userId } },
         create: { communityId: id, userId, ...data, joinedAt: new Date() },
@@ -304,8 +309,12 @@ export class CommunityManagementService {
       await tx.auditLog.create({
         data: { actorId: user.sub, communityId: id, targetId: userId, action: "UPDATE_MEMBER", details: { ...data, reason: reason ?? null } },
       });
-      return { ...result, manageable: result.status === "APPROVED" && (user.role === "ADMIN" || result.role !== "ADMIN") };
-    });
+      return { result, snapshot, joined: member?.status !== "APPROVED" && result.status === "APPROVED" };
+    }, { isolationLevel: "ReadCommitted" });
+    const actor = { sub: userId };
+    if (snapshot) await this.hooks.dispatch(id, "AFTER_MEMBER_LEAVE", { actor, snapshot, source: "ADMIN" });
+    if (joined) await this.hooks.dispatch(id, "AFTER_MEMBER_JOIN", { actor, source: "ADMIN" });
+    return { ...result, manageable: result.status === "APPROVED" && (user.role === "ADMIN" || result.role !== "ADMIN") };
   }
 }
 

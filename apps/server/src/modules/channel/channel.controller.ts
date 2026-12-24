@@ -48,6 +48,11 @@ class ChannelGroupDto {
 class MessageDto {
   @IsOptional()
   @IsString()
+  @MaxLength(64)
+  clientRequestId?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(2000)
   body?: string;
 

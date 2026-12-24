@@ -1,3 +1,4 @@
+import { useCommunityPresence } from "@/services/presence";
 import { CommunitySurface } from "@/decoration/CommunitySurface";
 import { useRouter } from "@tarojs/taro";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -67,6 +68,7 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
   }, []);
 
   const data = directory.data;
+  useCommunityPresence(data ? communityId : undefined);
   const voiceIds = data?.items.filter(({ type, status }) => type === "VOICE" && status === "OPEN").map(({ id }) => id).join(",");
   useEffect(() => {
     setVoiceRoster({});

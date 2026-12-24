@@ -369,10 +369,10 @@ export class FileService {
   }
 
   private runDriveHook(event: "AFTER_FILE_UPLOAD" | "BEFORE_FILE_DOWNLOAD", file: DriveFile, actor: Pick<AuthUser, "sub" | "role">) {
-    if (!this.hooks || !this.hooks.events().some(entry => String(entry.event) === event)) return;
-    const { id, name, size, mimeType, kind, shared, uploaderId } = file;
-    const data = { actor, file: { id, name, size, mimeType, kind, shared, uploaderId } };
-    return this.hooks.dispatch(file.communityId, event as Parameters<HookService["dispatch"]>[1], data);
+    if (!this.hooks) throw new ServiceUnavailableException("社区回调服务不可用");
+    const { id, name, size, mimeType, uploaderId } = file;
+    const data = { actor, file: { id, name, size, mimeType, uploaderId } };
+    return this.hooks.dispatch(file.communityId, event, data);
   }
 
   async assertExplicitDownload(user: AuthUser | undefined, file: DriveFile) {

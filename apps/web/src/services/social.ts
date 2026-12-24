@@ -42,7 +42,7 @@ function adaptProfile({ viewerId, relationship, ...rest }: LiveProfile): PublicU
 const noticeKinds: Record<string, NotificationKind> = {
   FRIEND_REQUEST: "FRIEND_REQUEST", FRIEND_REVIEW: "FRIEND_RESULT", JOIN_REVIEW: "JOIN_RESULT",
   NEW_COMMENT: "REPLY", MODERATION_REVIEW: "MODERATION_RESULT", MODERATION_PENDING: "MODERATION_RESULT",
-  LOTTERY_RESULT: "LOTTERY_RESULT",
+  LOTTERY_RESULT: "LOTTERY_RESULT", COMMUNITY_HOOK: "COMMUNITY_HOOK",
 };
 const noticeTitles: Record<NotificationKind, string> = {
   FRIEND_REQUEST: "收到好友申请", FRIEND_RESULT: "好友申请结果", JOIN_REQUEST: "收到社区申请", JOIN_RESULT: "社区加入结果",

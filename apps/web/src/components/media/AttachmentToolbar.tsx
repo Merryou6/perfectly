@@ -54,7 +54,7 @@ export function AttachmentToolbar({ disabled, onMedia, drive, onCloud, doodle }:
       <VoiceRecorder compact disabled={disabled} onFile={(file) => onMedia([file])} />
     </div> : null}
     {panel === "cloud" && onCloud ? <div id={cloudId} className="attachment-toolbar__panel" role="group" aria-label="云盘文件操作">
-      <p className="attachment-hint">单文件最多 200 MiB。审核通过后，社区访客也可下载。移除引用后，文件仍保存在云盘。</p>
+      <p className="attachment-hint">单文件最多 200 MiB。审核通过后，社区成员可下载。移除引用后，文件仍保存在云盘。</p>
       <AttachmentInput label="上传到社区云盘并引用" disabled={disabled} onFiles={onCloud} />
       {drive}
     </div> : null}

@@ -105,24 +105,40 @@ export class PostsService {
     }), total, page, pageSize };
   }
 
-  async get(id: number, owner?: AuthUser, viewer?: AuthUser) {
+  private readonly visits = new Map<string, { expires: number; result: Promise<void> }>();
+  private async read(post: PostResult, viewer: AuthUser, visitId?: string) {
+    if (visitId !== undefined && (typeof visitId !== "string" || !/^[a-zA-Z0-9_-]{1,96}$/.test(visitId))) throw new BadRequestException("访问编号无效");
+    const key = [viewer.sub, post.community.id, post.id, visitId].join(":");
+    const now = Date.now();
+    for (const [id, item] of this.visits) {
+      if (item.expires > now && this.visits.size < 10000) break;
+      this.visits.delete(id);
+    }
+    const previous = visitId && this.visits.get(key);
+    if (previous) return previous.result;
+    const result = (async () => {
+      const event = { actor: viewer, post: { id: post.id, authorId: post.author.id, postType: post.postType } };
+      const denied = await this.hooks.dispatch(post.community.id, "BEFORE_POST_VIEW", event);
+      if (denied) throw new ForbiddenException(denied);
+      await this.hooks.dispatch(post.community.id, "AFTER_POST_VIEW", event);
+    })();
+    if (visitId) this.visits.set(key, { result, expires: now + 120000 });
+    return result;
+  }
+
+  async get(id: number, owner?: AuthUser, viewer?: AuthUser, visitId?: string) {
     const post = await this.prisma.post.findFirst({
       where: owner ? { id, authorId: owner.sub, status: { not: "DELETED" } } : { id, status: "PUBLISHED" },
       select: postSelect,
     });
     if (!post) throw new NotFoundException("帖子不存在或不可见");
     await this.permissions.assertCanReadCommunity(owner ?? viewer, post.community.id);
-    if (!owner) {
-      const event = { actor: viewer, post: { id, authorId: post.author.id, postType: post.postType } };
-      const denied = await this.hooks.dispatch(post.community.id, "BEFORE_POST_VIEW", event);
-      if (denied) throw new ForbiddenException(denied);
-      void this.hooks.dispatch(post.community.id, "AFTER_POST_VIEW", event);
-    }
     const response = serializePost(post);
     const answer = post.postType === "QNA" ? post.special?.result as { commentId?: number } | null : null;
     if (response.special && answer?.commentId && await this.prisma.comment.count({
       where: { id: answer.commentId, postId: id, parentId: null, status: "PUBLISHED" },
     })) response.special.result = { commentId: answer.commentId };
+    if (!owner && viewer) await this.read(post, viewer, visitId);
     return response;
   }
 
@@ -140,6 +156,10 @@ export class PostsService {
     this.checkRules(section.postingRules, postType);
     await this.validateTags(this.prisma, tagIds);
     const files = await this.files.attachable(this.prisma, fileIds, dto.communityId, authorId);
+    const denied = await this.hooks.dispatch(dto.communityId, "BEFORE_POST_PUBLISH", {
+      actor: user, post: { id: null, authorId, title, postType, sectionId: dto.sectionId },
+    });
+    if (denied) throw new ForbiddenException(denied);
     const ref = { authorId, communityId: dto.communityId, sectionId: dto.sectionId, targetType: "POST" as const };
     const decision = await this.moderation.evaluate(ref, { title, body, attachments: files.map(({ name }) => name), directMedia: files,
       activityText: specialModerationText(special?.config) });
@@ -169,7 +189,7 @@ export class PostsService {
       return serializePost(post);
     }, { isolationLevel: "Serializable" });
     if (result.status === "PUBLISHED") {
-      void this.hooks.dispatch(dto.communityId, "AFTER_POST_PUBLISH", {
+      await this.hooks.dispatch(dto.communityId, "AFTER_POST_PUBLISH", {
         actor: user, post: { id: result.id, authorId, postType },
       });
     }

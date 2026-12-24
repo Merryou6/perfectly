@@ -12,7 +12,6 @@ import { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { ChangePasswordDto } from "../user/dto/change-password.dto";
 import type { AuthUser } from "./current-user.decorator";
-import { AuthSessionEvents } from "./auth-session.events";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
 
@@ -37,7 +36,6 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
-    private readonly events: AuthSessionEvents,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -89,8 +87,6 @@ export class AuthService {
       return { session: await this.issueSession(safeUser, tx, dto.autoLogin) };
     });
     if (!result.session) throw new UnauthorizedException(result.error);
-    const { body: { user: account }, sessionId } = result.session;
-    this.events.emit("online", { sub: account.id, username: account.username, role: account.role, sessionId } satisfies AuthUser);
     return result.session;
   }
 
