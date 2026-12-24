@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
@@ -7,9 +8,10 @@ import { RealtimeGateway } from "./modules/channel/realtime.gateway";
 import { webOrigins } from "./modules/auth/browser-session-cookies";
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
   });
+  app.useBodyParser('json', {limit:'320kb'});
   const config = app.get(ConfigService);
   const allowedOrigins = webOrigins(config);
 

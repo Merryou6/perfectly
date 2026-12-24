@@ -147,6 +147,7 @@ model Community {
   joinRequests         CommunityJoinRequest[]
   posts                Post[]
   pages                CommunityPage[]
+  decoration           CommunityDecoration?
   files                DriveFile[]
   moderationPolicy     ModerationPolicy?
   cloudModerationPolicy CloudModerationPolicy?
@@ -780,4 +781,42 @@ model CommunityAnnouncement {
 
   @@index([communityId, id])
   @@map("community_announcement")
+}
+
+model CommunityDecoration {
+  id               Int @id @default(autoincrement())
+  communityId      Int @unique @map("community_id")
+  revision         Int @default(0)
+  draft            Json?
+  draftSourceId    Int? @map("draft_source_id")
+  draftModel       String? @map("draft_model") @db.VarChar(128)
+  baseVersionId    Int? @map("base_version_id")
+  currentVersionId Int? @unique @map("current_version_id")
+  updatedById      Int? @map("updated_by_id")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  community        Community @relation(fields:[communityId],references:[id],onDelete:Cascade)
+  currentVersion   CommunityDecorationVersion? @relation("CurrentDecoration",fields:[currentVersionId],references:[id],onDelete:SetNull)
+  versions         CommunityDecorationVersion[] @relation("DecorationVersions")
+  @@map("community_decoration")
+}
+
+model CommunityDecorationVersion {
+  id              Int @id @default(autoincrement())
+  decorationId    Int @map("decoration_id")
+  versionNo       Int @map("version_no")
+  revision        Int
+  document        Json
+  sourceVersionId Int? @map("source_version_id")
+  createdById     Int @map("created_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  changeSummary   String @map("change_summary") @db.VarChar(255)
+  changes         Json
+  operationId     String @map("operation_id") @db.VarChar(80)
+  requestHash     String @map("request_hash") @db.Char(64)
+  model           String? @db.VarChar(128)
+  decoration      CommunityDecoration @relation("DecorationVersions",fields:[decorationId],references:[id],onDelete:Cascade)
+  currentFor      CommunityDecoration? @relation("CurrentDecoration")
+  @@unique([decorationId,versionNo])
+  @@unique([decorationId,createdById,operationId],map:"decoration_operation")
+  @@map("community_decoration_version")
 }

@@ -38,11 +38,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
       this.logger.error(exception);
     }
 
+    const body=exception instanceof HttpException?exception.getResponse():null;
     response.status(status).json({
       code: status,
       message,
       data: null,
       requestId,
+      ...(body && typeof body==='object' && 'issues' in body && Array.isArray(body.issues) && {issues:body.issues}),
       ...(exception instanceof CommunityAccessRequired && { communityAccessRequired: { communityId: exception.communityId } }),
     });
   }
