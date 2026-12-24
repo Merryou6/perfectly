@@ -45,11 +45,6 @@ createServer(async (request, response) => {
       else if(scope==='block')page.blocks[blockId].title='城市路线';
       else if(scope==='theme')document.theme.primary='#156045';
       else {document.template='city';document.theme.primary='#156045';page.name='城市路线';page.blocks.cover={id:'cover',type:'cover',props:{asset:{builtin:'map'}}};if(!page.order.includes('cover')){page.order.unshift('cover');page.mobile?.order?.unshift('cover')}}
-    } else if (model === "fixture-cards" && input.purpose === "card-action") {
-      result = { action: "refresh", summary: "仅刷新所绑定数据", unsupported: [] };
-    } else if (model === "fixture-cards") {
-      result = { summary: "联调卡片草稿", unsupported: [], schema: { version: 1, theme: { accent: "forest" },
-        cards: [{ id: "fixture-hero", type: "hero", title: "联调生成卡片", body: "仅用于隔离测试" }] } };
     } else return send({ error: "unexpected model " + model }, 400);
     return send({ model, model_version: model + "-v1", choices: [{ message: { content: JSON.stringify(result) } }] });
   } catch (error) { return send({ error: String(error) }, 400); }

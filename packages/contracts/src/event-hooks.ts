@@ -1,5 +1,3 @@
-import type { CardInteraction, CardSource } from "./community-cards";
-
 export interface CommunityAnnouncement {
   id: number;
   text: string;
@@ -69,13 +67,3 @@ export interface HookLog {
 export interface GeneratedScript { script: string | null; summary: string; unsupported: string[] }
 export interface PresenceTicket { ticket: string; expiresAt: string }
 export interface CommunitySignal { id: string; communityId: number; type: "community.broadcast" | "hook.alert"; text: string }
-
-export type HookAssistInput = { kind: "hook"; eventType: HookEventType; prompt: string }
-  | { kind: "card-action"; source: CardSource; prompt: string };
-
-export type HookAssistDraft = {
-  purpose: string;
-  parameters: string[];
-  permission: string;
-  impact: string;
-} & ({ kind: "hook"; script: string } | { kind: "card-action"; action: CardInteraction });

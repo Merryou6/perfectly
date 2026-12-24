@@ -1,4 +1,4 @@
-import type { EventHook, HookAssistDraft, HookAssistInput, HookEventDefinition, HookInput, HookEventType, HookLog, PageResult, GeneratedScript } from "@perfectly/contracts";
+import type { EventHook, HookEventDefinition, HookInput, HookEventType, HookLog, PageResult, GeneratedScript } from "@perfectly/contracts";
 import { request } from "./request";
 const root = (id: number) => `/communities/${id}/hooks`;
 export const eventHooksApi = {
@@ -17,6 +17,4 @@ export const eventHooksApi = {
   generate: (id: number, event: HookEventType, prompt: string) => request<GeneratedScript>({
     path: root(id) + "/generate", auth: true, method: "POST", data: { event, prompt },
   }),
-  assist: (id: number, input: HookAssistInput, signal: AbortSignal) =>
-    request<HookAssistDraft>({ path: `${root(id)}/assist`, auth: true, method: "POST", data: input, signal }),
 };
