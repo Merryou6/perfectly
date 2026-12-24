@@ -148,8 +148,9 @@ export function DecorationPage(props:Props) {
     {order.map((id,index)=>{
       const b = effectiveBlock(page,id,mobile);
       if (!b || (!wrap && b.enabled===false)) return null;
-      const node = <section className={"dc-block dc-block-"+b.type} key={id} data-block={id} data-material={b.material} data-disabled={b.enabled===false || undefined}>
-        {b.showTitle && <h2>{b.title || names[b.type]}</h2>}{render(b)}
+      const hidden = b.enabled===false ? "此组件已停用或在当前设备上隐藏" : wrap && (page.access==="admins" || b.access==="admins") ? "仅管理员可见，成员预览不读取此组件" : null;
+      const node = <section className={"dc-block dc-block-"+b.type} key={id} data-block={id} data-material={b.material} data-disabled={!!hidden || undefined}>
+        {b.showTitle && <h2>{b.title || names[b.type]}</h2>}{hidden ? <p>{hidden}</p> : render(b)}
       </section>;
       return wrap ? wrap(b,node,index) : index===0 && b.type==="cover" ? <div className="dc-intro" key={id}>{node}{actions}</div> : node;
     })}

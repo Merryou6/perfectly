@@ -1,5 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+test('数据库重排对象键不产生变更，组件顺序仍参与比较',()=>{
+  const {decorationChanges}=require('./decoration-policy.cjs');
+  const before=classicDecoration();
+  const after=JSON.parse(JSON.stringify(before,(_,v)=>v && typeof v==='object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v));
+  assert.deepEqual(decorationChanges(before,after),[]);
+  after.pages[0].order.reverse();
+  assert.match(decorationChanges(before,after)[0],/组件顺序/);
+});
 const {classicDecoration,decorationIssues,decorationRanges,decorationByteLimit}=require('./decoration-policy.cjs');
 test('路线页的两份顺序和主内容区边界',()=>{
   const d=classicDecoration();

@@ -139,7 +139,7 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   const exit=()=>{if(dirty)confirmOp("leave");else onExit();};
   const generate=()=>task("正在生成",async()=>{
     const token=editKey.current;
-    const r=await api.generate({...revision(saved),document:doc,scope,prompt,pageKey:page.pageKey,blockId:scope==="block"?blockId:undefined});
+    const r=await api.generate({...revision(saved),document:candidate?.document??doc,scope,prompt,pageKey:page.pageKey,blockId:scope==="block"?blockId:undefined});
     if(editKey.current!==token){tell("编辑内容已变化，未应用迟到的结果");return;}
     propose(r);inspect(undefined);setPreview("member");
   });

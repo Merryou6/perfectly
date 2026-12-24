@@ -148,7 +148,10 @@ function decorationIssues(doc){
 }
 function decorationChanges(before,after){
   const changes=[];
-  const compare=(name,a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))changes.push(name)};
+  // MySQL may reorder JSON object keys. Array order still carries layout information.
+  const canonical=value=>JSON.stringify(value,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
+  const compare=(name,a,b)=>{if(canonical(a)!==canonical(b))changes.push(name)};
   for(const [k,label] of Object.entries({template:'模板',theme:'外观',background:'背景与装饰',navigation:'社区导航',homePageKey:'首页',postDefaults:'帖子样式',sectionOverrides:'分区样式'}))compare(label,before[k],after[k]);
   compare('页面顺序',before.pages.map(p=>p.pageKey),after.pages.map(p=>p.pageKey));
   for(const old of before.pages)if(!after.pages.some(p=>p.pageKey===old.pageKey))changes.push('移除页面 '+old.name);

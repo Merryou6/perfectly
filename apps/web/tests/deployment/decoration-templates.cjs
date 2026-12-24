@@ -1,13 +1,13 @@
 const { chromium,expect }=require('@playwright/test');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-const base=process.env.PERFECTLY_LIVE_BASE;
+const base=process.env.PERFECTLY_LIVE_BASE||process.env.PERFECTLY_LIVE_URL;
 const dir=process.env.DECORATION_EVIDENCE||'.local/templates';
 const templates={classic:'Perfectly经典',tactical:'战术竞技',city:'城市漫游',film:'胶片摄影',sakura:'樱花物语',reading:'极简阅读'};
 async function login(page,name){
   page.setDefaultTimeout(14000);
   page.on('pageerror',e=>console.error('PAGE',e.message));
-  page.on('response',r=>{if(r.url().includes('/decoration')&&r.status()>=400)console.error(r.url(),r.status())});
+  page.on('response',r=>{if(r.url().includes('/decoration')&&r.status()>=400)console.error(r.url(),r.status(),r.request().postDataJSON()?.blockId)});
   await page.goto(base+'/#/pages/feed/index?communityId=1');
   await page.getByRole('button',{name:'登录后加入',exact:true}).click();
   await page.getByLabel('用户名',{exact:true}).fill(name);
@@ -35,6 +35,8 @@ async function run(){
   const member=await browser.newPage();
   try{
     console.log('Chromium',browser.version());
+    const failures=[];
+    for(const page of [manager,member])page.on('response',r=>{if(r.url().includes('/decoration')&&r.status()>=400)failures.push([r.url(),r.status()])});
     await login(manager,'momo');await login(member,'demo');
     await manager.goto(base+'/#/pages/community-admin/index?communityId=1&tab=decoration');
     const editor=manager.locator('dialog.dc-editor');await editor.waitFor();
@@ -72,6 +74,7 @@ async function run(){
         await member.screenshot({path:dir+'/'+key+'-'+width+'-scroll.png'});
       }
     }
+    assert.deepEqual(failures,[]);
   }catch(e){
     console.error((await manager.locator('body').innerText()).slice(-500));
     await manager.screenshot({path:dir+'/error.png'});await member.screenshot({path:dir+'/member-error.png'});throw e;
