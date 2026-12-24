@@ -1,3 +1,4 @@
+import { decorationRoutes } from "./decoration";
 import type { Transport, TransportRequest, TransportResponse } from "../services/transport";
 import { authRoutes } from "./auth";
 import { memberProfileRoutes } from "./member-profile";
@@ -21,7 +22,7 @@ import type { ModerationScenario } from "./moderation-engine";
 import { isPublicPost, MockError, requireCommunityContent, sessionAccount, type MockContext } from "./router";
 import { wait } from "./wait";
 
-const routes = [...authRoutes, ...memberProfileRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
+const routes = [...decorationRoutes, ...authRoutes, ...memberProfileRoutes, ...communityRoutes, ...communityAdminRoutes, ...platformAdminRoutes, ...moderationRoutes,
   ...postRoutes, ...interactionRoutes, ...specialPostRoutes, ...cardRoutes, ...fileRoutes, ...socialRoutes,
   ...channelRoutes, ...customizationRoutes, ...eventHookRoutes, ...statisticsRoutes];
 
