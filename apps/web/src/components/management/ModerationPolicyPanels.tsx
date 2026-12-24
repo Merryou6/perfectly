@@ -44,7 +44,7 @@ export function SensitiveWordsPanel({ scope }: { scope: "platform" | number }) {
           <div className="management-actions">
             <button type="button" className="secondary-button" aria-label={"编辑词条 " + word.term} onClick={() => setSelected(word)}>编辑</button>
             <button type="button" className="secondary-button" aria-label={"删除词条 " + word.term} disabled={removal.pending} onClick={() => void removal.run(async () => {
-              if (!await confirmAction({ title: "删除词条", content: "删除后不再用于检查，已有处置记录继续保留。", confirmText: "确认删除" })) return false;
+              if (!await confirmAction({ title: "删除词条", content: `删除「${word.term}」后不再用它检查内容，已有处置记录继续保留。`, confirmText: "确认删除" })) return false;
               await moderationApi.deleteWord(scope, word.id);
               setSelected(undefined);
               if (page > 1 && data.items.length === 1) setPage(page - 1);

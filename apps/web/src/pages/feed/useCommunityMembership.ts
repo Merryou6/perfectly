@@ -80,7 +80,7 @@ export function useCommunityMembership(
     try {
       if (action === "leave" && !await confirmAction({
         title: "退出社区",
-        content: "退出后需要重新加入才能查看社区内容。",
+        content: `退出「${community?.name}」后，需要重新加入才能查看社区内容。`,
         confirmText: "退出",
       })) return;
       if (!active.current || currentKey.current !== key || useAuthStore.getState().token !== token) return;

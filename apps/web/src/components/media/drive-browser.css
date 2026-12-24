@@ -74,7 +74,7 @@
 .drive-row__summary { display: grid; min-width: 0; gap: 2px; }
 .drive-row__summary strong, .drive-row__summary small, .drive-column { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drive-row__summary strong { font-size: 14px; font-weight: 600; }
-.drive-row__long-name { display: flex; }
+.drive-row__long-name { display: flex; min-width: 0; max-width: 100%; }
 .drive-row__long-name span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .drive-row__long-name span:last-child { flex: none; }
 .drive-row__summary small, .drive-column { font-size: 12px; color: #536277; }
@@ -128,7 +128,8 @@
   .drive-workspace { min-height: 350px; }
   .drive-toolbar, .drive-footer { padding-inline: 8px; gap: 4px; }
   .drive-toolbar:has(.primary-button)::after { content: ""; flex-basis: 100%; order: 2; }
-  .drive-search { flex-basis: 116px; order: 3; max-width: none; min-width: 100px; }
+  .drive-search { flex-basis: 100%; order: 6; max-width: none; min-width: 0; min-height: 40px; border-color: #808da0; }
+  .drive-search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
   .drive-toolbar select { order: 4; max-width: 75px; }
   .drive-toolbar :is(.drive-order, [aria-label="列表"], [aria-label="网格"]) { order: 5; width: 33px; min-width: 33px; height: 40px; }
   .drive-toolbar :is(.secondary-button, .primary-button) { min-height: 40px; padding-inline: 7px; }

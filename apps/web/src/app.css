@@ -70,7 +70,6 @@ body {
   margin: 0;
   width: 100%;
   min-height: 100%;
-  overflow-x: hidden;
   background: var(--bg);
   color: var(--label);
   /* Taro H5 sets the html font-size from the viewport width for rem;
@@ -464,58 +463,41 @@ a {
   color: var(--label-2);
 }
 
-/* =====================================================================
-   Taro system UI (modal / toast) — visual only.
-   Do NOT override `display`, `opacity`, `transition`, or confirm/cancel `color`.
-   ===================================================================== */
-.taro__modal .taro-modal__mask {
-  background: rgba(0, 0, 0, 0.28) !important;
+/* Taro's off-screen slide otherwise doubles the mobile layout viewport while routing. */
+body .taro_router > .taro_page {
+  transform: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-out;
 }
 
-.taro__modal .taro-modal__content {
-  width: min(300px, calc(100vw - 48px)) !important;
-  border-radius: var(--r-card) !important;
-  background: var(--bg-elevated) !important;
-  box-shadow: var(--float-shadow) !important;
-  font-family: var(--font-sans) !important;
+body .taro_router > .taro_page.taro_page_show {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
 }
 
-.taro__modal .taro-modal__title {
-  padding: 22px 20px 4px !important;
-  color: var(--label) !important;
-  font-size: 17px !important;
-  font-weight: 600 !important;
+.action-confirm {
+  width: min(380px, calc(100% - 32px));
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  border: 0;
+  border-radius: var(--r-card);
+  padding: 24px;
+  background: var(--bg-elevated);
+  color: var(--label);
+  box-shadow: var(--float-shadow);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
 }
 
-.taro__modal .taro-modal__text {
-  color: var(--label-2) !important;
-  font-size: 14px !important;
-  line-height: 1.6 !important;
-}
-
-/* Re-tint Taro's built-in 0.5px pseudo-element hairlines instead of adding borders */
-.taro__modal .taro-modal__foot::after {
-  border-top-color: var(--sep) !important;
-}
-
-.taro__modal .taro-model__btn {
-  font-size: 16px !important;
-  font-weight: 500 !important;
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-
-.taro__modal .taro-model__confirm {
-  font-weight: 600 !important;
-}
-
-.taro__modal .taro-model__btn:not(:first-child)::after {
-  border-left-color: var(--sep) !important;
-}
-
-.taro__modal .taro-model__btn:active {
-  background: var(--fill-2) !important;
-}
+.action-confirm::backdrop { background: rgb(18 32 50 / 38%); }
+.action-confirm h2 { font-size: 18px; line-height: 1.45; margin: 0; }
+.action-confirm p { margin: 8px 0 22px; color: var(--label-2); line-height: 1.65; }
+.action-confirm form { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+.action-confirm button { min-height: 44px; min-width: 84px; }
+.action-confirm .action-confirm__danger { background: var(--red); color: white; }
+.action-confirm .action-confirm__danger:hover:not(:disabled) { background: #80252c; }
 
 .taro__toast > div:last-child {
   border-radius: var(--r-group) !important;
@@ -553,6 +535,12 @@ a {
     border: 1px solid var(--sep);
     padding: 2px 8px;
   }
+}
+
+body:has(.taro_page_show .profile-editor__layout) .mock-mode-banner {
+  top: max(6px, env(safe-area-inset-top));
+  bottom: auto;
+  right: 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {

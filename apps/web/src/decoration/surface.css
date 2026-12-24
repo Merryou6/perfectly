@@ -112,6 +112,11 @@
 .dc-page .dc-block-post-list { padding-top:0; }
 .dc-page .dc-block-post-list > h2 { padding-top:var(--dc-pad); }
 .dc-page .post-list { border-top:none; }
+.dc-list-summary .post-card__header { margin-bottom: 8px; }
+.dc-list-summary .post-card__footer { margin-top: 10px; }
+.dc-list-summary .post-card__read { min-height: 36px; margin-block: -7px; color: var(--accent-text); }
+.dc-list-summary .post-card__source { flex-flow: row wrap; align-items: baseline; gap: 3px 10px; }
+.dc-list-summary .post-card__name { font-size: 13px; color: var(--label-2); }
 @container (max-width:500px) {
   .dc-actions .community-hero__actions { width:100%; }
   .dc-actions .community-hero__actions > * { max-width:100%; }

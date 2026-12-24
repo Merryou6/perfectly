@@ -1,11 +1,13 @@
 .page-state {
   display: flex;
-  min-height: 180px;
+  min-height: 144px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 32px 24px;
+  padding: 24px 16px;
   border: 0;
   border-radius: var(--r-card);
   background: var(--bg-elevated);
@@ -23,7 +25,12 @@
 }
 
 .page-state__copy {
+  max-width: 42em;
   color: var(--label-2);
   font-size: 14px;
   line-height: 1.6;
 }
+
+.page-state[role="alert"] .page-state__title { color: var(--red); }
+.page-state button { margin-top: 6px; white-space: normal; line-height: 1.4; }
+.page-state--loading { flex-direction: row; min-height: 96px; }
