@@ -4,6 +4,8 @@
 
 后端覆盖账号、社区与成员、帖子与检索、评论与评分、媒体与云盘、AI 与人工审核、特殊帖子、好友通知、实时频道、社区卡片与主题、自定义字段、事件回调、排行榜和平台统计。Taro H5 含用户端、社区管理端和平台管理端。真实 H5 的接口接入与实测范围见 [联调状态](docs/integration-status.md)；模拟模式仍可独立运行。
 
+[访问 Perfectly](https://perfectly.imerryou.com/) · [API 健康检查](https://perfectly.imerryou.com/api/v1/health)
+
 ## 目录
 
 ```text
@@ -143,6 +145,28 @@ Linux 环境缺少 Chromium 系统依赖时可以使用 `playwright install --wi
 - 搜索支持关键词、分区、标签和日期；真实模式使用后端的 `tags`、`from`、`to` 参数。
 - 发帖和编辑支持附件。先上传到社区，再将已处理的文件 ID 随帖提交。媒体审核与转码状态分开，未公开的附件不会被页面请求播放。
 - 真实模式使用独立的 API 契约，不会用模拟响应冒充成功。包含语音、回调、主题、卡片绑定的局部验收结果见[联调状态](docs/integration-status.md)。历史模拟格式见[前端模拟契约](docs/frontend-mock-contract.md)。
+
+## 公网部署
+
+[perfectly.imerryou.com](https://perfectly.imerryou.com/) 使用同源部署。宝塔 Nginx 负责 HTTPS，并按路径转发请求。
+
+| 请求路径 | 服务器上的目标 |
+| --- | --- |
+| `/` 及前端资源 | 项目 Nginx（`127.0.0.1:13314`），提供 H5 静态文件 |
+| `/api/v1/` 下的接口 | NestJS（`127.0.0.1:13310`） |
+| `/ws/` 下的实时频道 | 同一 NestJS 服务，需转发 WebSocket Upgrade 请求 |
+
+后端 `WEB_ORIGIN` 需包含 `https://perfectly.imerryou.com`，供 API 跨域配置和 WebSocket 来源校验使用。
+
+### 构建与验证 H5
+
+在仓库根目录执行以下命令（Bash 或 Zsh），显式指定同源路径。构建工具会读取根目录的 `.env`。如果把开发地址 `http://127.0.0.1:3000` 打进 JS，访客的浏览器就会向访客自己的电脑请求数据。
+
+```bash
+TARO_APP_API_BASE=/api/v1 pnpm --filter @perfectly/web build
+```
+
+将 `apps/web/dist/` 中的文件发布到项目 Nginx 的站点目录。打开网站，在浏览器开发者工具的「网络」面板中确认页面发出的 API 请求指向 `https://perfectly.imerryou.com/api/v1/`。单独访问健康检查接口只能验证后端和代理，无法确认前端包使用的地址。
 
 ## 仓库验证
 
