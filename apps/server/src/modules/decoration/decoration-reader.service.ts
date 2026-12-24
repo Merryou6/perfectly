@@ -20,7 +20,7 @@ function project(d:DecorationDocument,communityId:number,versionId:number|null,v
   const visible=(n:DecorationNav)=>!n.hidden&&(manager||n.access!=='admins')&&allowed(n.target);
   for(const b of Object.values(page.blocks)){
     if(!manager&&b.access==='admins'||b.enabled===false||b.type==='button'&&b.props?.target&&!allowed(b.props.target))delete page.blocks[b.id];
-    if(b.type==='shortcuts'&&b.props?.links)b.props.links=b.props.links.filter(visible);
+    if((b.type==='shortcuts'||b.type==='links')&&b.props?.links)b.props.links=b.props.links.filter(visible);
   }
   const keep=(id:string)=>Object.hasOwn(page.blocks,id);
   page.order=page.order.filter(keep);
@@ -104,7 +104,7 @@ export class DecorationReader {
     const skip=(page-1)*pageSize;
     const output=(items:Record<string,unknown>[],total=items.length)=>({items,total,page,pageSize,hidden:!!b.hideWhenEmpty&&!total});
     switch(b.type){
-      case 'post':case 'post-list':case 'gallery':{
+      case 'post':case 'post-list':case 'gallery':case 'videos':{
         const f=b.type==='post'?{}:b.props??{};
         if(b.type==='post'&&!b.props?.postId)return output([]);
         if(sectionId!==undefined){
@@ -112,7 +112,7 @@ export class DecorationReader {
           if(!bound||!await this.db.section.count({where:{communityId,id:sectionId,status:'NORMAL'}}))throw new BadRequestException('分区筛选不可用');
         }
         if(page>1&&f.paginate===false)return output([]);
-        const media=f.media??(b.type==='gallery'?'mixed':'all');
+        const media=b.type==='videos'?'video':f.media??(b.type==='gallery'?'mixed':'all');
         const where:Prisma.PostWhereInput={communityId,...activePost,id:b.type==='post'?b.props?.postId:undefined,
           sectionId:sectionId??f.sectionId,tags:f.tagIds?.length?{some:{tagId:{in:f.tagIds}}}:undefined,
           OR:f.query?[{title:{contains:f.query}},{body:{contains:f.query}}]:undefined,
@@ -159,8 +159,11 @@ export class DecorationReader {
     if(view.damaged||view.versionId!==input.versionId)throw new ConflictException('页面已更新，请刷新后重新操作');
     const b=view.page.blocks[block];
     if(!Object.hasOwn(view.page.blocks,block))throw new NotFoundException('组件不可用');
-    const links=b.type==='shortcuts'&&b.props?.source==='custom'?b.props.links:view.navigation;
-    const target=b.type==='button'?b.props?.target:b.type==='shortcuts'||(b.type==='cover'&&b.props?.navigation)?links?.find(n=>n.id===input.itemId)?.target:undefined;
+    if (b.type==='drive') return {type:'drive'};
+    if (b.type==='channel') return b.props?.channelId ? {type:'channel',id:b.props.channelId} : {type:'channels'};
+    const menu=b.type==='shortcuts'||b.type==='links';
+    const links=menu && b.props?.source==='custom'?b.props.links:view.navigation;
+    const target=b.type==='button'?b.props?.target:menu||(b.type==='cover'&&b.props?.navigation)?links?.find(n=>n.id===input.itemId)?.target:undefined;
     if(!target)throw new NotFoundException('入口不可用');
     if(target.type==='publish')await this.permissions.assertCanPost(user,await this.db.community.findUniqueOrThrow({where:{id}}));
     return target;

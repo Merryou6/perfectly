@@ -35,15 +35,21 @@ function project(doc: DecorationDocument, key: string | undefined, admin: boolea
   const page = doc.pages.find(p => p.pageKey === (key || doc.homePageKey));
   if (!page || (!admin && page.access === "admins")) throw new MockError(404,"页面不可用");
   const allowed = (item: {access?:string;hidden?:boolean}) => !item.hidden && (admin || item.access !== "admins");
+  const visiblePage = (key:string) => doc.pages.some(p=>p.pageKey===key && allowed(p));
+  const visibleLink = (item: DecorationDocument["navigation"][number]) => allowed(item) && (item.target.type!=="page" || visiblePage(item.target.pageKey));
   const result = structuredClone(page);
-  result.order = page.order.filter(id => allowed(page.blocks[id]) && page.blocks[id].enabled !== false);
+  result.order = page.order.filter(id => {
+    const block=page.blocks[id];
+    if (block.type==="button" && block.props?.target?.type==="page" && !visiblePage(block.props.target.pageKey)) return false;
+    return allowed(block) && block.enabled !== false;
+  });
   if (result.mobile?.order) result.mobile.order = result.mobile.order.filter(k=>result.order.includes(k));
   if (result.mobile?.overrides) for (const k in result.mobile.overrides) if (!result.order.includes(k)) delete result.mobile.overrides[k];
   for (const [id,block] of Object.entries(result.blocks)) {
     if (!result.order.includes(id)) delete result.blocks[id];
-    else if (block.type === "shortcuts" && block.props?.links) block.props.links = block.props.links.filter(allowed);
+    else if ((block.type === "shortcuts" || block.type === "links") && block.props?.links) block.props.links = block.props.links.filter(visibleLink);
   }
-  return { page: result, navigation:doc.navigation.filter(allowed), homePageKey:doc.homePageKey };
+  return { page: result, navigation:doc.navigation.filter(visibleLink), homePageKey:doc.homePageKey };
 }
 function mockDecoration(c: MockContext) {
   const state = c.state as WithStore;
@@ -69,13 +75,16 @@ function mockDecoration(c: MockContext) {
     if (!b) throw new MockError(404,"组件不可用");
     let rows:unknown[]=[];
     const limit = b.props && "limit" in b.props && b.props.limit || 20;
-    if (b.type === "post-list" || b.type === "gallery") {
+    if (b.type === "post-list" || b.type === "gallery" || b.type === "videos") {
       const f = b.props ?? {};
       rows = posts.filter(p=>!(sectionId ?? f.sectionId) || p.section.id === (sectionId ?? f.sectionId))
         .filter(p=>!f.query || [p.title,p.body].join(" ").includes(f.query))
         .filter(p=>!f.tagIds?.length || p.tags?.some(t=>f.tagIds?.includes(t.id)))
-        .filter(p=>!f.media || f.media === "all" || p.attachments?.some(a=>a.file.availability === "AVAILABLE" &&
-          (f.media === "mixed" ? ["IMAGE","VIDEO"].includes(a.file.kind) : a.file.kind.toLowerCase() === f.media)))
+        .filter(p=>{
+          const media=b.type==="videos"?"video":f.media??(b.type==="gallery"?"mixed":"all");
+          return media==="all" || p.attachments?.some(a=>a.file.availability==="AVAILABLE" &&
+            (media==="mixed" ? ["IMAGE","VIDEO"].includes(a.file.kind) : a.file.kind.toLowerCase()===media));
+        })
         .sort((a,b)=> (f.sort === "comments" ? (b.interactionSummary?.commentCount??0)-(a.interactionSummary?.commentCount??0) :
           (f.sort === "oldest" ? 1 : -1)*a.createdAt.localeCompare(b.createdAt)) || b.id-a.id);
     } else if (b.type === "post") rows = posts.filter(p=>p.id === b.props?.postId);
@@ -101,7 +110,11 @@ function mockDecoration(c: MockContext) {
     const view = project(current,block[1],manager);
     if (block[3] === "data") return data(view.page,block[2],Number(c.query.get("page")??1),Number(c.query.get("sectionId"))||undefined);
     const b = view.page.blocks[block[2]];
-    const target = b?.type === "button" ? b.props?.target : (b?.type === "shortcuts" && b.props?.source === "custom" ? b.props.links : view.navigation)?.find(i=>i.id===input.itemId)?.target;
+    if(b?.type==="drive") return {type:"drive"};
+    if(b?.type==="channel") return b.props?.channelId ? {type:"channel",id:b.props.channelId} : {type:"channels"};
+    const menu=b?.type==="shortcuts" || b?.type==="links";
+    const entries=menu && b.props?.source==="custom" ? b.props.links : view.navigation;
+    const target = b?.type==="button" ? b.props?.target : menu || (b?.type==="cover" && b.props?.navigation) ? entries?.find(i=>i.id===input.itemId)?.target : undefined;
     if (!b || !target) throw new MockError(404,"入口不可用");
     return target;
   }

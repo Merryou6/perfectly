@@ -18,6 +18,7 @@ const instructions = [
   '页面order和手机order都是所有组件编号的完整排列。组件结构{id,type,title?,variant?,props?}，手机隐藏用mobile.overrides[id].hidden。',
   '类型与props有rich-text{text},image{asset},button{label,target},divider{},carousel{slides},cover{height,description},announcements{limit},stats{},members{limit},post-list{sectionId,limit},post{postId},gallery{media},sections{targetBlockId},shortcuts{source:"navigation"},leaderboard{leaderboardId,limit},fields{fieldIds,subject:"self"}。',
   '颜色为#RRGGBB，mode取LIGHT/DARK/SYSTEM，列表compact/summary/grid/stream，详情modern/classic/article/media。',
+  '图文image-text{asset,text,direction:left/right/top}、简介intro{text}、视频videos、链接导航links{source,links}、频道channel{label,channelId}、云盘drive{label}。保留theme.navigationTintPercent原值。',
 ].join(' ');
 @Injectable()
 export class DecorationGenerator {
@@ -42,6 +43,8 @@ export class DecorationGenerator {
       result.unsupported.length>30||result.unsupported.some(x=>typeof x!=='string'||x.length>255))throw new BadRequestException('模型未返回有效装修配置');
     const candidate=result.document as DecorationDocument;
     rejectIssues(checkDocument(candidate));
+    if (document.theme.navigationTintPercent === undefined) delete candidate.theme.navigationTintPercent;
+    else candidate.theme.navigationTintPercent = document.theme.navigationTintPercent;
     if(scope!=='all'){
       const allowed=structuredClone(document);
       if(scope==='theme')allowed.theme=candidate.theme;

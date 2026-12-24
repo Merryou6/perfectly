@@ -59,7 +59,7 @@ export async function inspectReferences(tx:Prisma.TransactionClient,communityId:
       const path='document.pages.'+i+'.blocks.'+b.id+'.props.';
       const disable=()=>{b.enabled=false};
       switch(b.type){
-        case 'post-list':case 'gallery':
+        case 'post-list':case 'gallery':case 'videos':
           add('sections',b.props?.sectionId,path+'sectionId',disable);
           b.props?.tagIds?.forEach((n,j)=>add('tags',n,path+'tagIds.'+j,disable));break;
         case 'fields':
@@ -67,7 +67,8 @@ export async function inspectReferences(tx:Prisma.TransactionClient,communityId:
           add('members',b.props?.userId,path+'userId',disable);break;
         case 'post':add('posts',b.props?.postId,path+'postId',disable);break;
         case 'leaderboard':add('leaderboards',b.props?.leaderboardId,path+'leaderboardId',disable);break;
-        case 'shortcuts':if(b.props?.links)navigation(b.props.links,path+'links');break;
+        case 'channel':add('channels',b.props?.channelId,path+'channelId',disable);break;
+        case 'links':case 'shortcuts':if(b.props?.links)navigation(b.props.links,path+'links');break;
         case 'button':if(b.props?.target)target(b.props.target,path+'target',disable);break;
       }
     }
