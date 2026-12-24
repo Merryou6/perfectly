@@ -124,6 +124,20 @@ for (const width of [375, 768, 1440]) {
   });
 }
 
+test("personal comments lead to the discussion after the first page loads", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "登录后加入", exact: true }).click();
+  await login(page, "demo");
+  await page.getByRole("button", { name: "评论记录", exact: true }).click();
+  const mine = page.getByRole("region", { name: "评论状态" });
+  await expect(mine).toContainText("傍晚走河边");
+  await mine.getByRole("button", { name: "打开帖子" }).first().click();
+  await expect(comments(page).getByRole("list", { name: "评论列表" })).toBeVisible();
+  await expect.poll(() => comments(page).evaluate((node) => node.getBoundingClientRect().top)).toBeLessThan(110);
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(mine).toContainText("傍晚走河边");
+});
+
 test("initial and next comment pages retry while existing discussion stays visible", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "登录后加入", exact: true }).click();
@@ -146,6 +160,26 @@ test("initial and next comment pages retry while existing discussion stays visib
   await comments(page).getByRole("button", { name: "重试评论" }).click();
   await expect(list).toHaveCount(22);
   await expect(comments(page).getByRole("button", { name: "加载更多评论" })).toHaveCount(0);
+  await comments(page).getByRole("button", { name: "查看 1 条回复" }).click();
+  await expect(comments(page).getByRole("list", { name: "回复列表" })).toBeVisible();
+  await list.last().scrollIntoViewIfNeeded();
+  const scrollTop = () => comments(page).evaluate((node) => node.closest(".taro_page")!.scrollTop);
+  const top = await scrollTop();
+  await list.last().locator(".comment-author__name").click();
+  await expect(page.getByRole("heading", { name: "公开资料" })).toBeVisible();
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(list).toHaveCount(22);
+  await expect(comments(page).getByRole("list", { name: "回复列表" })).toBeVisible();
+  await expect.poll(scrollTop).toBeCloseTo(top, 0);
+  await comments(page).getByRole("button", { name: "写评论" }).click();
+  const draft = comments(page).getByLabel("发表评论", { exact: true });
+  await draft.fill("周五傍晚还有人一起走吗？");
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "继续编辑" }).click();
+  await expect(draft).toHaveValue("周五傍晚还有人一起走吗？");
+  await comments(page).getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "放弃更改" }).click();
+  await expect(draft).toHaveCount(0);
   await page.getByRole("button", { name: "返回", exact: true }).click();
 
   await inject(page, { method: "GET", path: "/posts/25/comments", delayMs: 1400 });
@@ -167,6 +201,7 @@ test("administrator deletion retains replies and restricted interactions follow 
   await expect(first).toContainText("傍晚走河边");
   await expect(first.getByRole("button", { name: "编辑评论" })).toHaveCount(0);
   await first.getByRole("button", { name: "删除评论" }).click();
+  await expect(page.getByRole("dialog")).toContainText("傍晚走河边");
   await page.getByText("取消", { exact: true }).click();
   await expect(first).toContainText("傍晚走河边");
   await inject(page, { method: "DELETE", path: "/comments/521", failure: "network" });

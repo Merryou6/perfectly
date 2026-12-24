@@ -337,7 +337,7 @@ taro-input-core.text-input.publish-title:focus-within {
 }
 
 .publish-error {
-  margin-top: 16px;
+  margin: 12px 0;
 }
 
 .publish-footer {

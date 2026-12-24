@@ -34,7 +34,7 @@ function AuthorCommunityProfile({ communityId, userId }: { communityId: number; 
     }, () => {});
     return () => controller.abort();
   }, [communityId, userId]);
-  return available ? <button type="button" className="secondary-button detail-author__card" onClick={() =>
+  return available ? <button type="button" data-leave-post className="secondary-button detail-author__card" onClick={() =>
     void Taro.navigateTo({ url: `/pages/customization/index?communityId=${communityId}&userId=${userId}` })}>社区资料卡片</button> : null;
 }
 
@@ -102,6 +102,9 @@ function PostDetail({ id, token, own = false, showComments = false }: {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [visible, setVisible] = useState(true);
+  const reading = useRef({ pages: new Map<number, number>(), expanded: new Set<number>(), jump: showComments });
+  const layout = useRef<HTMLDivElement>(null);
+  const resumeTop = useRef<number>();
   const request = useRef<AbortController>();
   const deletion = useRef<AbortController>();
   const sameSession = () => token === useAuthStore.getState().token;
@@ -149,6 +152,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
 
   useDidShow(() => setVisible(true));
   useDidHide(() => {
+    resumeTop.current = layout.current?.closest(".taro_page")?.scrollTop;
     setVisible(false);
     setPost(null);
     setLoading(true);
@@ -164,6 +168,30 @@ function PostDetail({ id, token, own = false, showComments = false }: {
     return () => { request.current?.abort(); };
   }, [visible, restoringSession, id, own, token]);
 
+  // The article and replies are verified again before restoring the reading position.
+  useLayoutEffect(() => {
+    const node = layout.current;
+    const scroller = node?.closest(".taro_page");
+    const top = resumeTop.current;
+    if (!visible || !post || !node || !scroller || !top) return;
+    const controller = new AbortController();
+    const stop = () => {
+      controller.abort();
+      observer.disconnect();
+    };
+    const restore = () => {
+      scroller.scrollTop = top;
+      if (scroller.scrollTop >= top - 1) stop();
+    };
+    const observer = new ResizeObserver(restore);
+    for (const event of ["wheel", "pointerdown", "keydown"]) {
+      scroller.addEventListener(event, stop, { signal: controller.signal });
+    }
+    observer.observe(node);
+    restore();
+    return stop;
+  }, [post, visible]);
+
   const owner = Boolean(post && user?.id === post.author.id);
   const restriction = post ? postRestriction(post) : "";
   const canEdit = visible && !restoringSession && owner && !restriction && !loading && !error;
@@ -177,7 +205,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
     try {
       const confirmed = await confirmAction({
         title: "删除帖子",
-        content: "删除后无法恢复，确定继续吗？",
+        content: "《" + (post.title || "帖子 #" + post.id) + "》删除后无法恢复，确定继续吗？",
         confirmText: "删除",
         confirmColor: "#D70015",
       });
@@ -204,7 +232,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
     <PageFrame className="detail-page">
       <View className="detail-topbar">
         <View className="detail-topbar__inner">
-          <button type="button" className="detail-nav-btn raised-surface" onClick={backOrHome} aria-label="返回">
+          <button type="button" data-leave-post className="detail-nav-btn raised-surface" onClick={backOrHome} aria-label="返回">
             <ArrowLeft size={17} aria-hidden="true" />
             <span className="detail-btn-label">返回</span>
           </button>
@@ -213,7 +241,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
             <View className="detail-actions raised-surface">
               <button
                 type="button"
-                className="detail-action-btn"
+                data-leave-post className="detail-action-btn"
                 onClick={() => Taro.navigateTo({ url: `/pages/publish/index?id=${post.id}&returnToDetail=1` })}
                 aria-label="编辑帖子"
                 disabled={deleting}
@@ -239,7 +267,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
         </View>
       </View>
 
-      <View className="detail-layout">
+      <div className="detail-layout" ref={layout}>
         {loading || restoringSession || !visible ? (
           <PageState kind="loading" message="正在打开这篇帖子" />
         ) : gatedCommunityId !== undefined ? (
@@ -252,12 +280,12 @@ function PostDetail({ id, token, own = false, showComments = false }: {
           <>
             <View className="detail-article">
               <View className="detail-author"><span className="dc-floor">1楼</span>
-                <button className="detail-author__avatar" type="button" aria-label={"查看 " + post.author.displayName + " 的个人主页"}
+                <button data-leave-post className="detail-author__avatar" type="button" aria-label={"查看 " + post.author.displayName + " 的个人主页"}
                   onClick={() => openMemberProfile(post.author.id)}>
                   <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="medium" />
                 </button>
                 <View className="detail-author__copy">
-                  <button type="button" className="text-button detail-author__name" onClick={() => openMemberProfile(post.author.id)}>
+                  <button type="button" data-leave-post className="text-button detail-author__name" onClick={() => openMemberProfile(post.author.id)}>
                     {post.author.displayName}
                   </button>
                   <Text className="detail-author__meta">@{post.author.username}
@@ -292,11 +320,11 @@ function PostDetail({ id, token, own = false, showComments = false }: {
               ) : null}
             </View>
             {interactionsAvailable && visible && post.status === "PUBLISHED" && !restoringSession ? (
-              <PostInteractions key={`${post.id}:${token}`} post={post} showComments={showComments} />
+              <PostInteractions reading={reading.current} key={`${post.id}:${token}`} post={post} />
             ) : null}
           </>
         )}
-      </View>
+      </div>
     </PageFrame>
     </CommunitySurface>
   );

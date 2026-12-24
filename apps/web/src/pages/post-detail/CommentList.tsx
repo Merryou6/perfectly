@@ -14,7 +14,14 @@ import { hasNextPage, mergePages } from "@/utils/pagination";
 
 const pageSize = 20;
 
+export interface CommentReading {
+  jump: boolean;
+  pages: Map<number, number>;
+  expanded: Set<number>;
+}
+
 interface Props {
+  reading: CommentReading;
   postId: number;
   postAuthorId?: number;
   pollOptions?: PollConfig["options"];
@@ -26,7 +33,7 @@ interface Props {
   onToggle: (id: number) => void;
   onReply: (comment: Comment) => void;
   onEdit: (comment: Comment) => void;
-  onRemove: (id: number) => void;
+  onRemove: (comment: Comment) => void;
   onAccept?: (comment: Comment) => void;
 }
 
@@ -80,7 +87,7 @@ export function CommentList(props: Props) {
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<{ message: string; refresh: boolean } | null>(null);
   const pending = useRef<AbortController | null>(null);
-  const lastPage = useRef(0);
+  const lastPage = useRef(props.reading.pages.get(parentId ?? 0) ?? 0);
 
   const load = async (refresh: boolean) => {
     if (pending.current) return;
@@ -96,6 +103,7 @@ export function CommentList(props: Props) {
       controller.signal.throwIfAborted();
       const last = rest.at(-1) ?? first;
       lastPage.current = last.page;
+      props.reading.pages.set(parentId ?? 0, last.page);
       setPage(last.page);
       setItems((previous) => mergePages(refresh ? [] : previous, [first, ...rest].flatMap((result) => result.items)));
       setMore(hasNextPage(last));
@@ -117,6 +125,13 @@ export function CommentList(props: Props) {
     };
   }, [postId, parentId, revision]);
 
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (parentId !== undefined || !page || !props.reading.jump) return;
+    props.reading.jump = false;
+    list.current?.closest(".post-comments")?.scrollIntoView({ block: "start" });
+  }, [page, parentId, props.reading]);
+
   const isReplyList = parentId !== undefined;
   const label = isReplyList ? "回复" : "评论";
   if (!page && loading) return <PageState kind="loading" message={`正在读取${label}`} />;
@@ -126,7 +141,7 @@ export function CommentList(props: Props) {
   return (
     <>
       {page > 0 && !items.length && !failure ? <p className="muted comment-empty" role="status">{`还没有${label}`}</p> : null}
-      <ul className={`comment-list${isReplyList ? " comment-list--replies" : ""}`} aria-label={`${label}列表`}>
+      <ul ref={list} className={`comment-list${isReplyList ? " comment-list--replies" : ""}`} aria-label={`${label}列表`}>
         {items.map((comment) => (
           <li key={comment.id} className={`comment-list__item${isReplyList ? " comment-list__item--reply" : ""}`}>
             {comment.status === "DELETED" ? <p className="muted comment-deleted">原评论已删除</p> : (
@@ -136,7 +151,7 @@ export function CommentList(props: Props) {
                     <Avatar name={comment.author.displayName} src={comment.author.avatarUrl} fileId={comment.author.avatarFileId} size={isReplyList ? "small" : "medium"} />
                     <div className="comment-author__meta">
                       {!isReplyList && comment.floorNo && <span className="dc-floor">{comment.floorNo}楼</span>}
-                      {socialAvailable && viewerId ? <button type="button" className="text-button comment-author__name"
+                      {socialAvailable && viewerId ? <button type="button" data-leave-post className="text-button comment-author__name"
                         onClick={() => { if (comment.author) openPublicProfile(comment.author.id); }}>{comment.author.displayName}</button>
                         : <strong className="comment-author__name">{comment.author.displayName}</strong>}
                       {props.postAuthorId !== undefined && comment.author.id === props.postAuthorId ? <span className="comment-author__op">楼主</span> : null}
@@ -173,7 +188,7 @@ export function CommentList(props: Props) {
               {comment.actions.edit ? <button type="button" className="text-button comment-action-btn" disabled={disabled || loading}
                 onClick={() => onEdit(comment)}>编辑评论</button> : null}
               {comment.actions.remove ? <button type="button" className="text-button comment-action-btn comment-remove" disabled={disabled || loading}
-                onClick={() => onRemove(comment.id)}>删除评论</button> : null}
+                onClick={() => onRemove(comment)}>删除评论</button> : null}
               {comment.replyCount || expanded.has(comment.id) ? (
                 <button type="button" className="text-button comment-action-btn comment-toggle" aria-expanded={expanded.has(comment.id)} onClick={() => onToggle(comment.id)}>
                   {expanded.has(comment.id) ? "收起回复" : `查看 ${comment.replyCount} 条回复`}

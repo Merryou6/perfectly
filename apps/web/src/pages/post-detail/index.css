@@ -341,8 +341,25 @@ button.detail-author__name:hover:not(:disabled) {
     margin-bottom: 14px;
   }
 
+  .detail-author__copy {
+    flex: 1 1 65%;
+  }
+
+  .detail-author__name {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .detail-context {
+    display: block;
+    margin-top: 2px;
+  }
+
+  .detail-context::before { content: none; }
+
   .detail-author__card {
-    min-height: 34px;
+    min-height: 40px;
   }
 
   .detail-content {

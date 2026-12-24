@@ -120,7 +120,38 @@
 
 @media (max-width: 520px) {
   .post-search-form {
-    grid-template-columns: minmax(0, 1fr);
     padding: 16px;
+    gap: 12px;
   }
+
+  .post-search-form .poll-deadline__trigger {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 8px;
+    gap: 2px;
+    font-size: 13px;
+  }
+
+  .post-search-form .poll-deadline__trigger > svg:first-child,
+  .post-search-form .special-field__heading small {
+    display: none;
+  }
+
+  .post-search-form .special-field__heading {
+    font-weight: 500;
+    color: var(--label-2);
+  }
+
+  .post-search-tags,
+  .post-search-actions {
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+
+  .post-search-tags .field-label { margin-bottom: 4px; }
+  .post-search-actions > button { flex: 1; }
+}
+
+@media (max-width: 359px) {
+  .post-search-form { grid-template-columns: minmax(0, 1fr); }
 }
