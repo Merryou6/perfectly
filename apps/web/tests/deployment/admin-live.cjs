@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { chromium, expect } = require("@playwright/test");
 
 const base = process.env.PERFECTLY_LIVE_ADMIN_BASE;
-if (!base || !["127.0.0.1", "localhost"].includes(new URL(base).hostname)) {
+if (process.env.PERFECTLY_LIVE_DISPOSABLE !== "yes" || !base || !["127.0.0.1", "localhost"].includes(new URL(base).hostname)) {
   throw new Error("PERFECTLY_LIVE_ADMIN_BASE must be a loopback URL for a disposable stack");
 }
 const password = "demo12345";
@@ -33,6 +33,7 @@ async function loginInBrowser(page, name) {
   await expect(page.getByRole("button", { name: /^个人中心，/ })).toBeVisible();
 }
 async function run() {
+  assert.equal((await request("/health")).disposableAcceptanceDatabase, true);
   const { token: owner } = await login("demo");
   const { token: admin } = await login("admin");
   const { token: foreignOwner } = await login("momo");
@@ -108,7 +109,8 @@ async function run() {
     await ownerPage.getByRole("button", { name: "查看帖子 " + post.id, exact: true }).click();
     await ownerPage.locator("summary").filter({ hasText: "处置记录" }).click();
     await expect(ownerPage.getByText("验收放行", { exact: true })).toBeVisible();
-    const publicPost = await request("/posts/" + post.id);
+    await request("/posts/" + post.id, { code: 403 });
+    const publicPost = await request("/posts/" + post.id, { token: applicant });
     assert.equal(publicPost.title, title);
     await request("/moderation/" + post.id + "/review", { method: "POST", token: owner, code: 409,
       data: { targetType: "POST", verdict: "HIDE", revision: stale.item.revision, reason: "不接受过期资料" } });

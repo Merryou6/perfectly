@@ -58,6 +58,10 @@ async function main() {
   });
   const root = `/communities/${id}/channels/${channel.id}/messages`;
   const route = `${base}/#/pages/channels/index?communityId=${id}`;
+  // A legacy memberOnly=false flag cannot grant community access.
+  const outsider = await api("/auth/register", { data: { username: "history" + Date.now(), password: "HistoryTest123!" } });
+  await api(root + "?pageSize=30", { token: outsider.token, status: 403 });
+  await api(root, { token: outsider.token, data: { body: "未加入社区" }, status: 403 });
   const labels = (n) => `按序回读 ${String(n).padStart(2, "0")}`;
   const send = (n) => api(root, { token, data: { body: labels(n) } });
   const remove = (row) => api(`${root}/${row.id}/remove`, { token, data: { reason: "本地历史游标验证" } });
