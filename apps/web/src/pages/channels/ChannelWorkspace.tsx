@@ -41,11 +41,13 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
   const [voice, setVoice] = useState<{ id: number; attempt: number; joined: boolean }>();
   const [showVoice, setShowVoice] = useState(false);
   const [voiceError, setVoiceError] = useState("");
+  const [inputError, setInputError] = useState("");
   const [voiceRoster, setVoiceRoster] = useState<VoiceRoster>({});
   const [speakers, setSpeakers] = useState(() => new Map<string, number>());
   const [settings, setSettings] = useState(readVoiceSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const voiceAttempt = useRef(0);
+  const lastTouchJoin = useRef(-Infinity);
   const lastTap = useRef<{ id: number; time: number }>();
   const [collapsedGroups, setCollapsedGroups] = useState<number[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -97,6 +99,7 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
   function leaveVoice() {
     voiceAttempt.current++;
     setVoice(undefined);
+    setInputError("");
     setSpeakers(new Map());
     setShowVoice(false);
   }
@@ -106,6 +109,7 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
     setVoice({ id: channel.id, attempt: ++voiceAttempt.current, joined: false });
     setSpeakers(new Map());
     setVoiceError("");
+    setInputError("");
     setShowVoice(false);
   }
 
@@ -195,18 +199,23 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
                   disabled={channel.type === "VOICE" && channel.status === "CLOSED"}
                   title={channel.type === "VOICE" && channel.id !== voice?.id && channel.status === "OPEN" ? "双击加入语音" : undefined}
                   onClick={(event) => select(channel, event.detail === 0)}
-                  onDoubleClick={channel.type === "VOICE" ? () => joinVoice(channel) : undefined}
+                  onDoubleClick={channel.type === "VOICE" ? (event) => {
+                    // 触屏连续轻点后，部分浏览器还会合成 dblclick。
+                    if (event.timeStamp - lastTouchJoin.current > 450) joinVoice(channel);
+                  } : undefined}
                   onPointerUp={channel.type === "VOICE" ? (event) => {
                     if (event.pointerType !== "touch") return;
                     const previous = lastTap.current;
                     if (previous?.id === channel.id && event.timeStamp - previous.time < 450) {
+                      lastTouchJoin.current = event.timeStamp;
                       lastTap.current = undefined;
                       joinVoice(channel);
                     } else lastTap.current = { id: channel.id, time: event.timeStamp };
                   } : undefined}>
                   <ChannelIcon type={channel.type} /><span>{channel.name}</span>
                   {channel.status === "CLOSED" ? <small>已关闭</small> : voice?.id === channel.id && voice.joined
-                    ? <small className="channel-entry__voice" aria-hidden="true">已加入</small> : null}
+                    ? <small className="channel-entry__voice" aria-hidden="true">已加入</small>
+                    : channel.type === "VOICE" ? <small className="channel-entry__hint" aria-hidden="true">双击加入</small> : null}
                 </button>
                 {data.canManage ? <button className="icon-button channel-entry-options" type="button"
                   aria-label={`${channel.name}频道操作`} onClick={(event) => {
@@ -230,6 +239,7 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
           </section>;
         })}
       </nav>
+      {drawerOpen && voiceError ? <p className="channel-voice-feedback form-error" role="alert">{voiceError}</p> : null}
       <footer className="channel-voice-footer" data-joined={voiceJoined}>
         <div><strong>{voiceChannel?.name ?? "语音"}</strong>
           <p role="status">{voiceJoined ? "已加入语音" : voiceChannel ? "正在加入语音" : "未加入语音"}</p></div>
@@ -254,7 +264,7 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
         {data?.canManage && selected && selectedGroup ? <button type="button" className="icon-button channel-toolbar__edit" title="编辑频道"
           aria-label="编辑频道" onClick={() => setModal({ mode: "edit", channel: selected, group: selectedGroup })}><Pencil size={18} /></button> : null}
       </header>
-      {voiceError ? <p className="channel-voice-feedback form-error" role="alert">{voiceError}</p> : null}
+      {!drawerOpen && voiceError ? <p className="channel-voice-feedback form-error" role="alert">{voiceError}</p> : null}
       <div className="channel-text-pane" hidden={voiceVisible}>
       {directory.loading ? <PageState kind="loading" message="正在读取频道" /> : directory.error
         ? <PageState kind="error" title="无法读取社区频道" message={directory.error} retry={directory.retry} />
@@ -264,6 +274,7 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
       {voice && voiceChannel && data ? <div key={voice.attempt} className="channel-voice-pane" hidden={!voiceVisible}>
         {renderVoice(voiceChannel, data.canManage, {
           settings,
+          onInputError: setInputError,
           onJoined: () => setVoice((current) => current?.attempt === voice.attempt ? { ...current, joined: true } : current),
           onSpeaking: (peerId, userId, speaking) => {
             if (voiceAttempt.current !== voice.attempt) return;
@@ -291,7 +302,7 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
         </button>
       </div>
     </> : null}
-    {settingsOpen ? <VoiceSettingsDialog settings={settings} change={changeVoiceSettings} close={() => setSettingsOpen(false)} /> : null}
+    {settingsOpen ? <VoiceSettingsDialog error={inputError || voiceError} settings={settings} change={changeVoiceSettings} close={() => setSettingsOpen(false)} /> : null}
     {modal ? <ChannelModal modal={modal} dismiss={() => setModal(undefined)} save={async ({ name, description, memberOnly, type, status }) => {
       if (modal.mode === "group") {
         const group = modal.group

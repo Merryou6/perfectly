@@ -158,3 +158,58 @@ for (const width of [375, 768, 1440]) {
     });
   });
 }
+
+test.describe("手机云盘与频道", () => {
+  test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+
+  test("长名称操作、删除对象、目录焦点和搜索范围", async ({ page }) => {
+    await login(page, "momo");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("社区云盘").tap();
+    const name = "春季活动报名及交通指南".repeat(4) + ".abcdefghijkl";
+    const search = page.getByLabel("搜索云盘文件");
+    await page.getByLabel("上传云盘文件").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("route") });
+    await expect(button("更多 " + name)).toBeVisible();
+    await button("清除结束项").tap();
+    await expect(page.getByRole("complementary", { name: "上传任务" })).toHaveCount(0);
+    const suffix = page.locator(".drive-row__long-name span").last();
+    const menu = button("更多 " + name);
+    expect((await suffix.boundingBox())!.x + (await suffix.boundingBox())!.width).toBeLessThan((await menu.boundingBox())!.x);
+    await menu.tap();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAccessibleName(name);
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await button("删除 " + name).tap();
+    await expect(dialog).toContainText(name);
+    await expect(button("取消")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await search.fill("春季");
+    await search.press("Enter");
+    await expect(page.getByText("搜索结果", { exact: true })).toBeVisible();
+    await button("目录导航").tap();
+    await expect(button("最近上传")).toBeFocused();
+    await button("我的上传").tap();
+    await expect(search).toHaveValue("");
+    await expect(button("目录导航")).toBeFocused();
+  });
+
+  test("浏览历史时保留位置，本人发送后显示最新消息", async ({ page }) => {
+    await login(page, "momo");
+    await page.getByRole("button", { name: "社区频道" }).tap();
+    await expect(page.getByText("已连接", { exact: true })).toBeVisible();
+    await page.evaluate(() => {
+      for (let i = 1; i <= 19; i++) window.perfectlyMock!.channelPeerMessage(701, "demo", "路线变更 " + i);
+    });
+    const list = page.locator(".channel-messages");
+    await expect(page.getByText("路线变更 19", { exact: true })).toBeInViewport();
+    await list.evaluate(node => { node.scrollTop = 0; });
+    await expect(page.getByText("路线变更 1", { exact: true })).toBeInViewport();
+    await page.evaluate(() => window.perfectlyMock!.channelPeerMessage(701, "demo", "第20次调整"));
+    await expect(page.getByText("第20次调整")).toBeAttached();
+    await expect(page.getByText("路线变更 1", { exact: true })).toBeInViewport();
+    await page.getByLabel("消息正文").fill("收到，明天见");
+    await page.getByRole("button", { name: "发送", exact: true }).tap();
+    await expect(page.getByText("收到，明天见")).toBeInViewport();
+  });
+});

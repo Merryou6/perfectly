@@ -5,6 +5,7 @@ test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-
 
 declare global {
   interface Window {
+    voicePermission?: { allow(): void; denied: number };
     voiceTest?: { tracks: MediaStreamTrack[]; connections: RTCPeerConnection[] };
   }
 }
@@ -252,4 +253,56 @@ test("voice admission failure, device denial, disconnect and channel creation", 
   await expect(group.getByRole("button", { name: "讨论会", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "返回社区首页" }).click();
   await expect(page).toHaveURL(/pages\/feed\/index\?communityId=1/);
+});
+
+test.describe("触屏语音设置", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  test("一次双击只询问一次，换麦、静音和离开后释放原始轨道", async ({ page }) => {
+    await openChannels(page, "demo");
+    await revealDirectory(page);
+    const voice = voiceEntry(page);
+    await page.evaluate(() => {
+      const media = navigator.mediaDevices;
+      const original = media.getUserMedia;
+      const attempt = { denied: 0, allow: () => { media.getUserMedia = original; } };
+      window.voicePermission = attempt;
+      media.getUserMedia = () => {
+        attempt.denied++;
+        return Promise.reject(new DOMException("Denied", "NotAllowedError"));
+      };
+    });
+    await voice.tap();
+    await voice.tap();
+    await expect(page.getByRole("alert")).toHaveText("麦克风权限被拒绝");
+    const calls = await page.evaluate(() => {
+      const attempt = window.voicePermission!;
+      attempt.allow();
+      return attempt.denied;
+    });
+    expect(calls).toBe(1);
+    await page.context().grantPermissions(["microphone"]);
+    await voice.tap();
+    await voice.tap();
+    await expect(page.getByText("已加入语音", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "语音设置" }).tap();
+    const settings = page.getByRole("dialog", { name: "语音设置" });
+    const input = settings.getByRole("combobox", { name: "麦克风输入" });
+    await expect.poll(() => input.locator("option").count()).toBeGreaterThan(1);
+    const [selected] = await input.selectOption({ index: 1 });
+    await expect.poll(() => trackStates(page)).toEqual(["ended", "live"]);
+    await expect.poll(() => page.evaluate(() => window.voiceTest!.tracks.at(-1)?.getSettings().deviceId)).toBe(selected);
+    const mute = settings.getByRole("button", { name: "麦克风静音" });
+    await mute.tap();
+    await expect.poll(() => trackStates(page)).toEqual(["ended", "ended"]);
+    await input.selectOption({ index: 0 });
+    await expect(mute).toHaveAttribute("aria-pressed", "true");
+    expect(await trackStates(page)).toEqual(["ended", "ended"]);
+    await mute.tap();
+    await expect.poll(() => trackStates(page)).toEqual(["ended", "ended", "live"]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "语音设置" })).toBeFocused();
+    await leaveFromList(page);
+    await expect.poll(() => trackStates(page)).toEqual(["ended", "ended", "ended"]);
+  });
 });

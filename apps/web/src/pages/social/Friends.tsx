@@ -137,6 +137,9 @@ export function PublicProfile({ userId }: { userId: number }) {
       </div>
       {isSelf ? <p className="muted">这是你的公开资料</p> : null}
       {relationship ? <p className="social-profile__status" data-status={relationship.status} role="status">{relationship.status === "ACCEPTED" ? "已是好友" : statusNames[relationship.status]}</p> : null}
+      {relationship?.status === "PENDING" ? <p className="muted">
+        {relationship.direction === "INCOMING" ? "对方申请添加你为好友" : "已发送好友申请，等待对方回应"}
+      </p> : null}
       <div className="social-actions">
         {!isSelf && (!relationship || relationship.status === "REJECTED" || relationship.status === "REMOVED") ? (
           <button type="button" className="primary-button" disabled={action.pending} onClick={() => void action.run(async (signal) => {

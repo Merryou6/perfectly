@@ -1,4 +1,5 @@
 export interface VoiceSettings {
+  inputDevice?: string;
   listeningVolume: number;
   listeningMuted: boolean;
   microphoneVolume: number;
@@ -39,5 +40,5 @@ export function readVoiceSettings(): VoiceSettings {
 }
 
 export function saveVoiceSettings(settings: VoiceSettings) {
-  try { localStorage.setItem(storageKey, JSON.stringify(settings)); } catch { /* settings still apply in this page */ }
+  try { localStorage.setItem(storageKey, JSON.stringify({ ...settings, inputDevice: undefined })); } catch { /* settings still apply in this page */ }
 }

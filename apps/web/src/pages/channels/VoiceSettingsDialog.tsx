@@ -1,11 +1,26 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Volume2, VolumeX, X } from "lucide-react";
 import { maxVoiceThreshold, minVoiceThreshold, type VoiceSettings } from "@/services/voice-settings";
 
-export function VoiceSettingsDialog({ settings, change, close }: {
+export function VoiceSettingsDialog({ settings, change, close, error }: {
+  error: string;
   settings: VoiceSettings; change: (changes: Partial<VoiceSettings>) => void; close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
+  useEffect(() => {
+    const media = navigator.mediaDevices;
+    if (!media?.enumerateDevices) return;
+    let revision = 0;
+    const refresh = async () => {
+      const id = ++revision;
+      const devices = await media.enumerateDevices().catch(() => []);
+      if (id === revision) setInputs(devices.filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default"));
+    };
+    void refresh();
+    media.addEventListener("devicechange", refresh);
+    return () => { revision++; media.removeEventListener("devicechange", refresh); };
+  }, []);
   useEffect(() => {
     const element = dialog.current;
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
@@ -21,6 +36,19 @@ export function VoiceSettingsDialog({ settings, change, close }: {
       <button type="button" className="icon-button" aria-label="关闭语音设置" onClick={close}><X size={19} /></button>
     </header>
     <div className="channel-modal__fields voice-settings-fields">
+      <label className="voice-device">麦克风输入
+        <select aria-label="麦克风输入" value={settings.inputDevice ?? ""}
+          onChange={event => change({ inputDevice: event.target.value || undefined })}>
+          <option value="">系统默认麦克风</option>
+          {settings.inputDevice && !inputs.some(d => d.deviceId === settings.inputDevice) &&
+            <option value={settings.inputDevice} disabled>所选麦克风不可用</option>}
+          {inputs.map((device, index) => <option key={device.deviceId} value={device.deviceId}>
+            {device.label || "麦克风 " + (index + 1)}
+          </option>)}
+        </select>
+        {!inputs.length && !settings.inputDevice ? <small>授权麦克风后可选择可用设备</small> : null}
+      </label>
+      {error && <p className="form-error" role="alert">{error}</p>}
       <VolumeSetting name="listening-volume" label="收听音量" muteLabel="收听静音" value={settings.listeningVolume}
         muted={settings.listeningMuted} icon={settings.listeningMuted ? VolumeX : Volume2}
         onVolume={(listeningVolume) => change({ listeningVolume })}

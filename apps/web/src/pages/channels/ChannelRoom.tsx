@@ -8,6 +8,7 @@ import { channelsApi, subscribeChannel } from "@/services/channels";
 import { confirmAction } from "@/services/navigation";
 import { ApiError } from "@/services/transport";
 import { ChannelAttachment } from "./ChannelAttachment";
+import { useMessageScroll } from "./useMessageScroll";
 import { ChannelComposer } from "./ChannelComposer";
 import { ChannelMessageHeader } from "./ChannelMessageHeader";
 
@@ -20,6 +21,7 @@ function mergeMessages(current: ChannelMessage[], incoming: ChannelMessage[]) {
 export function ChannelRoom({ initialChannel }: { initialChannel: Channel }) {
   const { id, type } = initialChannel;
   const [messages, setMessages] = useState<ChannelMessage[]>([]);
+  const scroll = useMessageScroll(messages);
   const [channel, setChannel] = useState<Channel>();
   const [before, setBefore] = useState<number | null>(null);
   const [connection, setConnection] = useState("正在连接");
@@ -97,6 +99,7 @@ export function ChannelRoom({ initialChannel }: { initialChannel: Channel }) {
     try {
       const result = await channelsApi.history(id, before, controller.signal);
       if (controller.signal.aborted) return;
+      scroll.beforePrepend();
       setMessages((current) => mergeMessages(current, result.items));
       setBefore(result.olderBefore);
     } catch (err) {
@@ -125,7 +128,7 @@ export function ChannelRoom({ initialChannel }: { initialChannel: Channel }) {
     {error ? <p className="form-error" role="alert">{error} {connection === "未连接" && !revoked
       ? <button type="button" className="text-button" onClick={() => setAttempt((value) => value + 1)}>重新连接</button> : null}</p> : null}
     {before ? <button type="button" className="secondary-button" disabled={paging} onClick={() => void older()}>加载更早的消息</button> : null}
-    {type !== "VOICE" ? <div className="channel-messages" aria-label="消息记录">{messages.map((message) => <article className="channel-message" key={message.id}>
+    {type !== "VOICE" ? <div ref={scroll.list} className="channel-messages" aria-label="消息记录"><div>{messages.map((message) => <article className="channel-message" key={message.id}>
       <Avatar size="small" name={message.author?.displayName ?? "已注销用户"} src={message.author?.avatarUrl} fileId={message.author?.avatarFileId} />
       <div>{message.status === "DELETED" ? <p>消息已删除</p> : <>
         <ChannelMessageHeader name={message.author?.displayName ?? "已注销用户"} createdAt={message.createdAt}
@@ -133,13 +136,14 @@ export function ChannelRoom({ initialChannel }: { initialChannel: Channel }) {
         {message.body ? <p>{message.body}</p> : null}
         {message.attachments.map(({ file, fileId, altText }) => <ChannelAttachment key={fileId} file={file} altText={altText} />)}
       </>}</div>
-    </article>)}</div> : null}
+    </article>)}</div></div> : null}
     {channel && !revoked && type !== "VOICE" ? <ChannelCompose channel={channel} disabled={connection !== "已连接" || !channel.actions.send}
       send={async (data) => {
         const controller = session.current;
         if (!controller || controller.signal.aborted) throw new Error("连接已关闭");
         const ack = await channelsApi.send(id, data, controller.signal);
         if (ack.clientRequestId !== data.clientRequestId || ack.message.channelId !== id) throw new Error("消息确认无效");
+        scroll.onSent();
         setMessages((current) => mergeMessages(current, [ack.message]));
       }} /> : null}
   </section>;

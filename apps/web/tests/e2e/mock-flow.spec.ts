@@ -205,6 +205,8 @@ for (const width of widths) {
       await password.fill(testPassword);
       await registration.click();
       await expect(page.getByRole("alert")).toContainText("3 到 32");
+      await expect(username).toBeFocused();
+      await expect(username).toHaveAccessibleDescription(/3 到 32/);
       await username.fill("demo");
       await password.fill("lowercase");
       await registration.click();
@@ -256,7 +258,12 @@ for (const width of widths) {
       await nickname.fill(" ");
       await save.click();
       await expect(page.getByRole("alert")).toContainText("昵称需要");
+      await expect(nickname).toBeFocused();
+      await expect(nickname).toHaveAccessibleDescription(/昵称需要/);
       await nickname.fill(displayName);
+      await page.getByRole("button", { name: "返回", exact: true }).click();
+      await page.getByRole("button", { name: "继续编辑" }).click();
+      await expect(nickname).toHaveValue(displayName);
       await chooseDate(page, "生日", "2000-02-29");
       await chooseDropdown(gender, "OTHER");
       await fault(page, { method: "PATCH", path: "/users/me/profile", delayMs: 450, failure: "network" });
@@ -276,6 +283,8 @@ for (const width of widths) {
       await newPassword.fill("lowercase");
       await updatePassword.click();
       await expect(page.getByRole("alert")).toContainText("新密码需要");
+      await expect(newPassword).toBeFocused();
+      await expect(newPassword).toHaveAccessibleDescription(/新密码需要/);
       await oldPassword.fill("wrong123");
       await newPassword.fill(replacementPassword);
       await updatePassword.click();

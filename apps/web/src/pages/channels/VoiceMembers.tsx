@@ -5,6 +5,7 @@ import type { VoiceSettings } from "@/services/voice-settings";
 export interface VoiceLifecycle {
   settings: VoiceSettings;
   onJoined: () => void;
+  onInputError: (message: string) => void;
   onSpeaking: (peerId: string, userId: number, speaking: boolean) => void;
   onDisconnected: (message: string) => void;
 }
