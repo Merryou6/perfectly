@@ -131,7 +131,10 @@ export function DecorationPage(props:Props) {
         <Picture {...picture} asset={b.props?.asset} decorative/>
         <div className="dc-cover-copy"><h1 className="community-hero__title">{community.name}</h1>
           {b.props?.description!==false && <p className="community-hero__description">{community.description}</p>}
-          <small>{community.memberCount} 位成员 · {community.postCount} 篇帖子 · {community.joinApprovalRequired ? "加入需审核" : "可直接加入"}</small>
+          <small>
+            <span>{community.memberCount} 位成员 · {community.postCount} 篇帖子</span>{" "}
+            <span>{community.joinApprovalRequired ? "加入需审核" : "可直接加入"}</span>
+          </small>
           {b.props?.navigation && links(view.navigation,run,"cover")}</div>
       </div>;
       case "announcements":return preview ? <PreviewAnnouncements document={preview} pageKey={page.pageKey} communityId={community.id} block={b} limit={b.variant==="single" ? 1 : b.props?.limit??3}/> : <CommunityAnnouncements id={community.id} refreshKey={props.refresh} hideWhenEmpty={b.hideWhenEmpty} previewLimit={b.variant==="single" ? 1 : b.props?.limit??3}/>;

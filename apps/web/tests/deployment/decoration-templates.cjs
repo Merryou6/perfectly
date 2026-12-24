@@ -67,6 +67,14 @@ async function run(){
         await member.reload();
         await member.locator('.dc-surface.dc-'+key+':visible').first().waitFor();
         await member.waitForTimeout(550);
+        const policy=member.locator('.dc-cover-copy:visible small span:last-child');
+        await expect(policy).toHaveText(/^(加入需审核|可直接加入)$/);
+        const lines=await policy.evaluate(el=>{
+          const range=document.createRange();
+          range.selectNodeContents(el);
+          return new Set(Array.from(range.getClientRects(),rect=>rect.top)).size;
+        });
+        assert.equal(lines,1,key+' '+width+' join policy should stay on one line');
         const overflow=await member.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
         await member.screenshot({path:dir+'/'+key+'-'+width+'.png'});
         console.log(key,width,'overflow',overflow);

@@ -97,11 +97,13 @@
 .dc-block .section-filter__item[aria-current=true] { color:var(--dc-selectedText); }
 .dc-cover { position:relative; display:flex; align-items:center; isolation:isolate; padding:clamp(16px,4cqw,44px); }
 .dc-cover > .dc-picture { position:absolute; inset:0; z-index:-2; }
-.dc-cover:has(.dc-picture)::before { content:""; position:absolute; inset:0; background:linear-gradient(90deg,var(--bg-elevated) 0%,color-mix(in srgb,var(--bg-elevated) 95%,transparent) 34%,transparent 74%); z-index:-1; }
+.dc-cover:has(.dc-picture)::before { content:""; position:absolute; inset:0; background:linear-gradient(90deg,var(--bg-elevated),color-mix(in srgb,var(--bg-elevated) 90%,transparent) 49%,transparent 78%); z-index:-1; }
 .dc-cover-copy { max-width:60%; }
 .dc-cover-copy h1 { color:var(--label); font:inherit; font-weight:700; font-size:clamp(24px,3.4cqw,42px); line-height:1.23; margin:0; letter-spacing:-.015em; }
-.dc-cover-copy p { margin:8px 0; }
-.dc-cover-copy small { font-size:.88em; color:var(--label-2); }
+.dc-cover-copy p { margin:8px 0; text-wrap:balance; }
+.dc-cover-copy small { display:flex; flex-wrap:wrap; gap:4px 1em; font-size:.88em; color:var(--label-2); line-height:1.5; letter-spacing:normal; }
+.dc-cover-copy small span:last-child { white-space:nowrap; }
+.dc-cover:has(.dc-picture) .dc-cover-copy :is(p,small) { color:var(--label-body); }
 .dc-classic .dc-cover { padding:18px 22px; }
 .dc-classic .dc-cover-copy h1 { font-size:1.75em; }
 .dc-tactical .dc-cover { border-inline-start:6px solid var(--accent); }
@@ -146,7 +148,7 @@
 @container (max-width: 660px) {
   .dc-page { padding:12px 14px 100px; }
   .dc-cover-copy { max-width:82%; }
-  .dc-cover:has(.dc-picture)::before { background:linear-gradient(90deg,var(--bg-elevated),color-mix(in srgb,var(--bg-elevated) 86%,transparent) 60%,transparent); }
+  .dc-cover:has(.dc-picture)::before { background:linear-gradient(90deg,var(--bg-elevated),color-mix(in srgb,var(--bg-elevated) 88%,transparent) 70%,transparent); }
   .dc-list-compact .post-card { grid-template-columns:1fr; }
   .dc-links .community-tool { padding-inline:8px; }
   .dc-block .section-filter { width:100%; overflow:auto; }
