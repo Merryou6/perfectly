@@ -1,4 +1,3 @@
-const { chooseDropdown } = require("../dropdown.cjs");
 const assert = require("node:assert/strict");
 const { chromium } = require("@playwright/test");
 const { resolve } = require("node:path");
@@ -89,10 +88,14 @@ async function main() {
     await createChannel.click();
     await owner.getByLabel("频道名称").fill(text);
     await owner.getByRole("radio", { name: "文字频道", exact: true }).check();
-    await chooseDropdown(owner.getByRole("combobox", { name: "谁可以进入", exact: true }), "public");
+    const createRoom = owner.waitForResponse(response => response.request().method() === "POST"
+      && new URL(response.url()).pathname === "/api/v1/communities/" + id + "/channels");
     const roomTicket = owner.waitForResponse((response) => /\/channels\/\d+\/ticket$/.test(new URL(response.url()).pathname));
     await owner.getByRole("button", { name: "创建频道" }).click();
     await owner.getByRole("heading", { name: text, exact: true }).waitFor();
+    const created = await (await createRoom).json();
+    assert.equal(created.code, 0, created.message);
+    assert.equal(created.data.memberOnly, true);
     const ticket = await (await roomTicket).json();
     assert.equal(ticket.code, 0);
     assert.equal(ticket.data.iceServers, undefined, "a channel login ticket must not expose TURN credentials");

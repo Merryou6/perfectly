@@ -14,10 +14,11 @@ async function api(path, { token, data, method = data ? "POST" : "GET", status }
   assert.equal(payload.code, 0, method + " " + path + ": " + payload.message);
   return payload.data;
 }
+assert.equal((await api("health")).disposableAcceptanceDatabase, true);
 const owner = (await api("auth/login", { data: { username: "momo", password: "demo12345" } })).token;
 const { token: demo, user: actor } = await api("auth/login", { data: { username: "demo", password: "demo12345" } });
 const { id } = (await api("communities")).items.find(({ slug }) => slug === "city-walk");
-const detail = await api(`communities/${id}`);
+const detail = await api(`communities/${id}`, { token: demo });
 const section = detail.sections.find(({ name }) => name === "日常") ?? detail.sections[0];
 const policy = `communities/${id}/moderation`;
 const session = Date.now();
@@ -35,7 +36,7 @@ try {
   await setPolicy("PENDING", "PENDING", "PASS");
   assert.equal((await post("fixture-medium-risk")).status, "PUBLISHED");
   assert.equal((await post("fixture-low-review")).status, "PENDING");
-  assert.equal((await api(`posts/${low.id}`)).status, "PUBLISHED", "policy changes do not rewrite prior posts");
+  assert.equal((await api(`posts/${low.id}`, { token: demo })).status, "PUBLISHED", "policy changes do not rewrite prior posts");
   const high = await post("fixture-high-risk");
   assert.equal(high.status, "PENDING");
   await api(`posts/${high.id}`, { status: 404 });
@@ -50,15 +51,16 @@ try {
   } });
   const active = await api(`hooks/${rule.id}`, { method: "PATCH", token: owner, data: { enabled: true, version: rule.version } });
   try {
-    assert(!(await api(`communities/${id}/announcements`)).items.some(({ text }) => text === announcement));
+    assert(!(await api(`communities/${id}/announcements`, { token: demo })).items.some(({ text }) => text === announcement));
     await api(`moderation/${high.id}/review`, { token: owner, data: { targetType: "POST", verdict: "PASS", reason: "隔离联调人工批准" } });
     for (let i = 0; i < 25; i++) {
-      if ((await api(`communities/${id}/announcements`)).items.some(({ text }) => text === announcement)) break;
+      if ((await api(`communities/${id}/announcements`, { token: demo })).items.some(({ text }) => text === announcement)) break;
       await new Promise((done) => setTimeout(done, 100));
     }
-    assert((await api(`communities/${id}/announcements`)).items.some(({ text }) => text === announcement));
+    assert((await api(`communities/${id}/announcements`, { token: demo })).items.some(({ text }) => text === announcement));
   } finally {
-    await api(`hooks/${rule.id}`, { method: "PATCH", token: owner, data: { enabled: false, version: active.version } });
+    const stopped = await api(`hooks/${rule.id}`, { method: "PATCH", token: owner, data: { enabled: false, version: active.version } });
+    await api(`hooks/${rule.id}?version=${stopped.version}`, { token: owner, method: "DELETE" });
   }
   const fallback = await post("fixture-invalid");
   assert.equal(fallback.status, "PENDING");
@@ -91,14 +93,24 @@ try {
     const history = await api(`communities/${id}/moderation/blocked?pageSize=5`, { token: owner });
     assert(history.items.some((item) => item.verdict === "REVISE"));
     await api(`posts/${low.id}/comments`, { token: demo, data: { body: term }, status: 400 });
-    const channel = await api(`communities/${id}/channels`, { token: owner, data: { name: "文本规则测试 " + session, kind: "TEXT" } });
-    await api(`communities/${id}/channels/${channel.id}/messages`, { token: demo, data: { body: term }, status: 400 });
+    const directory = await api(`communities/${id}/channel-directory`, { token: owner });
+    const channel = await api(`communities/${id}/channels`, { token: owner, data: { groupId: directory.groups[0].id, memberOnly: true, name: "文本规则测试 " + session, kind: "TEXT" } });
+    // The content policy applies to posts and comments. Text channels publish immediately and support subsequent review.
+    const messages = `communities/${id}/channels/${channel.id}/messages`;
+    const sent = await api(messages, { token: demo, data: { body: term } });
+    assert.equal(sent.status, "PUBLISHED");
+    assert.equal((await api(messages, { token: owner })).items[0].id, sent.id);
+    const record = await api(`moderation/${sent.id}?targetType=CHANNEL_MESSAGE`, { token: owner });
+    assert.equal(record.records[0].source, "RULE");
+    assert.equal(record.records[0].result, "PASS");
+    await api(messages + "/" + sent.id + "/remove", { token: owner, data: { reason: "频道消息事后处置" } });
+    assert.equal((await api(messages, { token: demo })).total, 0);
     await api("sensitive-words/" + word.id + wordScope, { token: owner, method: "PATCH", data: { active: false } });
     assert.equal((await post(term)).status, "PUBLISHED");
   } finally {
     await api("sensitive-words/" + word.id + wordScope, { token: owner, method: "DELETE" });
   }
-  console.log("PASS configured review levels apply only to new content, private model traces, scoped revise for post/comment/channel");
+  console.log("PASS configured review levels apply only to new content, private model traces, scoped revise for post/comment and live channel moderation");
   const route = `communities/${id}/hooks`;
   const count = (await api(route, { token: owner })).length;
   const draft = await api(route + "/generate", { token: owner, data: { event: "AFTER_POST_PUBLISH", prompt: "每次发帖发一条公告" } });
@@ -121,7 +133,7 @@ try {
   const increment = await startHook("AFTER_POST_VIEW", `if(post.id === ${low.id} && user.id === ${actor.id}) user.fields.${field.key} += 2`);
   try {
     assert.equal(await account(), 5);
-    await api(`posts/${low.id}`, { status: 401 }); // a guest must not mutate a member's account
+    await api(`posts/${low.id}`, { status: 403 }); // a guest must not mutate a member's account
     assert.equal(await account(), 5);
     await api(`posts/${low.id}`, { token: demo });
     for (let i = 0; i < 25 && await account() !== 7; i++) await new Promise((done) => setTimeout(done, 100));
@@ -161,7 +173,7 @@ try {
   try {
     const edit = (body) => api(`posts/${first.id}`, { token: demo, method: "PATCH", data: { body } });
     assert.equal((await edit("调整后可以公开的测试稿")).status, "PUBLISHED");
-    const events = async () => (await api(`hooks/${onceOnly.id}/runs`, { token: owner })).items.filter(({ success, test }) => success && !test);
+    const events = async () => (await api(`hooks/${onceOnly.id}/runs`, { token: owner })).items.filter(({ info }) => info.status === "SUCCESS" && info.event === "AFTER_POST_PUBLISH");
     for (let i = 0; i < 25 && (await events()).length === 0; i++) await new Promise((done) => setTimeout(done, 100));
     assert.equal((await events()).length, 1);
     assert.equal((await edit("再修订，不重复作为首次发布")).status, "PUBLISHED");
@@ -169,5 +181,5 @@ try {
   } finally { await retireHook(onceOnly); }
   console.log("PASS review fixes: special post review, revise audit, edit permission, and first-publication hook");
 } finally {
-  await api(policy, { token: owner, method: "PUT", data: { aiEnabled: previous.aiEnabled, lowRisk: previous.lowRisk, mediumRisk: previous.mediumRisk, onFailure: previous.onFailure } });
+  await api(policy, { token: owner, method: "PUT", data: { mode: previous.mode, aiEnabled: previous.aiEnabled, lowRisk: previous.lowRisk, mediumRisk: previous.mediumRisk, onFailure: previous.onFailure } });
 }
