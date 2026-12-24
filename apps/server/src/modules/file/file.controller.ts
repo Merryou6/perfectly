@@ -66,6 +66,7 @@ export class FileController {
   async download(@Headers("authorization") authorization: string | undefined, @Param("id", new ParseUUIDPipe()) id: string, @Res() res: Response) {
     const user = authorization?.startsWith("Bearer ") ? await this.auth.authenticate(authorization.slice(7)) : undefined;
     const { file, path } = await this.files.downloadable(user, id);
+    await this.files.assertExplicitDownload(user, file);
     res.setHeader("Content-Type", file.mimeType);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "private, no-store");
@@ -75,7 +76,8 @@ export class FileController {
   @Get(":id/content")
   async content(@Param("id", new ParseUUIDPipe()) id: string, @Query("ticket") ticket: string | undefined,
     @Query("download") download: string | undefined, @Headers("authorization") authorization: string | undefined, @Res() res: Response) {
-    const { file, path } = await this.files.publicContent(id, ticket, await this.auth.optional(authorization));
+    const { file, path, user } = await this.files.publicContent(id, ticket, await this.auth.optional(authorization), download === "1");
+    if (file.kind === "FILE" || download === "1") await this.files.assertExplicitDownload(user, file);
     res.setHeader("Content-Type", file.mimeType);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "private, no-store");

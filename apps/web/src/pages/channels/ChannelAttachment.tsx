@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Download, File, FileAudio, FileSpreadsheet, FileText, Play, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, File, FileAudio, FileSpreadsheet, FileText, Play } from "lucide-react";
 import type { ContentAttachment, FileSummary } from "@perfectly/contracts";
+import { MediaViewer } from "@/components/media/MediaViewer";
 import { formatFileSize } from "@/components/media/DriveFile";
 import { readDriveFile, saveFileDownload } from "@/services/drive";
+import { downloadWorkspaceFile } from "@/services/drive-workspace";
 import { mediaApi } from "@/services/media";
-import { getRequestToken } from "@/services/request";
+import { getRequestToken, request } from "@/services/request";
 import { getSessionKey } from "@/services/session-storage";
 import { isReadyAttachment } from "@/utils/attachments";
 import { videoPoster } from "@/utils/video-poster";
@@ -15,7 +17,10 @@ const previewLabels = { IMAGE: "图片预览", VIDEO: "视频预览", AUDIO: "�
 
 async function readAttachment(file: Attachment, path: string | undefined, signal: AbortSignal) {
   if ("availability" in file) {
-    return file.source === "DRIVE" ? readDriveFile(file, signal) : mediaApi.content(file.id, "original", signal);
+    if (file.source !== "DRIVE") return mediaApi.content(file.id, "original", signal);
+    return file.kind === "FILE" ? readDriveFile(file, signal) : request<Blob>({
+      path: "/files/" + file.id + "/content?variant=original&preview=1", auth: true, signal,
+    });
   }
   const token = getSessionKey();
   if (!token) throw new Error("请重新登录");
@@ -24,7 +29,10 @@ async function readAttachment(file: Attachment, path: string | undefined, signal
   const response = await fetch(`${__API_BASE__}${path}/files/${encodeURIComponent(file.id)}`, {
     headers: { Authorization: `Bearer ${accessToken}` }, signal,
   });
-  if (!response.ok) throw new Error("无法读取附件，文件可能已删除或权限已变化");
+  if (!response.ok) {
+    const error = await response.json().catch(() => null) as { message?: string } | null;
+    throw new Error(error?.message ?? "无法读取附件，文件可能已删除或权限已变化");
+  }
   const blob = await response.blob();
   if (getSessionKey() !== token) throw new Error("登录已变化，请重新打开频道");
   return blob;
@@ -99,6 +107,9 @@ function ChannelMedia({ file, path, name, kind }: { file: Attachment; path?: str
   const [poster, setPoster] = useState("");
   const [error, setError] = useState("");
   const [zoom, setZoom] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  const downloading = useRef<AbortController>();
+  const shared = "availability" in file ? file.source === "DRIVE" : file.shared;
   const { id } = file;
   const audio = kind === "AUDIO";
   const video = kind === "VIDEO";
@@ -146,7 +157,19 @@ function ChannelMedia({ file, path, name, kind }: { file: Attachment; path?: str
   const retry = () => { setError(""); setAttempt((value) => value + 1); };
   const close = () => {
     setZoom(false);
+    setDownloadError("");
+    downloading.current?.abort();
     if (audio) { setSrc(""); setError(""); }
+  };
+  useEffect(() => () => downloading.current?.abort(), [id]);
+  const downloadShared = () => {
+    if (downloading.current) return;
+    const controller = new AbortController();
+    downloading.current = controller;
+    const communityId = "availability" in file ? file.driveCommunityId ?? 0 : 0;
+    void downloadWorkspaceFile({ ...file, id: String(file.id) }, communityId, controller.signal).catch(error => {
+      if (!controller.signal.aborted) setDownloadError(error instanceof Error ? error.message : "下载失败");
+    }).finally(() => { downloading.current = undefined; });
   };
 
   return <div className="channel-message__attachment" ref={container}>
@@ -162,41 +185,8 @@ function ChannelMedia({ file, path, name, kind }: { file: Attachment; path?: str
           <span className="channel-video-play"><Play size={25} fill="currentColor" aria-hidden="true" /></span>
         </> : <img src={src} alt={name} onError={() => setError("图片无法显示")} />}
       </button>}
-    {zoom ? <ChannelMediaViewer src={src} poster={poster} name={name} fileName={file.name}
-      kind={kind} error={error} onRetry={retry} onClose={close} /> : null}
+    {zoom ? <MediaViewer src={src} poster={poster} name={name} fileName={file.name}
+      kind={kind} error={error} downloadError={downloadError} onRetry={retry} onClose={close}
+      onDownload={shared ? downloadShared : undefined} localDownload={!shared} /> : null}
   </div>;
-}
-
-function ChannelMediaViewer({ src, poster, name, fileName, kind, error, onRetry, onClose }: {
-  src: string; poster: string; name: string; fileName: string; kind: PreviewKind;
-  error: string; onRetry: () => void; onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [aspect, setAspect] = useState<number>();
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  return <dialog ref={dialog} className="channel-media-viewer" aria-label={previewLabels[kind]}
-    style={{ "--channel-media-aspect": aspect } as CSSProperties}
-    onClose={onClose}
-    onCancel={(event) => event.stopPropagation()}
-    onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
-    {!src ? <div className="channel-media-viewer__status">
-      {error ? <><span role="alert">{error}</span><button type="button" className="secondary-button" onClick={onRetry}>重试预览</button></>
-        : <span role="status">正在读取音频…</span>}
-    </div> : kind === "AUDIO" ? <audio controls autoPlay src={src} aria-label={name} /> :
-    kind === "VIDEO" ? <video controls autoPlay playsInline src={src} poster={poster || undefined} aria-label={name}
-      onLoadedMetadata={({ currentTarget }) => {
-        if (currentTarget.videoHeight) setAspect(currentTarget.videoWidth / currentTarget.videoHeight);
-      }} /> : <img src={src} alt={name}
-      onLoad={({ currentTarget }) => {
-        if (currentTarget.naturalHeight) setAspect(currentTarget.naturalWidth / currentTarget.naturalHeight);
-      }} />}
-    <div className="channel-media-viewer__actions">
-      {kind !== "VIDEO" && src ? <a className="icon-button" href={src} download={fileName} aria-label={`下载 ${fileName}`}
-        title="下载原文件"><Download size={21} aria-hidden="true" /></a> : null}
-      <button type="button" className="icon-button" aria-label={kind === "IMAGE" ? "关闭大图" : `关闭${previewLabels[kind]}`}
-        onClick={() => dialog.current?.close()}><X size={24} aria-hidden="true" /></button>
-    </div>
-  </dialog>;
 }

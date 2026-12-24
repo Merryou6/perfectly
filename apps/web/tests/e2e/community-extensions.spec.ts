@@ -44,7 +44,8 @@ for (const width of [375, 768, 1440]) {
       await page.goto("/#/pages/publish/index?communityId=1&sectionId=1");
       await page.getByRole("button", { name: "云盘文件", exact: true }).click();
       await page.getByRole("button", { name: "从社区云盘选择" }).click();
-      await page.getByRole("button", { name: "引用 route.txt" }).click();
+      await page.getByRole("checkbox", { name: "引用 route.txt" }).check();
+      await page.getByRole("button", { name: "确认引用" }).click();
       await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("社区资料下载");
       await page.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true }).click();
       const attachments = page.getByRole("region", { name: "帖子附件" });
@@ -59,9 +60,10 @@ for (const width of [375, 768, 1440]) {
       if (width === 375) {
         await page.goto("/");
         await page.getByRole("button", { name: "社区云盘", exact: true }).click();
+        await page.getByRole("button", { name: "更多 route.txt" }).click();
         await page.getByRole("button", { name: "删除 route.txt" }).click();
-        await page.getByText("删除", { exact: true }).click();
-        await expect(page.getByText("当前社区还没有公开文件。")).toBeVisible();
+        await page.getByText("继续", { exact: true }).click();
+        await expect(page.getByText("当前没有文件")).toBeVisible();
         await page.goto(detail);
         await expect(attachments.getByText("云盘文件不可用")).toBeVisible();
         await expect(attachments.getByRole("button", { name: "下载" })).toHaveCount(0);

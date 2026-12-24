@@ -252,7 +252,9 @@ export class ChannelService {
 
   async attachment(user: AuthUser, key: ChannelKey, id: string) {
     await this.access(user, key);
-    return this.files.channelContent(key.id, id);
+    const stored = await this.files.channelContent(key.id, id);
+    if (stored.file.kind === "FILE") await this.files.assertExplicitDownload(user, stored.file);
+    return stored;
   }
 
   private async broadcastAttachmentChange(moderationId: number) {

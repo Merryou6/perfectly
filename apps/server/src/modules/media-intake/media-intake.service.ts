@@ -32,7 +32,7 @@ export class MediaIntakeService implements OnApplicationBootstrap, OnModuleDestr
   }
 
   async upload(user: AuthUser, communityId: number, shared: boolean, upload: Parameters<FileService["stage"]>[3],
-    options: { doodle: boolean; reusable: boolean; originalId?: string; reviewType: FileReviewType }) {
+    options: { doodle: boolean; reusable: boolean; originalId?: string; reviewType: FileReviewType; folderId?: string; uploadId?: string }) {
     const job = await this.files.stage(user, communityId, shared, upload, options);
     if (job.lease) return this.files.completeUpload(job.file, job.lease, this.review, true);
     this.wake();
@@ -54,6 +54,7 @@ export class MediaIntakeService implements OnApplicationBootstrap, OnModuleDestr
     if (Date.now() >= this.nextDraftSweep) {
       this.nextDraftSweep = Date.now() + 60_000;
       await this.files.expireDraftUploads().catch((error: unknown) => this.logFailure(error));
+      await this.files.retryDriveCleanup().catch((error: unknown) => this.logFailure(error));
     }
     while (!this.closed && this.running.size < CONCURRENT_JOBS) {
       const job = await this.files.claim();
@@ -76,7 +77,9 @@ export class MediaIntakeService implements OnApplicationBootstrap, OnModuleDestr
     }, "CLOUD");
     return {
       status: this.moderation.contentStatus(decision),
-      record: (tx: Parameters<ModerationService["record"]>[0]) => this.moderation.record(tx, ref, decision),
+      reason: decision.reason,
+      record: (tx: Parameters<ModerationService["record"]>[0], capacityRejected: boolean, rejected: DriveFile[]) =>
+        this.moderation.recordDriveIntake(tx, ref, decision, capacityRejected, rejected),
     };
   };
 

@@ -23,6 +23,7 @@ interface UploadEntry {
 }
 
 export function useUploads(purpose: UploadPurpose, single = false, communityId?: number, initialAttachments: PostAttachment[] = []) {
+  const maxFiles = single ? 1 : purpose === "COMMENT" || purpose === "CHANNEL" ? 20 : 100;
   const [items, setItems] = useState<UploadEntry[]>([]);
   const [policy, setPolicy] = useState<UploadPolicy | null>(null);
   const [policyError, setPolicyError] = useState("");
@@ -111,6 +112,7 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
 
   const add = (files: File[], doodle?: FileSummary["doodle"], destinationCommunityId?: number) => {
     if (!policy || !files.length) return;
+    if (!single && files.length + items.length > maxFiles) { setValidationError("最多添加" + maxFiles + "个附件"); return; }
     const errors: string[] = [];
     const entries: UploadEntry[] = [];
     for (const input of single ? files.slice(0, 1) : files) {
@@ -168,10 +170,10 @@ export function useUploads(purpose: UploadPurpose, single = false, communityId?:
     uploading: items.some(({ phase }) => phase === "UPLOADING"),
     loadPolicy, add, remove, move, cancel, initialize,
     addCloud: (files: File[], id: number) => add(files, undefined, id),
-    addReference: (file: FileSummary) => {
-      const key = ++nextKey.current;
-      setItems((current) => current.some((entry) => entry.file?.id === file.id) ? current
-        : [...current, { key, name: file.name, altText: "", phase: "UPLOADED", progress: 100, file }]);
+    maxFiles,
+    addReferences: (files: FileSummary[]) => {
+      const additions = files.map(file => ({ key: ++nextKey.current, name: file.name, altText: "", phase: "UPLOADED" as const, progress: 100, file }));
+      setItems(current => [...current, ...additions.filter(entry => !current.some(item => item.file?.id === entry.file.id))].slice(0, maxFiles));
     },
     clearDriveReferences: () => {
       for (const entry of items) if (entry.destination === "DRIVE") cancel(entry.key);

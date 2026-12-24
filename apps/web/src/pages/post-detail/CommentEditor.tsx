@@ -93,8 +93,9 @@ export function CommentEditor({ postId, communityId, target, maxLength, disabled
       <p className="muted comment-length">{length} / {maxLength} 字</p>
       {__MOCK_MODE__ ? <>
         <AttachmentEditor uploads={uploads} disabled={saving || disabled} enableVoice enableDoodle />
-        <DriveFilePicker communityId={communityId} disabled={saving || disabled} onSelect={uploads.addReference} />
-      </> : <LiveAttachmentEditor enableTools media={liveMedia} disabled={saving || disabled} />}
+        <DriveFilePicker communityId={communityId} disabled={saving || disabled || uploads.uploading} remaining={uploads.maxFiles - uploads.items.length}
+          excluded={uploads.items.flatMap(item => item.file ? [String(item.file.id)] : [])} onConfirm={uploads.addReferences} />
+      </> : <LiveAttachmentEditor classified enableTools media={liveMedia} disabled={saving || disabled} />}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="interaction-actions comment-editor__actions">
         <button type="button" className="secondary-button" disabled={saving} onClick={onCancel}>取消</button>

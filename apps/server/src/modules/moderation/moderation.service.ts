@@ -12,6 +12,7 @@ import { HookService } from "../hooks/hook.service";
 import { lockPost } from "../posts/post-lock";
 import type { AuthUser } from "../auth/current-user.decorator";
 import { FileService } from "../file/file.service";
+import { DRIVE_CAPACITY_REASON, DRIVE_TRANSACTION, lockDrive } from "../file/drive-storage";
 import type { ModerationPolicyDto, ModerationQueryDto, ReviewDto, SensitiveWordDto } from "./moderation.dto";
 
 const statusByVerdict = { PASS: "PUBLISHED", PENDING: "PENDING", HIDE: "HIDDEN", DELETE: "DELETED" } as const;
@@ -311,6 +312,9 @@ export class ModerationService {
     const target = await this.target(user, dto.targetType, id);
     if (dto.revision !== undefined && dto.revision !== target.updatedAt.toISOString()) throw new ConflictException("审核记录已更新，请刷新后再试");
     if (target.status === "DELETE") throw new ConflictException("已删除内容不可恢复或再次处置");
+    const fileTarget = target.targetType === "FILE" || target.targetType === "COMMENT_ATTACHMENT";
+    const shared = fileTarget && await this.prisma.driveFile.findFirst({ where: { moderationId: id, shared: true }, select: { id: true } });
+    if (shared) return this.reviewSharedFile(user, shared.id, target, dto.verdict, reason);
     const { publication, visibleComment } = await this.prisma.$transaction(async (tx) => {
       const status = statusByVerdict[dto.verdict];
       const targetWhere = { id, status: { not: "DELETED" as const } };
@@ -364,6 +368,71 @@ export class ModerationService {
     if (publication?.targetType === "COMMENT" && visibleComment) {
       const { post, parent: _, author, ...comment } = visibleComment;
       void this.hooks.dispatch(target.communityId, "AFTER_COMMENT", { actor: { sub: comment.authorId, role: author.role }, post, comment });
+    }
+    return { success: true };
+  }
+
+  async recordDriveIntake(tx: Prisma.TransactionClient, ref: ContentRef, decision: Decision, capacityRejected: boolean, rejected: DriveFile[]) {
+    await this.record(tx, ref, capacityRejected
+      ? { ...decision, verdict: "HIDE", source: "RULE", reason: DRIVE_CAPACITY_REASON } : decision);
+    if (capacityRejected) await this.notifyDriveCapacity(tx, ref);
+    await this.recordDriveCapacityRejections(tx, rejected);
+  }
+
+  private async notifyDriveCapacity(tx: Prisma.TransactionClient,
+    ref: Pick<ContentRef, "targetType" | "targetId" | "authorId" | "communityId">) {
+    await tx.notification.create({ data: { userId: ref.authorId, kind: "MODERATION_REVIEW", message: DRIVE_CAPACITY_REASON,
+      data: { targetType: ref.targetType, targetId: ref.targetId, communityId: ref.communityId, status: "HIDE", reason: DRIVE_CAPACITY_REASON } } });
+  }
+
+  private async recordDriveCapacityRejections(tx: Prisma.TransactionClient, files: DriveFile[]) {
+    for (const file of files) {
+      const targetType = file.reviewType === "COMMENT_ATTACHMENT" ? "COMMENT_ATTACHMENT" : "FILE";
+      const ref = { targetType, targetId: file.moderationId, authorId: file.uploaderId, communityId: file.communityId, sectionId: null } as const;
+      const target = await tx.moderationTarget.findUnique({ where: { targetType_targetId: { targetType, targetId: ref.targetId } } });
+      if (target) {
+        await tx.moderationTarget.update({ where: { id: target.id }, data: { status: "HIDE", source: "RULE" } });
+        await tx.moderationRecord.create({ data: { moderationId: target.id, source: "RULE", result: "HIDE",
+          reason: DRIVE_CAPACITY_REASON, aiReviewResultId: target.latestAiId } });
+      } else {
+        await this.record(tx, ref, { source: "RULE", verdict: "HIDE", reason: DRIVE_CAPACITY_REASON, hitRules: [] });
+      }
+      await this.notifyDriveCapacity(tx, ref);
+    }
+  }
+
+  private async reviewSharedFile(user: AuthUser, fileId: string, target: Target, verdict: ReviewDto["verdict"], reason: string) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      await lockDrive(tx, target.communityId);
+      await this.permissions.assertCanManageCommunity(user, target.communityId, tx);
+      const current = await tx.moderationTarget.findUnique({ where: { id: target.id } });
+      if (!current || +current.updatedAt !== +target.updatedAt || current.status === "DELETE") {
+        throw new ConflictException("审核记录已更新，请刷新后再试");
+      }
+      const file = await tx.driveFile.findFirst({ where: { id: fileId, status: "READY", reviewStatus: { not: "DELETED" } } });
+      if (!file) throw new ConflictException("文件状态已变化，请刷新后再试");
+      if (verdict === "PASS" && file.reviewStatus === "PUBLISHED") return null;
+      const transition = await this.files.prepareReview(tx, file, statusByVerdict[verdict]);
+      if (transition.capacityRejected && file.error === DRIVE_CAPACITY_REASON && file.reviewStatus === "HIDDEN") return null;
+      const status = transition.capacityRejected ? "HIDE" : verdict;
+      const source = transition.capacityRejected ? "RULE" : "MANUAL";
+      const effectiveReason = transition.capacityRejected ? DRIVE_CAPACITY_REASON : reason;
+      const updated = await tx.driveFile.update({ where: { id: file.id }, data: { reviewStatus: transition.status,
+        status: status === "DELETE" ? "DELETED" : undefined, name: transition.name, error: status === "HIDE" ? effectiveReason : transition.error,
+        firstPublishedAt: transition.firstPublication ? new Date() : undefined, draftExpiresAt: status === "DELETE" ? new Date() : undefined } });
+      const rejected = status === "PASS" ? await this.files.rejectOverCapacity(tx, file.communityId) : [];
+      await tx.moderationTarget.update({ where: { id: current.id }, data: { status, source } });
+      await tx.moderationRecord.create({ data: { moderationId: current.id, result: status, source, reason: effectiveReason,
+        reviewerId: user.sub, reviewedAt: new Date(), aiReviewResultId: current.latestAiId } });
+      await tx.notification.create({ data: { userId: current.authorId, kind: "MODERATION_REVIEW", message: "你的内容已有审核结果",
+        data: { targetType: current.targetType, targetId: current.targetId, status, reason: effectiveReason } } });
+      await this.recordDriveCapacityRejections(tx, rejected);
+      return { updated, rejected, firstPublication: transition.firstPublication };
+    }, DRIVE_TRANSACTION);
+    if (result) {
+      const { updated, rejected, firstPublication } = result;
+      this.files.publishFileChanges(updated, firstPublication, rejected);
+      if (updated.status === "DELETED") await this.files.clearRemovedStorage(updated);
     }
     return { success: true };
   }

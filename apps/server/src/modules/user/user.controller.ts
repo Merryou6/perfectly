@@ -2,6 +2,9 @@ import { Body, Controller, Get, Header, Param, ParseIntPipe, ParseUUIDPipe, Patc
 import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import type { Request, Response } from "express";
 import { SearchQueryDto } from "../../common/dto/search-query.dto";
+import { Type } from "class-transformer";
+import { IsInt, IsOptional, Min } from "class-validator";
+import { PermissionService } from "../../common/permissions/permission.service";
 import { AuthService } from "../auth/auth.service";
 import { BrowserSessionCookies } from "../auth/browser-session-cookies";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
@@ -12,6 +15,14 @@ import { UserService } from "./user.service";
 import { memberProfileInput, ProfilePinDto } from "./dto/member-profile.dto";
 import { MemberProfileService, profileImageLimit, type ProfileUploads } from "./member-profile.service";
 
+class UserSearchDto extends SearchQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  driveCommunityId?: number;
+}
+
 @Controller("users")
 export class UserController {
   constructor(
@@ -20,12 +31,17 @@ export class UserController {
     private readonly cookies: BrowserSessionCookies,
     private readonly profiles: MemberProfileService,
     private readonly jwt: JwtAuthGuard,
+    private readonly permissions: PermissionService,
   ) {}
 
   @Get("search")
   @UseGuards(JwtAuthGuard)
-  search(@Query() query: SearchQueryDto) {
-    return this.users.search(query);
+  async search(@Query() query: UserSearchDto, @CurrentUser() user: AuthUser) {
+    if (query.driveCommunityId !== undefined) {
+      await this.permissions.assertCanReadCommunity(user, query.driveCommunityId);
+      await this.permissions.assertCanManageCommunity(user, query.driveCommunityId);
+    }
+    return this.users.search(query, query.driveCommunityId);
   }
 
   @Get(":id")

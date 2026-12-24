@@ -35,6 +35,7 @@ export function useLivePostMedia(communityId: number, purpose: "POST" | "COMMENT
   const operation = useRef<AbortController>();
   const previewUrls = useRef<Map<string, string>>(new Map());
   const cloud = purpose === "CLOUD";
+  const maxFiles = purpose === "COMMENT" || purpose === "CHANNEL" ? 20 : 100;
 
   const revokeAll = () => {
     for (const url of previewUrls.current.values()) URL.revokeObjectURL(url);
@@ -92,7 +93,6 @@ export function useLivePostMedia(communityId: number, purpose: "POST" | "COMMENT
 
   const upload = async (inputs: File[], doodle?: { reusable: boolean; originalId?: string }, destination = purpose) => {
     if (!communityId || operation.current || !inputs.length) return;
-    const maxFiles = purpose === "COMMENT" || purpose === "CHANNEL" ? 20 : 100;
     if (files.length + inputs.length > maxFiles) { setError(`最多 ${maxFiles} 个附件`); return; }
     const invalidSize = inputs.find((file) => !file.size || file.size > MAX_UPLOAD_BYTES);
     if (invalidSize) { setError(`${invalidSize.name}：请选择非空文件，单文件最多 200 MiB`); return; }
@@ -159,14 +159,13 @@ export function useLivePostMedia(communityId: number, purpose: "POST" | "COMMENT
     setFiles((current) => current.filter((file) => file.id !== id));
   };
 
-  const addReference = (file: ContentAttachment) => {
-    const maxFiles = purpose === "CHANNEL" ? 20 : 100;
-    if (files.some(({ id }) => id === file.id)) return;
-    if (files.length >= maxFiles) { setError(`最多 ${maxFiles} 个附件`); return; }
-    setFiles((current) => [...current, file]);
+  const addReferences = (picked: ContentAttachment[]) => {
+    const additions = picked.filter(file => !files.some(item => item.id === file.id));
+    if (files.length + additions.length > maxFiles) { setError(`最多 ${maxFiles} 个附件`); return; }
+    setFiles(current => [...current, ...additions.filter(file => !current.some(item => item.id === file.id))].slice(0, maxFiles));
   };
 
-  return { files, setFiles, previews, phase, progress, error, upload, addReference, clear, communityId, cloud, remove };
+  return { files, setFiles, previews, phase, progress, error, upload, addReferences, clear, communityId, cloud, remove, maxFiles };
 }
 
 export interface ImagePreviewDialogProps {
@@ -334,7 +333,8 @@ export function LiveAttachmentEditor({ media, disabled, enableTools = false, voi
   return <section className="attachment-editor" aria-label="附件与媒体">
     {classified ? <AttachmentToolbar disabled={toolsDisabled} onMedia={(files) => void media.upload(files)}
       onCloud={(files) => void media.upload(files, undefined, "CLOUD")}
-      drive={<LiveDrivePicker communityId={media.communityId} disabled={toolsDisabled} onSelect={media.addReference} />}
+      drive={<LiveDrivePicker communityId={media.communityId} disabled={toolsDisabled} remaining={media.maxFiles - media.files.length}
+        excluded={media.files.map(file => file.id)} onConfirm={media.addReferences} />}
       doodle={enableTools ? doodleEditor : null} /> : <>
     <div className="attachment-picker-row">
       <AttachmentInput label={media.cloud ? "上传云盘文件" : "添加附件"} accept={media.cloud ? undefined : mediaAccept}
@@ -346,6 +346,7 @@ export function LiveAttachmentEditor({ media, disabled, enableTools = false, voi
       {showDoodle ? (doodleOpen === undefined ? <details><summary>创建或复用涂鸦</summary>{doodleEditor}</details> : doodleEditor) : null}
     </div> : null}
     </>}
+    {classified && showVoice && <VoiceRecorder disabled={toolsDisabled} onFile={file => { if (!toolsDisabled) void media.upload([file]); }} />}
     {part !== "tools" ? items : null}
   </section>;
 }
