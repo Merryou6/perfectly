@@ -38,5 +38,29 @@ for (const width of [375, 768, 1440]) {
       await expect(leave).toBeEnabled();
       await expect(page.locator(".community-membership")).toHaveText("已加入");
     });
+
+    test("旧装修书签跳转失败后，重试仍打开原社区的装修", async ({ page }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: "登录", exact: true }).click();
+      await page.getByLabel("用户名", { exact: true }).fill("momo");
+      await page.getByLabel("密码", { exact: true }).fill("demo12345");
+      await page.locator(".auth-submit").click();
+      await page.getByRole("button", { name: "社区管理", exact: true }).waitFor();
+      await page.evaluate(() => {
+        const replace = history.replaceState;
+        history.replaceState = function (data, title, url) {
+          if (String(url).includes("/pages/community-admin/")) {
+            history.replaceState = replace;
+            throw new Error("Simulated history write failure");
+          }
+          replace.call(this, data, title, url);
+        };
+      });
+      await page.goto("/#/pages/card-editor/index?communityId=1");
+      await expect(page.getByText("无法打开社区装修")).toBeVisible();
+      await page.getByRole("button", { name: "重试", exact: true }).click();
+      await expect(page.locator("dialog.dc-editor")).toBeVisible();
+      await expect(page).toHaveURL(/community-admin.*communityId=1/);
+    });
   });
 }

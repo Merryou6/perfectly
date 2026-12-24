@@ -236,7 +236,7 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
     </header>
     {(notice||error||problems.length>0) && <div className="dc-notice" role={error?"alert":"status"}>{error||notice}
       {problems.slice(0,3).map((p,i)=>p.pageKey && !readOnly
-        ? <button key={i} onClick={()=>{choose(p.pageKey!);if(p.blockId)select(p.blockId);}}>{issueLabel(doc,p)}</button>
+        ? <button key={i} data-issue-path={p.path} onClick={()=>{choose(p.pageKey!);if(p.blockId)select(p.blockId);}}>{issueLabel(doc,p)}</button>
         : <span key={i}>{issueLabel(doc,p)}</span>)}
       {conflict && <button onClick={()=>task("读取最新草稿",async()=>{const latest=await api.draft();setSaved(latest);mark(false);tell("已更新修订号，本地修改保留。可撤销本地修改或重新保存。");})}>保留本地修改并读取最新版本</button>}
       {(error || notice) && <button aria-label="关闭提示" onClick={()=>{fail("");tell("");}}><X size={16}/></button>}</div>}
