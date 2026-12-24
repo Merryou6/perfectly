@@ -1,3 +1,4 @@
+export type * from './decoration';
 import type { SectionPostingRules } from "./management";
 import type { ContentModerationNotice } from "./moderation";
 import type { ScorePreview, ScoreValue, SpecialPostConfig, SpecialPostInput } from "./special-posts";
@@ -37,6 +38,7 @@ export interface ApiEnvelope<T> {
   message: string;
   data: T;
   requestId?: string;
+  issues?: import('./decoration').DecorationIssue[];
   communityAccessRequired?: { communityId: number };
 }
 
@@ -229,6 +231,7 @@ export interface CommentPrediction {
 }
 
 export interface Comment {
+  floorNo?: number;
   id: number;
   postId: number;
   parentId: number | null;
@@ -490,6 +493,7 @@ export interface SpecialPost {
 }
 
 export interface BackendComment {
+  floorNo?: number;
   id: number;
   postId: number;
   authorId: number;

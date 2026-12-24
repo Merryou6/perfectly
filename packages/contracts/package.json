@@ -3,14 +3,30 @@
   "version": "0.1.0",
   "private": true,
   "types": "./src/index.ts",
-  "typesVersions": { "*": { "moderation-policy": ["moderation-policy.d.cts"] } },
+  "typesVersions": {
+    "*": {
+      "moderation-policy": [
+        "moderation-policy.d.cts"
+      ],
+      "decoration-policy": [
+        "decoration-policy.d.cts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
     "./upload-policy.json": "./upload-policy.json",
-    "./moderation-policy": { "types": "./moderation-policy.d.cts", "default": "./moderation-policy.cjs" }
+    "./moderation-policy": {
+      "types": "./moderation-policy.d.cts",
+      "default": "./moderation-policy.cjs"
+    },
+    "./decoration-policy": {
+      "types": "./decoration-policy.d.cts",
+      "default": "./decoration-policy.cjs"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

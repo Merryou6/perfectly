@@ -214,3 +214,21 @@ JSON 响应为 `{ code, message, data, requestId }`。成功时 `code=0`，失�
 | 服务端 → 客户端 | `peer.joined`、`peer.left`、`message.updated`、`message.deleted`、`error` |
 
 文字频道最多 100 个在线连接，语音及混合频道最多 12 个。当前服务端承担信令，浏览器通过 WebRTC 传输音频，需要 HTTPS 或 localhost 才能访问麦克风；跨 NAT 部署使用 `WEBRTC_ICE_URLS` 以及服务端专用的 `WEBRTC_TURN_SECRET` 配置 TURN REST 短期凭据；固定用户名／密码不再下发。信令授权和标准客户端的播放控制不等同于媒体传输层的强制禁言；需要该保证的部署必须改为由服务端授权音频轨道。当前在线状态、消息广播和语音移出限制保存在同一 API 进程，不适合无协调地部署多个实例；会话撤销、频道关闭或权限变化会在权限复查后生效。
+
+## 社区装修快照
+
+路径相对 `/communities/:communityId/decoration`。整数社区编号确定权限范围，文件用UUID，目录条目和审核记录各有独立编号。阅读访问编号只供帖子业务去重。装修的版本记录编号、展示序号、草稿修订号和发布操作编号分别使用 `versionId/versionNo/revision/operationId`。请求与响应类型见[装修契约](../packages/contracts/src/decoration.ts)，字段边界与经典默认值见[共享规则](../packages/contracts/decoration-policy.cjs)。
+
+|请求|权限和数据|
+|---|---|
+|GET 根路径、GET /appearance|已批准成员。可选 pageKey 或 sectionId，返回 DecorationView 或 DecorationAppearance。无发布版本返回经典配置和空版本编号，不创建记录。|
+|GET、PUT、DELETE /draft|管理。读取、保存 SaveDecoration、放弃 DecorationRevision，返回 DecorationDraftState。空草稿为 null，空白页面仍有空 order 与 blocks。|
+|POST /publish、/rollback|管理。PublishDecoration、RollbackDecoration 返回发布后的编辑状态，操作编号与请求内容共同去重。回滚另传 targetVersionId，草稿存在时先处理草稿。|
+|GET /versions、/versions/:versionId|管理。按版本号倒序分页，详情含完整快照与当前诊断。|
+|GET /resources|管理。kind、query、page、pageSize，返回当前社区可选项。分页从1开始，默认20项，上限50。|
+|POST /preview、/generate|管理。DecorationPreviewInput 按视角只读，可指定组件和页码。GenerateDecoration 传基准、范围与当前文档，只返回候选。|
+|GET /pages/:pageKey/blocks/:blockId/data、POST 同路径 /action|成员。数据查询必传 versionId（无版本填 default），另可传 page、sectionId。动作体传 versionId（无版本传 null）和可选 itemId，仅解析已授权目标。|
+
+保存和发布示例依次为 `{ "document": <完整配置>, "expectedRevision":0, "baseVersionId":null }` 与 `{"expectedRevision":1,"baseVersionId":null,"changeSummary":"路线页","operationId":"publish-walks-001"}`。成功返回修订2和第1版。相同发布重试返回原结果。其他编辑仍提交修订0得到409。错误保留 data:null、requestId，非成员403附 communityAccessRequired，资源不可见404，失效素材400附 issues（如 path 为 document.background.media.fileId），配置超256KiB返回413，模型不可用503。
+
+数值单位为像素，颜色为六位十六进制。定位、遮罩、浓度、染色、强度、透明度、缩放、亮度和饱和度用百分数，旋转用度，行高与速度用倍数，轮播间隔用秒。省略手机顺序继承默认，手机素材显式 null 隐藏。未绑定的启用组件可存草稿，发布前须补齐。列表默认按最新在前，同值按编号降序。评论 floorNo 由同帖一级评论的编号顺序确定，楼主为第一楼，删除与审核不重排。
