@@ -71,6 +71,21 @@ for (const width of [375, 768, 1440]) {
       await expect(cards).toHaveCount(20);
       await results.getByRole("button", { name: "重试" }).click();
       await expect(cards).toHaveCount(26);
+      const last = cards.last();
+      await last.scrollIntoViewIfNeeded();
+      const scrollTop = () => results.evaluate((node) => node.closest(".taro_page")!.scrollTop);
+      const top = await scrollTop();
+      await last.getByRole("button", { name: "阅读全文" }).click();
+      await expect(page.locator(".detail-title")).toHaveText("城市漫游记录 1");
+      await fault(page, { method: "GET", path: "/posts?page=2&pageSize=20", delayMs: 700, failure: "network" });
+      await page.locator(".detail-page").getByRole("button", { name: "返回" }).click();
+      await expect(results.getByText("正在加载帖子")).toBeVisible();
+      await expect(cards).toHaveCount(0);
+      await expect(results.getByRole("alert")).toContainText("网络请求失败");
+      await results.getByRole("button", { name: "重试" }).click();
+      await expect(cards).toHaveCount(26);
+      await expect(last).toContainText("城市漫游记录 1");
+      await expect.poll(scrollTop).toBeCloseTo(top, 0);
 
       await chooseDropdown(form.getByRole("combobox", { name: "社区", exact: true }), "1");
       await chooseDropdown(form.getByRole("combobox", { name: "分区", exact: true }), "1");
@@ -108,6 +123,33 @@ for (const width of [375, 768, 1440]) {
       await expect(results.getByText("没有符合条件的帖子")).toBeVisible();
       await expect(results.getByText("过期检索失败")).toHaveCount(0);
       await assertViewport(page, width);
+    });
+
+    test("publish shows special errors in view and protects changed drafts only", async ({ page }) => {
+      await signIn(page);
+      await page.locator(".compose-prompt").click();
+      const close = page.locator(".publish-topbar__close");
+      const body = page.getByRole("textbox", { name: "正文", exact: true });
+      await body.fill("试写");
+      await body.clear();
+      await close.click();
+      await expect(page.locator(".compose-prompt")).toBeVisible();
+      await page.locator(".compose-prompt").click();
+      await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("沿河散步");
+      await body.fill("先选好路线再出发");
+      await chooseDropdown(page.getByRole("combobox", { name: "帖子类型" }), { label: "投票" });
+      await page.locator(".publish-topbar__submit").click();
+      const alert = page.locator(".publish-error");
+      await expect(alert).toHaveText("请填写主题");
+      await expect(alert).toBeInViewport({ ratio: 1 });
+      await page.evaluate(() => history.back());
+      const dialog = page.getByRole("dialog", { name: "放弃未保存的帖子？" });
+      await expect(dialog.getByRole("button", { name: "继续编辑" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(body).toHaveValue("先选好路线再出发");
+      await close.click();
+      await dialog.getByRole("button", { name: "放弃更改" }).click();
+      await expect(page.locator(".compose-prompt")).toBeVisible();
     });
 
     test("publish body scrolls without changing height", async ({ page, browser }) => {
@@ -197,6 +239,7 @@ for (const width of [375, 768, 1440]) {
 
       const remove = detail.getByRole("button", { name: "删除帖子" });
       await remove.click();
+      await expect(page.getByRole("dialog")).toContainText("修改后的标题");
       await page.getByText("取消", { exact: true }).click();
       await expect(remove).toBeEnabled();
       const postId = new URLSearchParams(new URL(publicUrl).hash.split("?")[1]).get("id");

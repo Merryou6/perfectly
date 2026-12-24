@@ -1,0 +1,44 @@
+.own-comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.own-comments li + li {
+  border-top: 1px solid var(--sep);
+  padding-top: 16px;
+  margin-top: 8px;
+}
+
+.own-comments .own-comments__meta,
+.own-comments__source {
+  margin: 0;
+  color: var(--label-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.own-comments .own-comments__body {
+  color: var(--label);
+  font-size: 16px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  margin: 6px 0 0;
+}
+
+.own-comments__source {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+.own-comments__source > :last-child {
+  flex: none;
+}
+
+.own-comments__source button {
+  min-height: 44px;
+}

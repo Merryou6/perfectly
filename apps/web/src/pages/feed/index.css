@@ -990,3 +990,24 @@
     animation: none;
   }
 }
+
+@media (max-width: 640px) {
+  .feed-shell .dc-page .dc-actions {
+    padding: 10px 12px;
+    gap: 6px 12px;
+  }
+
+  .feed-shell .dc-page .dc-actions button { min-height: 44px; }
+
+  .feed-shell .dc-actions .community-membership {
+    padding: 0;
+    background: transparent;
+    color: var(--label-2);
+    font-weight: 500;
+  }
+
+  .feed-shell .dc-actions .community-membership-group {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+}
