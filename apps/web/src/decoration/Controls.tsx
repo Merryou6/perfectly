@@ -31,17 +31,18 @@ export function Color({label,value,change,reset}:{label:string;value:string;chan
     <input aria-label={label+"十六进制"} aria-invalid={!valid} value={text} onChange={e=>{const v=e.target.value;set(v);if(/^#[a-f0-9]{6}$/i.test(v))change(v);}}/>
     {reset && <button onClick={reset}>还原</button>}{!valid && <small role="alert">请输入六位色值</small>}</div>;
 }
-export function Resource({id,label,kind,value,pick,multiple}:{id:number;label:string;kind:DecorationResourceKind;value?:number|string|number[];pick:(item?:DecorationResource)=>void;multiple?:boolean}) {
+export function Resource({id,label,kind,value,pick,multiple,imageOnly}:{id:number;label:string;kind:DecorationResourceKind;imageOnly?:boolean;value?:number|string|number[];pick:(item?:DecorationResource)=>void;multiple?:boolean}) {
   const [items,set] = useState<DecorationResource[]>([]);
   const [query,search] = useState(""); const [page,go] = useState(1); const [more,next]=useState(false);const [error,fail]=useState("");
   useEffect(()=>{
     const abort=new AbortController();
     const t=setTimeout(()=>void decorationApi(id).resources(kind,query,page,abort.signal).then(r=>{
       if(abort.signal.aborted)return;
-      set(old=>page>1?[...old,...r.items]:r.items);next(r.total>r.page*r.pageSize);fail("");
+      const choices=imageOnly?r.items.filter(item=>item.kind==="IMAGE"):r.items;
+      set(old=>page>1?[...old,...choices]:choices);next(r.total>r.page*r.pageSize);fail("");
     },e=>{if(!abort.signal.aborted) fail(e.message);}),query?200:0);
     return ()=>{clearTimeout(t);abort.abort();};
-  },[id,kind,query,page]);
+  },[id,kind,query,page,imageOnly]);
   return <div className="dc-fields">
     {(["posts","assets","members"].includes(kind)||page>1||more||query) && field("搜索"+label,query,q=>{search(q);go(1);})}
     {multiple ? <fieldset><legend>{label}</legend>{items.map(item=><div key={item.id}>{check(item.name,Array.isArray(value)&&value.includes(Number(item.id)),()=>pick(item))}</div>)}{!items.length && "暂无可选项"}</fieldset> :
@@ -50,7 +51,7 @@ export function Resource({id,label,kind,value,pick,multiple}:{id:number;label:st
   </div>;
 }
 const builtins = {map:"路线地图",film:"胶片风景",sakura:"樱花枝",tactical:"斜纹",paper:"纸张",classic:"浅色波纹"};
-export function Asset({id,label,value,change}:{id:number;label:string;value?:AssetRef|null;change:(asset?:AssetRef)=>void}) {
+export function Asset({id,label,value,change,imageOnly}:{id:number;label:string;imageOnly?:boolean;value?:AssetRef|null;change:(asset?:AssetRef)=>void}) {
   const [drive,set] = useState(false);
   const [mobileDrive,setMobileDrive] = useState(false);
   const chooseDrive = drive || !!value?.fileId;
@@ -60,14 +61,14 @@ export function Asset({id,label,value,change}:{id:number;label:string;value?:Ass
     {select("素材来源",chooseDrive?"drive":value?.builtin??"",{"":"无",...builtins,drive:"社区云盘"},key=>{
       set(key==="drive"); if(key!=="drive") change(key ? {builtin:key} : undefined);
     })}
-    {chooseDrive && <Resource id={id} kind="assets" label="素材" value={value?.fileId} pick={item=>change(item?.kind?{fileId:String(item.id),kind:item.kind}:undefined)}/>}
+    {chooseDrive && <Resource id={id} kind="assets" imageOnly={imageOnly} label="素材" value={value?.fileId} pick={item=>change(item?.kind?{fileId:String(item.id),kind:item.kind}:undefined)}/>}
     {value && <>{field("替代文字",value.alt,v=>change({...value,alt:v}))}
       {select("裁剪",value.fit??"cover",{cover:"铺满",contain:"完整",tile:"平铺",original:"原始",scale:"比例缩放"},fit=>change({...value,fit}))}
       {(["x","y","offsetX","offsetY","scale"] as const).map((key,i)=>range(key,["水平位置","垂直位置","横向偏移","纵向偏移","缩放比例"][i],value[key]??[50,50,0,0,100][i],v=>change({...value,[key]:v})))}
       {select("手机显示",chooseMobileDrive?"drive":value.mobile===null?"hide":value.mobile?.builtin??"",{"":"继承",hide:"隐藏",...builtins,drive:"社区云盘"},key=>{
         setMobileDrive(key==="drive");if(key!=="drive")change({...value,mobile:key==="hide"?null:key?{builtin:key}:undefined});
       })}
-      {chooseMobileDrive && <Resource id={id} kind="assets" label="手机素材" value={value.mobile?.fileId} pick={item=>change({...value,mobile:item?.kind?{fileId:String(item.id),kind:item.kind}:undefined})}/>}
+      {chooseMobileDrive && <Resource id={id} kind="assets" imageOnly={imageOnly} label="手机素材" value={value.mobile?.fileId} pick={item=>change({...value,mobile:item?.kind?{fileId:String(item.id),kind:item.kind}:undefined})}/>}
     </>}
   </Section>;
 }

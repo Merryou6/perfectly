@@ -21,6 +21,9 @@ test("只读帖子详情复用四种模板，阅读规则生效时不打开正�
     await expect(reader.getByRole("heading")).toHaveText("城市漫游记录 25");
     await expect(reader.locator(".detail-content")).toHaveText("沿着河道走过旧街，记录沿途的店铺与路标。");
     await expect(reader.locator("button")).toHaveCount(1);
+    const viewport=await editor.locator(".dc-viewport").boundingBox();
+    const surface=await editor.locator(".dc-canvas .dc-surface").boundingBox();
+    expect(surface!.height).toBeGreaterThanOrEqual(viewport!.height-1);
     await expect(reader.locator(".dc-floor")).toBeVisible({visible:template==="classic"});
     await reader.getByRole("button",{name:"返回列表"}).click();
     await expect(reader).toHaveCount(0);

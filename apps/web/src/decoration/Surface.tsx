@@ -46,7 +46,7 @@ export function Picture({ asset, mobile, manage = false, animate = true, poster,
   asset?: AssetRef | null; mobile: boolean; manage?: boolean; animate?: boolean; poster?: AssetRef | null; decorative?: boolean;
 }) {
   const actual = mobile && asset?.mobile !== undefined ? asset.mobile : asset;
-  const cover = mobile && poster?.mobile !== undefined ? poster.mobile : poster;
+  const cover = !actual ? undefined : mobile && poster?.mobile !== undefined ? poster.mobile : poster;
   const [renewed,retry] = useState<string>();
   const [posterRetry,renewPoster] = useState<string>();
   const [missing,hidePoster] = useState<string>();
@@ -78,7 +78,7 @@ export function Picture({ asset, mobile, manage = false, animate = true, poster,
     });
     return () => { active = false; el.pause(); el.removeAttribute("src"); el.load(); };
   },[url,source]);
-  if (!source || !asset) return null;
+  if (!source || !asset || !actual || source === failed) return null;
   const position = "calc("+(asset.x ?? 50)+"% + "+(asset.offsetX ?? 0)+"px) calc("+(asset.y ?? 50)+"% + "+(asset.offsetY ?? 0)+"px)";
   const style: CSSProperties = { objectFit: asset.fit === "original" ? "none" : asset.fit === "contain" ? "contain" : "cover", objectPosition:position,
     transform: asset.fit === "scale" ? "scale("+(asset.scale ?? 100)/100+")" : undefined };
