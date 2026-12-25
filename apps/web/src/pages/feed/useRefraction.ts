@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import { useMediaQuery } from "@/decoration/Surface";
 
-type LensRole = "topbar" | "sidebar" | "card" | "post";
+type LensRole = "topbar" | "sidebar" | "hero" | "card" | "post";
 
 interface LensProfile {
   bevelMax: number;
@@ -29,6 +29,14 @@ const PROFILES: Record<LensRole, LensProfile> = {
     dispersion: 4.4,
     quantize: false,
   },
+  hero: {
+    bevelMax: 36,
+    bevelWidthRatio: 0.2,
+    bevelHeightRatio: 0.34,
+    depth: (h) => Math.min(108, h * 0.96),
+    dispersion: 5.8,
+    quantize: true,
+  },
   card: {
     bevelMax: 32,
     bevelWidthRatio: 0.2,
@@ -47,8 +55,8 @@ const PROFILES: Record<LensRole, LensProfile> = {
   },
 };
 
-const PERSISTENT_SELECTOR = ".app-header__topbar, .feed-sidebar";
-const CARD_SELECTOR = [
+const FEED_PERSISTENT_SELECTOR = ".app-header__topbar, .feed-sidebar";
+const FEED_CARD_SELECTOR = [
   ".feed-default .dc-intro",
   ".feed-default .dc-block-shortcuts",
   ".feed-default .dc-block-announcements",
@@ -59,8 +67,8 @@ const CARD_SELECTOR = [
   ".feed-default .dc-media-entry > .post-card",
   ".feed-default .dc-block-post-list .page-state",
 ].join(", ");
-const ALL_TARGETS_SELECTOR = `${PERSISTENT_SELECTOR}, ${CARD_SELECTOR}`;
-const HOVER_GLINT_SELECTOR = [
+const FEED_ALL_TARGETS_SELECTOR = `${FEED_PERSISTENT_SELECTOR}, ${FEED_CARD_SELECTOR}`;
+const FEED_HOVER_GLINT_SELECTOR = [
   ".feed-default .post-card",
   ".feed-default .dc-intro",
   ".feed-default .dc-block-announcements",
@@ -69,10 +77,89 @@ const HOVER_GLINT_SELECTOR = [
   ".feed-default .feed-discussion__head",
 ].join(", ");
 
-function lensRole(el: HTMLElement): LensRole {
+const SITE_TOPBAR_SELECTOR = [
+  ".detail-topbar",
+  ".publish-topbar",
+  ".publish-footer",
+  ".drive-page__header",
+  ".social-tabs",
+  ".management-tabs",
+].join(", ");
+
+const SITE_SIDEBAR_SELECTOR = [
+  ".community-rail",
+  ".channel-sidebar",
+  ".drive-sidebar",
+  ".admin-rail",
+].join(", ");
+
+const SITE_POST_SELECTOR = [
+  ".post-results__list > li",
+  ".member-posts__pinned",
+  ".comment-list:not(.comment-list--replies) > .comment-list__item",
+  ".own-comments > li",
+].join(", ");
+
+const SITE_CARD_SELECTOR = [
+  ".auth-form-wrap",
+  ".detail-article",
+  ".live-special-panel",
+  ".comment-editor",
+  ".publish-sheet",
+  ".publish-side-card",
+  ".post-search-form",
+  ".member-hero",
+  ".profile-panel",
+  ".profile-editor__form",
+  ".social-panel",
+  ".management-panel:not(:has(> .own-comments))",
+  ".channel-pane",
+  ".drive-content",
+  ".admin-main",
+  ".page-state",
+].join(", ");
+
+const SITE_ALL_TARGETS_SELECTOR = [
+  SITE_TOPBAR_SELECTOR,
+  SITE_SIDEBAR_SELECTOR,
+  SITE_POST_SELECTOR,
+  SITE_CARD_SELECTOR,
+].join(", ");
+
+const SITE_HOVER_GLINT_SELECTOR = [
+  ".auth-form-wrap",
+  ".detail-topbar",
+  ".detail-article",
+  ".live-special-panel",
+  ".comment-editor",
+  ".comment-list:not(.comment-list--replies) > .comment-list__item",
+  ".publish-topbar",
+  ".publish-sheet",
+  ".publish-side-card",
+  ".publish-footer",
+  ".post-search-form",
+  ".post-results__list > li",
+  ".member-hero",
+  ".member-posts__pinned",
+  ".profile-panel",
+  ".profile-editor__form",
+  ".social-panel",
+  ".management-panel:not(:has(> .own-comments))",
+  ".own-comments > li",
+].join(", ");
+
+function feedRole(el: HTMLElement): LensRole {
   if (el.classList.contains("app-header__topbar")) return "topbar";
   if (el.classList.contains("feed-sidebar")) return "sidebar";
   if (el.classList.contains("post-card")) return "post";
+  return "card";
+}
+
+function siteRole(el: HTMLElement): LensRole {
+  if (el.classList.contains("auth-form-wrap")) return "hero";
+  if (el.matches(SITE_TOPBAR_SELECTOR)) return "topbar";
+  if (el.matches(SITE_SIDEBAR_SELECTOR)) return "sidebar";
+  if (el.matches(SITE_POST_SELECTOR)) return "post";
   return "card";
 }
 
@@ -157,6 +244,183 @@ function makeLens(id: string, map: string, depth: number, dispersion: number) {
 
 let serial = 0;
 
+function supportsSvgBackdrop() {
+  return (
+    typeof window !== "undefined" &&
+    Boolean(window.ResizeObserver) &&
+    /Chrom(e|ium)\//.test(navigator.userAgent) &&
+    CSS.supports("backdrop-filter", "url(#lens)")
+  );
+}
+
+interface LensEngineOptions {
+  container: HTMLElement;
+  observeRoot: HTMLElement;
+  queryTargets: () => HTMLElement[];
+  resolveRole: (el: HTMLElement) => LensRole;
+  prefix: string;
+  maxArea?: number;
+  watchAttributes?: boolean;
+}
+
+function mountLensEngine({
+  observeRoot,
+  queryTargets,
+  resolveRole,
+  prefix,
+  maxArea = 2800000,
+  watchAttributes = false,
+}: LensEngineOptions) {
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", "0");
+  svg.setAttribute("height", "0");
+  svg.setAttribute("aria-hidden", "true");
+  svg.style.position = "absolute";
+  svg.style.pointerEvents = "none";
+  document.body.append(svg);
+
+  // Quantized filter cache: cards with matching width/height buckets share one SVG filter & bevel map.
+  const cache = new Map<string, string>();
+  const tracked = new Set<HTMLElement>();
+  const near = new Set<HTMLElement>();
+  let mutationFrame = 0;
+
+  const clearLens = (el: HTMLElement) => {
+    if (el.dataset.lens) {
+      delete el.dataset.lens;
+      el.style.removeProperty("--lens");
+    }
+  };
+
+  const applyLens = (el: HTMLElement) => {
+    if (!el.isConnected) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    if (!w || !h || w * h > maxArea) {
+      clearLens(el);
+      return;
+    }
+    const role = resolveRole(el);
+    const profile = PROFILES[role];
+    const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+    const qw = profile.quantize ? Math.max(24, Math.round(w / 24) * 24) : Math.round(w);
+    const qh = profile.quantize
+      ? h < 120
+        ? Math.max(16, Math.round(h / 8) * 8)
+        : Math.max(24, Math.round(h / 24) * 24)
+      : Math.round(h);
+    const qr = profile.quantize ? Math.round(radius / 2) * 2 : Math.round(radius);
+    const key = `${role}:${qw}x${qh}:${qr}`;
+
+    let id = cache.get(key);
+    if (!id) {
+      const map = bevelMap(qw, qh, qr, profile);
+      if (!map) return;
+      id = `${prefix}-${++serial}`;
+      svg.append(makeLens(id, map, profile.depth(qh), profile.dispersion));
+      cache.set(key, id);
+    }
+    if (el.dataset.lens !== id) {
+      el.style.setProperty("--lens", "url(#" + id + ")");
+      el.dataset.lens = id;
+    }
+  };
+
+  const resizeObserver = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      const el = target as HTMLElement;
+      if (near.has(el)) applyLens(el);
+    }
+  });
+
+  const intersectionObserver =
+    typeof IntersectionObserver === "function"
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              const el = entry.target as HTMLElement;
+              if (entry.isIntersecting) {
+                near.add(el);
+                applyLens(el);
+              } else {
+                near.delete(el);
+                clearLens(el);
+              }
+            }
+          },
+          // Pre-attach cached SVG filters well before cards scroll into view to prevent pop-in or flicker.
+          { rootMargin: "420px 0px" },
+        )
+      : null;
+
+  const syncTargets = () => {
+    const current = new Set(queryTargets());
+    for (const el of Array.from(tracked)) {
+      if (!current.has(el) || !el.isConnected) {
+        resizeObserver.unobserve(el);
+        intersectionObserver?.unobserve(el);
+        tracked.delete(el);
+        near.delete(el);
+        clearLens(el);
+      }
+    }
+    current.forEach((el) => {
+      if (tracked.has(el)) return;
+      tracked.add(el);
+      resizeObserver.observe(el);
+      const role = resolveRole(el);
+      if (role === "topbar" || role === "sidebar" || role === "hero" || !intersectionObserver) {
+        near.add(el);
+        applyLens(el);
+      } else {
+        intersectionObserver.observe(el);
+      }
+    });
+  };
+
+  syncTargets();
+
+  const mutationObserver = new MutationObserver(() => {
+    if (mutationFrame) return;
+    mutationFrame = requestAnimationFrame(() => {
+      mutationFrame = 0;
+      syncTargets();
+    });
+  });
+  mutationObserver.observe(observeRoot, {
+    childList: true,
+    subtree: true,
+    ...(watchAttributes ? { attributes: true, attributeFilter: ["class"] } : {}),
+  });
+
+  return () => {
+    cancelAnimationFrame(mutationFrame);
+    mutationObserver.disconnect();
+    resizeObserver.disconnect();
+    intersectionObserver?.disconnect();
+    tracked.forEach((el) => clearLens(el));
+    tracked.clear();
+    near.clear();
+    cache.clear();
+    svg.remove();
+  };
+}
+
+function setGlint(el: HTMLElement, clientX: number, clientY: number) {
+  const rect = el.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const x = ((clientX - rect.left) / rect.width) * 100;
+  const y = ((clientY - rect.top) / rect.height) * 100;
+  el.style.setProperty("--glint-x", Math.max(4, Math.min(96, x)).toFixed(1) + "%");
+  el.style.setProperty("--glint-y", Math.max(3, Math.min(97, y)).toFixed(1) + "%");
+}
+
+function clearGlint(el: HTMLElement | null) {
+  if (!el) return;
+  el.style.removeProperty("--glint-x");
+  el.style.removeProperty("--glint-y");
+}
+
 export function useRefraction(root: RefObject<HTMLDivElement>, active: boolean, layout: string) {
   const desktop = useMediaQuery("(min-width: 901px) and (pointer: fine)");
   const still = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -164,28 +428,13 @@ export function useRefraction(root: RefObject<HTMLDivElement>, active: boolean, 
   useEffect(() => {
     const shell = root.current;
     if (!shell || !active || !desktop || still) return;
-    const panels = shell.querySelectorAll<HTMLElement>(PERSISTENT_SELECTOR);
+    const panels = shell.querySelectorAll<HTMLElement>(FEED_PERSISTENT_SELECTOR);
     let activeCard: HTMLElement | null = null;
     let frame = 0;
 
-    const setGlint = (el: HTMLElement, clientX: number, clientY: number) => {
-      const rect = el.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const x = ((clientX - rect.left) / rect.width) * 100;
-      const y = ((clientY - rect.top) / rect.height) * 100;
-      el.style.setProperty("--glint-x", Math.max(4, Math.min(96, x)).toFixed(1) + "%");
-      el.style.setProperty("--glint-y", Math.max(3, Math.min(97, y)).toFixed(1) + "%");
-    };
-
-    const clearGlint = (el: HTMLElement | null) => {
-      if (!el) return;
-      el.style.removeProperty("--glint-x");
-      el.style.removeProperty("--glint-y");
-    };
-
     const move = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
-      const hovered = e.target instanceof Element ? e.target.closest<HTMLElement>(HOVER_GLINT_SELECTOR) : null;
+      const hovered = e.target instanceof Element ? e.target.closest<HTMLElement>(FEED_HOVER_GLINT_SELECTOR) : null;
       const { clientX, clientY } = e;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -215,146 +464,82 @@ export function useRefraction(root: RefObject<HTMLDivElement>, active: boolean, 
 
   useEffect(() => {
     const shell = root.current;
-    if (
-      !shell ||
-      !active ||
-      !desktop ||
-      !window.ResizeObserver ||
-      !/Chrom(e|ium)\//.test(navigator.userAgent) ||
-      !CSS.supports("backdrop-filter", "url(#lens)")
-    ) {
-      return;
-    }
-
-    const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("width", "0");
-    svg.setAttribute("height", "0");
-    svg.setAttribute("aria-hidden", "true");
-    svg.style.position = "absolute";
-    svg.style.pointerEvents = "none";
-    document.body.append(svg);
-
-    // Quantized filter cache: cards with matching width/height buckets share one SVG filter & bevel map.
-    const cache = new Map<string, string>();
-    const tracked = new Set<HTMLElement>();
-    const near = new Set<HTMLElement>();
-    let mutationFrame = 0;
-
-    const clearLens = (el: HTMLElement) => {
-      if (el.dataset.lens) {
-        delete el.dataset.lens;
-        el.style.removeProperty("--lens");
-      }
-    };
-
-    const applyLens = (el: HTMLElement) => {
-      if (!el.isConnected) return;
-      const w = el.offsetWidth;
-      const h = el.offsetHeight;
-      if (!w || !h || w * h > 2400000) {
-        clearLens(el);
-        return;
-      }
-      const role = lensRole(el);
-      const profile = PROFILES[role];
-      const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-      const qw = profile.quantize ? Math.max(24, Math.round(w / 24) * 24) : Math.round(w);
-      const qh = profile.quantize
-        ? h < 120
-          ? Math.max(16, Math.round(h / 8) * 8)
-          : Math.max(24, Math.round(h / 24) * 24)
-        : Math.round(h);
-      const qr = profile.quantize ? Math.round(radius / 2) * 2 : Math.round(radius);
-      const key = `${role}:${qw}x${qh}:${qr}`;
-
-      let id = cache.get(key);
-      if (!id) {
-        const map = bevelMap(qw, qh, qr, profile);
-        if (!map) return;
-        id = "feed-lens-" + ++serial;
-        svg.append(makeLens(id, map, profile.depth(qh), profile.dispersion));
-        cache.set(key, id);
-      }
-      if (el.dataset.lens !== id) {
-        el.style.setProperty("--lens", "url(#" + id + ")");
-        el.dataset.lens = id;
-      }
-    };
-
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const { target } of entries) {
-        const el = target as HTMLElement;
-        if (near.has(el)) applyLens(el);
-      }
+    if (!shell || !active || !desktop || !supportsSvgBackdrop()) return;
+    const feedMain = shell.querySelector<HTMLElement>(".feed-main") ?? shell;
+    return mountLensEngine({
+      container: shell,
+      observeRoot: feedMain,
+      queryTargets: () => Array.from(shell.querySelectorAll<HTMLElement>(FEED_ALL_TARGETS_SELECTOR)),
+      resolveRole: feedRole,
+      prefix: "feed-lens",
+      maxArea: 2400000,
     });
-
-    const intersectionObserver =
-      typeof IntersectionObserver === "function"
-        ? new IntersectionObserver(
-            (entries) => {
-              for (const entry of entries) {
-                const el = entry.target as HTMLElement;
-                if (entry.isIntersecting) {
-                  near.add(el);
-                  applyLens(el);
-                } else {
-                  near.delete(el);
-                  clearLens(el);
-                }
-              }
-            },
-            // Pre-attach cached SVG filters well before cards scroll into view to prevent pop-in or flicker.
-            { rootMargin: "420px 0px" },
-          )
-        : null;
-
-    const syncTargets = () => {
-      const current = new Set(shell.querySelectorAll<HTMLElement>(ALL_TARGETS_SELECTOR));
-      for (const el of Array.from(tracked)) {
-        if (!current.has(el) || !el.isConnected) {
-          resizeObserver.unobserve(el);
-          intersectionObserver?.unobserve(el);
-          tracked.delete(el);
-          near.delete(el);
-          clearLens(el);
-        }
-      }
-      current.forEach((el) => {
-        if (tracked.has(el)) return;
-        tracked.add(el);
-        resizeObserver.observe(el);
-        const role = lensRole(el);
-        if (role === "topbar" || role === "sidebar" || !intersectionObserver) {
-          near.add(el);
-          applyLens(el);
-        } else {
-          intersectionObserver.observe(el);
-        }
-      });
-    };
-
-    syncTargets();
-
-    const feedMain = shell.querySelector(".feed-main") ?? shell;
-    const mutationObserver = new MutationObserver(() => {
-      if (mutationFrame) return;
-      mutationFrame = requestAnimationFrame(() => {
-        mutationFrame = 0;
-        syncTargets();
-      });
-    });
-    mutationObserver.observe(feedMain, { childList: true, subtree: true });
-
-    return () => {
-      cancelAnimationFrame(mutationFrame);
-      mutationObserver.disconnect();
-      resizeObserver.disconnect();
-      intersectionObserver?.disconnect();
-      tracked.forEach((el) => clearLens(el));
-      tracked.clear();
-      near.clear();
-      cache.clear();
-      svg.remove();
-    };
   }, [root, active, desktop, layout]);
+}
+
+function isEligibleSiteTarget(el: HTMLElement) {
+  if (el.closest(".feed-shell, .dc-route--custom, .dc-editor, .dc-preview-shell")) return false;
+  if (el.classList.contains("management-panel") && el.closest(".admin-frame")) return false;
+  if (el.classList.contains("page-state") && el.closest(".social-panel, .management-panel, .channel-pane, .drive-content, .admin-main, .publish-sheet")) return false;
+  const page = el.closest(".taro_page");
+  if (page) {
+    if (!page.classList.contains("taro_page_show")) return false;
+    const shown = document.querySelectorAll(".taro_router > .taro_page.taro_page_show");
+    if (shown.length > 1 && page !== shown[shown.length - 1]) return false;
+  }
+  return true;
+}
+
+export function useSiteRefraction(active: boolean) {
+  const desktop = useMediaQuery("(min-width: 901px) and (pointer: fine)");
+  const still = useMediaQuery("(prefers-reduced-motion: reduce)");
+
+  useEffect(() => {
+    if (!active || !desktop || still) return;
+    let activeCard: HTMLElement | null = null;
+    let frame = 0;
+
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const target = e.target instanceof Element ? e.target.closest<HTMLElement>(SITE_HOVER_GLINT_SELECTOR) : null;
+      const hovered = target && isEligibleSiteTarget(target) ? target : null;
+      const { clientX, clientY } = e;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (activeCard && activeCard !== hovered) clearGlint(activeCard);
+        activeCard = hovered;
+        if (activeCard) setGlint(activeCard, clientX, clientY);
+      });
+    };
+
+    const leave = () => {
+      cancelAnimationFrame(frame);
+      clearGlint(activeCard);
+      activeCard = null;
+    };
+
+    document.addEventListener("pointermove", move, { passive: true });
+    document.addEventListener("pointerleave", leave, { passive: true });
+    return () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerleave", leave);
+      cancelAnimationFrame(frame);
+      clearGlint(activeCard);
+    };
+  }, [active, desktop, still]);
+
+  useEffect(() => {
+    if (!active || !desktop || !supportsSvgBackdrop()) return;
+    const router = document.querySelector<HTMLElement>(".taro_router") ?? document.body;
+    return mountLensEngine({
+      container: router,
+      observeRoot: router,
+      queryTargets: () =>
+        Array.from(router.querySelectorAll<HTMLElement>(SITE_ALL_TARGETS_SELECTOR)).filter(isEligibleSiteTarget),
+      resolveRole: siteRole,
+      prefix: "site-lens",
+      maxArea: 3200000,
+      watchAttributes: true,
+    });
+  }, [active, desktop]);
 }

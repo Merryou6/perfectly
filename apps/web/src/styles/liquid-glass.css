@@ -1,0 +1,808 @@
+/* =====================================================================
+   Site-wide Liquid Glass & Wallpaper extension across all routes
+   Matches the homepage optical material language while preserving:
+   - Plain mode (data-site-wallpaper="plain")
+   - Published custom community decorations (.dc-route--custom)
+   - Decoration WYSIWYG editor (.dc-editor)
+   - Accessibility (prefers-reduced-transparency / forced-colors)
+   ===================================================================== */
+
+html[data-site-wallpaper="ribbon"] { --site-scene: url("../pages/feed/wallpapers/ribbon.svg"); }
+html[data-site-wallpaper="lake"] { --site-scene: url("../pages/feed/wallpapers/lake.jpg"); }
+html[data-site-wallpaper="tide"] { --site-scene: url("../pages/feed/wallpapers/tide.svg"); }
+html[data-site-wallpaper="dune"] { --site-scene: url("../pages/feed/wallpapers/dune.svg"); }
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) {
+  --lg-rim: inset 1px 1px 0 rgb(255 255 255 / 92%), inset -1px -1px 0 rgb(255 255 255 / 48%),
+    inset 0 3px 6px -4px #fff, inset 0 -4px 8px -6px rgb(44 51 68 / 30%),
+    0 1px 2px rgb(32 45 64 / 9%), 0 10px 24px -12px rgb(32 45 64 / 22%);
+  --lg-card-rim: inset 1.25px 1.25px 0 rgb(255 255 255 / 92%), inset -1px -1px 0 rgb(255 255 255 / 52%),
+    inset 0 4px 8px -5px rgb(255 255 255 / 95%), inset 0 -5px 10px -7px rgb(36 46 64 / 26%),
+    0 1px 2px rgb(24 36 54 / 7%), 0 10px 26px -14px rgb(24 36 54 / 19%);
+  --lg-clear: linear-gradient(150deg, rgb(255 255 255 / 50%), rgb(255 255 255 / 12%) 36%, rgb(255 255 255 / 28%)), rgb(255 255 255 / 14%);
+  --lg-reading: linear-gradient(132deg, rgb(255 255 255 / 56%), rgb(255 255 255 / 22%) 46%, rgb(255 255 255 / 38%)), rgb(255 255 255 / 36%);
+  --lg-card: linear-gradient(142deg, rgb(255 255 255 / 54%) 0%, rgb(255 255 255 / 20%) 42%, rgb(255 255 255 / 34%) 100%), rgb(255 255 255 / 28%);
+  --lg-card-hover: linear-gradient(142deg, rgb(255 255 255 / 62%) 0%, rgb(255 255 255 / 26%) 42%, rgb(255 255 255 / 40%) 100%), rgb(255 255 255 / 34%);
+  --lg-panel-dense: linear-gradient(138deg, rgb(255 255 255 / 64%), rgb(255 255 255 / 36%) 48%, rgb(255 255 255 / 50%)), rgb(255 255 255 / 44%);
+}
+
+.site-wallpaper {
+  display: none;
+}
+
+@media not print {
+  html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .site-wallpaper {
+    display: block;
+    position: fixed;
+    inset: -12px;
+    z-index: 0;
+    pointer-events: none;
+    background: #eceef0 var(--site-scene) center / cover no-repeat;
+    filter: blur(1px);
+  }
+
+  html[data-site-wallpaper="ribbon"] .site-wallpaper {
+    filter: none;
+  }
+
+  html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .taro_router {
+    position: relative;
+    z-index: 1;
+  }
+
+  html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) body,
+  html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .taro_router > .taro_page {
+    background: transparent;
+  }
+}
+
+/* Transparent canvases on non-custom pages so the wallpaper shines through */
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+  .page-frame:not(.feed-page-frame),
+  .auth-page,
+  .dc-route--glass,
+  .dc-route--glass .detail-page,
+  .dc-route--glass .publish-page,
+  .dc-route--glass .drive-page,
+  .dc-route--glass .channel-workspace
+) {
+  background: transparent !important;
+  --label: #171c24;
+  --label-body: #242b36;
+  --label-2: #364152;
+  --label-3: #445164;
+  --sep: rgb(37 49 64 / 13%);
+  --accent-text: #004fab;
+}
+
+/* Prevent opacity fill-mode animation on PageFrame from creating a Backdrop Root that hides .site-wallpaper */
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .page-frame:not(.feed-page-frame) {
+  animation: none;
+}
+
+/* Allow backdrop-filter inside default community routes to sample the fixed site wallpaper */
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-surface.dc-route--glass {
+  isolation: auto;
+  overflow: visible;
+  container-type: normal;
+}
+
+/* Never leak wallpaper canvas into custom published decorations or WYSIWYG editor */
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .page-frame:has(.dc-editor) {
+  background: var(--bg) !important;
+}
+
+/* Base independent spacing for post result lists & comments (also non-backdrop-filter fallback) */
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: transparent;
+  border-radius: 0;
+}
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list > li {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: 24px;
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 1px 3px rgb(24 36 54 / 10%), 0 8px 20px -12px rgb(24 36 54 / 18%);
+}
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list > li + li {
+  border-top: 0;
+}
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list .post-card {
+  padding: 22px 24px 20px;
+  border-radius: inherit;
+  background: transparent;
+}
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .detail-layout {
+  width: min(var(--dc-article-width, 820px), calc(100% - 28px));
+  margin-top: 16px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-list:not(.comment-list--replies) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .management-panel:has(> .own-comments) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li + li {
+  border-top: 0;
+  margin-top: 0;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media screen and (forced-colors: none) {
+    /* Shared clear Liquid Glass pills / back buttons / floating bars */
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :not(.feed-shell):not(.dc-route--custom) :is(
+      .raised-surface,
+      .management-header > .icon-button,
+      .member-topbar > .icon-button,
+      .profile-editor__header > .icon-button
+    ) {
+      border: 0;
+      background: var(--lg-clear);
+      box-shadow: var(--lg-rim);
+      -webkit-backdrop-filter: blur(5px) saturate(120%);
+      backdrop-filter: blur(5px) saturate(120%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :not(.feed-shell):not(.dc-route--custom) :is(
+      .raised-surface,
+      .management-header > .icon-button,
+      .member-topbar > .icon-button,
+      .profile-editor__header > .icon-button
+    ):hover:not(:disabled) {
+      background: var(--lg-card-hover);
+    }
+
+    /* =================================================================
+       Floating Topbars & Segmented Tab Docks (Detail, Publish, Drive, Tabs)
+       ================================================================= */
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .detail-topbar,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-topbar {
+      top: 10px;
+      width: min(960px, calc(100% - 24px));
+      margin: 10px auto 0;
+      border: 0;
+      border-radius: 22px;
+      background:
+        radial-gradient(ellipse 90px 8px at 78% 100%, #fffffffa, transparent),
+        radial-gradient(ellipse 120px 8px at 18% 0%, #fffffff0, transparent),
+        var(--lg-clear);
+      box-shadow: var(--lg-rim);
+      -webkit-backdrop-filter: blur(5px) saturate(118%);
+      backdrop-filter: blur(5px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-topbar {
+      width: min(1100px, calc(100% - 24px));
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass :is(.detail-topbar, .publish-topbar) .raised-surface {
+      background: rgb(255 255 255 / 54%);
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 64%);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass :is(.detail-topbar, .publish-topbar) .raised-surface:hover:not(:disabled) {
+      background: rgb(255 255 255 / 78%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .detail-topbar__inner {
+      width: 100%;
+      padding: 0 14px;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-footer {
+      border: 0;
+      border-radius: 22px;
+      background: var(--lg-clear);
+      box-shadow: var(--lg-rim);
+      -webkit-backdrop-filter: blur(5px) saturate(118%);
+      backdrop-filter: blur(5px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .social-tabs,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .management-tabs {
+      position: relative;
+      border: 0;
+      border-radius: 999px;
+      background: var(--lg-clear);
+      box-shadow: var(--lg-rim);
+      -webkit-backdrop-filter: blur(5px) saturate(118%);
+      backdrop-filter: blur(5px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+      .dc-route--glass .detail-topbar,
+      .dc-route--glass .publish-topbar,
+      .dc-route--glass .publish-footer,
+      .dc-route--glass .drive-page__header,
+      .social-tabs,
+      .management-tabs
+    )[data-lens] {
+      backdrop-filter: blur(1.5px) saturate(118%) var(--lens);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+      .dc-route--glass .detail-topbar,
+      .dc-route--glass .publish-topbar,
+      .dc-route--glass .publish-footer,
+      .dc-route--glass .drive-page__header
+    )::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      border-radius: inherit;
+      padding: 1.75px;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 140px 84px at var(--glint-x, 14%) var(--glint-y, 4%), rgb(255 255 255 / 96%), transparent 75%),
+        linear-gradient(135deg, #fff, #ffffff10 28%, transparent 64%, #ffffffc2);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .management-tabs > button.secondary-button[aria-pressed="true"],
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .social-tabs > .secondary-button[aria-current="page"] {
+      background: #fffe;
+      box-shadow: 0 1px 4px rgb(37 49 73 / 12%);
+    }
+
+    /* =================================================================
+       Independent Scrolling Cards: Search / My Posts / Member Posts / Comments
+       ================================================================= */
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+      .post-results__list > li,
+      .member-posts__pinned,
+      .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item,
+      .own-comments > li
+    ) {
+      position: relative;
+      isolation: isolate;
+      overflow: visible;
+      border: 0;
+      border-radius: 24px;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item {
+      border-radius: 22px;
+      padding: 18px 22px 14px;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li {
+      border-radius: 22px;
+      padding: 18px 22px 14px;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+      .post-results__list > li,
+      .member-posts__pinned,
+      .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item,
+      .own-comments > li
+    )::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-top: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 120px 10px at 78% 100%, rgb(255 255 255 / 88%), transparent 86%),
+        radial-gradient(ellipse 140px 10px at 18% 0%, rgb(255 255 255 / 92%), transparent 86%),
+        var(--lg-card);
+      box-shadow: var(--lg-card-rim);
+      -webkit-backdrop-filter: blur(5.5px) saturate(120%) brightness(1.02);
+      backdrop-filter: blur(5.5px) saturate(120%) brightness(1.02);
+      transition: background-color 0.2s ease, box-shadow 0.25s ease;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+      .post-results__list > li,
+      .member-posts__pinned,
+      .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item,
+      .own-comments > li
+    )[data-lens]::before {
+      backdrop-filter: blur(1.6px) saturate(124%) brightness(1.02) var(--lens);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+      .post-results__list > li,
+      .member-posts__pinned,
+      .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item,
+      .own-comments > li
+    )::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      border-radius: inherit;
+      padding: 1.75px;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 160px 92px at var(--glint-x, 12%) var(--glint-y, 2%), rgb(255 255 255 / 96%), transparent 74%),
+        linear-gradient(140deg, rgb(255 255 255 / 96%) 0%, rgb(255 255 255 / 14%) 28%, transparent 62%, rgb(255 255 255 / 76%) 100%);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+    }
+
+    @media (hover: hover) {
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list .post-card:hover {
+        background: transparent;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list > li:hover::before {
+        background:
+          radial-gradient(ellipse 130px 10px at 78% 100%, rgb(255 255 255 / 94%), transparent 86%),
+          radial-gradient(ellipse 150px 10px at 18% 0%, rgb(255 255 255 / 96%), transparent 86%),
+          var(--lg-card-hover);
+      }
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list .post-card__media {
+      border-radius: 14px;
+      box-shadow: 0 2px 8px rgb(20 32 48 / 10%), 0 0 0 1px rgb(255 255 255 / 62%);
+    }
+
+    /* Nested comment replies stay lightweight translucent (no glass-on-glass) */
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-list--replies {
+      background: rgb(255 255 255 / 44%);
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 55%);
+    }
+
+    /* =================================================================
+       Main Content Liquid Glass Panels:
+       Post Detail Article / Activity / Comment Editor / Publish / Search /
+       Login Hero / Profile / Profile Edit / Social / Management / PageState
+       ================================================================= */
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+      .dc-route--glass .detail-article,
+      .dc-route--glass .live-special-panel,
+      .dc-route--glass .comment-editor,
+      .dc-route--glass .publish-sheet,
+      .dc-route--glass .publish-side-card,
+      .post-search-form,
+      .member-hero,
+      .profile-panel,
+      .profile-editor__form,
+      .social-panel,
+      .management-panel:not(:has(> .own-comments)),
+      .page-frame:not(.feed-page-frame) .page-state,
+      .dc-route--glass .page-state
+    ) {
+      position: relative;
+      border: 0;
+      border-radius: 24px;
+      background: var(--lg-reading);
+      box-shadow: var(--lg-card-rim);
+      -webkit-backdrop-filter: blur(5.5px) saturate(120%) brightness(1.02);
+      backdrop-filter: blur(5.5px) saturate(120%) brightness(1.02);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+      .dc-route--glass .detail-article,
+      .dc-route--glass .live-special-panel,
+      .dc-route--glass .comment-editor,
+      .dc-route--glass .publish-sheet,
+      .dc-route--glass .publish-side-card,
+      .post-search-form,
+      .member-hero,
+      .profile-panel,
+      .profile-editor__form,
+      .social-panel,
+      .management-panel:not(:has(> .own-comments)),
+      .page-frame:not(.feed-page-frame) .page-state,
+      .dc-route--glass .page-state
+    )[data-lens] {
+      backdrop-filter: blur(1.8px) saturate(122%) brightness(1.02) var(--lens);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+      .dc-route--glass .detail-article,
+      .dc-route--glass .live-special-panel,
+      .dc-route--glass .comment-editor,
+      .dc-route--glass .publish-sheet,
+      .dc-route--glass .publish-side-card,
+      .post-search-form,
+      .member-hero,
+      .profile-panel,
+      .profile-editor__form,
+      .social-panel,
+      .management-panel:not(:has(> .own-comments))
+    )::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      border-radius: inherit;
+      padding: 1.75px;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 160px 92px at var(--glint-x, 12%) var(--glint-y, 2%), rgb(255 255 255 / 96%), transparent 74%),
+        linear-gradient(140deg, rgb(255 255 255 / 94%) 0%, rgb(255 255 255 / 14%) 28%, transparent 62%, rgb(255 255 255 / 74%) 100%);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+    }
+
+    /* Nested page states inside an already-glass panel stay transparent (no double cards) */
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(.page-frame:not(.feed-page-frame), .dc-route--glass) :is(
+      .social-panel,
+      .management-panel,
+      .channel-pane,
+      .drive-content,
+      .admin-main,
+      .publish-sheet
+    ) .page-state {
+      background: transparent;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-loading {
+      background: var(--lg-reading);
+      box-shadow: var(--lg-card-rim);
+      -webkit-backdrop-filter: blur(5px) saturate(118%);
+      backdrop-filter: blur(5px) saturate(118%);
+    }
+
+    /* Post detail article & comments spacing */
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .detail-article {
+      padding: 28px 32px 30px;
+      border-bottom: 0;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .post-interactions {
+      margin-top: 16px;
+      gap: 16px;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .post-comments {
+      padding-top: 6px;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .post-comments > .interaction-heading {
+      margin: 0 4px 14px;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-compose-trigger {
+      background: var(--lg-clear);
+      box-shadow: var(--lg-rim);
+      -webkit-backdrop-filter: blur(4px) saturate(118%);
+      backdrop-filter: blur(4px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-compose-trigger:hover:not(:disabled) {
+      background: var(--lg-card-hover);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .activity-heading,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .activity-note,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .poll-option,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .lottery-prize {
+      background: rgb(255 255 255 / 46%);
+    }
+
+    /* Login / Register Hero Liquid Glass Card */
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .auth-form-wrap {
+      position: relative;
+      border: 0;
+      border-radius: 28px;
+      background:
+        radial-gradient(ellipse 140px 12px at 78% 100%, rgb(255 255 255 / 92%), transparent 86%),
+        radial-gradient(ellipse 160px 12px at 18% 0%, rgb(255 255 255 / 96%), transparent 86%),
+        var(--lg-reading);
+      box-shadow: var(--lg-card-rim), 0 22px 48px -20px rgb(20 32 54 / 26%);
+      -webkit-backdrop-filter: blur(6px) saturate(122%) brightness(1.03);
+      backdrop-filter: blur(6px) saturate(122%) brightness(1.03);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .auth-form-wrap[data-lens] {
+      backdrop-filter: blur(1.8px) saturate(126%) brightness(1.03) var(--lens);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .auth-form-wrap::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      border-radius: inherit;
+      padding: 2px;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 150px 92px at var(--glint-x, 14%) var(--glint-y, 4%), #fff, transparent 74%),
+        linear-gradient(138deg, #fff 0%, rgb(255 255 255 / 16%) 30%, transparent 62%, rgb(255 255 255 / 80%) 100%);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .auth-form-wrap .account-input-wrap,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-search-form .text-input,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-search-form .dropdown-select__trigger,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .profile-panel .text-input,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .profile-editor__form .text-input,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .social-panel .text-input,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-editor .text-area {
+      background: rgb(255 255 255 / 62%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .auth-form-wrap .account-input-wrap:focus-within,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-search-form .text-input:focus,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .profile-panel .text-input:focus,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .profile-editor__form .text-input:focus,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .social-panel .text-input:focus,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-editor .text-area:focus {
+      background: rgb(255 255 255 / 90%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .profile-field-list,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .ranking-table-wrap {
+      background: rgb(255 255 255 / 44%);
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 55%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .member-hero__avatar {
+      border-color: rgb(255 255 255 / 82%);
+    }
+
+    /* =================================================================
+       Full-Viewport Workspaces: Channels, Cloud Drive, Community Admin
+       ================================================================= */
+    /* 1) Channels */
+    @media (min-width: 681px) {
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-workspace {
+        padding: 12px;
+        gap: 12px;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .community-rail,
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-sidebar,
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-pane {
+        border: 0;
+        border-radius: 22px;
+        box-shadow: var(--lg-rim);
+        overflow: hidden;
+      }
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .community-rail,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-sidebar {
+      background: var(--lg-clear);
+      -webkit-backdrop-filter: blur(5px) saturate(118%);
+      backdrop-filter: blur(5px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-pane {
+      background: var(--lg-reading);
+      -webkit-backdrop-filter: blur(5.5px) saturate(118%);
+      backdrop-filter: blur(5.5px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass :is(.community-rail, .channel-sidebar)[data-lens] {
+      backdrop-filter: blur(1.6px) saturate(118%) var(--lens);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-pane[data-lens] {
+      backdrop-filter: blur(2px) saturate(120%) var(--lens);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-voice-footer {
+      background: rgb(255 255 255 / 34%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .voice-member,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-file-card {
+      background: rgb(255 255 255 / 48%);
+      border-color: rgb(255 255 255 / 60%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .community-shortcut,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-home.icon-button {
+      background: rgb(255 255 255 / 62%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-compose__bar {
+      background: rgb(255 255 255 / 60%);
+      box-shadow: var(--lg-rim);
+      -webkit-backdrop-filter: blur(6px) saturate(120%);
+      backdrop-filter: blur(6px) saturate(120%);
+    }
+
+    /* 2) Community Cloud Drive */
+    @media (min-width: 901px) {
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-page {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 12px;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-page__header {
+        position: relative;
+        border: 0;
+        border-radius: 22px;
+        background: var(--lg-clear);
+        box-shadow: var(--lg-rim);
+        -webkit-backdrop-filter: blur(5px) saturate(118%);
+        backdrop-filter: blur(5px) saturate(118%);
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-workspace {
+        gap: 12px;
+        height: calc(100dvh - 98px);
+        background: transparent;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-sidebar,
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-content {
+        border: 0;
+        border-radius: 24px;
+        box-shadow: var(--lg-rim);
+        overflow: hidden;
+      }
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-sidebar {
+      background: var(--lg-clear);
+      -webkit-backdrop-filter: blur(5px) saturate(118%);
+      backdrop-filter: blur(5px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-content {
+      background: var(--lg-panel-dense);
+      -webkit-backdrop-filter: blur(5.5px) saturate(118%);
+      backdrop-filter: blur(5.5px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-sidebar[data-lens] {
+      backdrop-filter: blur(1.6px) saturate(118%) var(--lens);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-content[data-lens] {
+      backdrop-filter: blur(2px) saturate(118%) var(--lens);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-file-labels {
+      background: rgb(255 255 255 / 54%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-rows > li:hover,
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-grid > li:hover {
+      background: rgb(255 255 255 / 42%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-grid > li {
+      border-radius: 16px;
+      border-color: rgb(255 255 255 / 62%);
+      background: rgb(255 255 255 / 44%);
+    }
+
+    /* 3) Community Admin */
+    @media (min-width: 1100px) {
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell {
+        padding: 12px;
+        gap: 12px;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-rail,
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main {
+        border: 0;
+        border-radius: 24px;
+        box-shadow: var(--lg-rim);
+        overflow: hidden;
+      }
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-rail {
+      background: var(--lg-clear);
+      -webkit-backdrop-filter: blur(5px) saturate(118%);
+      backdrop-filter: blur(5px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main {
+      background: var(--lg-panel-dense);
+      -webkit-backdrop-filter: blur(6px) saturate(118%);
+      backdrop-filter: blur(6px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-rail[data-lens] {
+      backdrop-filter: blur(1.6px) saturate(118%) var(--lens);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main[data-lens] {
+      backdrop-filter: blur(2.2px) saturate(118%) var(--lens);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page > .management-panel {
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      border-radius: 0;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page > .management-panel::after {
+      display: none;
+    }
+
+    /* Mobile refinements across subpages */
+    @media (max-width: 640px) {
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .detail-topbar,
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-topbar {
+        width: calc(100% - 16px);
+        top: 8px;
+        margin-top: 8px;
+        border-radius: 18px;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .detail-layout {
+        width: calc(100% - 24px);
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .detail-article {
+        padding: 20px 18px 22px;
+        border-radius: 22px;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-layout {
+        width: calc(100% - 24px);
+        padding-top: 12px;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-sheet {
+        padding: 18px 18px 20px;
+        border-radius: 22px;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-side {
+        padding: 0;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list {
+        gap: 14px;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list > li,
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item,
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li {
+        border-radius: 20px;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list .post-card {
+        padding: 18px 18px 16px;
+      }
+    }
+  }
+}
