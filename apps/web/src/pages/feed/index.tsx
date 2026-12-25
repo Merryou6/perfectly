@@ -66,7 +66,7 @@ export default function FeedPage() {
   // Published community layouts retain their own artwork and material choices.
   const glass = showWallpaper && feed.view?.versionId === null;
   useRefraction(navigationRef, visible && showWallpaper,
-    glass && canRead && !pendingNav ? community?.id + ":" + feed.pageKey : "");
+    glass && canRead && !pendingNav ? community?.id + ":" + feed.pageKey + ":" + (sectionId ?? "") : "");
   useCommunityPresence(canRead && !switching ? community?.id : undefined);
   const approved = membership.viewer?.membership?.status === "APPROVED";
   useEffect(() => {
@@ -354,7 +354,7 @@ export default function FeedPage() {
               <Surface extraClass={glass ? "feed-default" : ""}
                 appearance={{...view, theme:glass ? {...pageTheme(view,discussion), mode:"LIGHT"} : pageTheme(view,discussion)}} mobile={mobile} active={visible && !switching} media={discussion ? undefined : view.page.background}>
                 {feed.error && <PageState kind="error" title={feed.error.message} retry={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}
-                {discussion ? <div className="dc-page feed-discussion">{toolbar}<div className="dc-block"><h1 className="community-hero__title">{community.name}</h1>
+                {discussion ? <div className="dc-page feed-discussion">{toolbar}<div className="dc-block feed-discussion__head"><h1 className="community-hero__title">{community.name}</h1>
                 <div className="feed-toolbar">
                       <nav className="section-filter" aria-label="社区分区">
                         <button type="button" className="section-filter__item" aria-current={sectionId === null ? "true" : undefined}
@@ -381,21 +381,16 @@ export default function FeedPage() {
                     {feed.sectionUnavailable ? (
                       <PageState kind="error" title="分区不存在或已停用"
                         action={{ label: "返回社区主页", run: () => showPage(community.id) }} />
-                    ) : (
-                      <>
-                        {currentSection ? (
-                          <section className="section-overview" aria-label="分区介绍和发帖规则">
-                            <h2>{community.name} / {currentSection.name}</h2>
-                            {currentSection.description ? <p>{currentSection.description}</p> : null}
-                            {currentSection.postingRules?.guidelines.length ? (
-                              <ul>{currentSection.postingRules.guidelines.map((rule, index) => <li key={index}>{rule}</li>)}</ul>
-                            ) : null}
-                          </section>
+                    ) : currentSection ? (
+                      <section className="section-overview" aria-label="分区介绍和发帖规则">
+                        <h2>{community.name} / {currentSection.name}</h2>
+                        {currentSection.description ? <p>{currentSection.description}</p> : null}
+                        {currentSection.postingRules?.guidelines.length ? (
+                          <ul>{currentSection.postingRules.guidelines.map((rule, index) => <li key={index}>{rule}</li>)}</ul>
                         ) : null}
-                        {list}
-                      </>
-                    )}
-                </div></div> : <DecorationPage key={community.id+":"+view.page.pageKey+":"+view.versionNo} community={community} view={view}
+                      </section>
+                    ) : null}
+                </div>{!feed.sectionUnavailable ? <section className="dc-block dc-block-post-list">{list}</section> : null}</div> : <DecorationPage key={community.id+":"+view.page.pageKey+":"+view.versionNo} community={community} view={view}
                   mobile={mobile} active={visible && !switching} refresh={returnCount} actions={toolbar} onTarget={onTarget}
                   onSection={showSection} section={sectionId} defaultList={view.versionId===null ? list : undefined}
                   onExpired={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}
