@@ -63,7 +63,7 @@ test("导航染色只改社区图标，一次拖动可撤销，三种模板操�
   await expect(slider).toHaveCount(0);
 });
 
-test("顶部玻璃和白色侧栏保持中性，社区图标随选中项切换",async({page})=>{
+test("纯色模式下顶部玻璃和白色侧栏保持中性，社区图标随选中项切换",async({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");
   await page.getByRole("button",{name:"登录",exact:true}).click();
@@ -71,6 +71,7 @@ test("顶部玻璃和白色侧栏保持中性，社区图标随选中项切换",
   await page.getByLabel("密码",{exact:true}).fill("demo12345");
   await page.locator(".auth-submit").click();
   await page.locator(".community-hero__title").waitFor();
+  await page.getByRole("button",{name:"纯色",exact:true}).click();
   const d=classicDecoration();
   await page.evaluate(doc=>{
     const key="perfectly_mock_data_v1";
@@ -164,4 +165,36 @@ test("未选中社区的描述随悬停展开和收起，减少动态效果时�
   await item.hover();
   await expect(meta).toHaveCSS("opacity","1");
   await expect(meta).toHaveCSS("transition-property","none");
+});
+
+test("壁纸切换与记忆、桌面折射、移动布局及减少透明度",async({page})=>{
+  await page.goto("/");
+  const shell=page.locator(".feed-shell");
+  const choose=(name:string)=>page.getByRole("group",{name:"社区壁纸"}).getByRole("button",{name,exact:true}).click();
+  await expect(shell).toHaveAttribute("data-wallpaper","lake");
+  await choose("沙丘");
+  await expect(shell).toHaveAttribute("data-wallpaper","dune");
+  await choose("潮汐");
+  await page.reload();
+  await expect(shell).toHaveAttribute("data-wallpaper","tide");
+  await page.getByRole("button",{name:"登录",exact:true}).click();
+  await page.getByLabel("用户名",{exact:true}).fill("demo");
+  await page.getByLabel("密码",{exact:true}).fill("demo12345");
+  await page.locator(".auth-submit").click();
+  const posts=page.locator(".feed-default .dc-block-post-list");
+  await expect(posts).toHaveCSS("backdrop-filter",/blur\(/);
+  await expect(posts.locator(".post-list")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
+  const bar=page.locator(".app-header__topbar");
+  await expect(bar).toHaveAttribute("data-lens",/^feed-lens-/);
+  await choose("纯色");
+  await expect(page.locator(".feed-wallpaper")).toBeHidden();
+  await expect(bar).not.toHaveAttribute("data-lens",/^feed-lens-/);
+  await choose("晓湖");
+  await page.setViewportSize({width:375,height:812});
+  await expect(page.locator(".feed-sidebar")).toHaveCSS("backdrop-filter",/blur\(/);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375);
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-transparency",value:"reduce"}]});
+  await expect(page.locator(".feed-wallpaper")).toBeHidden();
+  await expect(page.locator(".feed-sidebar")).toHaveCSS("backdrop-filter","none");
 });

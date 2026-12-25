@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2=".85" y2="1">
+      <stop stop-color="#87b6cf"/><stop offset=".4" stop-color="#c4e4ed"/><stop offset="1" stop-color="#faecd6"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1=".8" x2=".8" y2="0">
+      <stop stop-color="#489899"/><stop offset=".42" stop-color="#8bd2c9"/><stop offset=".71" stop-color="#e1f6ec"/><stop offset="1" stop-color="#88aace"/>
+    </linearGradient>
+    <linearGradient id="foam" x1=".1" y1=".2" x2=".8" y2=".5">
+      <stop stop-color="#f6ffef"/><stop offset=".3" stop-color="#a6e2d8"/><stop offset=".8" stop-color="#76b9cb"/><stop offset="1" stop-color="#c7ecf4"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1600v1000H0z"/>
+  <path fill="url(#wave)" d="M0 0H720C517 102 400 439 0 460Z"/>
+  <path fill="url(#foam)" d="M0 0H509C360 100 347 318 0 393Z"/>
+  <path fill="url(#wave)" d="M0 727C767 998 747 195 1600 104V1000H0Z"/>
+  <path fill="url(#foam)" d="M0 680C680 1115 1094 128 1600 225V1000H0Z"/>
+  <path fill="url(#wave)" d="M0 528C711 1330 1076 312 1600 397V1000H0Z"/>
+  <path fill="url(#foam)" d="M186 1000C837 715 1206 973 1600 628V1000Z"/>
+</svg>

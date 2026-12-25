@@ -1,0 +1,154 @@
+[data-wallpaper="lake"], [data-swatch="lake"] { --scene: url("./wallpapers/lake.jpg"); }
+[data-wallpaper="tide"], [data-swatch="tide"] { --scene: url("./wallpapers/tide.svg"); }
+[data-wallpaper="dune"], [data-swatch="dune"] { --scene: url("./wallpapers/dune.svg"); }
+[data-swatch="plain"] { --scene: linear-gradient(#fff, #e5e7eb); }
+
+.wallpaper-picker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sep);
+}
+
+.wallpaper-picker span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+  font-size: 12px;
+  color: #414654;
+}
+
+.wallpaper-picker button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: var(--scene) center / cover;
+  border-radius: 50%;
+  border: 1px solid #ffffffb3;
+  box-shadow: 0 0 0 1px #1e283614;
+  color: #152132;
+  cursor: pointer;
+}
+
+.wallpaper-picker button[aria-pressed=true] {
+  box-shadow: 0 0 0 1px #fff, 0 0 0 2px #344051;
+}
+.wallpaper-picker button:focus-visible { outline-offset: 3px; }
+
+.feed-wallpaper { display: none; }
+.feed-shell:not([data-wallpaper="plain"]) {
+  isolation: isolate;
+  --rim: inset 1px 1px 0 rgb(255 255 255 / 92%), inset -1px -1px 0 rgb(255 255 255 / 56%),
+    inset 0 3px 5px -3px #fff, inset 0 -4px 7px -6px rgb(44 51 68 / 35%),
+    0 1px 1px rgb(32 45 64 / 7%), 0 5px 16px -8px rgb(32 45 64 / 23%);
+  --clear-glass: linear-gradient(130deg, #ffffff80, #ffffff30 38%, #ffffff54), rgb(255 255 255 / 19%);
+  --reading-glass: linear-gradient(125deg, #ffffff50, #ffffff12 48%, #ffffff34), rgb(255 255 255 / 49%);
+}
+
+/* Blur the scenery once, keeping foreground text and photos sharp. */
+@media not print {
+  .feed-shell:not([data-wallpaper="plain"]) .feed-wallpaper {
+    display: block;
+    position: fixed;
+    inset: -12px;
+    z-index: -1;
+    pointer-events: none;
+    background: #eceef0 var(--scene) center / cover no-repeat;
+    filter: blur(3px);
+  }
+}
+
+@media (max-width: 900px) {
+  .wallpaper-picker { padding: 5px 2px 10px; gap: 10px; }
+  .wallpaper-picker button { width: 34px; height: 34px; }
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media screen and (forced-colors: none) {
+    .feed-shell:not([data-wallpaper="plain"]) .app-header__topbar::before,
+    .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar {
+      border-color: transparent;
+      background: var(--clear-glass);
+      box-shadow: var(--rim);
+      -webkit-backdrop-filter: blur(5px) saturate(118%);
+      backdrop-filter: blur(5px) saturate(118%) var(--lens,);
+    }
+
+    .feed-shell:not([data-wallpaper="plain"]) .app-header__topbar::before {
+      -webkit-backdrop-filter: blur(9px) saturate(118%);
+      backdrop-filter: blur(9px) saturate(118%) var(--lens,);
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar {
+      --label-2: #293340;
+      --label-3: #313a48;
+      --av: #ffffff70;
+      --fill-2: #ffffff5c;
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .community-nav__item--active {
+      background: #fffc;
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .community-nav__item--active .community-nav__mark {
+      background: #ffffffb3;
+      color: var(--label);
+    }
+
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default {
+      background: transparent !important;
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default .dc-page {
+      --label-2: #384353;
+      --label-3: #414d5d;
+      --sep: rgb(37 49 64 / 13%);
+      --accent-text: #004fab;
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default .post-list {
+      background: transparent;
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default .post-card:hover {
+      background: rgb(255 255 255 / 35%);
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .app-header__search-input::placeholder {
+      color: #46505e;
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default .dc-actions .secondary-button {
+      background: rgb(255 255 255 / 56%);
+    }
+
+    .feed-shell:not([data-wallpaper="plain"]) .community-join,
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default .dc-page > :is(.dc-intro, .dc-block:not([data-material])) {
+      border: 1px solid #ffffff52;
+      border-radius: 20px;
+      background: var(--reading-glass);
+      box-shadow: var(--rim);
+      -webkit-backdrop-filter: blur(7px) saturate(110%);
+      backdrop-filter: blur(7px) saturate(110%) var(--lens,);
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default :is(.dc-intro > .dc-block-cover, .dc-intro > .dc-actions,
+      .dc-block-announcements > .community-announcements, .dc-block-sections > .section-filter) {
+      border: 0;
+      box-shadow: none;
+      background: transparent;
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default .dc-page > .dc-block-post-list,
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default .feed-discussion > .dc-block {
+      --reading-glass: rgb(255 255 255 / 64%);
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default .dc-intro > .dc-actions {
+      border-top: 1px solid var(--sep);
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default .section-filter__item {
+      border-radius: 999px;
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-default .section-filter__item[aria-current=true] {
+      background: #fffe;
+      box-shadow: 0 1px 4px #25314918;
+    }
+    @media (min-width: 901px) {
+      .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar { border-radius: 20px; }
+    }
+  }
+}

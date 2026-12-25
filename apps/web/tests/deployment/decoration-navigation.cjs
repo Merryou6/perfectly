@@ -36,9 +36,9 @@ async function glassBounds(page,width){
     assert.equal(layer.opacity,'1');
   }
   assert.ok(faces.top.background.includes('linear-gradient'));
-  assert.match(faces.top.filter,/blur\((22|36)px\)/);
-  assert.equal(faces.side.filter,'none');
-  assert.equal(faces.side.background,'none');
+  assert.match(faces.top.filter,/blur\((9|22)px\)/);
+  assert.match(faces.side.filter,/blur\(5px\)/);
+  assert.ok(faces.side.background.includes('linear-gradient'));
   if(width<=900)assert.equal(faces.max,faces.offset);
   if(width<=640)assert.ok(faces.dock[0] && faces.dock[1]);
   fs.writeFileSync(root+'/faces'+width+'.json',JSON.stringify(faces,null,2));

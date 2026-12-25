@@ -21,6 +21,8 @@ import { CommunityJoinGate } from "./CommunityJoinGate";
 import { useCommunityFeed } from "./useCommunityFeed";
 import { useCommunityMembership } from "./useCommunityMembership";
 import "./index.css";
+import { useWallpaper } from "./Wallpaper";
+import { useRefraction } from "./useRefraction";
 
 function routeId(value: string | undefined) {
   if (value === undefined) return null;
@@ -58,6 +60,13 @@ export default function FeedPage() {
   const navigationRef = useNavigationTint(authorized && !pendingNav ? feed.view : undefined, {
     session:token,pending:pendingNav,discussion:feed.pageKey==="discussion",
   });
+  const { wallpaper, picker } = useWallpaper();
+  const solid = useMediaQuery("(prefers-reduced-transparency: reduce), (forced-colors: active)");
+  const showWallpaper = wallpaper !== "plain" && !solid;
+  // Published community layouts retain their own artwork and material choices.
+  const glass = showWallpaper && feed.view?.versionId === null;
+  useRefraction(navigationRef, visible && showWallpaper,
+    glass && canRead && !pendingNav ? community?.id + ":" + feed.pageKey : "");
   useCommunityPresence(canRead && !switching ? community?.id : undefined);
   const approved = membership.viewer?.membership?.status === "APPROVED";
   useEffect(() => {
@@ -262,7 +271,8 @@ export default function FeedPage() {
   </div>;
   return (
     <PageFrame className="feed-page-frame">
-      <div className="feed-shell" ref={navigationRef}>
+      <div className="feed-shell" data-wallpaper={showWallpaper ? wallpaper : "plain"} ref={navigationRef}>
+        <div className="feed-wallpaper" aria-hidden="true" />
         <AppHeader onPublish={canRead || pendingNav ? openPublish : undefined} active={visible} />
         <div className="feed-layout">
           <aside className="feed-sidebar">
@@ -304,6 +314,7 @@ export default function FeedPage() {
               onSelect={selectCommunity}
               footer={<DirectoryFooter directory={directory} onLoad={(page) => void loadDirectory(page)} />}
             />
+            {picker}
           </aside>
 
           <main className="feed-main" aria-busy={switching} ref={el=>{if(el)el.inert=switching;}}>
@@ -340,7 +351,8 @@ export default function FeedPage() {
                   : <CommunityJoinGate key={community.id} community={community} signedIn={Boolean(user)} membership={membership} />}
               </div>
             ) : community && view ? (
-              <Surface appearance={{...view,theme:pageTheme(view,discussion)}} mobile={mobile} active={visible && !switching} media={discussion ? undefined : view.page.background}>
+              <Surface extraClass={glass ? "feed-default" : ""}
+                appearance={{...view, theme:glass ? {...pageTheme(view,discussion), mode:"LIGHT"} : pageTheme(view,discussion)}} mobile={mobile} active={visible && !switching} media={discussion ? undefined : view.page.background}>
                 {feed.error && <PageState kind="error" title={feed.error.message} retry={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}
                 {discussion ? <div className="dc-page feed-discussion">{toolbar}<div className="dc-block"><h1 className="community-hero__title">{community.name}</h1>
                 <div className="feed-toolbar">
