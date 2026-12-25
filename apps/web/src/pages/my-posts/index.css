@@ -11,12 +11,11 @@
 }
 
 .my-posts-back.raised-surface {
-  background: var(--bg-elevated);
   color: var(--label);
 }
 
 .my-posts-back.raised-surface:hover:not(:disabled) {
-  background: var(--fill);
+  background: var(--g-light);
 }
 
 .my-post-restriction {

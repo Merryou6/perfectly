@@ -8,17 +8,30 @@
 }
 .feed-sidebar {
   position: fixed;
-  top: var(--topbar-h);
-  bottom: 0;
-  left: 0;
+  top: calc(var(--topbar-h) + 20px);
+  bottom: 10px;
+  left: 10px;
   z-index: 30;
   width: var(--sidebar-w);
   display: flex;
   flex-direction: column;
   gap: 16px;
   padding: 16px;
-  background: var(--bg-elevated);
-  border-right: 1px solid var(--sep);
+  border-radius: 22px;
+}
+
+@media (min-width: 901px) {
+  .feed-sidebar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    -webkit-backdrop-filter: var(--g-blur-panel);
+    backdrop-filter: var(--g-blur-panel);
+    box-shadow: var(--g-shadow);
+  }
 }
 
 /* Group 1: "我的" personal links (signed-in only) */
@@ -233,7 +246,7 @@
 .feed-main {
   min-width: 0;
   padding-top: calc(var(--topbar-h) + 24px);
-  padding-left: var(--sidebar-w);
+  padding-left: calc(var(--sidebar-w) + 20px);
 }
 
 .feed-content {
@@ -511,7 +524,7 @@
 }
 .feed-toolbar {
   position: sticky;
-  top: var(--topbar-h);
+  top: calc(var(--topbar-h) + 10px);
   z-index: 25;
   display: flex;
   align-items: center;
@@ -520,7 +533,6 @@
   margin-bottom: 8px;
   pointer-events: none;
   padding: 8px 0;
-  background: var(--bg);
 }
 
 .feed-toolbar > * {
@@ -738,15 +750,7 @@
 }
 
 .feed-discussion .feed-toolbar {
-  background: var(--bg-elevated);
   margin-bottom: 0;
-  border-bottom: 1px solid var(--sep);
-}
-
-.feed-discussion .section-filter {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
 }
 
 @media (hover: none) {

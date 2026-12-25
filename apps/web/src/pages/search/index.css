@@ -11,12 +11,11 @@
 }
 
 .search-back.raised-surface {
-  background: var(--bg-elevated);
   color: var(--label);
 }
 
 .search-back.raised-surface:hover:not(:disabled) {
-  background: var(--fill);
+  background: var(--g-light);
 }
 
 .post-search-form {

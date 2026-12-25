@@ -26,7 +26,9 @@
   width: 100%;
   min-height: 64px;
   padding: 8px 24px;
-  background: var(--bg-elevated);
+  background: var(--g-surface);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
   pointer-events: none;
   border-bottom: 1px solid var(--sep);
 }

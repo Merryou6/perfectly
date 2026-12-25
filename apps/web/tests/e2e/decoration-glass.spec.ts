@@ -63,7 +63,7 @@ test("导航染色只改两栏，一次拖动可撤销，三种模板操作都�
   await expect(slider).toHaveCount(0);
 });
 
-test("两栏实色单边线，100%匹配发布主色，切换及退出时更新",async({page})=>{
+test("玻璃导航保留社区主色，切换及退出时更新，移动端底栏独立",async({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");
   await page.getByRole("button",{name:"登录",exact:true}).click();
@@ -90,34 +90,50 @@ test("两栏实色单边线，100%匹配发布主色，切换及退出时更新"
   },d);
   await page.reload();
   const shell=page.locator(".feed-shell");
-  const top=page.locator(".app-header__topbar");
   const side=page.locator(".feed-sidebar");
-  const readTop=()=>top.evaluate(el=>{
+  const tint=()=>shell.evaluate(el=>el.style.getPropertyValue("--dc-nav-surface"));
+  const face=(selector:string)=>page.locator(selector).evaluate(el=>{
     const css=getComputedStyle(el,"::before");
-    return {color:css.backgroundColor,image:css.backgroundImage,filter:css.backdropFilter,shadow:css.boxShadow,border:css.borderBottomWidth};
+    return {color:css.backgroundColor,filter:css.backdropFilter,shadow:css.boxShadow};
   });
   await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
-  await expect.poll(readTop).toEqual({color:"rgb(22, 71, 96)",image:"none",filter:"none",shadow:"none",border:"1px"});
-  await expect(side).toHaveCSS("background-color","rgb(22, 71, 96)");
-  await expect(side).toHaveCSS("border-right-width","1px");
-  await expect(side).toHaveCSS("border-bottom-width","0px");
+  await expect.poll(tint).toBe("#164760");
+  // Read the target color independently of the navigation transition.
+  const targetColor=()=>shell.evaluate(el=>{
+    const probe=document.createElement("div");
+    probe.style.background="var(--nav-glass)";
+    el.append(probe);
+    const color=getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  });
+  await expect.poll(async()=>(await face(".app-header__topbar")).color).toBe(await targetColor());
+  const header=await face(".app-header__topbar");
+  expect(header.filter).toContain("blur(");
+  expect(header.shadow).toContain("inset");
+  expect(header.color).not.toBe("rgba(0, 0, 0, 0)");
+  await expect.poll(()=>face(".feed-sidebar")).toEqual(header);
   const choose=async(name:string)=>{
     await page.locator(".community-nav__item").filter({hasText:name}).click();
     await expect(page.locator(".community-hero__title")).toHaveText(name);
   };
   await page.setViewportSize({width:768,height:900});
-  await expect(side).toHaveCSS("border-bottom-width","1px");
-  await expect(side).toHaveCSS("border-right-width","0px");
-  await expect.poll(async()=>(await readTop()).color).toBe("rgb(22, 71, 96)");
+  await expect(side).toHaveCSS("position","static");
+  expect(await face(".app-header__topbar")).toEqual(header);
   await page.setViewportSize({width:375,height:812});
-  await expect(side).toHaveCSS("border-bottom-width","1px");
-  await expect(side).toHaveCSS("border-right-width","0px");
+  const brand=page.locator(".brand");
+  await expect(brand).toHaveCSS("background-color",header.color);
+  await expect(brand).toHaveCSS("backdrop-filter",/blur\(/);
+  await expect(page.locator(".app-header__mob-dock")).toHaveCSS("backdrop-filter",/blur\(/);
   const dock=page.locator(".app-header__publish");
-  await expect(dock).toHaveCSS("background-color","rgb(36, 93, 168)");
+  await expect(dock).toHaveCSS("backdrop-filter",/blur\(/);
   const buttonColor=await dock.evaluate(el=>getComputedStyle(el).backgroundColor);
   await choose("胶片俱乐部");
-  await expect.poll(async()=>(await readTop()).color).toBe("rgb(167, 46, 84)");
-  await expect(side).toHaveCSS("background-color","rgb(167, 46, 84)");
+  await expect.poll(tint).toBe("#a72e54");
+  const next=await targetColor();
+  expect(next).not.toBe(header.color);
+  await expect(brand).toHaveCSS("background-color",next);
+  await expect(side).toHaveCSS("background-color",next);
   expect(await dock.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(buttonColor);
   await page.locator(".app-header__logout").click();
   await expect.poll(()=>shell.evaluate(el=>el.style.getPropertyValue("--dc-nav-surface"))).toBe("#f8fafc");

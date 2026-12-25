@@ -1,43 +1,79 @@
+/* =====================================================================
+   Perfectly · Design system "原生玻璃 / Liquid Glass Native"
+   内容是实色的「纸」，只有导航 / 控制层是漂浮的玻璃。光源统一在左上方。
+   ===================================================================== */
 :root {
-  --font-sans: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
-  --bg: #f3f3f3;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, "Cascadia Mono", Consolas, monospace;
+
+  /* Apple system neutrals */
+  --bg: #e9ecf2;
   --bg-elevated: #ffffff;
-  --bg-hover: #fafafa;
-  --bg-inset: #f5f5f5;
-  --fill: #ececec;
-  --fill-2: #f4f4f4;
-  --fill-press: #e4e4e4;
-  --label: #1c1c1c;
-  --label-body: #303030;
-  --label-2: #585858;
-  --label-3: #6b6b6b;
-  --sep: rgb(0 0 0 / 8%);
-  --sep-strong: rgb(0 0 0 / 18%);
+  --bg-hover: #fafafc;
+  --bg-inset: #f2f2f7;
+  --fill: rgba(118, 118, 128, 0.12);
+  --fill-2: rgba(118, 118, 128, 0.08);
+  --fill-press: rgba(118, 118, 128, 0.2);
+  --label: #1d1d1f;
+  --label-body: #2c2c2e;
+  --label-2: #636366;
+  --label-3: #8e8e93;
+  --sep: rgba(60, 60, 67, 0.13);
+  --sep-strong: rgba(60, 60, 67, 0.22);
 
   /* the single accent */
-  --accent: #245da8;
-  --accent-hover: #1b4d91;
-  --accent-text: #205594;
-  --accent-tint: #eaf0f8;
-  --accent-tint-2: #dce7f5;
+  --accent: #0071e3;
+  --accent-hover: #0062c4;
+  --accent-text: #0066cc;
+  --accent-tint: rgba(0, 113, 227, 0.1);
+  --accent-tint-2: rgba(0, 113, 227, 0.16);
   --on-accent: #ffffff;
 
   /* semantic (destructive / unread / validation only) */
-  --red: #9f2f36;
-  --red-tint: #f8eded;
-  --warn: #795315;
-  --warn-tint: #f7f0e3;
-  --ok: #34684c;
+  --red: #d70015;
+  --red-tint: rgba(215, 0, 21, 0.07);
+  --warn: #9a5b00;
+  --warn-tint: rgba(255, 159, 10, 0.12);
+  --ok: #248a3d;
 
-  --av: #e8e8e8;
-  --av-ink: #484848;
-  --float-shadow: 0 4px 16px rgb(0 0 0 / 10%);
+  --av: #e5e5ea;
+  --av-ink: #48484a;
+
+  /* elevation: content uses none; floating chrome / popovers use layered shadow */
+  --float-shadow: 0 18px 40px -14px rgba(15, 23, 42, 0.22),
+    0 4px 14px -2px rgba(15, 23, 42, 0.09),
+    0 0 0 1px rgba(255, 255, 255, 0.55);
+
+  /* glass (control layer only) */
+  --g-bg: rgba(255, 255, 255, 0.34);
+  --g-bg-strong: rgba(255, 255, 255, 0.58);
+  --g-sheen: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 255, 255, 0.14) 44%,
+    rgba(255, 255, 255, 0.32) 100%
+  );
+  --g-hi: rgba(255, 255, 255, 0.98);
+  --g-lo: rgba(255, 255, 255, 0.62);
+  --g-edge: rgba(15, 23, 42, 0.08);
+  --g-shadow: 0 0 0 0.5px var(--g-edge), var(--float-shadow),
+    inset 1.5px 1.5px 0 -0.4px var(--g-hi), inset -1px -1px 0 -0.4px var(--g-lo),
+    inset 0 10px 20px -12px rgb(255 255 255 / 90%), inset 0 -6px 14px -10px rgb(15 23 42 / 8%);
+  --g-surface: var(--g-sheen), var(--g-bg-strong);
+  --g-light: var(--g-sheen), var(--g-bg);
+  --g-nav-opacity: 70%;
+  --g-button: linear-gradient(145deg, #ffffff40, #ffffff0a 48%, #ffffff24), rgb(0 113 227 / 80%);
+  --g-button-shadow: 0 8px 22px -6px rgb(0 113 227 / 42%),
+    inset 1.5px 1.5px 0 -0.4px #ffffffa0, inset -1px -1px 0 -0.4px #ffffff38;
+  --g-blur: blur(22px) saturate(210%) brightness(1.06);
+  --g-blur-panel: blur(36px) saturate(200%) brightness(1.05);
 
   /* shape */
-  --r-card: 16px;
-  --r-group: 12px;
-  --r-field: 8px;
-  --r-ctl: 8px;
+  --r-card: 24px;
+  --r-group: 20px;
+  --r-field: 12px;
+  --r-ctl: 999px;
 
   /* motion */
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
@@ -269,6 +305,9 @@ a {
   display: flow-root;
   min-height: 100vh;
   background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 75% 60% at 10% 0%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(ellipse 65% 55% at 96% 100%, rgba(196, 204, 218, 0.38) 0%, rgba(196, 204, 218, 0) 64%);
   animation: page-in 0.36s var(--ease) both;
 }
 
@@ -562,9 +601,38 @@ body:has(.taro_page_show .profile-editor__layout) .mock-mode-banner {
   }
 }
 
-.raised-surface {
-  background: var(--bg-elevated);
-  box-shadow: 0 0 0 1px var(--sep), var(--float-shadow);
+/* Keep fixed descendants outside filtered surfaces. */
+.raised-surface,
+.auth-form-wrap,
+.channel-compose__bar,
+.feed-toolbar .section-filter,
+.feed-toolbar .compose-prompt {
+  background: var(--g-surface);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+  box-shadow: var(--g-shadow);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --g-surface: #fff;
+    --g-light: #fff;
+    --g-nav-opacity: 100%;
+    --g-button: var(--accent);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root {
+    --g-blur: none;
+    --g-blur-panel: none;
+    --g-surface: #fff;
+    --g-light: #fff;
+    --g-nav-opacity: 100%;
+    --g-button: var(--accent);
+    --g-shadow: 0 0 0 1px var(--sep-strong);
+    --g-button-shadow: none;
+  }
 }
 
 .lucide {
@@ -572,10 +640,9 @@ body:has(.taro_page_show .profile-editor__layout) .mock-mode-banner {
 }
 
 /* =====================================================================
-   Post pages (feed, detail, publish): white canvas. Surfaces separate
+   Post pages (detail, publish): white canvas. Surfaces separate
    by hairlines instead of grey-on-white contrast.
    ===================================================================== */
-.feed-page-frame,
 .detail-page,
 .publish-page {
   --bg: #ffffff;

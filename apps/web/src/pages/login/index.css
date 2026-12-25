@@ -1,7 +1,7 @@
 .auth-page {
   min-height: 100vh;
   padding: 16px 24px 48px;
-  background: var(--bg);
+  background: radial-gradient(ellipse at top left, #fff, transparent 62%), var(--bg);
 }
 
 .auth-topbar {
@@ -13,12 +13,11 @@
 }
 
 .auth-back.raised-surface {
-  background: var(--bg-elevated);
   color: var(--label);
 }
 
 .auth-back.raised-surface:hover:not(:disabled) {
-  background: var(--fill);
+  background: var(--g-light);
 }
 
 .auth-brand {
@@ -57,7 +56,8 @@
   padding: 32px;
   border-radius: var(--r-card);
   animation: lg-rise 0.42s var(--ease) both;
-  background: var(--bg-elevated);
+  -webkit-backdrop-filter: var(--g-blur-panel);
+  backdrop-filter: var(--g-blur-panel);
 }
 
 .auth-tabs {
@@ -70,7 +70,24 @@
   background: var(--fill);
 }
 
+.auth-tabs::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  border-radius: inherit;
+  background: var(--bg-elevated);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 10%);
+  transition: transform 0.5s var(--spring);
+  pointer-events: none;
+}
+
+.auth-tabs:has(.auth-tab--active:last-child)::before {
+  transform: translateX(100%);
+}
+
 .auth-tab {
+  position: relative;
   min-width: 44px;
   height: 40px;
   padding: 0 12px;

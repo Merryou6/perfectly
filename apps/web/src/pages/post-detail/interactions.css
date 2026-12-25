@@ -1287,9 +1287,10 @@ button.comment-author__name:hover:not(:disabled) {
     height: 56px;
     padding: 4px 8px 4px 16px;
     border-radius: var(--r-group);
-    background: var(--bg-elevated);
-    box-shadow: var(--float-shadow);
-    border: 1px solid var(--sep);
+    background: var(--g-surface);
+    -webkit-backdrop-filter: var(--g-blur);
+    backdrop-filter: var(--g-blur);
+    box-shadow: var(--g-shadow);
   }
 
   .comment-action-bar:not(.comment-action-bar--inline) .comment-compose-trigger {

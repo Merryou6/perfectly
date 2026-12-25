@@ -1,10 +1,23 @@
-.feed-shell .app-header__topbar::before {
-  background:var(--dc-nav-surface,#f8fafc);
-  border-bottom-color:var(--dc-nav-line,var(--sep));
+/* Preserve community tint without filtering the fixed controls inside the header. */
+.feed-shell {
+  --nav-glass: var(--dc-nav-surface, #f8fafc);
 }
-.feed-shell .feed-sidebar {
-  background:var(--dc-nav-surface,#f8fafc);
-  border-right-color:var(--dc-nav-line,var(--sep));
+
+@supports (background: color-mix(in srgb, white, transparent)) {
+  .feed-shell {
+    --nav-glass: linear-gradient(145deg, #ffffff1a, transparent 44%, #ffffff0d),
+      color-mix(in srgb, var(--dc-nav-surface, #f8fafc) var(--g-nav-opacity), transparent);
+  }
+}
+.feed-shell .app-header__topbar::before,
+.feed-shell .feed-sidebar::before {
+  background: var(--nav-glass);
+}
+
+@media (max-width: 640px) {
+  .feed-shell .app-header :is(.brand, .app-header__logout, .app-header__admin, .app-header__login) {
+    background: var(--nav-glass);
+  }
 }
 
 .feed-shell .feed-sidebar, .dc-preview-shell, .feed-shell .app-header :is(.brand,.app-header__logout,.app-header__login,.app-header__admin) {
@@ -50,7 +63,7 @@
 .feed-shell .feed-sidebar :focus-visible,.feed-shell .app-header :is(.brand,.app-header__logout,.app-header__admin,.app-header__login):focus-visible { outline:2px solid var(--label); }
 
 @media (max-width:900px) {
-  .feed-shell .feed-sidebar { border-bottom:1px solid var(--dc-nav-line,var(--sep)); }
+  .feed-shell .feed-sidebar { background: var(--nav-glass); }
 }
 
 .dc-preview-shell { display:grid; grid-template-columns:var(--sidebar-w) minmax(0,1fr); }

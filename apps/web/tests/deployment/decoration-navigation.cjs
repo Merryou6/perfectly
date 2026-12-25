@@ -15,9 +15,9 @@ async function measure(page) {
 }
 async function glassBounds(page,width){
   const faces=await page.evaluate(()=>{
-    const layer=selector=>{
+    const layer=(selector,pseudo='::before')=>{
       const element=document.querySelector(selector);
-      const css=getComputedStyle(element,'::before');
+      const css=getComputedStyle(element,pseudo);
       return {width:parseFloat(css.width),height:parseFloat(css.height),background:css.backgroundImage,filter:css.backdropFilter,opacity:css.opacity};
     };
     const dock=document.querySelector('.app-header__mob-dock');
@@ -26,13 +26,17 @@ async function glassBounds(page,width){
     nav.scrollLeft=max;
     const offset=nav.scrollLeft;
     nav.scrollLeft=0;
-    return {top:layer('.app-header__topbar'),side:layer('.feed-sidebar'),max,offset,
+    const mobile=matchMedia('(max-width: 640px)').matches;
+    const horizontal=matchMedia('(max-width: 900px)').matches;
+    return {top:mobile?layer('.brand',null):layer('.app-header__topbar'),
+      side:layer('.feed-sidebar',horizontal?null:'::before'),max,offset,
       dock:[dock.offsetWidth,dock.offsetHeight,getComputedStyle(dock).backgroundColor]};
   });
   for(const layer of [faces.top,faces.side]){
     assert.ok(layer.width>0 && layer.height>0,JSON.stringify(layer));
     assert.ok(layer.background.includes('linear-gradient'));
-    assert.equal(layer.opacity,'0.94');assert.match(layer.filter,/blur\(18px\)/);
+    assert.equal(layer.opacity,'1');
+    if(layer===faces.top || width>900)assert.match(layer.filter,/blur\((22|36)px\)/);
   }
   if(width<=900)assert.equal(faces.max,faces.offset);
   if(width<=640)assert.ok(faces.dock[0] && faces.dock[1]);

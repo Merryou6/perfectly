@@ -10,9 +10,10 @@
 
 .app-header__topbar {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  border-radius: var(--r-group);
   z-index: 40;
   height: var(--topbar-h);
 }
@@ -22,9 +23,12 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--bg-elevated);
+  border-radius: inherit;
+  background: var(--g-surface);
+  -webkit-backdrop-filter: var(--g-blur-panel);
+  backdrop-filter: var(--g-blur-panel);
+  box-shadow: var(--g-shadow);
   pointer-events: none;
-  border-bottom: 1px solid var(--sep);
 }
 
 .app-header__topbar-inner {
@@ -108,7 +112,7 @@
   height: 32px;
   padding: 0 12px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-ctl);
   background: var(--bg-elevated);
   color: var(--label);
   font-size: 13px;
@@ -305,10 +309,7 @@
   }
 
   .app-header__topbar::before {
-    position: fixed;
-    inset: 0 0 auto;
-    height: var(--topbar-h);
-    z-index: 39;
+    display: none;
   }
 
   .app-header__topbar,
@@ -325,9 +326,8 @@
     left: 16px;
     z-index: 40;
     height: 40px;
-    padding: 0;
+    padding: 0 14px;
     border-radius: var(--r-ctl);
-    background: transparent;
   }
 
   .brand__name {
@@ -375,6 +375,17 @@
     font-size: 13.5px;
     font-weight: 600;
   }
+
+  .brand,
+  .app-header__logout,
+  .app-header__admin,
+  .app-header__login {
+    background: var(--g-surface);
+    -webkit-backdrop-filter: var(--g-blur);
+    backdrop-filter: var(--g-blur);
+    box-shadow: var(--g-shadow);
+  }
+
   .app-header__mob-dock {
     display: block;
     position: fixed;
@@ -383,7 +394,7 @@
     z-index: 44;
     height: 56px;
     width: 56px;
-    border-radius: var(--r-group);
+    border-radius: var(--r-ctl);
     pointer-events: none;
   }
 
@@ -480,9 +491,11 @@
     height: 56px;
     min-height: 56px;
     padding: 0;
-    border-radius: var(--r-group);
-    background: var(--accent);
-    box-shadow: var(--float-shadow);
+    border-radius: 50%;
+    background: var(--g-button);
+    -webkit-backdrop-filter: var(--g-blur);
+    backdrop-filter: var(--g-blur);
+    box-shadow: var(--g-button-shadow);
   }
 
   .app-header__publish-icon--mob {
