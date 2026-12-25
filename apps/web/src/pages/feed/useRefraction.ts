@@ -14,9 +14,9 @@ interface LensProfile {
   maxCanvasH: number;
 }
 
-// Keep 3-channel RGB dispersion on narrow floating topbars and stationary hero cards,
-// while scrolling post cards and large panels use fast single-pass optical refraction
-// for butter-smooth 60/120fps scrolling with zero GPU compositing lag.
+// Narrow floating topbars and stationary hero cards keep 3-channel RGB dispersion;
+// scrolling cards and panels use fast single-pass optical refraction with quantized
+// filter reuse and static attachment (zero scroll-time DOM/layer mutations).
 const PROFILES: Record<LensRole, LensProfile> = {
   topbar: {
     bevelMax: 36,
@@ -269,7 +269,6 @@ function supportsSvgBackdrop() {
 }
 
 interface LensEngineOptions {
-  container: HTMLElement;
   observeRoot: HTMLElement;
   queryTargets: () => HTMLElement[];
   resolveRole: (el: HTMLElement) => LensRole;
@@ -295,10 +294,13 @@ function mountLensEngine({
   document.body.append(svg);
 
   // Quantized filter cache: cards with matching width/height buckets share one SVG filter & bevel map.
+  // Lenses stay statically attached (never toggled during scroll) so Chromium's compositor never
+  // destroys/re-rasterizes card layers or produces blank scroll tiles when scrolling up or down.
   const cache = new Map<string, string>();
   const tracked = new Set<HTMLElement>();
-  const near = new Set<HTMLElement>();
   let mutationFrame = 0;
+  let resizeFrame = 0;
+  const pendingResize = new Set<HTMLElement>();
 
   const clearLens = (el: HTMLElement) => {
     if (el.dataset.lens) {
@@ -345,53 +347,33 @@ function mountLensEngine({
 
   const resizeObserver = new ResizeObserver((entries) => {
     for (const { target } of entries) {
-      const el = target as HTMLElement;
-      if (near.has(el)) applyLens(el);
+      pendingResize.add(target as HTMLElement);
     }
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      pendingResize.forEach((el) => {
+        if (tracked.has(el)) applyLens(el);
+      });
+      pendingResize.clear();
+    });
   });
-
-  const intersectionObserver =
-    typeof IntersectionObserver === "function"
-      ? new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              const el = entry.target as HTMLElement;
-              if (entry.isIntersecting) {
-                near.add(el);
-                applyLens(el);
-              } else {
-                near.delete(el);
-                clearLens(el);
-              }
-            }
-          },
-          // Generous vertical buffer pre-attaches cached lenses well before cards enter view.
-          { rootMargin: "640px 0px" },
-        )
-      : null;
 
   const syncTargets = () => {
     const current = new Set(queryTargets());
     for (const el of Array.from(tracked)) {
       if (!current.has(el) || !el.isConnected) {
         resizeObserver.unobserve(el);
-        intersectionObserver?.unobserve(el);
         tracked.delete(el);
-        near.delete(el);
+        pendingResize.delete(el);
         clearLens(el);
       }
     }
     current.forEach((el) => {
       if (tracked.has(el)) return;
       tracked.add(el);
+      applyLens(el);
       resizeObserver.observe(el);
-      const role = resolveRole(el);
-      if (role === "topbar" || role === "sidebar" || role === "hero" || !intersectionObserver) {
-        near.add(el);
-        applyLens(el);
-      } else {
-        intersectionObserver.observe(el);
-      }
     });
   };
 
@@ -412,12 +394,12 @@ function mountLensEngine({
 
   return () => {
     cancelAnimationFrame(mutationFrame);
+    cancelAnimationFrame(resizeFrame);
+    pendingResize.clear();
     mutationObserver.disconnect();
     resizeObserver.disconnect();
-    intersectionObserver?.disconnect();
     tracked.forEach((el) => clearLens(el));
     tracked.clear();
-    near.clear();
     cache.clear();
     svg.remove();
   };
@@ -484,7 +466,6 @@ export function useRefraction(root: RefObject<HTMLDivElement>, active: boolean, 
     if (!shell || !active || !desktop || !supportsSvgBackdrop()) return;
     const feedMain = shell.querySelector<HTMLElement>(".feed-main") ?? shell;
     return mountLensEngine({
-      container: shell,
       observeRoot: feedMain,
       queryTargets: () => Array.from(shell.querySelectorAll<HTMLElement>(FEED_ALL_TARGETS_SELECTOR)),
       resolveRole: feedRole,
@@ -510,6 +491,17 @@ function isEligibleSiteTarget(el: HTMLElement) {
 export function useSiteRefraction(active: boolean) {
   const desktop = useMediaQuery("(min-width: 901px) and (pointer: fine)");
   const still = useMediaQuery("(prefers-reduced-motion: reduce)");
+
+  useEffect(() => {
+    if (!active || !desktop || !supportsSvgBackdrop()) {
+      delete document.documentElement.dataset.svgRefraction;
+      return;
+    }
+    document.documentElement.dataset.svgRefraction = "1";
+    return () => {
+      delete document.documentElement.dataset.svgRefraction;
+    };
+  }, [active, desktop]);
 
   useEffect(() => {
     if (!active || !desktop || still) return;
@@ -549,7 +541,6 @@ export function useSiteRefraction(active: boolean) {
     if (!active || !desktop || !supportsSvgBackdrop()) return;
     const router = document.querySelector<HTMLElement>(".taro_router") ?? document.body;
     return mountLensEngine({
-      container: router,
       observeRoot: router,
       queryTargets: () =>
         Array.from(router.querySelectorAll<HTMLElement>(SITE_ALL_TARGETS_SELECTOR)).filter(isEligibleSiteTarget),

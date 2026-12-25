@@ -42,7 +42,6 @@
 
 .feed-wallpaper { display: none; }
 .feed-shell:not([data-wallpaper="plain"]) {
-  isolation: isolate;
   --rim: inset 1px 1px 0 rgb(255 255 255 / 92%), inset -1px -1px 0 rgb(255 255 255 / 48%),
     inset 0 3px 6px -4px #fff, inset 0 -4px 8px -6px rgb(44 51 68 / 30%),
     0 1px 2px rgb(32 45 64 / 9%), 0 10px 24px -12px rgb(32 45 64 / 22%);
@@ -69,6 +68,11 @@
     contain: strict;
   }
   .feed-shell[data-wallpaper="ribbon"] .feed-wallpaper { filter: none; }
+  /* Reuse the single cached .site-wallpaper GPU layer when active so Chromium never paints two full-screen wallpapers. */
+  html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .feed-shell:not([data-wallpaper="plain"]) .feed-wallpaper {
+    background: none;
+    filter: none;
+  }
 }
 
 @media (max-width: 900px) {
@@ -299,6 +303,12 @@
 
     .feed-shell:not([data-wallpaper="plain"]) .feed-default .post-list .post-card[data-lens] {
       backdrop-filter: var(--lens) saturate(120%);
+    }
+
+    /* On Chromium desktop with SVG refraction enabled, never paint Gaussian blur before [data-lens] attaches. */
+    html[data-svg-refraction="1"] .feed-shell:not([data-wallpaper="plain"]) .feed-default .post-list .post-card:not([data-lens]) {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
 
     .feed-shell:not([data-wallpaper="plain"]) .feed-default .post-list .post-card::after {

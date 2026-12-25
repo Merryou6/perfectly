@@ -61,9 +61,9 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) {
   }
 }
 
-/* Transparent canvases on non-custom pages so the wallpaper shines through */
+/* Transparent canvases on non-custom pages so the single cached .site-wallpaper shines through everywhere */
 html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
-  .page-frame:not(.feed-page-frame),
+  .page-frame,
   .auth-page,
   .dc-route--glass,
   .dc-route--glass .detail-page,
@@ -82,7 +82,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
 
 /* Prevent opacity animations on containers/cards from creating temporary Backdrop Roots */
 html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
-  .page-frame:not(.feed-page-frame),
+  .page-frame,
   .auth-form-wrap,
   .comment-editor,
   .section-overview
@@ -332,6 +332,16 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       .own-comments > li
     )[data-lens] {
       backdrop-filter: var(--lens) saturate(120%);
+    }
+
+    html[data-svg-refraction="1"][data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+      .post-results__list > li,
+      .member-posts__pinned,
+      .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item,
+      .own-comments > li
+    ):not([data-lens]) {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
