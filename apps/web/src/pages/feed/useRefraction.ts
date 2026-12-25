@@ -9,9 +9,14 @@ interface LensProfile {
   bevelHeightRatio: number;
   depth: (height: number) => number;
   dispersion: number;
-  quantize: boolean;
+  quantizeStep: number;
+  maxCanvasW: number;
+  maxCanvasH: number;
 }
 
+// Keep 3-channel RGB dispersion on narrow floating topbars and stationary hero cards,
+// while scrolling post cards and large panels use fast single-pass optical refraction
+// for butter-smooth 60/120fps scrolling with zero GPU compositing lag.
 const PROFILES: Record<LensRole, LensProfile> = {
   topbar: {
     bevelMax: 36,
@@ -19,15 +24,19 @@ const PROFILES: Record<LensRole, LensProfile> = {
     bevelHeightRatio: 0.46,
     depth: (h) => Math.min(124, h * 1.24),
     dispersion: 7.0,
-    quantize: false,
+    quantizeStep: 0,
+    maxCanvasW: 480,
+    maxCanvasH: 64,
   },
   sidebar: {
-    bevelMax: 36,
+    bevelMax: 34,
     bevelWidthRatio: 0.22,
     bevelHeightRatio: 0.42,
-    depth: (h) => Math.min(112, h * 1.12),
-    dispersion: 4.4,
-    quantize: false,
+    depth: (h) => Math.min(110, h * 1.1),
+    dispersion: 0,
+    quantizeStep: 0,
+    maxCanvasW: 160,
+    maxCanvasH: 320,
   },
   hero: {
     bevelMax: 36,
@@ -35,23 +44,29 @@ const PROFILES: Record<LensRole, LensProfile> = {
     bevelHeightRatio: 0.34,
     depth: (h) => Math.min(108, h * 0.96),
     dispersion: 5.8,
-    quantize: true,
+    quantizeStep: 24,
+    maxCanvasW: 240,
+    maxCanvasH: 240,
   },
   card: {
     bevelMax: 32,
     bevelWidthRatio: 0.2,
     bevelHeightRatio: 0.4,
     depth: (h) => Math.min(90, h * 1.08),
-    dispersion: 4.2,
-    quantize: true,
+    dispersion: 0,
+    quantizeStep: 48,
+    maxCanvasW: 256,
+    maxCanvasH: 180,
   },
   post: {
     bevelMax: 32,
     bevelWidthRatio: 0.16,
     bevelHeightRatio: 0.36,
     depth: (h) => Math.min(98, h * 0.94),
-    dispersion: 5.2,
-    quantize: true,
+    dispersion: 0,
+    quantizeStep: 48,
+    maxCanvasW: 256,
+    maxCanvasH: 160,
   },
 };
 
@@ -167,8 +182,8 @@ function siteRole(el: HTMLElement): LensRole {
 // outer bevel pulls pixels inward along the edge normal, like curved glass.
 function bevelMap(width: number, height: number, radius: number, profile: LensProfile) {
   const canvas = document.createElement("canvas");
-  const w = (canvas.width = Math.min(480, Math.max(16, Math.ceil(width / 2))));
-  const h = (canvas.height = Math.min(320, Math.max(16, Math.ceil(height / 2))));
+  const w = (canvas.width = Math.min(profile.maxCanvasW, Math.max(16, Math.ceil(width / 2))));
+  const h = (canvas.height = Math.min(profile.maxCanvasH, Math.max(16, Math.ceil(height / 2))));
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const pixels = ctx.createImageData(w, h);
@@ -204,7 +219,7 @@ function primitive<K extends keyof SVGElementTagNameMap>(tag: K, props: Record<s
   return node;
 }
 
-// Preserve the flat center (zero offset) and separate RGB channels only along the curved bevel rim.
+// Preserve SourceGraphic alpha (0 0 0 1 0) so transparent backdrops never turn black during transitions.
 function makeLens(id: string, map: string, depth: number, dispersion: number) {
   const filter = primitive("filter", {
     id,
@@ -228,9 +243,9 @@ function makeLens(id: string, map: string, depth: number, dispersion: number) {
     return filter;
   }
   const channels = {
-    red: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 1",
-    green: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 0 1",
-    blue: "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 1",
+    red: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0",
+    green: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0",
+    blue: "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0",
   };
   for (const [color, values] of Object.entries(channels)) {
     const offset = color === "red" ? dispersion : color === "blue" ? -dispersion : 0;
@@ -303,13 +318,15 @@ function mountLensEngine({
     const role = resolveRole(el);
     const profile = PROFILES[role];
     const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-    const qw = profile.quantize ? Math.max(24, Math.round(w / 24) * 24) : Math.round(w);
-    const qh = profile.quantize
-      ? h < 120
-        ? Math.max(16, Math.round(h / 8) * 8)
-        : Math.max(24, Math.round(h / 24) * 24)
-      : Math.round(h);
-    const qr = profile.quantize ? Math.round(radius / 2) * 2 : Math.round(radius);
+    const step = profile.quantizeStep;
+    const qw = step > 0 ? Math.max(step, Math.round(w / step) * step) : Math.round(w);
+    const qh =
+      step > 0
+        ? h < 140
+          ? Math.max(16, Math.round(h / 16) * 16)
+          : Math.max(step, Math.round(h / step) * step)
+        : Math.round(h);
+    const qr = step > 0 ? Math.round(radius / 4) * 4 : Math.round(radius);
     const key = `${role}:${qw}x${qh}:${qr}`;
 
     let id = cache.get(key);
@@ -348,8 +365,8 @@ function mountLensEngine({
               }
             }
           },
-          // Pre-attach cached SVG filters well before cards scroll into view to prevent pop-in or flicker.
-          { rootMargin: "420px 0px" },
+          // Generous vertical buffer pre-attaches cached lenses well before cards enter view.
+          { rootMargin: "640px 0px" },
         )
       : null;
 

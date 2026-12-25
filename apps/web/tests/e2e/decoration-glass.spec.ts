@@ -188,8 +188,7 @@ test("壁纸切换与记忆、桌面折射、移动布局及减少透明度",asy
   const firstPost=posts.locator(".post-list > .post-card").first();
   await expect(firstPost).toHaveCSS("border-radius","24px");
   await expect(firstPost).toHaveAttribute("data-lens",/^feed-lens-/);
-  const postBackdrop=await firstPost.evaluate(el=>getComputedStyle(el,"::before").backdropFilter);
-  expect(postBackdrop).toContain("blur(");
+  const postBackdrop=await firstPost.evaluate(el=>getComputedStyle(el).backdropFilter);
   expect(postBackdrop).toContain("url(");
   const bar=page.locator(".app-header__topbar");
   await expect(bar).toHaveAttribute("data-lens",/^feed-lens-/);
@@ -198,7 +197,7 @@ test("壁纸切换与记忆、桌面折射、移动布局及减少透明度",asy
   const lens=await bar.getAttribute("data-lens");
   await expect(page.locator("#"+lens+" feDisplacementMap")).toHaveCount(3);
   const postLens=await firstPost.getAttribute("data-lens");
-  await expect(page.locator("#"+postLens+" feDisplacementMap")).toHaveCount(3);
+  await expect(page.locator("#"+postLens+" feDisplacementMap")).toHaveCount(1);
   await page.mouse.move(330,32);
   await expect.poll(()=>bar.evaluate(el=>el.style.getPropertyValue("--glint-x"))).not.toBe("");
   await page.emulateMedia({reducedMotion:"reduce"});

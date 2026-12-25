@@ -39,6 +39,8 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) {
     pointer-events: none;
     background: #eceef0 var(--site-scene) center / cover no-repeat;
     filter: blur(1px);
+    transform: translateZ(0);
+    contain: strict;
   }
 
   html[data-site-wallpaper="ribbon"] .site-wallpaper {
@@ -50,9 +52,12 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) {
     z-index: 1;
   }
 
+  /* Disable opacity transition on .taro_page so intermediate 0 < opacity < 1 frames never create a
+     Backdrop Root that blocks .site-wallpaper and causes dark/semi-transparent transition flashes. */
   html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) body,
-  html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .taro_router > .taro_page {
+  html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) body .taro_router > .taro_page {
     background: transparent;
+    transition: none;
   }
 }
 
@@ -75,8 +80,13 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
   --accent-text: #004fab;
 }
 
-/* Prevent opacity fill-mode animation on PageFrame from creating a Backdrop Root that hides .site-wallpaper */
-html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .page-frame:not(.feed-page-frame) {
+/* Prevent opacity animations on containers/cards from creating temporary Backdrop Roots */
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+  .page-frame:not(.feed-page-frame),
+  .auth-form-wrap,
+  .comment-editor,
+  .section-overview
+) {
   animation: none;
 }
 
@@ -103,7 +113,8 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list
 
 html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list > li {
   position: relative;
-  isolation: isolate;
+  overflow: clip;
+  contain: layout style;
   border: 0;
   border-radius: 24px;
   background: rgb(255 255 255 / 88%);
@@ -132,6 +143,10 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .c
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item + .comment-list__item::before {
+  display: none;
 }
 
 html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .management-panel:has(> .own-comments) {
@@ -186,6 +201,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       top: 10px;
       width: min(960px, calc(100% - 24px));
       margin: 10px auto 0;
+      overflow: clip;
       border: 0;
       border-radius: 22px;
       background:
@@ -218,6 +234,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-footer {
+      overflow: clip;
       border: 0;
       border-radius: 22px;
       background: var(--lg-clear);
@@ -229,6 +246,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .social-tabs,
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .management-tabs {
       position: relative;
+      overflow-y: clip;
       border: 0;
       border-radius: 999px;
       background: var(--lg-clear);
@@ -277,6 +295,8 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
 
     /* =================================================================
        Independent Scrolling Cards: Search / My Posts / Member Posts / Comments
+       Apply backdrop-filter directly with overflow: clip for clean rounded clipping
+       and fast single-layer GPU compositing.
        ================================================================= */
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
       .post-results__list > li,
@@ -285,19 +305,21 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       .own-comments > li
     ) {
       position: relative;
-      isolation: isolate;
-      overflow: visible;
+      overflow: clip;
+      contain: layout style;
       border: 0;
       border-radius: 24px;
-      background: transparent;
-      box-shadow: none;
+      background:
+        radial-gradient(ellipse 120px 10px at 78% 100%, rgb(255 255 255 / 88%), transparent 86%),
+        radial-gradient(ellipse 140px 10px at 18% 0%, rgb(255 255 255 / 92%), transparent 86%),
+        var(--lg-card);
+      box-shadow: var(--lg-card-rim);
+      -webkit-backdrop-filter: blur(5.5px) saturate(118%);
+      backdrop-filter: blur(5.5px) saturate(118%);
+      transition: box-shadow 0.25s ease;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item {
-      border-radius: 22px;
-      padding: 18px 22px 14px;
-    }
-
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item,
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li {
       border-radius: 22px;
       padding: 18px 22px 14px;
@@ -308,31 +330,8 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       .member-posts__pinned,
       .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item,
       .own-comments > li
-    )::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      border-top: 0;
-      border-radius: inherit;
-      pointer-events: none;
-      background:
-        radial-gradient(ellipse 120px 10px at 78% 100%, rgb(255 255 255 / 88%), transparent 86%),
-        radial-gradient(ellipse 140px 10px at 18% 0%, rgb(255 255 255 / 92%), transparent 86%),
-        var(--lg-card);
-      box-shadow: var(--lg-card-rim);
-      -webkit-backdrop-filter: blur(5.5px) saturate(120%) brightness(1.02);
-      backdrop-filter: blur(5.5px) saturate(120%) brightness(1.02);
-      transition: background-color 0.2s ease, box-shadow 0.25s ease;
-    }
-
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
-      .post-results__list > li,
-      .member-posts__pinned,
-      .dc-route--glass .comment-list:not(.comment-list--replies) > .comment-list__item,
-      .own-comments > li
-    )[data-lens]::before {
-      backdrop-filter: blur(1.6px) saturate(124%) brightness(1.02) var(--lens);
+    )[data-lens] {
+      backdrop-filter: var(--lens) saturate(120%);
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
@@ -350,7 +349,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       pointer-events: none;
       background:
         radial-gradient(ellipse 160px 92px at var(--glint-x, 12%) var(--glint-y, 2%), rgb(255 255 255 / 96%), transparent 74%),
-        linear-gradient(140deg, rgb(255 255 255 / 96%) 0%, rgb(255 255 255 / 14%) 28%, transparent 62%, rgb(255 255 255 / 76%) 100%);
+        linear-gradient(140deg, rgb(255 255 255 / 96%) 0%, rgb(210 240 255 / 24%) 24%, transparent 56%, rgb(255 224 246 / 34%) 82%, rgb(255 255 255 / 80%) 100%);
       -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
       -webkit-mask-composite: xor;
       mask-composite: exclude;
@@ -361,7 +360,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
         background: transparent;
       }
 
-      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list > li:hover::before {
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list > li:hover {
         background:
           radial-gradient(ellipse 130px 10px at 78% 100%, rgb(255 255 255 / 94%), transparent 86%),
           radial-gradient(ellipse 150px 10px at 18% 0%, rgb(255 255 255 / 96%), transparent 86%),
@@ -401,12 +400,13 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       .dc-route--glass .page-state
     ) {
       position: relative;
+      overflow: clip;
       border: 0;
       border-radius: 24px;
       background: var(--lg-reading);
       box-shadow: var(--lg-card-rim);
-      -webkit-backdrop-filter: blur(5.5px) saturate(120%) brightness(1.02);
-      backdrop-filter: blur(5.5px) saturate(120%) brightness(1.02);
+      -webkit-backdrop-filter: blur(5.5px) saturate(118%);
+      backdrop-filter: blur(5.5px) saturate(118%);
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
@@ -424,7 +424,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       .page-frame:not(.feed-page-frame) .page-state,
       .dc-route--glass .page-state
     )[data-lens] {
-      backdrop-filter: blur(1.8px) saturate(122%) brightness(1.02) var(--lens);
+      backdrop-filter: var(--lens) saturate(118%);
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
@@ -517,6 +517,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     /* Login / Register Hero Liquid Glass Card */
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .auth-form-wrap {
       position: relative;
+      overflow: clip;
       border: 0;
       border-radius: 28px;
       background:
@@ -529,7 +530,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .auth-form-wrap[data-lens] {
-      backdrop-filter: blur(1.8px) saturate(126%) brightness(1.03) var(--lens);
+      backdrop-filter: var(--lens) saturate(124%) brightness(1.02);
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .auth-form-wrap::after {
@@ -611,11 +612,11 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass :is(.community-rail, .channel-sidebar)[data-lens] {
-      backdrop-filter: blur(1.6px) saturate(118%) var(--lens);
+      backdrop-filter: var(--lens) saturate(118%);
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-pane[data-lens] {
-      backdrop-filter: blur(2px) saturate(120%) var(--lens);
+      backdrop-filter: var(--lens) saturate(118%);
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .channel-voice-footer {
@@ -651,6 +652,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
 
       html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-page__header {
         position: relative;
+        overflow: clip;
         border: 0;
         border-radius: 22px;
         background: var(--lg-clear);
@@ -686,12 +688,9 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(5.5px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-sidebar[data-lens] {
-      backdrop-filter: blur(1.6px) saturate(118%) var(--lens);
-    }
-
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-sidebar[data-lens],
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-content[data-lens] {
-      backdrop-filter: blur(2px) saturate(118%) var(--lens);
+      backdrop-filter: var(--lens) saturate(118%);
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .drive-file-labels {
@@ -737,12 +736,9 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(6px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-rail[data-lens] {
-      backdrop-filter: blur(1.6px) saturate(118%) var(--lens);
-    }
-
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-rail[data-lens],
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main[data-lens] {
-      backdrop-filter: blur(2.2px) saturate(118%) var(--lens);
+      backdrop-filter: var(--lens) saturate(118%);
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page > .management-panel {

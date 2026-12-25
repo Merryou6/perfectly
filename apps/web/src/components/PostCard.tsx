@@ -68,7 +68,7 @@ export function PostCard({ post, onOpen, active = true }: PostCardProps) {
                   setZoom(true);
                 }}
               >
-                <img src={previewUrl} alt={previewAlt} loading="lazy" className="post-card__preview" />
+                <img src={previewUrl} alt={previewAlt} loading="lazy" decoding="async" className="post-card__preview" />
               </button>
             </span>
           ) : null}
