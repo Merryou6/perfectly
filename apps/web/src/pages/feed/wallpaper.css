@@ -1,3 +1,4 @@
+[data-wallpaper="ribbon"], [data-swatch="ribbon"] { --scene: url("./wallpapers/ribbon.svg"); }
 [data-wallpaper="lake"], [data-swatch="lake"] { --scene: url("./wallpapers/lake.jpg"); }
 [data-wallpaper="tide"], [data-swatch="tide"] { --scene: url("./wallpapers/tide.svg"); }
 [data-wallpaper="dune"], [data-swatch="dune"] { --scene: url("./wallpapers/dune.svg"); }
@@ -23,8 +24,8 @@
 .wallpaper-picker button {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   background: var(--scene) center / cover;
   border-radius: 50%;
@@ -42,11 +43,11 @@
 .feed-wallpaper { display: none; }
 .feed-shell:not([data-wallpaper="plain"]) {
   isolation: isolate;
-  --rim: inset 1px 1px 0 rgb(255 255 255 / 92%), inset -1px -1px 0 rgb(255 255 255 / 56%),
-    inset 0 3px 5px -3px #fff, inset 0 -4px 7px -6px rgb(44 51 68 / 35%),
-    0 1px 1px rgb(32 45 64 / 7%), 0 5px 16px -8px rgb(32 45 64 / 23%);
-  --clear-glass: linear-gradient(130deg, #ffffff80, #ffffff30 38%, #ffffff54), rgb(255 255 255 / 19%);
-  --reading-glass: linear-gradient(125deg, #ffffff50, #ffffff12 48%, #ffffff34), rgb(255 255 255 / 49%);
+  --rim: inset 1px 1px 0 rgb(255 255 255 / 90%), inset -1px -1px 0 rgb(255 255 255 / 46%),
+    inset 0 3px 5px -4px #fff, inset 0 -4px 8px -6px rgb(44 51 68 / 32%),
+    0 1px 1px rgb(32 45 64 / 9%), 0 8px 20px -10px rgb(32 45 64 / 24%);
+  --clear-glass: linear-gradient(150deg, #ffffff4d, #ffffff10 36%, #ffffff24), rgb(255 255 255 / 9%);
+  --reading-glass: linear-gradient(125deg, #ffffff50, #ffffff12 48%, #ffffff34), rgb(255 255 255 / 42%);
 }
 
 /* Blur the scenery once, keeping foreground text and photos sharp. */
@@ -58,8 +59,9 @@
     z-index: -1;
     pointer-events: none;
     background: #eceef0 var(--scene) center / cover no-repeat;
-    filter: blur(3px);
+    filter: blur(1px);
   }
+  .feed-shell[data-wallpaper="ribbon"] .feed-wallpaper { filter: none; }
 }
 
 @media (max-width: 900px) {
@@ -74,15 +76,49 @@
       border-color: transparent;
       background: var(--clear-glass);
       box-shadow: var(--rim);
-      -webkit-backdrop-filter: blur(5px) saturate(118%);
-      backdrop-filter: blur(5px) saturate(118%) var(--lens,);
+      -webkit-backdrop-filter: blur(1.5px) saturate(108%);
+      backdrop-filter: blur(1.5px) saturate(108%) var(--lens,);
     }
 
-    .feed-shell:not([data-wallpaper="plain"]) .app-header__topbar::before {
-      -webkit-backdrop-filter: blur(9px) saturate(118%);
-      backdrop-filter: blur(9px) saturate(118%) var(--lens,);
+    /* The specular rim is clipped to a thin band so the cursor never lights up text. */
+    .feed-shell:not([data-wallpaper="plain"]) .app-header__topbar::after,
+    .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      inset: 0;
+      border-radius: inherit;
+      padding: 2px;
+      background:
+        radial-gradient(ellipse 100px 78px at var(--glint-x, 14%) var(--glint-y, 3%), white, transparent),
+        linear-gradient(135deg, #fff, #ffffff08 28%, transparent 66%, #ffffffb8);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
     }
     .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar {
+      background: radial-gradient(ellipse 52px 8px at 72% 100%, #ffffffec, transparent 88%), var(--clear-glass);
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .app-header__topbar::before {
+      background: radial-gradient(ellipse 75px 7px at 78% 100%, white, transparent), var(--clear-glass);
+    }
+    @media (max-width: 900px) {
+      .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar::after { display: none; }
+    }
+    @media (min-width: 641px) {
+      .feed-shell:not([data-wallpaper="plain"]) .app-header__search-form {
+        background: rgb(255 255 255 / 54%);
+        outline: 1px solid rgb(44 51 68 / 9%);
+      }
+      .feed-shell:not([data-wallpaper="plain"]) .app-header__search-form:focus-within {
+        background: rgb(255 255 255 / 88%);
+      }
+    }
+    @media (max-width: 640px) {
+      .feed-shell:not([data-wallpaper="plain"]) .app-header__topbar::after { display: none; }
+    }
+    .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar {
+      text-shadow: 0 1px 3px #ffffffa8;
       --label-2: #293340;
       --label-3: #313a48;
       --av: #ffffff70;
@@ -124,8 +160,8 @@
       border-radius: 20px;
       background: var(--reading-glass);
       box-shadow: var(--rim);
-      -webkit-backdrop-filter: blur(7px) saturate(110%);
-      backdrop-filter: blur(7px) saturate(110%) var(--lens,);
+      -webkit-backdrop-filter: blur(4px) saturate(108%);
+      backdrop-filter: blur(4px) saturate(108%) var(--lens,);
     }
     .feed-shell:not([data-wallpaper="plain"]) .feed-default :is(.dc-intro > .dc-block-cover, .dc-intro > .dc-actions,
       .dc-block-announcements > .community-announcements, .dc-block-sections > .section-filter) {
@@ -148,7 +184,26 @@
       box-shadow: 0 1px 4px #25314918;
     }
     @media (min-width: 901px) {
-      .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar { border-radius: 20px; }
+      .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar {
+        border: 0;
+        border-radius: 20px;
+        background: transparent;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+      .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar::before {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        background: radial-gradient(ellipse 52px 8px at 72% 100%, #ffffffec, transparent 88%), var(--clear-glass);
+        box-shadow: var(--rim);
+        -webkit-backdrop-filter: blur(1.5px) saturate(108%);
+        backdrop-filter: blur(1.5px) saturate(108%) var(--lens,);
+      }
     }
   }
 }

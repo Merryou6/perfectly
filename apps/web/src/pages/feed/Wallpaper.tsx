@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Image as Picture } from "lucide-react";
 import "./wallpaper.css";
 
-const choices = { lake: "晓湖", tide: "潮汐", dune: "沙丘", plain: "纯色" };
+const choices = { lake: "晓湖", tide: "潮汐", dune: "沙丘", ribbon: "流光", plain: "纯色" };
 type Wallpaper = keyof typeof choices;
 const preference = "perfectly.feed.wallpaper.v1";
 

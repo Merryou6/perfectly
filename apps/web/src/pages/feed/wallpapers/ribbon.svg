@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="base" x2="1" y2=".8">
+      <stop stop-color="#c9d5e6"/><stop offset=".47" stop-color="#f2edf6"/><stop offset="1" stop-color="#d8e8ef"/>
+    </linearGradient>
+    <linearGradient id="silk" x1="0" y1=".75" x2="1" y2=".25">
+      <stop stop-color="#7696ee"/><stop offset=".22" stop-color="#997ae3"/><stop offset=".55" stop-color="#e371b8"/><stop offset=".86" stop-color="#ff857e"/><stop offset="1" stop-color="#ffc58a"/>
+    </linearGradient>
+    <linearGradient id="ice">
+      <stop stop-color="#6dd0d2"/><stop offset=".6" stop-color="#7e9fee"/><stop offset="1" stop-color="#af82d9"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#base)" d="M0 0h1600v1000H0z"/>
+  <g fill="none">
+    <path stroke="url(#ice)" stroke-width="38" d="M-40 278C260 78 470 264 790 -60"/>
+    <path stroke="url(#ice)" stroke-width="5" d="M-40 311C260 111 470 297 790 -27"/>
+    <path stroke="url(#silk)" stroke-width="148" d="M-100 746C368 260 1024 686 1680 -65"/>
+    <path stroke="#fff" stroke-opacity=".52" stroke-width="3" d="M-100 754C368 268 1024 694 1680 -57"/>
+    <path stroke="url(#silk)" stroke-width="32" d="M-100 863C368 377 1024 803 1680 52"/>
+    <path stroke="url(#silk)" stroke-width="9" d="M-100 563C368 77 1024 503 1680 -248"/>
+    <path stroke="url(#ice)" stroke-width="175" d="M237 1132C745 542 1125 1053 1710 445"/>
+    <path stroke="url(#ice)" stroke-width="11" d="M237 1015C745 425 1125 936 1710 328"/>
+  </g>
+</svg>

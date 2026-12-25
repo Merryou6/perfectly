@@ -186,6 +186,14 @@ test("壁纸切换与记忆、桌面折射、移动布局及减少透明度",asy
   await expect(posts.locator(".post-list")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
   const bar=page.locator(".app-header__topbar");
   await expect(bar).toHaveAttribute("data-lens",/^feed-lens-/);
+  await choose("流光");
+  await expect(shell).toHaveAttribute("data-wallpaper","ribbon");
+  const lens=await bar.getAttribute("data-lens");
+  await expect(page.locator("#"+lens+" feDisplacementMap")).toHaveCount(3);
+  await page.mouse.move(330,32);
+  await expect.poll(()=>bar.evaluate(el=>el.style.getPropertyValue("--glint-x"))).not.toBe("");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect.poll(()=>bar.evaluate(el=>el.style.getPropertyValue("--glint-x"))).toBe("");
   await choose("纯色");
   await expect(page.locator(".feed-wallpaper")).toBeHidden();
   await expect(bar).not.toHaveAttribute("data-lens",/^feed-lens-/);
@@ -193,6 +201,9 @@ test("壁纸切换与记忆、桌面折射、移动布局及减少透明度",asy
   await page.setViewportSize({width:375,height:812});
   await expect(page.locator(".feed-sidebar")).toHaveCSS("backdrop-filter",/blur\(/);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375);
+  const picker=await page.getByRole("group",{name:"社区壁纸"}).boundingBox();
+  const intro=await page.locator(".dc-intro").boundingBox();
+  expect(picker!.y+picker!.height).toBeLessThanOrEqual(intro!.y);
   const cdp=await page.context().newCDPSession(page);
   await cdp.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-transparency",value:"reduce"}]});
   await expect(page.locator(".feed-wallpaper")).toBeHidden();

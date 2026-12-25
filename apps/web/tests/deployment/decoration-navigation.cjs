@@ -28,7 +28,7 @@ async function glassBounds(page,width){
     nav.scrollLeft=0;
     const mobile=matchMedia('(max-width: 640px)').matches;
     return {top:mobile?layer('.brand',null):layer('.app-header__topbar'),
-      side:layer('.feed-sidebar',null),max,offset,
+      side:layer('.feed-sidebar',matchMedia('(min-width: 901px)').matches?'::before':null),max,offset,
       dock:[dock.offsetWidth,dock.offsetHeight,getComputedStyle(dock).backgroundColor]};
   });
   for(const layer of [faces.top,faces.side]){
@@ -36,8 +36,8 @@ async function glassBounds(page,width){
     assert.equal(layer.opacity,'1');
   }
   assert.ok(faces.top.background.includes('linear-gradient'));
-  assert.match(faces.top.filter,/blur\((9|22)px\)/);
-  assert.match(faces.side.filter,/blur\(5px\)/);
+  assert.match(faces.top.filter,/blur\((1\.5|22)px\)/);
+  assert.match(faces.side.filter,/blur\(1\.5px\)/);
   assert.ok(faces.side.background.includes('linear-gradient'));
   if(width<=900)assert.equal(faces.max,faces.offset);
   if(width<=640)assert.ok(faces.dock[0] && faces.dock[1]);
