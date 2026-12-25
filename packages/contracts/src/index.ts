@@ -1,6 +1,7 @@
+export type * from './decoration';
 import type { SectionPostingRules } from "./management";
 import type { ContentModerationNotice } from "./moderation";
-import type { SpecialPostConfig, SpecialPostInput } from "./special-posts";
+import type { ScorePreview, ScoreValue, SpecialPostConfig, SpecialPostInput } from "./special-posts";
 import type { CardBinding, CardGenerationAudit, CardInteraction } from "./community-cards";
 export type * from "./management";
 export type * from "./moderation";
@@ -37,6 +38,8 @@ export interface ApiEnvelope<T> {
   message: string;
   data: T;
   requestId?: string;
+  issues?: import('./decoration').DecorationIssue[];
+  communityAccessRequired?: { communityId: number };
 }
 
 export interface PageResult<T> {
@@ -71,11 +74,17 @@ export interface AuthSession {
   token: string;
   expiresIn: number;
   user: User;
+  sessionId?: string;
 }
 
 export interface LoginInput {
   username: string;
   password: string;
+  autoLogin?: boolean;
+}
+
+export interface BrowserSessionInput {
+  sessionId: string;
 }
 
 export interface RegisterInput extends LoginInput {
@@ -86,6 +95,36 @@ export interface UpdateProfileInput {
   displayName?: string;
   avatarUrl?: string | null;
   avatarFileId?: number | null;
+}
+
+export type MemberGender = "FEMALE" | "MALE" | "OTHER";
+
+export interface PublicMemberProfile extends UserSummary {
+  bio: string | null;
+  interests: string[];
+  birthday: string | null;
+  gender: MemberGender | null;
+  coverUrl: string | null;
+  coverFileId?: number | null;
+  pinnedPostId: number | null;
+}
+
+export interface OwnMemberProfile extends PublicMemberProfile {
+  birthDate: string | null;
+}
+
+export interface EditMemberProfileInput {
+  displayName: string;
+  bio: string;
+  interests: string[];
+  birthDate?: string | null;
+  gender?: MemberGender | null;
+  removeAvatar?: boolean;
+  removeCover?: boolean;
+}
+
+export interface ProfilePinInput {
+  postId: number | null;
 }
 
 export interface ChangePasswordInput {
@@ -118,6 +157,7 @@ export interface CommunitySummary {
 
 export interface CommunityDetail extends CommunitySummary {
   sections: SectionSummary[];
+  canReadContent?: boolean;
 }
 
 export interface ViewerMembership {
@@ -168,24 +208,6 @@ export interface PostSectionRef {
 
 export interface PostInteractionSummary {
   commentCount?: number;
-  rating?: RatingSummary;
-}
-
-export interface RatingSummary {
-  count: number;
-  average: number | null;
-}
-
-export interface PostRatingState extends RatingSummary {
-  minScore: number;
-  maxScore: number;
-  allowUpdate: boolean;
-  myScore: number | null;
-  submit: InteractionPermission;
-}
-
-export interface SubmitPostRatingInput {
-  score: number;
 }
 
 export interface InteractionPermission {
@@ -197,19 +219,26 @@ export interface InteractionPermission {
 export interface PostInteractionState {
   commentCount: number;
   comments: { maxBodyLength: number; create: InteractionPermission };
-  rating: PostRatingState | null;
 }
 
 export type CommentStatus = "PUBLISHED" | "PENDING" | "HIDDEN" | "DELETED" | "REJECTED";
 
 export interface CommentAttachment extends PostAttachment {}
 
+export interface CommentPrediction {
+  optionId: number;
+  label: string;
+}
+
 export interface Comment {
+  floorNo?: number;
   id: number;
   postId: number;
   parentId: number | null;
   author: UserSummary | null;
   body: string | null;
+  score?: ScoreValue;
+  prediction?: CommentPrediction;
   attachments: CommentAttachment[];
   liveAttachments?: ContentAttachment[];
   accepted?: boolean;
@@ -229,6 +258,8 @@ export interface CreateCommentInput {
   parentId: number | null;
   body: string | null;
   attachments: PostAttachmentInput[];
+  score?: ScoreValue;
+  predictionOptionId?: number;
 }
 
 export type UpdateCommentInput = Pick<CreateCommentInput, "body" | "attachments">;
@@ -245,6 +276,7 @@ export type VideoProcessingStatus = "PENDING" | "PROCESSING" | "READY" | "FAILED
 
 export interface UploadPolicy {
   formats: Array<{ kind: FileKind; mimeTypes: string[]; maxBytes?: number; maxDurationSeconds?: number }>;
+  allowOtherFiles?: boolean;
 }
 
 export interface FileSummary {
@@ -254,6 +286,7 @@ export interface FileSummary {
   kind: FileKind;
   size: number;
   availability: FileAvailability;
+  reviewStatus?: PostStatus;
   source?: "DRIVE";
   driveCommunityId?: number;
   durationSeconds?: number;
@@ -291,6 +324,7 @@ export interface Post {
   body: string;
   postType: string;
   typeConfig?: SpecialPostConfig["typeConfig"];
+  scorePreview?: ScorePreview;
   status: PostStatus;
   createdAt: string;
   updatedAt: string;
@@ -308,7 +342,7 @@ export interface Post {
 interface CreatePostFields {
   communityId: number;
   sectionId: number;
-  title?: string;
+  title: string;
   body: string;
   attachments?: PostAttachmentInput[];
   tagIds?: number[];
@@ -326,6 +360,7 @@ export interface UpdatePostInput {
 }
 
 export interface ListPostsQuery extends PaginationQuery {
+  authorId?: number;
   communityId?: number;
   sectionId?: number;
   keyword?: string;
@@ -420,6 +455,8 @@ export interface ContentAttachment {
   kind: "IMAGE" | "VIDEO" | "AUDIO" | "FILE";
   url: string | null;
   available?: boolean;
+  reviewStatus?: PostStatus;
+  shared?: boolean;
   name: string;
   mimeType: string;
   size: number;
@@ -456,6 +493,7 @@ export interface SpecialPost {
 }
 
 export interface BackendComment {
+  floorNo?: number;
   id: number;
   postId: number;
   authorId: number;

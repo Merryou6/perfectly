@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import type { Channel, ChannelMessage, CreateChannelMessageInput } from "@perfectly/contracts";
+import { Avatar } from "@/components/Avatar";
 import { AttachmentEditor } from "@/components/media/AttachmentEditor";
-import { DriveFilePicker } from "@/components/media/DriveFile";
-import { MediaAttachment } from "@/components/media/MediaAttachment";
 import { useUploads } from "@/components/media/useUploads";
 import { channelsApi, subscribeChannel } from "@/services/channels";
 import { confirmAction } from "@/services/navigation";
 import { ApiError } from "@/services/transport";
-import { fullDate } from "@/utils/date";
-import { VoiceRoom } from "./VoiceRoom";
+import { ChannelAttachment } from "./ChannelAttachment";
+import { useMessageScroll } from "./useMessageScroll";
+import { ChannelComposer } from "./ChannelComposer";
+import { ChannelMessageHeader } from "./ChannelMessageHeader";
 
 function mergeMessages(current: ChannelMessage[], incoming: ChannelMessage[]) {
   const byId = new Map(current.map((item) => [item.id, item]));
@@ -17,9 +18,10 @@ function mergeMessages(current: ChannelMessage[], incoming: ChannelMessage[]) {
   return [...byId.values()].sort((first, second) => first.id - second.id);
 }
 
-export function ChannelRoom({ initialChannel, onEdit }: { initialChannel: Channel; onEdit: (channel: Channel) => void }) {
+export function ChannelRoom({ initialChannel }: { initialChannel: Channel }) {
   const { id, type } = initialChannel;
   const [messages, setMessages] = useState<ChannelMessage[]>([]);
+  const scroll = useMessageScroll(messages);
   const [channel, setChannel] = useState<Channel>();
   const [before, setBefore] = useState<number | null>(null);
   const [connection, setConnection] = useState("正在连接");
@@ -97,6 +99,7 @@ export function ChannelRoom({ initialChannel, onEdit }: { initialChannel: Channe
     try {
       const result = await channelsApi.history(id, before, controller.signal);
       if (controller.signal.aborted) return;
+      scroll.beforePrepend();
       setMessages((current) => mergeMessages(current, result.items));
       setBefore(result.olderBefore);
     } catch (err) {
@@ -118,31 +121,29 @@ export function ChannelRoom({ initialChannel, onEdit }: { initialChannel: Channe
   };
 
   return <section className="channel-room" aria-label={type === "VOICE" ? "语音频道" : "频道消息"}>
-    <header className="channel-room__header">
-      <h2>{channel?.name ?? initialChannel.name}</h2>
+    <header className="channel-room__status">
       <p role="status">{connection}{reason ? ` · ${reason}` : ""}</p>
       {connection === "已连接" && channel?.status === "OPEN" ? <p className="muted">{onlineCount} 人在线</p> : null}
-      {channel?.actions.edit ? <button type="button" className="secondary-button" onClick={() => onEdit(channel)}>编辑频道</button> : null}
     </header>
-    {channel?.description ? <p>{channel.description}</p> : null}
     {error ? <p className="form-error" role="alert">{error} {connection === "未连接" && !revoked
       ? <button type="button" className="text-button" onClick={() => setAttempt((value) => value + 1)}>重新连接</button> : null}</p> : null}
-    {channel?.status === "OPEN" && channel.actions.enter && type !== "TEXT" ? <VoiceRoom channelId={id} /> : null}
     {before ? <button type="button" className="secondary-button" disabled={paging} onClick={() => void older()}>加载更早的消息</button> : null}
-    {type !== "VOICE" ? <div className="channel-messages" aria-label="消息记录">{messages.map((message) => <article className="channel-message" key={message.id}>
-      {message.status === "DELETED" ? <p>消息已删除</p> : <>
-        <strong>{message.author?.displayName ?? "已注销用户"}</strong> <time>{fullDate(message.createdAt)}</time>
+    {type !== "VOICE" ? <div ref={scroll.list} className="channel-messages" aria-label="消息记录"><div>{messages.map((message) => <article className="channel-message" key={message.id}>
+      <Avatar size="small" name={message.author?.displayName ?? "已注销用户"} src={message.author?.avatarUrl} fileId={message.author?.avatarFileId} />
+      <div>{message.status === "DELETED" ? <p>消息已删除</p> : <>
+        <ChannelMessageHeader name={message.author?.displayName ?? "已注销用户"} createdAt={message.createdAt}
+          onRemove={message.actions.remove && channel?.actions.edit ? () => void remove(message) : undefined} />
         {message.body ? <p>{message.body}</p> : null}
-        {message.attachments.map(({ file, fileId, altText }) => <MediaAttachment key={fileId} file={file} altText={altText} active />)}
-        {message.actions.remove && channel?.actions.edit ? <button type="button" className="text-button" onClick={() => void remove(message)}>删除消息</button> : null}
-      </>}
-    </article>)}</div> : null}
+        {message.attachments.map(({ file, fileId, altText }) => <ChannelAttachment key={fileId} file={file} altText={altText} />)}
+      </>}</div>
+    </article>)}</div></div> : null}
     {channel && !revoked && type !== "VOICE" ? <ChannelCompose channel={channel} disabled={connection !== "已连接" || !channel.actions.send}
       send={async (data) => {
         const controller = session.current;
         if (!controller || controller.signal.aborted) throw new Error("连接已关闭");
         const ack = await channelsApi.send(id, data, controller.signal);
         if (ack.clientRequestId !== data.clientRequestId || ack.message.channelId !== id) throw new Error("消息确认无效");
+        scroll.onSent();
         setMessages((current) => mergeMessages(current, [ack.message]));
       }} /> : null}
   </section>;
@@ -183,16 +184,17 @@ function ChannelCompose({ channel, disabled, send }: {
     }
   };
 
-  return <form className="channel-compose" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-    <label className="management-field">消息正文<textarea className="text-input" rows={3} maxLength={2000}
-      placeholder="发送文字消息" value={body} disabled={disabled || Boolean(pending)} onChange={(event) => setBody(event.target.value)} /></label>
-    <AttachmentEditor uploads={uploads} disabled={disabled || Boolean(pending)} enableVoice />
-    <DriveFilePicker communityId={channel.communityId} disabled={disabled || Boolean(pending)} onSelect={uploads.addReference} />
-    {error ? <p className="form-error" role="alert">{error}</p> : null}
-    {pending ? <p role="status">{sending ? "等待确认" : "消息待重试"}</p> : null}
-    <button className="primary-button" type="submit" disabled={disabled || sending || uploads.uploading || (!pending && !body.trim() && !uploads.hasReadyAttachment)}>
-      {pending && !sending ? "重试发送" : "发送"}
-    </button>
-    {pending && !sending ? <button type="button" className="secondary-button" onClick={() => setPending(undefined)}>继续编辑</button> : null}
-  </form>;
+  return <ChannelComposer draft={body} onDraft={setBody} placeholder="发送文字消息" inputLabel="消息正文"
+    inputDisabled={disabled || Boolean(pending)} toolsDisabled={disabled || Boolean(pending)}
+    attachmentCount={uploads.items.length}
+    tools={<AttachmentEditor uploads={uploads} disabled={disabled || Boolean(pending)} cloudCommunityId={channel.communityId} part="tools" />}
+    attachments={uploads.items.length || uploads.validationError ? <AttachmentEditor uploads={uploads} disabled={disabled || Boolean(pending)} part="items" /> : undefined}
+    sendDisabled={disabled || sending || uploads.uploading || (!pending && !body.trim() && !uploads.hasReadyAttachment)}
+    sendLabel={pending && !sending ? "重试发送" : "发送"} submit={() => void submit()}
+    feedback={error || pending || uploads.uploading ? <>
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      {uploads.uploading ? <p role="status">正在上传附件</p> : null}
+      {pending ? <p role="status">{sending ? "等待确认" : "消息待重试"}</p> : null}
+      {pending && !sending ? <button type="button" className="text-button" onClick={() => setPending(undefined)}>继续编辑</button> : null}
+    </> : undefined} />;
 }

@@ -15,10 +15,6 @@
   white-space: nowrap;
   border: 0;
 }
-
-/* =====================================================================
-   Floating top chrome
-   ===================================================================== */
 .publish-topbar {
   position: sticky;
   top: 0;
@@ -28,15 +24,11 @@
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  min-height: 68px;
-  padding: 12px 24px;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--bg) 92%, transparent) 0%,
-    color-mix(in srgb, var(--bg) 72%, transparent) 60%,
-    transparent 100%
-  );
+  min-height: 64px;
+  padding: 8px 24px;
+  background: var(--bg-elevated);
   pointer-events: none;
+  border-bottom: 1px solid var(--sep);
 }
 
 .publish-topbar > * {
@@ -52,7 +44,7 @@
 }
 
 .publish-topbar__close:hover:not(:disabled) {
-  background: var(--g-bg-strong);
+  background: var(--fill);
 }
 
 .publish-topbar__heading {
@@ -93,7 +85,6 @@
   padding: 0 20px;
   flex: none;
   font-size: 15px;
-  box-shadow: var(--float-shadow);
 }
 
 /* =====================================================================
@@ -102,13 +93,13 @@
 .publish-layout {
   width: min(1068px, calc(100% - 48px));
   margin: 0 auto;
-  padding: 12px 0 48px;
+  padding: 28px 0 56px;
 }
 
 .publish-editor {
   display: grid;
-  grid-template-columns: minmax(0, 720px) 320px;
-  gap: 28px;
+  grid-template-columns: minmax(0, 720px) 300px;
+  gap: 32px;
   align-items: start;
   justify-content: center;
   min-width: 0;
@@ -124,21 +115,18 @@
 
 .publish-sheet {
   min-width: 0;
-  padding: 26px 36px 30px;
-  border-radius: 30px;
+  padding: 28px 36px 32px;
+  border-radius: 20px;
   background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px var(--hairline, var(--sep)), 0 12px 32px -18px rgb(0 0 0 / 12%);
 }
-
-/* =====================================================================
-   Destination pill pickers
-   ===================================================================== */
 .publish-selects {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding-bottom: 16px;
-  border-bottom: 0.5px solid var(--sep);
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--hairline, var(--sep));
 }
 
 .publish-dest-prefix {
@@ -150,48 +138,6 @@
 .publish-dest-slash {
   color: var(--label-3);
   font-size: 14px;
-}
-
-.publish-dest-field {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.select-control {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  max-width: 100%;
-  padding: 0 10px 0 12px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: var(--fill);
-  color: var(--label);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.2s, transform 0.4s var(--spring);
-}
-
-.select-control > span,
-.select-control > taro-text-core {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.select-control svg {
-  flex: none;
-  color: var(--label-2);
-}
-
-.select-control:hover {
-  background: var(--fill-press);
-}
-
-.select-control:active {
-  transform: scale(0.97);
 }
 
 /* =====================================================================
@@ -231,7 +177,7 @@
   justify-content: center;
   min-height: 360px;
   gap: 10px;
-  border-radius: 30px;
+  border-radius: var(--r-card);
   background: var(--bg-elevated);
   color: var(--label-2);
   font-size: 14px;
@@ -247,7 +193,7 @@
 
 .publish-field--title {
   margin: 0;
-  padding: 18px 0 6px;
+  padding: 26px 0 8px;
 }
 
 .publish-title,
@@ -261,10 +207,16 @@ taro-input-core.text-input.publish-title {
   background: transparent;
   box-shadow: none;
   color: var(--label);
-  font-size: 30px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: 650;
   line-height: 1.3;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
+}
+
+.publish-title::placeholder,
+.publish-title input::placeholder,
+.publish-textarea::placeholder {
+  color: #b4b4b2;
 }
 
 .publish-title:hover,
@@ -277,7 +229,7 @@ taro-input-core.text-input.publish-title:focus-within {
 }
 
 .publish-count {
-  color: var(--label-2);
+  color: var(--label-3);
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -299,33 +251,26 @@ taro-input-core.text-input.publish-title:focus-within {
   margin-bottom: 18px;
 }
 
-.publish-textarea,
-taro-textarea-core.text-area.publish-textarea {
+.publish-textarea {
+  display: block;
   width: 100%;
-  min-height: 230px;
+  height: 244px;
+  min-height: 0;
   padding: 6px 0 8px;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   color: var(--label-body);
-  font-size: 17px;
+  font-size: 16.5px;
   line-height: 1.85;
-  letter-spacing: 0.01em;
-  resize: none;
-}
-
-.publish-textarea > textarea {
-  min-height: 230px;
-  field-sizing: content;
+  letter-spacing: 0.005em;
+  overflow-y: auto;
   resize: none;
 }
 
 .publish-textarea:hover,
-.publish-textarea:focus,
-.publish-textarea:focus-within,
-taro-textarea-core.text-area.publish-textarea:hover,
-taro-textarea-core.text-area.publish-textarea:focus-within {
+.publish-textarea:focus {
   background: transparent;
   box-shadow: none;
 }
@@ -334,12 +279,12 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding-bottom: 12px;
-  border-bottom: 0.5px solid var(--sep);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hairline, var(--sep));
 }
 
 /* =====================================================================
-   Post type native select styled as pill
+   Post type
    ===================================================================== */
 .publish-type-row {
   display: flex;
@@ -353,47 +298,15 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
 .publish-type-field {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  color: var(--label);
-  font-size: 15px;
-  font-weight: 600;
 }
 
 .publish-type-field__label {
   flex: none;
-}
-
-.publish-type-select,
-.publish-type-field > select.text-input {
-  width: auto;
-  min-width: 120px;
-  max-width: 220px;
-  height: 36px;
-  padding: 0 34px 0 14px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background-color: var(--fill-2);
-  box-shadow: inset 0 0 0 0.5px var(--sep);
-  color: var(--label);
+  color: var(--label-2);
   font-size: 14px;
   font-weight: 500;
-  transition: background-color 0.2s, box-shadow 0.2s, color 0.2s;
-}
-
-.publish-type-select:hover:not(:disabled) {
-  background-color: var(--fill);
-}
-
-.publish-type-select:focus-visible {
-  outline: 2.5px solid var(--accent-text);
-  outline-offset: 2px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 35%, transparent);
-}
-
-.publish-type-hint {
-  color: var(--label-2);
-  font-size: 12.5px;
 }
 
 .publish-editing-type {
@@ -423,21 +336,13 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   display: none;
 }
 
-.publish-tool-panel {
-  min-width: 0;
-  animation: lg-rise 0.32s var(--ease);
-}
-
 .publish-error {
-  margin-top: 16px;
+  margin: 12px 0;
 }
 
-/* =====================================================================
-   Floating glass bottom toolbar (.publish-footer)
-   ===================================================================== */
 .publish-footer {
   position: sticky;
-  bottom: 18px;
+  bottom: 16px;
   z-index: 30;
   display: flex;
   align-items: center;
@@ -445,58 +350,9 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   width: max-content;
   max-width: 100%;
   height: 56px;
-  margin: 22px auto 0;
-  padding: 0 6px 0 8px;
-  border-radius: var(--r-ctl);
-}
-
-.publish-footer__tools {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  position: relative;
-  z-index: 3;
-}
-
-.publish-tool-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: transparent;
-  color: var(--label);
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.2s, color 0.2s, transform 0.4s var(--spring);
-}
-
-.publish-tool-btn:hover {
-  background: var(--fill-2);
-}
-
-.publish-tool-btn:active {
-  transform: scale(0.94);
-}
-
-.publish-tool-btn[aria-expanded="true"] {
-  background: var(--accent-tint);
-  color: var(--accent-text);
-}
-
-.publish-footer__sep {
-  position: relative;
-  z-index: 3;
-  width: 0.5px;
-  height: 24px;
-  margin: 0 6px;
-  background: var(--sep-strong);
-  flex: none;
+  margin: 24px auto 0;
+  padding: 0 8px;
+  border-radius: var(--r-group);
 }
 
 .publish-footer__hint {
@@ -531,11 +387,16 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   min-width: 0;
 }
 
+.publish-side {
+  top: 92px;
+}
+
 .publish-side-card {
   min-width: 0;
-  padding: 18px 20px;
+  padding: 20px 22px;
   border-radius: var(--r-card);
   background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px var(--hairline, var(--sep));
 }
 
 .publish-side-card__legend {
@@ -553,7 +414,7 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   align-items: center;
   gap: 8px;
   color: var(--label);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
 }
 
@@ -562,18 +423,6 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   font-size: 12.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-}
-
-.publish-req {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 6px;
-  background: var(--fill);
-  color: var(--label-2);
-  font-size: 11.5px;
-  font-weight: 600;
 }
 
 .publish-tags {
@@ -593,17 +442,18 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   min-height: 34px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--r-ctl);
-  background: var(--fill-2);
-  box-shadow: inset 0 0 0 0.5px var(--sep);
-  color: var(--label);
-  font-size: 14px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--sep);
+  color: var(--label-body);
+  font-size: 13.5px;
   font-weight: 500;
   transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.4s var(--spring);
 }
 
 .publish-tags .post-tag--choice:hover:not(:disabled) {
-  background: var(--fill);
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--sep-strong);
 }
 
 .publish-tags .post-tag--choice:active:not(:disabled) {
@@ -624,9 +474,9 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
 
 .publish-rules {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--label-body);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--label-2);
 }
 
 .publish-rules ul {
@@ -647,10 +497,10 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   position: absolute;
   left: 0;
   top: 0.68em;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
-  background: var(--label-3);
+  background: #c4c4c2;
 }
 
 /* =====================================================================
@@ -670,24 +520,14 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
     position: static;
   }
 }
-
-/* =====================================================================
-   Mobile (<= 640px): white paper canvas + fixed floating glass toolbar
-   ===================================================================== */
 @media (max-width: 640px) {
   .publish-page {
     background: var(--bg-elevated);
   }
 
   .publish-topbar {
-    min-height: 62px;
-    padding: 10px 16px;
-    background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--bg-elevated) 95%, transparent) 0%,
-      color-mix(in srgb, var(--bg-elevated) 78%, transparent) 60%,
-      transparent 100%
-    );
+    min-height: 56px;
+    padding: 8px 16px;
   }
 
   .publish-topbar__subtitle {
@@ -713,6 +553,7 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   .publish-sheet {
     padding: 8px 20px 12px;
     border-radius: 0;
+    box-shadow: none;
   }
 
   .publish-title,
@@ -728,18 +569,9 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
     text-align: right;
   }
 
-  .publish-textarea,
-  taro-textarea-core.text-area.publish-textarea {
-    min-height: 150px;
+  .publish-textarea {
+    height: 164px;
     font-size: 16.5px;
-  }
-
-  .publish-textarea > textarea {
-    min-height: 150px;
-  }
-
-  .publish-type-hint {
-    display: none;
   }
 
   .publish-side {
@@ -750,7 +582,6 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
   .publish-side-card {
     padding: 16px 18px;
     border-radius: var(--r-group);
-    background: var(--bg-inset);
   }
 
   .publish-footer {
@@ -765,13 +596,6 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
     gap: 2px;
   }
 
-  .publish-tool-btn {
-    width: 44px;
-    padding: 0;
-  }
-
-  .publish-tool-btn__label,
-  .publish-footer__sep,
   .publish-footer__hint {
     position: absolute;
     width: 1px;
@@ -794,8 +618,7 @@ taro-textarea-core.text-area.publish-textarea:focus-within {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin,
-  .publish-tool-panel {
+  .spin {
     animation: none;
   }
 }

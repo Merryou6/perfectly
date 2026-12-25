@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import Taro from "@tarojs/taro";
 import type { Comment, CommentWriteResult, Post, PostInteractionState } from "@perfectly/contracts";
 import { ArrowUp, MessageSquare } from "lucide-react";
 import { PageState } from "@/components/PageState";
@@ -11,11 +10,12 @@ import { useAuthStore } from "@/store/auth";
 import { interactionsApi } from "@/services/api";
 import { confirmAction, openLogin } from "@/services/navigation";
 import { CommentEditor, type CommentTarget } from "./CommentEditor";
-import { CommentList } from "./CommentList";
-import { PostRating } from "./PostRating";
+import { CommentList, type CommentReading } from "./CommentList";
 import "./interactions.css";
 
-export function PostInteractions({ post, showComments = false }: { post: Post; showComments?: boolean }) {
+export function PostInteractions({ post, reading }: {
+  post: Post; reading: CommentReading;
+}) {
   const [state, setState] = useState<PostInteractionState | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -33,33 +33,32 @@ export function PostInteractions({ post, showComments = false }: { post: Post; s
     return () => controller.abort();
   }, [post.id, attempt]);
 
-  useEffect(() => {
-    if (showComments && state) void Taro.pageScrollTo({ selector: "#post-comments", duration: 0 });
-  }, [showComments, state]);
-
   if (error) return <PageState kind="error" title="互动信息暂时没有加载出来"
     message={error} retry={() => setAttempt(attempt + 1)} />;
-  if (!state) return <PageState kind="loading" message="正在读取评论和评分" />;
+  if (!state) return <PageState kind="loading" message="正在读取评论" />;
+  const commentContext = { communityId: post.community.id, maxLength: state.comments.maxBodyLength, permission: state.comments.create };
 
   return (
     <div className="post-interactions">
-      {SpecialPanel ? <SpecialPanel postId={post.id} onComment={setAttachedComment} /> : null}
+      {SpecialPanel ? <SpecialPanel postId={post.id} attachedComment={commentContext} onComment={setAttachedComment} /> : null}
       {!__MOCK_MODE__ && isSpecialType(post.postType) ? <LiveSpecialPanel key={acceptedRevision} postId={post.id}
+        attachedComment={commentContext} onAttachedComment={setAttachedComment}
         onComment={() => setSpecialRevision((current) => current + 1)} /> : null}
-      {state.rating ? <PostRating postId={post.id} initial={state.rating} /> : null}
-      <PostComments post={post} initial={state} attachedComment={attachedComment} specialRevision={specialRevision} onAccepted={() => reloadAccepted((current) => current + 1)} />
+      <PostComments post={post} reading={reading} initial={state} attachedComment={attachedComment} specialRevision={specialRevision} onAccepted={() => reloadAccepted((current) => current + 1)} />
     </div>
   );
 }
 
-function PostComments({ post, initial, attachedComment, specialRevision, onAccepted }: {
+function PostComments({ post, initial, attachedComment, specialRevision, onAccepted, reading }: {
+  reading: CommentReading;
   post: Post; initial: PostInteractionState; attachedComment: CommentWriteResult | null; specialRevision: number; onAccepted: () => void;
 }) {
   const viewerId = useAuthStore((state) => state.user?.id);
   const token = useAuthStore((state) => state.token);
   const sameSession = () => token === useAuthStore.getState().token;
   const [target, setTarget] = useState<CommentTarget | null>(null);
-  const [expanded, setExpanded] = useState(new Set<number>());
+  const [expanded, setExpanded] = useState(reading.expanded);
+  useEffect(() => { reading.expanded = expanded; }, [reading, expanded]);
   const [count, setCount] = useState(initial.commentCount);
   const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState("");
@@ -68,12 +67,18 @@ function PostComments({ post, initial, attachedComment, specialRevision, onAccep
   const pending = useRef<AbortController | null>(null);
   const editor = useRef<HTMLDivElement>(null);
   const { create, maxBodyLength } = initial.comments;
+  const pollOptions = post.postType === "POLL" && post.typeConfig && "options" in post.typeConfig ? post.typeConfig.options : undefined;
+  const scoreConfig = post.postType === "SCORE" && post.typeConfig && "targets" in post.typeConfig ? post.typeConfig : undefined;
 
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     if (attachedComment) {
       setCount(attachedComment.commentCount);
       setRevision((current) => current + 1);
+      if (attachedComment.comment?.score) setFeedback(attachedComment.comment.status === "PENDING" ? "评分评论已提交审核"
+        : attachedComment.comment.status === "PUBLISHED" ? "评分评论已发布" : "评分评论未公开");
+      if (attachedComment.comment?.prediction) setFeedback(attachedComment.comment.status === "PENDING" ? "竞猜评论已提交审核"
+        : attachedComment.comment.status === "PUBLISHED" ? "竞猜评论已发布" : "竞猜评论未公开");
     }
   }, [attachedComment]);
   useEffect(() => {
@@ -111,7 +116,8 @@ function PostComments({ post, initial, attachedComment, specialRevision, onAccep
     setTarget(null);
   };
 
-  const remove = async (id: number) => {
+  const remove = async (comment: Comment) => {
+    const { id } = comment;
     if (pending.current || target) return;
     const controller = new AbortController();
     pending.current = controller;
@@ -120,7 +126,10 @@ function PostComments({ post, initial, attachedComment, specialRevision, onAccep
     setFeedback("");
     try {
       const confirmed = await confirmAction({
-        title: "删除评论", content: "删除后无法恢复，确定继续吗？", confirmText: "删除",
+        title: "删除评论",
+        content: (comment.body ? "“" + comment.body.slice(0, 60) + (comment.body.length > 60 ? "…" : "") + "”" : "评论 #" + id)
+          + "删除后无法恢复。" + (comment.replyCount ? "已有回复会保留。" : ""),
+        confirmText: "删除",
       });
       if (!confirmed || controller.signal.aborted || !sameSession()) return;
       const result = await interactionsApi.remove(id, controller.signal);
@@ -198,8 +207,8 @@ function PostComments({ post, initial, attachedComment, specialRevision, onAccep
       ) : null}
       {feedback ? <p className="interaction-feedback" role="status">{feedback}</p> : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
-      <CommentList postId={post.id} revision={revision} expanded={expanded} disabled={Boolean(target) || removing}
-        onToggle={toggle} onReply={openReply} onEdit={openEdit} onRemove={(id) => void remove(id)}
+      <CommentList reading={reading} postId={post.id} postAuthorId={post.author.id} pollOptions={pollOptions} scoreConfig={scoreConfig} revision={revision} expanded={expanded} disabled={Boolean(target) || removing}
+        onToggle={toggle} onReply={openReply} onEdit={openEdit} onRemove={(comment) => void remove(comment)}
         onAccept={!__MOCK_MODE__ && post.postType === "QA" && viewerId === post.author.id && create.allowed ? (comment) => void accept(comment) : undefined} />
     </section>
   );

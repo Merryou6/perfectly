@@ -1,15 +1,16 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import type { CommentPrediction, PredictionConfig } from "@perfectly/contracts";
 import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { pagination } from "../../common/query";
 import type { Post, Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
-import { attachmentData, FileService } from "../file/file.service";
+import { contentAttachmentData, FileService } from "../file/file.service";
 import { HookService } from "../hooks/hook.service";
 import { ModerationService } from "../moderation/moderation.service";
 import { lockPost } from "../posts/post-lock";
-import type { CommentDto, DiscussionQueryDto } from "./interaction.dto";
+import type { CommentDto, CreateCommentDto, DiscussionQueryDto } from "./interaction.dto";
 
 export { lockPost } from "../posts/post-lock";
 
@@ -24,8 +25,12 @@ const visibility: Prisma.CommentWhereInput = {
 };
 
 function publicComment(comment: Prisma.CommentGetPayload<{ include: typeof commentInclude }>, acceptedId?: number) {
-  const { attachments, ...data } = comment;
-  return { ...data, accepted: comment.id === acceptedId, attachments: attachments.map(({ file }) => attachmentData(file)) };
+  const { attachments, scoreTargetId, scoreValue, predictionOptionId, predictionOptionLabel, ...data } = comment;
+  return { ...data, accepted: comment.id === acceptedId,
+    ...(scoreTargetId !== null && scoreValue !== null ? { score: { targetId: scoreTargetId, score: scoreValue } } : {}),
+    ...(predictionOptionId !== null && predictionOptionLabel !== null
+      ? { prediction: { optionId: predictionOptionId, label: predictionOptionLabel } } : {}),
+    attachments: attachments.map(({ file }) => contentAttachmentData(file, comment.status)) };
 }
 
 @Injectable()
@@ -51,21 +56,13 @@ export class InteractionService {
       : !user ? { allowed: false, signInRequired: true }
       : membership?.muted ? { allowed: false, reason: "你在该社区已被禁言" }
       : { allowed: true };
-    const rating = !active ? { allowed: false, reason: "该帖子当前不接受评分" }
-      : !user ? { allowed: false, signInRequired: true } : { allowed: true };
-    return { post, comments, rating };
+    return { post, comments };
   }
 
   async state(postId: number, user?: AuthUser) {
-    const { post, comments, rating } = await this.context(postId, user);
-    const [commentCount, stats, mine] = await Promise.all([
-      this.prisma.comment.count({ where: { postId, ...visibility } }),
-      post.ratingEnabled ? this.prisma.postRating.aggregate({ where: { postId }, _avg: { score: true }, _count: { _all: true } }) : null,
-      post.ratingEnabled && user ? this.prisma.postRating.findUnique({ where: { postId_userId: { postId, userId: user.sub } } }) : null,
-    ]);
-    return { commentCount, comments: { maxBodyLength: 4000, create: comments }, rating: stats ? {
-      average: stats._avg.score, count: stats._count._all, minScore: 1, maxScore: 5, allowUpdate: true, myScore: mine?.score ?? null, submit: rating,
-    } : null };
+    const { comments } = await this.context(postId, user);
+    const commentCount = await this.prisma.comment.count({ where: { postId, ...visibility } });
+    return { commentCount, comments: { maxBodyLength: 4000, create: comments } };
   }
 
   async discussion(postId: number, query: DiscussionQueryDto, user?: AuthUser) {
@@ -78,11 +75,18 @@ export class InteractionService {
       this.prisma.comment.count({ where }),
       user ? this.permissions.canManageCommunity(user, post.communityId) : false,
     ]);
+    // Hidden or deleted floors keep their number. Replies use the parent floor.
+    const roots = [...new Set(items.map(c=>c.parentId??c.id))];
+    const floors = new Map<number,number>();
+    if(roots.length){
+      const all=await this.prisma.comment.findMany({where:{postId,parentId:null,id:{lte:Math.max(...roots)}},select:{id:true},orderBy:{id:'asc'}});
+      all.forEach(({id},i)=>floors.set(id,i+2));
+    }
     const acceptedId = post.postType === "QNA" ? (post.special?.result as { commentId?: number } | null)?.commentId : undefined;
     return { items: items.map(({ _count, ...comment }) => {
       const own = user?.sub === comment.authorId;
       const { attachments, ...data } = publicComment(comment, acceptedId);
-      return { ...data, attachments: [], liveAttachments: attachments, replyCount: _count.replies,
+      return { ...data, floorNo:floors.get(comment.parentId??comment.id), attachments: [], liveAttachments: attachments, replyCount: _count.replies,
         actions: { reply: comments.allowed && comment.parentId === null, edit: own && comments.allowed, remove: own || canManage } };
     }), total, page, pageSize };
   }
@@ -95,7 +99,7 @@ export class InteractionService {
 
   async mine(user: AuthUser, query: PaginationQueryDto) {
     const { page, pageSize, skip } = pagination(query);
-    const where = { authorId: user.sub };
+    const where = { authorId: user.sub, post: { community: this.permissions.contentScope(user) } };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.comment.findMany({ where, skip, take: pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         select: { id: true, postId: true, body: true, status: true, createdAt: true,
@@ -125,47 +129,87 @@ export class InteractionService {
     return { items: items.map((item) => publicComment(item, result?.commentId)), total, page, pageSize };
   }
 
-  async create(user: AuthUser, postId: number, dto: CommentDto) {
+  async create(user: AuthUser, postId: number, dto: CreateCommentDto) {
     const post = await this.prisma.post.findUnique({ where: { id: postId } });
     if (!post || post.status !== "PUBLISHED") throw new NotFoundException("帖子不存在或不可见");
+    if (dto.score && (post.postType !== "RATING" || dto.parentId != null)) {
+      throw new BadRequestException("只有打分帖的一级评论可以附带评分");
+    }
+    const { predictionOptionId } = dto;
+    if (predictionOptionId !== undefined && (post.postType !== "PREDICTION" || dto.parentId != null)) {
+      throw new BadRequestException("只有竞猜帖的一级评论可以附带竞猜选项");
+    }
     const prepared = await this.prepare(user, post, dto);
-    const result = await this.prisma.$transaction(async (tx) => {
+    const { comment, created } = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, postId);
-      return this.insert(tx, user, post, prepared);
+      if (dto.score) {
+        const entry = await tx.specialParticipation.findUnique({ where: { postId_userId: { postId, userId: user.sub } } });
+        const scores = entry?.value as Record<string, number> | undefined;
+        if (scores?.[dto.score.targetId] !== dto.score.score) throw new ConflictException("评分已变化，请刷新后再发布评论");
+        const prior = await tx.comment.findFirst({
+          where: { postId, authorId: user.sub, scoreTargetId: dto.score.targetId, status: { in: ["PUBLISHED", "PENDING"] } },
+          orderBy: { id: "desc" }, include: commentInclude,
+        });
+        if (prior?.scoreValue === dto.score.score) return { comment: publicComment(prior), created: false };
+      }
+      const prediction = predictionOptionId === undefined ? undefined
+        : await this.commentPrediction(tx, postId, user.sub, predictionOptionId);
+      return { comment: await this.insert(tx, user, post, prepared, { score: dto.score, prediction }), created: true };
     }, { isolationLevel: "Serializable" });
-    this.commentPublished(user, post, result);
-    return result;
+    if (created) await this.commentPublished(user, post, comment);
+    return comment;
   }
 
-  commentPublished(user: AuthUser, post: Post, comment: { id: number; authorId: number; status: string }) {
+  private async commentPrediction(tx: Prisma.TransactionClient, postId: number, userId: number, optionId: number): Promise<CommentPrediction> {
+    const participation = await tx.specialParticipation.findUnique({
+      where: { postId_userId: { postId, userId } }, select: { value: true },
+    });
+    if (!Array.isArray(participation?.value) || participation.value[0] !== optionId) {
+      throw new ConflictException("请先提交该选项的预测，或刷新后再发布评论");
+    }
+    const special = await tx.specialPost.findUnique({ where: { postId }, select: { config: true } });
+    const config = special?.config as Pick<PredictionConfig, "options"> | undefined;
+    const option = config?.options?.find(({ id }) => id === optionId);
+    if (!option) throw new ConflictException("竞猜选项已变化，请刷新后再发布评论");
+    return { optionId, label: option.label };
+  }
+
+  async commentPublished(user: AuthUser, post: Post, comment: { id: number; authorId: number; status: string }, content?: string) {
     if (comment.status === "PUBLISHED") {
-      void this.hooks.dispatch(post.communityId, "AFTER_COMMENT", { actor: user, post, comment });
+      await this.hooks.dispatch(post.communityId, "AFTER_COMMENT", { actor: user, post, comment: content === undefined ? comment : { ...comment, body: content } });
     }
   }
 
-  async prepare(user: AuthUser, post: Post, dto: CommentDto) {
+  async prepare(user: AuthUser, post: Post, dto: CommentDto, content?: string) {
     await this.assertCanComment(this.prisma, user, post.id);
     if (dto.parentId) await this.assertParent(this.prisma, post.id, dto.parentId);
     const body = dto.body?.trim() ?? "";
     const fileIds = [...new Set(dto.fileIds)];
     if (!body && !fileIds.length) throw new BadRequestException("评论正文与附件至少填写一项");
     const files = await this.files.attachable(this.prisma, fileIds, post.communityId, user.sub);
+    const denied = await this.hooks.dispatch(post.communityId, "BEFORE_COMMENT", {
+      actor: user, post, comment: { id: null, authorId: user.sub, parentId: dto.parentId, body: content ?? body },
+    });
+    if (denied) throw new ForbiddenException(denied);
     const ref = { authorId: user.sub, targetType: "COMMENT" as const, communityId: post.communityId, sectionId: post.sectionId };
-    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name) });
+    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name), directMedia: files });
     return { body, fileIds, parentId: dto.parentId, ref, decision };
   }
 
-  async insert(tx: Prisma.TransactionClient, user: AuthUser, post: Post, prepared: Awaited<ReturnType<InteractionService["prepare"]>>) {
+  async insert(tx: Prisma.TransactionClient, user: AuthUser, post: Post, prepared: Awaited<ReturnType<InteractionService["prepare"]>>,
+    { score, prediction }: { score?: CreateCommentDto["score"]; prediction?: CommentPrediction } = {}) {
     const { body, fileIds, parentId, ref, decision } = prepared;
     await this.assertCanComment(tx, user, post.id);
     const parent = parentId ? await this.assertParent(tx, post.id, parentId) : null;
     await this.files.attachable(tx, fileIds, post.communityId, user.sub);
     const comment = await tx.comment.create({
       data: { postId: post.id, authorId: user.sub, parentId, body, status: this.moderation.contentStatus(decision),
+        ...(score ? { scoreTargetId: score.targetId, scoreValue: score.score } : {}),
+        ...(prediction ? { predictionOptionId: prediction.optionId, predictionOptionLabel: prediction.label } : {}),
         attachments: { create: fileIds.map((fileId, displayOrder) => ({ fileId, displayOrder })) } },
       include: commentInclude,
     });
-    await this.moderation.record(tx, { ...ref, targetId: comment.id }, decision);
+    await this.moderation.record(tx, { ...ref, targetId: comment.id }, decision, "create");
     if (comment.status === "PUBLISHED") await this.moderation.notifyCommentPublished(tx, post, comment, parent);
     return publicComment(comment);
   }
@@ -184,7 +228,7 @@ export class InteractionService {
     if (!body && !fileIds.length) throw new BadRequestException("评论正文与附件至少填写一项");
     const files = await this.files.attachable(this.prisma, fileIds, comment.post.communityId, user.sub, oldFiles);
     const ref = { authorId: user.sub, targetType: "COMMENT" as const, targetId: id, communityId: comment.post.communityId, sectionId: comment.post.sectionId };
-    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name) });
+    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name), directMedia: files });
     const { updated, firstPublication } = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, comment.postId);
       await this.assertCanComment(tx, user, comment.postId);
@@ -206,7 +250,7 @@ export class InteractionService {
       if (firstPublication) await this.moderation.notifyCommentPublished(tx, comment.post, current, parent);
       return { updated: publicComment(current), firstPublication };
     }, { isolationLevel: "Serializable" });
-    if (firstPublication) this.commentPublished(user, comment.post, updated);
+    if (firstPublication) await this.commentPublished(user, comment.post, updated);
     return updated;
   }
 
@@ -226,28 +270,6 @@ export class InteractionService {
       await this.moderation.ownerDeleted(tx, { targetId: id, targetType: "COMMENT", authorId: user.sub, communityId, sectionId }, user);
       return comment.postId;
     });
-  }
-
-  async rate(user: AuthUser, postId: number, score: number) {
-    return this.prisma.$transaction(async (tx) => {
-      await lockPost(tx, postId);
-      const post = await tx.post.findFirst({ where: { id: postId, status: "PUBLISHED" }, include: { community: true, section: true } });
-      if (!post) throw new NotFoundException("帖子不存在或不可见");
-      if (!post.ratingEnabled || post.community.status !== "NORMAL" || post.section.status !== "NORMAL") throw new ForbiddenException("该帖子当前不接受评分");
-      await tx.postRating.upsert({ where: { postId_userId: { postId, userId: user.sub } }, create: { postId, userId: user.sub, score }, update: { score } });
-      const rating = await tx.postRating.aggregate({ where: { postId }, _avg: { score: true }, _count: { _all: true } });
-      return { score, average: rating._avg.score, count: rating._count._all, min: 1, max: 5 };
-    });
-  }
-
-  async rating(user: AuthUser, postId: number) {
-    const post = await this.prisma.post.findFirst({ where: { id: postId, status: "PUBLISHED" }, select: { ratingEnabled: true } });
-    if (!post) throw new NotFoundException("帖子不存在或不可见");
-    const [me, summary] = await Promise.all([
-      this.prisma.postRating.findUnique({ where: { postId_userId: { postId, userId: user.sub } } }),
-      this.prisma.postRating.aggregate({ where: { postId }, _avg: { score: true }, _count: { _all: true } }),
-    ]);
-    return { enabled: post.ratingEnabled, score: me?.score ?? null, average: summary._avg.score, count: summary._count._all, min: 1, max: 5 };
   }
 
   private async assertCanComment(tx: Prisma.TransactionClient, user: AuthUser, postId: number) {

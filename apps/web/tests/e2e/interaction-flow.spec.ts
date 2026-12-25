@@ -40,22 +40,20 @@ for (const width of [375, 768, 1440]) {
   test.describe(`H5 ${width}px`, () => {
     test.use({ viewport: { width, height: width === 375 ? 812 : 900 } });
 
-    test("comment media, nested reply, edit and rating read back", async ({ page, browser }) => {
+    test("comment media, nested reply and edit read back without post rating", async ({ page, browser }) => {
       const version = `${browser.browserType().name()} ${browser.version()}`;
       test.info().annotations.push({ type: "browser", description: version });
       if (process.env.PERFECTLY_E2E_URL) console.log(`${version}, ${width}px`);
       await page.goto("/");
+      await page.getByRole("button", { name: "登录后加入", exact: true }).click();
+      await login(page, "demo");
       const card = postCard(page, 25);
       await expect(card).toContainText("23 条评论");
       await card.click();
-      await expect(rating(page)).toContainText("4 分 · 1 人评分");
-      await expect(comments(page).getByRole("button", { name: "登录后评论" })).toBeVisible();
+      await expect(rating(page)).toHaveCount(0);
       await comments(page).getByRole("button", { name: "查看 1 条回复" }).click();
       const replies = comments(page).getByRole("list", { name: "回复列表" });
       await expect(replies).toContainText("过桥后沿河一直走，人少一些。");
-      await expect(replies.getByRole("button", { name: "回复", exact: true })).toHaveCount(0);
-      await comments(page).getByRole("button", { name: "登录后评论" }).click();
-      await login(page, "demo");
 
       await comments(page).getByRole("button", { name: "写评论" }).click();
       const content = comments(page).getByLabel("发表评论", { exact: true });
@@ -98,20 +96,6 @@ for (const width of [375, 768, 1440]) {
       await expect(root.locator(".comment-body").first()).toHaveText("<b>河边路线</b>");
       await expect(comments(page).getByRole("heading", { name: "评论 25" })).toBeVisible();
 
-      const scores = rating(page).getByLabel("选择分数");
-      await scores.selectOption("2");
-      await inject(page, { method: "POST", path: "/posts/25/rating", failure: { status: 503, message: "评分暂时失败" } });
-      await rating(page).getByRole("button", { name: "提交评分" }).click();
-      await expect(rating(page).getByRole("alert")).toHaveText("评分暂时失败");
-      await expect(rating(page)).toContainText("4 分 · 1 人评分");
-      await expect(rating(page).getByText(/我的评分/)).toHaveCount(0);
-      await expect(scores).toHaveValue("2");
-      await rating(page).getByRole("button", { name: "提交评分" }).click();
-      await expect(rating(page)).toContainText("3 分 · 2 人评分");
-      await scores.selectOption("5");
-      await rating(page).getByRole("button", { name: "修改评分" }).click();
-      await expect(rating(page)).toContainText("4.5 分 · 2 人评分");
-      await expect(rating(page).getByRole("button", { name: "修改评分" })).toBeDisabled();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       if (process.env.PERFECTLY_E2E_URL) {
         await page.locator(".post-interactions").evaluate((element) => element.scrollIntoView({ block: "start" }));
@@ -119,18 +103,45 @@ for (const width of [375, 768, 1440]) {
       }
       await page.getByRole("button", { name: "返回", exact: true }).click();
       await expect(card).toContainText("25 条评论");
-      await expect(card).toContainText("4.5 分 · 2 人评分");
+      await expect(card).not.toContainText(/暂无评分|人评分/);
       await card.click();
+      await page.evaluate(() => {
+        const key = "perfectly_mock_data_v1";
+        const stored = JSON.parse(sessionStorage.getItem(key)!);
+        stored.ratings = { 25: { 2: 4 } };
+        stored.interactionRules[22].rating = null;
+        sessionStorage.setItem(key, JSON.stringify(stored));
+      });
       await page.reload();
-      await expect(rating(page)).toContainText("我的评分 5 分");
       await expect(root.locator(".comment-body").first()).toHaveText("<b>河边路线</b>");
       await expect(preview).toBeVisible();
+      const rules = await page.evaluate(() => {
+        const stored = JSON.parse(sessionStorage.getItem("perfectly_mock_data_v1")!);
+        return { hasRatings: "ratings" in stored, closedPost: stored.interactionRules[22] };
+      });
+      expect(rules).toEqual({ hasRatings: false, closedPost: { commentsClosed: true } });
     });
   });
 }
 
+test("personal comments lead to the discussion after the first page loads", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "登录后加入", exact: true }).click();
+  await login(page, "demo");
+  await page.getByRole("button", { name: "评论记录", exact: true }).click();
+  const mine = page.getByRole("region", { name: "评论状态" });
+  await expect(mine).toContainText("傍晚走河边");
+  await mine.getByRole("button", { name: "打开帖子" }).first().click();
+  await expect(comments(page).getByRole("list", { name: "评论列表" })).toBeVisible();
+  await expect.poll(() => comments(page).evaluate((node) => node.getBoundingClientRect().top)).toBeLessThan(110);
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(mine).toContainText("傍晚走河边");
+});
+
 test("initial and next comment pages retry while existing discussion stays visible", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "登录后加入", exact: true }).click();
+  await login(page, "demo");
   const card = postCard(page, 25);
   await expect(card).toBeVisible();
   await inject(page, { method: "GET", path: "/posts/25/interaction", failure: "network" });
@@ -149,6 +160,26 @@ test("initial and next comment pages retry while existing discussion stays visib
   await comments(page).getByRole("button", { name: "重试评论" }).click();
   await expect(list).toHaveCount(22);
   await expect(comments(page).getByRole("button", { name: "加载更多评论" })).toHaveCount(0);
+  await comments(page).getByRole("button", { name: "查看 1 条回复" }).click();
+  await expect(comments(page).getByRole("list", { name: "回复列表" })).toBeVisible();
+  await list.last().scrollIntoViewIfNeeded();
+  const scrollTop = () => comments(page).evaluate((node) => node.closest(".taro_page")!.scrollTop);
+  const top = await scrollTop();
+  await list.last().locator(".comment-author__name").click();
+  await expect(page.getByRole("heading", { name: "公开资料" })).toBeVisible();
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(list).toHaveCount(22);
+  await expect(comments(page).getByRole("list", { name: "回复列表" })).toBeVisible();
+  await expect.poll(scrollTop).toBeCloseTo(top, 0);
+  await comments(page).getByRole("button", { name: "写评论" }).click();
+  const draft = comments(page).getByLabel("发表评论", { exact: true });
+  await draft.fill("周五傍晚还有人一起走吗？");
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "继续编辑" }).click();
+  await expect(draft).toHaveValue("周五傍晚还有人一起走吗？");
+  await comments(page).getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "放弃更改" }).click();
+  await expect(draft).toHaveCount(0);
   await page.getByRole("button", { name: "返回", exact: true }).click();
 
   await inject(page, { method: "GET", path: "/posts/25/comments", delayMs: 1400 });
@@ -170,6 +201,7 @@ test("administrator deletion retains replies and restricted interactions follow 
   await expect(first).toContainText("傍晚走河边");
   await expect(first.getByRole("button", { name: "编辑评论" })).toHaveCount(0);
   await first.getByRole("button", { name: "删除评论" }).click();
+  await expect(page.getByRole("dialog")).toContainText("傍晚走河边");
   await page.getByText("取消", { exact: true }).click();
   await expect(first).toContainText("傍晚走河边");
   await inject(page, { method: "DELETE", path: "/comments/521", failure: "network" });
@@ -187,7 +219,6 @@ test("administrator deletion retains replies and restricted interactions follow 
   await page.getByRole("button", { name: "返回", exact: true }).click();
   await postCard(page, 24).click();
   await expect(comments(page)).toContainText("帖子已锁定");
-  await expect(rating(page).getByLabel("选择分数")).toHaveCount(0);
 
   await page.getByRole("button", { name: "返回", exact: true }).click();
   await postCard(page, 23).click();
@@ -196,19 +227,13 @@ test("administrator deletion retains replies and restricted interactions follow 
   await comments(page).getByRole("button", { name: "发布评论", exact: true }).click();
   await expect(comments(page)).toContainText("评论待审核，仅自己可见");
   await expect(comments(page).getByRole("heading", { name: "评论 0" })).toBeVisible();
-  await expect(rating(page)).toContainText("范围 1–10 整数分，提交后不可修改。");
-  await rating(page).getByLabel("选择分数").selectOption("8");
-  await rating(page).getByRole("button", { name: "提交评分" }).click();
-  await expect(rating(page)).toContainText("我的评分 8 分");
-  await expect(rating(page).getByRole("button", { name: "修改评分" })).toHaveCount(0);
   await page.getByRole("button", { name: "返回", exact: true }).click();
   await page.locator(".taro_page_show").getByRole("button", { name: "退出登录", exact: true }).click();
   await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await login(page, "removed");
-  await postCard(page, 23).click();
-  await expect(comments(page)).toContainText("你在此社区已被禁言");
-  await expect(comments(page).getByText("等待审核的留言")).toHaveCount(0);
-  await expect(rating(page).getByLabel("选择分数")).toBeEnabled();
-  await expect(rating(page).getByText(/我的评分/)).toHaveCount(0);
+  await page.goto("/#/pages/post-detail/index?id=23");
+  await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
+  await expect(comments(page)).toHaveCount(0);
+  await expect(rating(page)).toHaveCount(0);
 });

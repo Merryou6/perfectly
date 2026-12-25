@@ -1,3 +1,5 @@
+import { HookService } from "../hooks/hook.service";
+import { clearMemberFields, readMemberFields } from "../customization/hook-fields";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { Prisma } from "../../generated/prisma/client";
@@ -5,20 +7,20 @@ import type { SearchQueryDto } from "../../common/dto/search-query.dto";
 import { pagination } from "../../common/query";
 import type { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 import { PrismaService } from "../../prisma/prisma.service";
-import { activePostingRules } from "./posting-rules";
+import { activePostingRules, postRequiredFields } from "./posting-rules";
+import { defaultChannelGroups } from "../channel/default-channels";
+import { DRIVE_ROOT } from "../file/drive-storage";
 import type { AuthUser } from "../auth/current-user.decorator";
 import type { CreateCommunityDto, JoinRequestsDto, ListManagedCommunitiesDto, MemberDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
 
 const userSummary = { id: true, username: true, displayName: true, avatarUrl: true } as const;
 
-export async function lockCommunity(tx: Prisma.TransactionClient, id: number) {
-  const rows = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM community WHERE id = ${id} FOR UPDATE`;
-  if (!rows.length) throw new NotFoundException("社区不存在");
-}
+import { lockCommunity } from "./lock-community";
+export { lockCommunity };
 
 @Injectable()
 export class CommunityManagementService {
-  constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionService) {}
+  constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionService, private readonly hooks: HookService) {}
 
   async manageable(user: AuthUser, query: ListManagedCommunitiesDto) {
     const { page, pageSize, skip } = pagination(query);
@@ -76,7 +78,7 @@ export class CommunityManagementService {
     });
     const byId = new Map(actors.map((actor) => [actor.id, actor]));
     return { items: rows.map((row) => ({
-      id: row.id, action: row.action, target: row.targetId == null ? "—" : "#" + row.targetId,
+      id: row.id, action: row.action, target: recordTarget(row),
       actor: byId.get(row.actorId) ?? { id: row.actorId, displayName: "用户 #" + row.actorId },
       reason: row.details && typeof row.details === "object" && "reason" in row.details && typeof row.details.reason === "string" ? row.details.reason : null,
       createdAt: row.createdAt,
@@ -97,6 +99,8 @@ export class CommunityManagementService {
           data: {
             ...fields, name, ownerId, description: dto.description?.trim() ?? "",
             sections: { create: { name: "综合讨论" } },
+            channelGroups: { create: defaultChannelGroups },
+            driveEntries: { create: DRIVE_ROOT },
             members: { create: { userId: ownerId, role: "ADMIN", status: "APPROVED", joinedAt: new Date() } },
           },
           include: { sections: true },
@@ -150,25 +154,52 @@ export class CommunityManagementService {
       let postingRules: Prisma.InputJsonValue | typeof Prisma.DbNull | undefined;
       if (dto.postingRules === null) postingRules = Prisma.DbNull;
       if (dto.postingRules) {
-        const { allowedTypes, requiredFields, effectiveAt, guidelines, reviewRequired } = dto.postingRules;
+        const { allowedTypes, effectiveAt, guidelines, reviewRequired } = dto.postingRules;
         const previous = activePostingRules(latest?.postingRules ?? null);
         postingRules = {
           allowedTypes: [...new Set(allowedTypes ?? ["NORMAL"])],
-          requiredFields: [...new Set(requiredFields ?? [])],
+          requiredFields: postRequiredFields,
           guidelines: [...new Set((guidelines ?? []).map((item) => item.trim()).filter(Boolean))],
           reviewRequired: reviewRequired ?? false,
           effectiveAt: effectiveAt ?? null,
           ...(effectiveAt && Date.parse(effectiveAt) > Date.now() ? { previous } : {}),
         };
       }
-      const data = { name, description: dto.description?.trim(), sortOrder: dto.sortOrder, status: dto.status, postingRules };
+      let sortOrder = dto.sortOrder;
+      if (!section && sortOrder === undefined) {
+        const { _max } = await tx.section.aggregate({ where: { communityId }, _max: { sortOrder: true } });
+        sortOrder = (_max.sortOrder ?? -1) + 1;
+      }
+      const data = { name, description: dto.description?.trim(), sortOrder, status: dto.status, postingRules };
       const result = section
         ? await tx.section.update({ where: { id: section.id }, data })
         : await tx.section.create({ data: { ...data, name: name!, communityId } });
       await tx.auditLog.create({
-        data: { actorId: user.sub, communityId, action: section ? "UPDATE_SECTION" : "CREATE_SECTION", targetId: result.id },
+        data: { actorId: user.sub, communityId, action: section ? "UPDATE_SECTION" : "CREATE_SECTION", targetId: result.id, details: { name: result.name } },
       });
       return result;
+    });
+  }
+
+  async reorderSections(user: AuthUser, communityId: number, sectionIds: number[]) {
+    await this.permissions.assertCanManageCommunity(user, communityId);
+    return this.prisma.$transaction(async (tx) => {
+      await lockCommunity(tx, communityId);
+      const current = await tx.section.findMany({ where: { communityId } });
+      const sections = new Map(current.map(section => [section.id, section]));
+      if (sectionIds.length !== sections.size || sectionIds.some(id => !sections.has(id))) {
+        throw new ConflictException("分区列表已变化，请刷新后重新排序");
+      }
+      const ordered = sectionIds.map(id => sections.get(id)!);
+      if (ordered.every((section, index) => section.sortOrder === index)) return ordered;
+
+      for (const [sortOrder, section] of ordered.entries()) {
+        if (section.sortOrder !== sortOrder) {
+          await tx.section.update({ where: { id: section.id }, data: { sortOrder } });
+        }
+      }
+      await tx.auditLog.create({ data: { actorId: user.sub, communityId, action: "REORDER_SECTIONS", details: { sectionIds } } });
+      return ordered.map((section, sortOrder) => ({ ...section, sortOrder }));
     });
   }
 
@@ -187,12 +218,13 @@ export class CommunityManagementService {
 
   async review(user: AuthUser, id: number, requestId: number, dto: ReviewJoinDto) {
     await this.permissions.assertCanManageCommunity(user, id);
-    return this.prisma.$transaction(async (tx) => {
+    const { result, joined } = await this.prisma.$transaction(async (tx) => {
       await lockCommunity(tx, id);
       const request = await tx.communityJoinRequest.findFirst({ where: { id: requestId, communityId: id } });
       if (!request) throw new NotFoundException("加入申请不存在");
       if (request.status !== "PENDING") throw new ConflictException("该申请已处理");
       const joinedAt = dto.status === "APPROVED" ? new Date() : null;
+      const joined = Boolean(joinedAt) && !await tx.communityMember.count({ where: { communityId: id, userId: request.userId, status: "APPROVED" } });
       await tx.communityMember.upsert({
         where: { communityId_userId: { communityId: id, userId: request.userId } },
         create: { communityId: id, userId: request.userId, status: dto.status, joinedAt },
@@ -214,8 +246,10 @@ export class CommunityManagementService {
           data: { communityId: id, requestId, status: dto.status, reason: dto.reason?.trim() ?? null },
         },
       });
-      return result;
+      return { result, joined };
     });
+    if (joined) await this.hooks.dispatch(id, "AFTER_MEMBER_JOIN", { actor: { sub: result.userId }, source: "ADMIN" });
+    return result;
   }
 
   async members(user: AuthUser | undefined, id: number, query: SearchQueryDto) {
@@ -245,7 +279,7 @@ export class CommunityManagementService {
     if (dto.role !== undefined) this.permissions.assertPlatformAdmin(user);
     const { reason, ...data } = dto;
     if (!Object.keys(data).length) throw new BadRequestException("没有需要更新的成员信息");
-    return this.prisma.$transaction(async (tx) => {
+    const { result, snapshot, joined } = await this.prisma.$transaction(async (tx) => {
       await lockCommunity(tx, id);
       const community = await tx.community.findUniqueOrThrow({ where: { id } });
       if (community.ownerId === userId) throw new BadRequestException("不能修改社区所有者的成员权限");
@@ -258,6 +292,8 @@ export class CommunityManagementService {
       if (member?.role === "ADMIN" && user.role !== "ADMIN") {
         throw new BadRequestException("只有平台管理员可以修改管理员的成员权限");
       }
+      const snapshot = dto.status === "LEFT" && member?.status === "APPROVED" ? await readMemberFields(tx, id, userId) : undefined;
+      if (snapshot) await clearMemberFields(tx, id, userId);
       const result = await tx.communityMember.upsert({
         where: { communityId_userId: { communityId: id, userId } },
         create: { communityId: id, userId, ...data, joinedAt: new Date() },
@@ -273,7 +309,28 @@ export class CommunityManagementService {
       await tx.auditLog.create({
         data: { actorId: user.sub, communityId: id, targetId: userId, action: "UPDATE_MEMBER", details: { ...data, reason: reason ?? null } },
       });
-      return { ...result, manageable: result.status === "APPROVED" && (user.role === "ADMIN" || result.role !== "ADMIN") };
-    });
+      return { result, snapshot, joined: member?.status !== "APPROVED" && result.status === "APPROVED" };
+    }, { isolationLevel: "ReadCommitted" });
+    const actor = { sub: userId };
+    if (snapshot) await this.hooks.dispatch(id, "AFTER_MEMBER_LEAVE", { actor, snapshot, source: "ADMIN" });
+    if (joined) await this.hooks.dispatch(id, "AFTER_MEMBER_JOIN", { actor, source: "ADMIN" });
+    return { ...result, manageable: result.status === "APPROVED" && (user.role === "ADMIN" || result.role !== "ADMIN") };
   }
+}
+
+function recordTarget({ action, targetId, details }: { action: string; targetId: number | null; details: unknown }) {
+  const ref = targetId == null ? "" : "#" + targetId;
+  if (details && typeof details === "object") {
+    if (action === "UPDATE_MODERATION_POLICY" && "scope" in details) {
+      if (details.scope === "CONTENT") return "帖子与评论";
+      if (details.scope === "CLOUD") return "社区云盘";
+    }
+    if (action === "PUBLISH_ANNOUNCEMENT" && "title" in details && typeof details.title === "string")
+      return [details.title, ref].filter(Boolean).join(" ");
+    if ((action === "CREATE_SECTION" || action === "UPDATE_SECTION") && "name" in details && typeof details.name === "string")
+      return [details.name, ref].filter(Boolean).join(" ");
+    if (action === "REORDER_SECTIONS" && "sectionIds" in details && Array.isArray(details.sectionIds) && details.sectionIds.length)
+      return details.sectionIds.map(id => "#" + id).join(" → ");
+  }
+  return ref || "—";
 }

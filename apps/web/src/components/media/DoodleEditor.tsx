@@ -1,3 +1,4 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useEffect, useId, useRef, useState } from "react";
 import { Eraser, PenTool, RotateCcw, Trash2 } from "lucide-react";
 import { mediaApi } from "@/services/media";
@@ -86,11 +87,16 @@ export function DoodleEditor<Id extends string | number>({ disabled, onFile, sou
       <div className="doodle-card">
         {choices && (choices.length ? (
           <label className="doodle-choice-field">复制公开作品
-            <select className="text-input doodle-choice-select" disabled={disabled}
-              value={originalId ?? ""} onChange={(event) => { const choice = choices.find(({ id }) => String(id) === event.target.value); if (choice) void loadOriginal(choice.id); }}>
-              <option disabled value="">选择原作</option>
-              {choices.map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}
-            </select>
+            <DropdownSelect
+              label="复制公开作品"
+              value={originalId ?? ""}
+              disabled={disabled}
+              options={[
+                { value: "", label: "选择原作", disabled: true },
+                ...(choices.map((file) => ({ value: file.id, label: file.name }))),
+              ]}
+              onChange={(nextValue) => { const choice = choices.find(({ id }) => String(id) === String(nextValue)); if (choice) void loadOriginal(choice.id); }}
+            />
           </label>
         ) : <p className="doodle-empty doodle-hint" role="status">暂无可复用的公开涂鸦。仅在发布公开帖子或评论时勾选“允许他人复制这幅涂鸦”的作品会出现在这里。</p>)}
         <div className="doodle-canvas-wrap">

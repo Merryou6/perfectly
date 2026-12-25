@@ -4,6 +4,12 @@ export type CustomFieldType = "TEXT" | "NUMBER" | "BOOLEAN" | "DATE";
 export type CustomFieldVisibility = "PUBLIC" | "MEMBERS" | "PRIVATE";
 export type FieldValue = string | number | boolean | null;
 
+export interface FieldEditPermissions {
+  self: boolean;
+  admin: boolean;
+  hook: boolean;
+}
+
 export interface FieldLimits {
   min?: number;
   max?: number;
@@ -19,7 +25,7 @@ export interface CustomFieldInput {
   defaultValue: FieldValue;
   description: string;
   visibility: CustomFieldVisibility;
-  editableBy: "USER" | "ADMIN";
+  editPermissions: FieldEditPermissions;
   required: boolean;
   limits: FieldLimits;
 }
@@ -36,11 +42,6 @@ export interface CustomFieldValue {
   userId: number;
   value: FieldValue;
   updatedAt: string;
-}
-
-export interface ProfileCardConfig {
-  communityId: number;
-  fieldIds: number[];
 }
 
 export interface PublicProfileCard {

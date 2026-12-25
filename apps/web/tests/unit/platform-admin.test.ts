@@ -59,6 +59,8 @@ test("platform status, revocation and appointments take effect across public and
   await read("/management/communities/1");
   assert.ok(state.posts.some((post) => post.id === 25));
   await write("PATCH", root + "/communities/1/status", { status: "NORMAL", reason });
+  await assert.rejects(read("/posts/25"), { statusCode: 403 });
+  await write("POST", "/communities/1/join", {});
   await read("/posts/25");
   assert.equal((await change(4, "DELETE")).status, "DELETED");
   const records = await read<PageResult<object>>(root + "/records");

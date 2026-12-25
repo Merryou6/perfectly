@@ -1,18 +1,18 @@
 import type {
-  AuthSession, ChangePasswordInput, LoginInput, RegisterInput, UpdateProfileInput,
+  AuthSession, BrowserSessionInput, ChangePasswordInput, LoginInput, RegisterInput, UpdateProfileInput,
 } from "@perfectly/contracts";
 import { type MockAccount, type MockState } from "./fixtures";
 import { hashMockPassword } from "./password-hash";
-import { body, inputText, membershipOf, MockError, sessionAccount, type MockRoute } from "./router";
-import { dispatchHook } from "./event-hooks";
+import { body, inputText, MockError, sessionAccount, type MockRoute } from "./router";
 import { characterCount, isStrongPassword, PASSWORD_HINT, PASSWORD_LIMIT } from "../utils/account";
 import { avatarFileId } from "./files";
 
-function issueSession(state: MockState, account: MockAccount): AuthSession {
+const expiresIn = 7200;
+
+function issueSession(state: MockState, account: MockAccount, renewable = false): AuthSession {
   const token = `mock-${state.nextId++}`;
-  const expiresIn = 7200;
-  state.sessions[token] = { userId: account.user.id, expiresAt: Date.now() + expiresIn * 1000 };
-  return { token, expiresIn, user: account.user };
+  state.sessions[token] = { userId: account.user.id, expiresAt: Date.now() + expiresIn * 1000, renewable };
+  return { token, expiresIn, user: account.user, ...(renewable ? { sessionId: token } : {}) };
 }
 
 function validatePassword(value: string) {
@@ -23,7 +23,7 @@ function validatePassword(value: string) {
 
 export const authRoutes: MockRoute[] = [
   ["POST", /^\/auth\/login$/, async ({ state, request }) => {
-    const { username, password } = body<LoginInput>(request);
+    const { username, password, autoLogin } = body<LoginInput>(request);
     const name = inputText(username, 32, "用户名");
     if (typeof password !== "string" || characterCount(password) > PASSWORD_LIMIT) throw new MockError(400, "密码参数不合法");
     const passwordHash = await hashMockPassword(password);
@@ -31,15 +31,10 @@ export const authRoutes: MockRoute[] = [
     if (!account || account.passwordHash !== passwordHash) throw new MockError(401, "用户名或密码错误");
     if (account.user.status !== "ACTIVE") throw new MockError(401, "账号当前不可用");
     request.signal?.throwIfAborted();
-    for (const community of state.communities) {
-      if (community.status === "NORMAL" && membershipOf(state, community.id, account.user.id)?.status === "APPROVED") {
-        dispatchHook(state, community, "member.online", { user: account.user });
-      }
-    }
-    return issueSession(state, account);
+    return issueSession(state, account, autoLogin !== undefined);
   }],
   ["POST", /^\/auth\/register$/, async ({ state, request }) => {
-    const { username, password, displayName } = body<RegisterInput>(request);
+    const { username, password, displayName, autoLogin } = body<RegisterInput>(request);
     const name = inputText(username, 32, "用户名");
     if (characterCount(name) < 3) throw new MockError(400, "用户名至少需要 3 个字符");
     validatePassword(password);
@@ -54,11 +49,23 @@ export const authRoutes: MockRoute[] = [
       },
     };
     state.accounts.push(account);
-    return issueSession(state, account);
+    return issueSession(state, account, autoLogin !== undefined);
+  }],
+  ["POST", /^\/auth\/refresh$/, ({ state, request }) => {
+    const { sessionId } = body<BrowserSessionInput>(request);
+    const session = state.sessions[sessionId];
+    const account = session && state.accounts.find(({ user }) => user.id === session.userId);
+    if (!session?.renewable || !account || account.user.status !== "ACTIVE") {
+      throw new MockError(401, "登录状态已失效，请重新登录");
+    }
+    session.expiresAt = Date.now() + expiresIn * 1000;
+    return { token: sessionId, sessionId, expiresIn, user: account.user };
   }],
   ["GET", /^\/auth\/me$/, (context) => sessionAccount(context).account.user],
   ["POST", /^\/auth\/logout$/, (context) => {
-    delete context.state.sessions[sessionAccount(context).token];
+    const { sessionId } = body<Partial<BrowserSessionInput>>(context.request);
+    if (!sessionId) delete context.state.sessions[sessionAccount(context).token];
+    else if (context.state.sessions[sessionId]?.renewable) delete context.state.sessions[sessionId];
     return null;
   }],
   ["PATCH", /^\/users\/me$/, (context) => {
@@ -101,13 +108,14 @@ export const authRoutes: MockRoute[] = [
       throw new MockError(400, "原密码参数不合法");
     }
     const [oldHash, newHash] = await Promise.all([hashMockPassword(oldPassword), hashMockPassword(newPassword)]);
-    const { account } = sessionAccount(context);
+    const { account, token } = sessionAccount(context);
     if (oldHash !== account.passwordHash) throw new MockError(400, "原密码不正确");
     if (newPassword === oldPassword) throw new MockError(400, "新密码不能与原密码相同");
     account.passwordHash = newHash;
+    const renewable = state.sessions[token]?.renewable;
     for (const [token, session] of Object.entries(state.sessions)) {
       if (session.userId === account.user.id) delete state.sessions[token];
     }
-    return issueSession(state, account);
+    return issueSession(state, account, renewable);
   }],
 ];

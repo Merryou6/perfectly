@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>社区管理 · 实机截图</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f4f8;color:#192538;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{margin:auto;max-width:1512px;padding:18px clamp(12px,3vw,36px)}
+header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+header{border-bottom:1px solid #d7dfe8;padding-bottom:14px}
+h1{font-size:19px;margin:0 auto 0 0;letter-spacing:-.4px}
+nav{margin:16px 0;justify-content:space-between}
+select,button{background:#fff;color:#2e4059;border:1px solid #cad3de;border-radius:7px;min-height:38px;padding:6px 12px;font:inherit;cursor:pointer}
+select{min-width:196px;font-weight:600}
+button[aria-pressed=true]{background:#1d54aa;border-color:#1d54aa;color:white}
+button:hover,select:hover{border-color:#1d54aa}
+[role=group]{display:flex;gap:5px}
+figure{margin:0;text-align:center}
+img{display:block;margin:auto;max-width:100%;max-height:max(460px,calc(100dvh - 246px));height:auto;width:auto;box-shadow:0 0 0 1px #d5dde6,0 10px 32px #1b34500b}
+figcaption,footer{color:#52647c;font-size:13px}
+figcaption{margin:14px auto}
+footer{justify-content:center;font-variant-numeric:tabular-nums}
+a{color:#194e9b;text-underline-offset:3px}
+@media(max-width:620px){header span{width:100%;order:3}nav{margin:12px 0}select{width:100%}button{min-height:42px}img{max-height:76dvh}figcaption{text-align:left}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>社区管理 · 实机截图</h1><span>模拟数据 · Chromium 159</span><a id="full" href="screens/implemented/media1440.png" target="_blank" rel="noopener">打开原图</a></header>
+<nav aria-label="选择页面和屏幕宽度">
+<select id="page" aria-label="查看页面"></select>
+<div role="group" aria-label="屏幕宽度">
+<button data-width="1440">桌面 1440</button><button data-width="768">平板 768</button><button data-width="375">手机 375</button>
+</div>
+</nav>
+<figure><img id="screen" alt=""><figcaption aria-live="polite"></figcaption></figure>
+<footer><button id="before">上一张</button><span id="count"></span><button id="after">下一张</button></footer>
+</main>
+<script>
+const pages = [
+  ["media","图文审核","队列与正文分别滚动，处置栏留在阅读区底部。手机点进帖子后可返回原列表。"],
+  ["approval","加入申请","点“批准”后填写可选说明，拒绝申请时需写明原因。"],
+  ["members","成员列表","先按昵称或用户名查找。手机点“查看详情”后再选择操作。"],
+  ["restrict","限制发帖","选定操作后才出现原因框，“取消”保留当前成员。"],
+  ["membervalue","成员字段值","从成员记录直接带入账号。返回成员管理时按该用户名定位。"],
+  ["edit","编辑分区","编辑基本信息和发帖要求，保存前可查看生效范围。"],
+  ["fieldedit","字段定义","字段类型决定下方的限制项和默认值输入方式。"],
+  ["profilecard","资料卡片设置","勾选展示字段，再调整顺序。私有字段不会出现在选项中。"],
+  ["boardedit","新增排行榜","选择公开数值字段和排序方式。模拟环境支持统计周期，真实服务按当前值排名。"],
+  ["policy","审核策略","帖子和云盘各自保存。手机一次编辑一个范围，切换时保留另一栏的输入。"],
+  ["wordedit","新建词条","保存词条后回到词库。文本拦截记录和词条编辑共用一个入口。"],
+  ["hookedit","新建回调","从回调列表新建或编辑。模拟环境使用脚本，真实服务使用结构化规则。"],
+  ["stats","社区统计","日期范围、概览、趋势和明细放在同一页。"],
+  ["cards","页面与卡片","在进入编辑器前选定首页或公告页。两个页面的草稿分别保存。"],
+  ["tools","频道与云盘","可进入原有频道和云盘，或直接筛选待审核的文件。"],
+];
+const select = document.querySelector('#page');
+const image = document.querySelector('#screen');
+const sizes = document.querySelectorAll('[data-width]');
+const [start,requestedWidth] = location.hash.slice(1).split('/');
+let width = ['375','768','1440'].includes(requestedWidth) ? requestedWidth : innerWidth < 620 ? '375' : '1440';
+for (const [key,title] of pages) select.add(new Option(title,key));
+if (pages.some(([key]) => key === start)) select.value = start;
+function show(index) {
+  const current = (index + pages.length) % pages.length;
+  const [key,title,caption] = pages[current];
+  select.selectedIndex = current;
+  sizes.forEach(btn => btn.setAttribute('aria-pressed',String(btn.dataset.width === width)));
+  image.alt = title + '，' + width + '像素';
+  image.src = 'screens/implemented/' + key + width + '.png';
+  document.querySelector('#full').href = image.src;
+  document.querySelector('figcaption').textContent = caption;
+  document.querySelector('#count').textContent = (current + 1) + ' / ' + pages.length;
+  history.replaceState(null,'','#' + key + '/' + width);
+}
+select.onchange = () => show(select.selectedIndex);
+sizes.forEach(btn => btn.onclick = () => { width = btn.dataset.width; show(select.selectedIndex); });
+document.querySelector('#before').onclick = () => show(select.selectedIndex - 1);
+document.querySelector('#after').onclick = () => show(select.selectedIndex + 1);
+document.addEventListener('keydown', e => {
+  if (e.target === select || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') show(select.selectedIndex + (e.key === 'ArrowLeft' ? -1 : 1));
+});
+show(select.selectedIndex);
+</script>
+</body>
+</html>

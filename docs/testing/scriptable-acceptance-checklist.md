@@ -70,7 +70,7 @@
 | S-POST-08 | 检索组合关键词/社区/分区/标签/日期（北京时间闭区间）、空结果、分页 | 通过 | `foundation-release.cjs`、`verify-scriptable-acceptance.mjs`、Mock E2E `post-flow` |
 | S-POST-09 | 我的帖子列表/详情仅本人可读，含公开/待审/隐藏 | 通过 | `foundation-release.cjs`、`verify-scriptable-acceptance.mjs` |
 
-### CMT 评论、回复与评分
+### CMT 评论与回复
 
 | 编号 | 测试内容 | 结果 | 自动化证据 |
 | --- | --- | --- | --- |
@@ -79,13 +79,13 @@
 | S-CMT-03 | 评论/回复编辑仅作者、作者删除、管理员删除、我在评论状态 | 通过 | `verify-scriptable-acceptance.mjs`、`alignment-live.cjs` |
 | S-CMT-04 | 评论附件跨社区/不存在/未就绪拒绝；不可见附件不公开读取 | 通过 | `verify-scriptable-acceptance.mjs`、`media-hooks-live.cjs` |
 | S-CMT-05 | 评论关闭拒绝、禁言拒绝、待审评论不出现在公开列表 | 通过 | `verify-scriptable-acceptance.mjs`、`foundation-release.cjs` |
-| S-CMT-06 | 评分 1–5 范围、重复提交覆盖、平均分/人数汇总、评分关闭 403、未登录 401 | 通过 | `verify-scriptable-acceptance.mjs`、`alignment-live.cjs` |
+| S-CMT-06 | 整帖评分旧路径返回 404，互动详情保留评论权限和数量 | 通过 | `verify-scriptable-acceptance.mjs`、`interaction-flow.spec.ts` |
 
 ### MEDIA 媒体、涂鸦与社区云盘
 
 | 编号 | 测试内容 | 结果 | 自动化证据 |
 | --- | --- | --- | --- |
-| S-MEDIA-01 | 上传扩展名/MIME/文件头校验、空文件 400、伪装 `.png` 400、超过 64 MiB 拒绝 | 通过 | `verify-scriptable-acceptance.mjs` |
+| S-MEDIA-01 | 直传扩展名/MIME/文件头校验、空文件 400、伪装 `.png` 400、超过 200 MiB 拒绝 | 通过 | `verify-scriptable-acceptance.mjs` |
 | S-MEDIA-02 | 上传处理状态 `PROCESSING→READY/FAILED`、审核状态分离、未公开附件不可读 | 通过 | `verify-scriptable-acceptance.mjs`、`alignment-live.cjs` |
 | S-MEDIA-03 | 视频经 FFmpeg 转 MP4、封面、Range 206 分段读取 | 通过 | `alignment-live.cjs`（真实视频处理和 MP4 分段读取） |
 | S-MEDIA-04 | 音频录制/上传处理、301 秒超长音频失败校验、转写审核链路（夹具） | 通过 | `verify-scriptable-acceptance.mjs`、`media-hooks-live.cjs`、`moderation.service.spec.ts` |
@@ -136,7 +136,7 @@
 | S-CUST-01 | 主题读取/保存/重置/预览不写入、权限、非法颜色拒绝 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
 | S-CUST-02 | 自定义字段定义 CRUD、类型约束（数值范围/文本长度/日期）、标识规则、停用保留历史 | 通过 | `verify-scriptable-acceptance.mjs`、`customization.service.spec.ts`、`customization-live.cjs` |
 | S-CUST-03 | 成员字段值批量写入原子性、权限、可见性、约束校验、清空 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
-| S-CUST-04 | 资料卡片字段顺序配置、公开资料读取、成员/访客可见性 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
+| S-CUST-04 | 资料卡片自动显示已启用的公开字段，验证成员值、空值与访客可见性 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
 | S-CUST-05 | 排行榜 CRUD、仅公开数值字段可建榜、排序/空值/同分/可见性 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
 | S-CUST-06 | 主题/字段/排行榜跨社区与普通用户越权拒绝 | 通过 | `verify-scriptable-acceptance.mjs`、`customization-live.cjs` |
 
@@ -192,7 +192,7 @@
 | 编号 | 测试内容 | 结果 | 自动化证据 |
 | --- | --- | --- | --- |
 | S-PERM-01 | 访客公开读取社区/帖子/评论/公开卡片/公开云盘 | 通过 | `verify-scriptable-acceptance.mjs`、`foundation-release.cjs` |
-| S-PERM-02 | 访客写操作（发帖/评论/评分/上传/好友/通知）均 401 | 通过 | `verify-scriptable-acceptance.mjs`、`foundation-release.cjs` |
+| S-PERM-02 | 访客写操作（发帖/评论/上传/好友/通知）均 401 | 通过 | `verify-scriptable-acceptance.mjs`、`foundation-release.cjs` |
 | S-PERM-03 | 非成员/受限用户发帖 403、浏览不受影响 | 通过 | `foundation-release.cjs`、`admin-live.cjs`、`verify-scriptable-acceptance.mjs` |
 | S-PERM-04 | 社区管理员跨社区管理（资料/分区/审批/审核/发布卡片）403 | 通过 | `admin-live.cjs`、`verify-scriptable-acceptance.mjs` |
 | S-PERM-05 | 非平台管理员访问 `/admin/*` 403，平台管理员可访问 | 通过 | `verify-scriptable-acceptance.mjs`、`foundation-release.cjs` |

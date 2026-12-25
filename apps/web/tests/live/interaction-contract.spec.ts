@@ -10,9 +10,8 @@ const post = { id: 9, title: "联调互动帖", body: "帖文", postType: "NORMA
   updatedAt: now, author: user, community, section, attachments: [], tags: [], commentCount: 0 };
 const paged = <T,>(items: T[]) => ({ items, total: items.length, page: 1, pageSize: 20 });
 
-test("viewer can comment, reply and rate over the live HTTP contract", async ({ page }) => {
+test("viewer can comment and reply over the live HTTP contract", async ({ page }) => {
   const comments: Comment[] = [];
-  let score: number | null = null;
   await page.route("**/api/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -26,8 +25,6 @@ test("viewer can comment, reply and rate over the live HTTP contract", async ({ 
     if (path === "/posts/9") return done(post);
     if (path === "/posts/9/interaction") return done({
       commentCount: comments.length, comments: { maxBodyLength: 4000, create: { allowed: signedIn, signInRequired: !signedIn } },
-      rating: { average: score, count: score === null ? 0 : 1, minScore: 1, maxScore: 5,
-        allowUpdate: true, myScore: signedIn ? score : null, submit: { allowed: signedIn, signInRequired: !signedIn } },
     });
     if (path === "/posts/9/discussion") {
       const parent = url.searchParams.has("parentId") ? Number(url.searchParams.get("parentId")) : null;
@@ -47,11 +44,6 @@ test("viewer can comment, reply and rate over the live HTTP contract", async ({ 
         replyCount: 0, actions: { reply: parentId === undefined, edit: true, remove: true } };
       comments.push(row);
       return done({ comment: row, commentCount: comments.length });
-    }
-    if (path === "/posts/9/rating") {
-      expect(signedIn).toBeTruthy();
-      score = req.postDataJSON().score;
-      return done({ score, average: score, count: 1, min: 1, max: 5 });
     }
     return route.fulfill({ status: 404, json: { code: 404, message: "fixture route unavailable", data: null } });
   });
@@ -75,10 +67,7 @@ test("viewer can comment, reply and rate over the live HTTP contract", async ({ 
   await page.getByRole("button", { name: "发布回复", exact: true }).click();
   await expect(page.getByText("回复联调", { exact: true })).toBeVisible();
   expect(comments[1]?.parentId).toBe(comments[0]?.id);
-  await page.getByLabel("选择分数").selectOption("4");
-  await page.getByRole("button", { name: "提交评分", exact: true }).click();
-  await expect(page.getByText("我的评分 4 分", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "帖子评分" })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText("我的评分 4 分", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "查看 1 条回复" })).toBeVisible();
 });

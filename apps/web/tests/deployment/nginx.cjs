@@ -20,16 +20,19 @@ async function checkSharedSession(browser, width) {
     await first.addInitScript(() => localStorage.setItem("perfectly_token", JSON.stringify({ data: "first-tab" })));
     await first.goto(site);
     await first.getByRole("button", { name: "个人中心，第一个账号" }).click();
+    await first.getByRole("button", { name: "编辑主页" }).click();
     const nickname = first.getByLabel("昵称", { exact: true });
     await expect(nickname).toHaveValue("第一个账号");
     await nickname.fill("上一个账号的编辑");
 
     const held = new Promise((resolve) => { release = resolve; });
-    await first.route("**/api/v1/users/me", async (route) => {
+    await first.route("**/api/v1/users/me/profile", async (route) => {
       await held;
-      await route.fulfill({ json: envelope({ ...users["first-tab"], displayName: "上一个账号的编辑" }) });
+      await route.fulfill({ json: envelope({ ...users["first-tab"], displayName: "上一个账号的编辑" }) }).catch((error) => {
+        if (!/abort|interception/i.test(String(error))) throw error;
+      });
     });
-    const request = first.waitForRequest("**/api/v1/users/me");
+    const request = first.waitForRequest("**/api/v1/users/me/profile");
     await first.getByRole("button", { name: "保存资料" }).click();
     assert.equal((await request).headers().authorization, "Bearer first-tab");
 
@@ -37,9 +40,7 @@ async function checkSharedSession(browser, width) {
     await second.goto(site);
     await second.evaluate(() => localStorage.setItem("perfectly_token", JSON.stringify({ data: "second-tab" })));
     await expect(nickname).toHaveValue("第二个账号");
-    const response = first.waitForResponse("**/api/v1/users/me");
     release();
-    await (await response).finished();
     await expect(nickname).toHaveValue("第二个账号");
     assert.equal(await first.evaluate(() => JSON.parse(localStorage.getItem("perfectly_token")).data), "second-tab");
 
@@ -55,6 +56,15 @@ async function checkSharedSession(browser, width) {
 async function checkDeployment() {
   const forwarded = new Set();
   const server = createServer((request, response) => {
+    const own = request.url === "/api/v1/users/me/profile";
+    const profile = own ? users[request.headers.authorization?.slice("Bearer ".length)]
+      : Object.values(users).find(({ id }) => request.url === "/api/v1/users/" + id + "/profile");
+    if (profile && request.headers["x-forwarded-proto"] === "https") {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(envelope({ ...profile, bio: null, coverUrl: null, birthday: null, gender: null,
+        ...(own ? { birthDate: null } : {}), interests: [], pinnedPostId: null })));
+      return;
+    }
     if (request.url === "/api/v1/auth/me" && request.headers["x-forwarded-proto"] === "https") {
       const user = users[request.headers.authorization?.slice("Bearer ".length)];
       if (!user) {

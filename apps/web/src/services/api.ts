@@ -1,11 +1,10 @@
 import type {
-  AuthSession, ChangePasswordInput, CommunityDetail, CommunityPageDraftState, CommunityPageVersionDetail,
+  AuthSession, BrowserSessionInput, ChangePasswordInput, CommunityDetail,
   Comment, CommentWriteResult, CommunitySummary, CommunityViewerState, CreateCommentInput, CreatePostInput, JoinCommunityInput,
   JoinCommunityResult, LeaveCommunityResult, ListCommentsQuery, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
-  Post, PostInteractionState, PostRatingState, PostTagOptions, PublishedCommunityPage, PublishPageInput, RegisterInput, RollbackPageInput,
-  OwnCommentStatus, SubmitPostRatingInput, UpdateCommentInput,
-  GenerateCardDraftInput, GeneratedCardDraft,
-  SavePageDraftInput, Tag, UpdatePostInput, UpdateProfileInput, User,
+  Post, PostInteractionState, PostTagOptions, RegisterInput,
+  OwnCommentStatus, UpdateCommentInput,
+  Tag, UpdatePostInput, UpdateProfileInput, User,
 } from "@perfectly/contracts";
 import { request } from "./request";
 import { liveSpecialPayload, toLivePostType } from "./live-special";
@@ -28,7 +27,7 @@ export const authApi = {
   register: (data: RegisterInput) =>
     request<AuthSession>({ path: "/auth/register", method: "POST", data }),
   me: () => request<User>({ path: "/auth/me", auth: true }),
-  logout: () => request<null>({ path: "/auth/logout", method: "POST", auth: true }),
+  logout: (data?: BrowserSessionInput) => request<null>({ path: "/auth/logout", method: "POST", data, auth: !data }),
   updateProfile: ({ displayName, avatarUrl, avatarFileId }: UpdateProfileInput) =>
     request<User>({ path: "/users/me", method: "PATCH", data: { displayName, avatarUrl, avatarFileId }, auth: true }),
   changePassword: (data: ChangePasswordInput) =>
@@ -38,8 +37,8 @@ export const authApi = {
 export const communitiesApi = {
   list: (query: PaginationQuery = {}) =>
     request<PageResult<CommunitySummary>>({ path: `/communities${queryString(query)}` }),
-  get: (id: number) => __MOCK_MODE__ ? request<CommunityDetail>({ path: `/communities/${id}` })
-    : request<LiveCommunityDetail>({ path: `/communities/${id}` }).then(fromLiveCommunity),
+  get: (id: number) => __MOCK_MODE__ ? request<CommunityDetail>({ path: `/communities/${id}`, auth: true })
+    : request<LiveCommunityDetail>({ path: `/communities/${id}`, auth: true }).then(fromLiveCommunity),
   viewer: (id: number) =>
     request<CommunityViewerState>({ path: `/communities/${id}/me`, auth: true }),
   join: (id: number, data: JoinCommunityInput = {}) =>
@@ -60,15 +59,17 @@ type PublishData<T> = T & { fileIds?: string[] };
 function postRequest(options: Parameters<typeof request<Post>>[0]) {
   return __MOCK_MODE__ ? request<Post>(options) : request<LivePost>(options).then(fromLivePost);
 }
-function postPage(path: string, auth = false) {
-  return __MOCK_MODE__ ? request<PageResult<Post>>({ path, auth })
-    : request<PageResult<LivePost>>({ path, auth }).then((result) => ({ ...result, items: result.items.map(fromLivePost) }));
+function postPage(path: string, auth = false, signal?: AbortSignal) {
+  return __MOCK_MODE__ ? request<PageResult<Post>>({ path, auth, signal })
+    : request<PageResult<LivePost>>({ path, auth, signal }).then((result) => ({ ...result, items: result.items.map(fromLivePost) }));
 }
 
 export const postsApi = {
+  author: (authorId: number, query: PaginationQuery, signal?: AbortSignal) =>
+    postPage("/posts" + queryString({ ...query, authorId }), true, signal),
   list: (query: Pick<ListPostsQuery, "page" | "pageSize" | "communityId" | "sectionId"> = {}) =>
-    postPage(`/posts${queryString(query)}`),
-  get: (id: number, signal?: AbortSignal) => postRequest({ path: `/posts/${id}`, auth: true, signal }),
+    postPage(`/posts${queryString(query)}`, true),
+  get: (id: number, signal?: AbortSignal, visitId?: string) => postRequest({ path: `/posts/${id}` + (visitId ? `?visitId=${encodeURIComponent(visitId)}` : ""), auth: true, signal }),
   create: (data: PublishData<CreatePostInput>) => {
     if (__MOCK_MODE__) return postRequest({ path: "/posts", method: "POST", data, auth: true });
     const { postType, typeConfig, attachments, ...fields } = data;
@@ -100,7 +101,7 @@ export const postExtensionsApi = {
     return { items: [first, ...pages].flatMap(({ items }) => items.map(fromLiveTag)), maxTagsPerPost: 5 };
   },
   search: (query: ListPostsQuery) =>
-    postPage(`/posts${queryString(__MOCK_MODE__ ? query : toLiveSearch(query))}`),
+    postPage(`/posts${queryString(__MOCK_MODE__ ? query : toLiveSearch(query))}`, true),
   mine: (query: PaginationQuery) =>
     postPage(`/posts/mine${queryString(query)}`, true),
   ownDetail: (id: number, signal?: AbortSignal) =>
@@ -116,6 +117,8 @@ function liveCommentWrite(data: LiveCommentWrite<CreateCommentInput | UpdateComm
     body: data.body ?? "",
     fileIds: data.fileIds ?? [],
     ...("parentId" in data && data.parentId !== null ? { parentId: data.parentId } : {}),
+    ...("score" in data && data.score ? { score: data.score } : {}),
+    ...("predictionOptionId" in data ? { predictionOptionId: data.predictionOptionId } : {}),
   };
 }
 
@@ -134,34 +137,4 @@ export const interactionsApi = {
       data: __MOCK_MODE__ ? data : liveCommentWrite(data), auth: true, signal }),
   remove: (id: number, signal: AbortSignal) =>
     request<CommentWriteResult>({ path: `/comments/${id}${__MOCK_MODE__ ? "" : "?view=discussion"}`, method: "DELETE", auth: true, signal }),
-  rate: async (postId: number, data: SubmitPostRatingInput, signal: AbortSignal): Promise<PostRatingState> => {
-    const options = { path: `/posts/${postId}/rating`, method: "POST" as const, data, auth: true, signal };
-    if (__MOCK_MODE__) return request<PostRatingState>(options);
-    const { min, max, score, average, count } = await request<{ min: number; max: number; score: number; average: number | null; count: number }>(options);
-    return { minScore: min, maxScore: max, myScore: score, average, count, allowUpdate: true, submit: { allowed: true } };
-  },
-};
-
-function pagePath(id: number, key: string) {
-  return `/communities/${id}/pages/${encodeURIComponent(key)}`;
-}
-
-export const cardsApi = {
-  published: (id: number, key: string) =>
-    request<PublishedCommunityPage | null>({ path: pagePath(id, key), auth: !__MOCK_MODE__ }),
-  draft: (id: number, key: string) =>
-    request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/draft`, auth: true }),
-  save: (id: number, key: string, data: SavePageDraftInput) =>
-    request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/draft`, method: "PUT", data, auth: true }),
-  publish: (id: number, key: string, data: PublishPageInput) =>
-    request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/publish`, method: "POST", data, auth: true }),
-  rollback: (id: number, key: string, data: RollbackPageInput) =>
-    request<CommunityPageDraftState>({ path: `${pagePath(id, key)}/rollback`, method: "POST", data, auth: true }),
-  generate: (id: number, key: string, data: GenerateCardDraftInput, signal: AbortSignal) =>
-    request<GeneratedCardDraft>({ path: `${pagePath(id, key)}/drafts`, method: "POST", data, auth: true, signal }),
-  discardGenerated: (id: number, key: string, draftId: number) =>
-    request<null>({ path: `${pagePath(id, key)}/drafts/${draftId}`, method: "DELETE", auth: true }),
-  version: (id: number, key: string, versionId: number) => __MOCK_MODE__
-    ? request<CommunityPageVersionDetail>({ path: `${pagePath(id, key)}/versions/${versionId}`, auth: true })
-    : Promise.reject(new Error("版本快照尚未接入")),
 };

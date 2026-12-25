@@ -23,7 +23,8 @@ test("posting capability respects lifecycle, privileged exceptions, restrictions
   assert.deepEqual(postingCapability(regular, community, restrictedAdmin), { allowed: false, reason: "你在该社区的发帖权限已受限" });
   assert.deepEqual(postingCapability(regular, community, { ...approved, status: "PENDING" }), { allowed: false, reason: "加入社区后才能发布帖子" });
   assert.equal(postingCapability(regular, community, approved).allowed, true);
-  assert.equal(postingCapability(regular, publicPosting, null).allowed, true);
+  assert.equal(postingCapability(regular, publicPosting, null).allowed, false);
+  assert.equal(postingCapability(platformAdmin, community, null).allowed, false);
   assert.equal(postingCapability(regular, publicPosting, restricted).allowed, false);
 });
 
@@ -39,7 +40,7 @@ test("viewer projection and the create/edit write guard agree with a restricted 
     $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
   };
   const permissions = new PermissionService(prisma as never);
-  const service = new CommunityService(prisma as never);
+  const service = new CommunityService(prisma as never, permissions, {} as never);
   const viewer = await service.getViewerState(4, regular);
   assert.equal(viewer.membership?.postingRestricted, true);
   assert.deepEqual(viewer.posting, { allowed: false, reason: "你在该社区的发帖权限已受限" });

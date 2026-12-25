@@ -63,6 +63,15 @@ model User {
   passwordHash           String                 @map("password_hash") @db.VarChar(100)
   displayName            String                 @map("display_name") @db.VarChar(32)
   avatarUrl              String?                @map("avatar_url") @db.VarChar(255)
+  coverUrl               String?                @map("cover_url") @db.VarChar(255)
+  bio                    String?                @db.VarChar(160)
+  interests              Json?
+  website                String?                @db.VarChar(255) @ignore
+  birthDate              DateTime?              @map("birth_date") @db.Date
+  gender                 MemberGender?
+  pinnedPostId           Int?                   @map("pinned_post_id")
+  pinnedPost             Post?                  @relation("MemberPinnedPost", fields: [pinnedPostId], references: [id], onDelete: SetNull)
+  profileImages          ProfileImage[]
   role                   UserRole               @default(USER)
   status                 UserStatus             @default(ACTIVE)
   createdAt              DateTime               @default(now()) @map("created_at")
@@ -77,8 +86,8 @@ model User {
   failedLogins           Int                    @default(0) @map("failed_logins")
   loginLockedUntil       DateTime?              @map("login_locked_until")
   comments               Comment[]
-  ratings                PostRating[]
   files                  DriveFile[]
+  driveEntries           DriveEntry[]
   notifications          Notification[]
   participations         SpecialParticipation[]
   messages               ChannelMessage[]
@@ -90,13 +99,33 @@ model User {
   @@map("user")
 }
 
+model ProfileImage {
+  id       String @id @db.Char(36)
+  userId   Int    @map("user_id")
+  kind     String @db.VarChar(8)
+  mimeType String @map("mime_type") @db.VarChar(32)
+  content  Bytes  @db.LongBlob
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind], map: "profile_image_user_kind_key")
+  @@map("profile_image")
+}
+
+enum MemberGender {
+  FEMALE
+  MALE
+  OTHER
+}
+
 model AuthSession {
-  id        String    @id @db.VarChar(36)
-  userId    Int       @map("user_id")
-  expiresAt DateTime  @map("expires_at")
-  revokedAt DateTime? @map("revoked_at")
-  createdAt DateTime  @default(now()) @map("created_at")
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String    @id @db.VarChar(36)
+  userId      Int       @map("user_id")
+  expiresAt   DateTime  @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  refreshHash String?   @map("refresh_hash") @db.Char(64)
+  persistent  Boolean   @default(false)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
   @@map("auth_session")
@@ -119,11 +148,15 @@ model Community {
   joinRequests         CommunityJoinRequest[]
   posts                Post[]
   pages                CommunityPage[]
+  decoration           CommunityDecoration?
   files                DriveFile[]
+  driveEntries         DriveEntry[]
   moderationPolicy     ModerationPolicy?
+  cloudModerationPolicy CloudModerationPolicy?
   theme                Json?
   profileFields        Json?                   @map("profile_fields")
   channels             Channel[]
+  channelGroups        ChannelGroup[]
   fields               CustomField[]
   leaderboards         Leaderboard[]
   hooks                EventHook[]
@@ -190,6 +223,7 @@ model Section {
 }
 
 model Post {
+  pinnedBy            User[]          @relation("MemberPinnedPost")
   id              Int              @id @default(autoincrement())
   communityId     Int              @map("community_id")
   sectionId       Int              @map("section_id")
@@ -197,9 +231,7 @@ model Post {
   title           String?          @db.VarChar(100)
   body            String?          @db.Text
   commentsEnabled Boolean          @default(true) @map("comments_enabled")
-  ratingEnabled   Boolean          @default(true) @map("rating_enabled")
   comments        Comment[]
-  ratings         PostRating[]
   tags            PostTag[]
   attachments     PostAttachment[]
   special         SpecialPost?
@@ -284,6 +316,10 @@ model Comment {
   authorId    Int                 @map("author_id")
   parentId    Int?                @map("parent_id")
   body        String              @db.Text
+  scoreTargetId Int?              @map("score_target_id")
+  scoreValue    Int?              @map("score_value")
+  predictionOptionId    Int?      @map("prediction_option_id")
+  predictionOptionLabel String?   @map("prediction_option_label") @db.VarChar(100)
   status      PostStatus          @default(PUBLISHED)
   createdAt   DateTime            @default(now()) @map("created_at")
   updatedAt   DateTime            @updatedAt @map("updated_at")
@@ -296,20 +332,8 @@ model Comment {
   @@index([postId, status, createdAt])
   @@index([parentId])
   @@index([authorId])
+  @@index([postId, authorId, scoreTargetId], map: "comment_post_author_score_target_idx")
   @@map("comment")
-}
-
-model PostRating {
-  postId    Int      @map("post_id")
-  userId    Int      @map("user_id")
-  score     Int
-  updatedAt DateTime @updatedAt @map("updated_at")
-  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id])
-
-  @@id([postId, userId])
-  @@index([userId])
-  @@map("post_rating")
 }
 
 enum FileKind {
@@ -326,10 +350,54 @@ enum FileStatus {
   DELETED
 }
 
+enum DriveFolderMode {
+  ADMIN_ONLY
+  SELECTED_USERS
+  ALL_MEMBERS
+}
+
+enum DriveCategory {
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  ARCHIVE
+  OTHER
+}
+
+model DriveEntry {
+  id          String         @id @default(uuid()) @db.VarChar(36)
+  communityId Int            @map("community_id")
+  parentId    String?        @map("parent_id") @db.VarChar(36)
+  fileId      String?        @unique @map("file_id") @db.VarChar(36)
+  ownerId     Int?           @map("owner_id")
+  isRoot      Boolean?       @map("is_root")
+  name        String         @db.VarChar(255)
+  nameKey     String?        @map("name_key") @db.VarChar(255)
+  folderMode  DriveFolderMode @default(ADMIN_ONLY) @map("folder_mode")
+  allowedUsers Json?         @map("allowed_users")
+  removedAt   DateTime?      @map("removed_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  community   Community      @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  file        DriveFile?     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  owner       User?          @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  parent      DriveEntry?    @relation("DriveParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children    DriveEntry[]   @relation("DriveParent")
+
+  @@unique([communityId, isRoot])
+  @@unique([parentId, nameKey])
+  @@index([communityId, removedAt])
+  @@index([ownerId])
+  @@map("drive_entry")
+}
+
 model DriveFile {
   id              String                     @id @db.VarChar(36)
   moderationId    Int                        @unique @default(autoincrement()) @map("moderation_id")
   reviewStatus    PostStatus                 @default(PUBLISHED) @map("review_status")
+  firstPublishedAt DateTime?                 @map("first_published_at")
+  driveCategory   DriveCategory?             @map("drive_category")
   communityId     Int                        @map("community_id")
   uploaderId      Int                        @map("uploader_id")
   name            String                     @db.VarChar(255)
@@ -338,6 +406,7 @@ model DriveFile {
   size            Int
   status          FileStatus
   shared          Boolean                    @default(false)
+  decorationAsset Boolean                    @default(false) @map("decoration_asset")
   duration        Float?
   doodle          Boolean                    @default(false)
   reusable        Boolean                    @default(false)
@@ -354,6 +423,7 @@ model DriveFile {
   posts           PostAttachment[]
   comments        CommentAttachment[]
   messages        ChannelMessageAttachment[]
+  driveEntry      DriveEntry?
 
   @@index([communityId, shared, status, createdAt])
   @@index([uploaderId])
@@ -471,6 +541,7 @@ model AiReviewResult {
   targetId       Int                  @map("target_id")
   riskLevel      ModerationRisk       @map("risk_level")
   labels         Json
+  matchedRules   Json?                @map("matched_rules")
   recommendation String               @db.VarChar(40)
   rationale      String               @db.VarChar(1000)
   provider       String               @db.VarChar(64)
@@ -491,12 +562,33 @@ model AiReviewResult {
 model ModerationPolicy {
   communityId Int       @id @map("community_id")
   aiEnabled   Boolean   @default(true) @map("ai_enabled")
+  mode        ModerationMode @default(MODEL)
+  modelRules  Json?     @map("model_rules")
   lowRisk     String    @default("PASS") @map("low_risk") @db.VarChar(16)
   mediumRisk  String    @default("PENDING") @map("medium_risk") @db.VarChar(16)
   onFailure   String    @default("PASS") @map("on_failure") @db.VarChar(16)
   community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
 
   @@map("moderation_policy")
+}
+
+model CloudModerationPolicy {
+  communityId Int       @id @map("community_id")
+  aiEnabled   Boolean   @default(true) @map("ai_enabled")
+  mode        ModerationMode @default(MODEL)
+  modelRules  Json?     @map("model_rules")
+  lowRisk     String    @default("PASS") @map("low_risk") @db.VarChar(16)
+  mediumRisk  String    @default("PENDING") @map("medium_risk") @db.VarChar(16)
+  onFailure   String    @default("PASS") @map("on_failure") @db.VarChar(16)
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@map("cloud_moderation_policy")
+}
+
+enum ModerationMode {
+  MODEL
+  PASS
+  MANUAL
 }
 
 model SensitiveWord {
@@ -583,9 +675,22 @@ model Friendship {
   @@map("friendship")
 }
 
+model ChannelGroup {
+  id          Int       @id @default(autoincrement())
+  communityId Int       @map("community_id")
+  name        String    @db.VarChar(40)
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  channels    Channel[]
+
+  @@unique([communityId, name])
+  @@unique([id, communityId])
+  @@map("channel_group")
+}
+
 model Channel {
   id          Int              @id @default(autoincrement())
   communityId Int              @map("community_id")
+  groupId     Int              @map("group_id")
   name        String           @db.VarChar(40)
   description String           @default("") @db.VarChar(255)
   kind        String           @default("TEXT") @db.VarChar(16)
@@ -593,9 +698,11 @@ model Channel {
   active      Boolean          @default(true)
   createdAt   DateTime         @default(now()) @map("created_at")
   community   Community        @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  group       ChannelGroup     @relation(fields: [groupId, communityId], references: [id, communityId], onDelete: Cascade)
   messages    ChannelMessage[]
 
   @@unique([communityId, name])
+  @@index([groupId, communityId])
   @@map("channel")
 }
 
@@ -636,6 +743,8 @@ model CustomField {
   kind           String             @db.VarChar(16)
   public         Boolean            @default(false)
   memberEditable Boolean            @default(false) @map("member_editable")
+  adminEditable  Boolean            @default(true) @map("admin_editable")
+  hookEditable   Boolean            @default(false) @map("hook_editable")
   defaultValue   Json?              @map("default_value")
   constraints    Json?
   active         Boolean            @default(true)
@@ -720,4 +829,42 @@ model CommunityAnnouncement {
 
   @@index([communityId, id])
   @@map("community_announcement")
+}
+
+model CommunityDecoration {
+  id               Int @id @default(autoincrement())
+  communityId      Int @unique @map("community_id")
+  revision         Int @default(0)
+  draft            Json?
+  draftSourceId    Int? @map("draft_source_id")
+  draftModel       String? @map("draft_model") @db.VarChar(128)
+  baseVersionId    Int? @map("base_version_id")
+  currentVersionId Int? @unique @map("current_version_id")
+  updatedById      Int? @map("updated_by_id")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  community        Community @relation(fields:[communityId],references:[id],onDelete:Cascade)
+  currentVersion   CommunityDecorationVersion? @relation("CurrentDecoration",fields:[currentVersionId],references:[id],onDelete:SetNull)
+  versions         CommunityDecorationVersion[] @relation("DecorationVersions")
+  @@map("community_decoration")
+}
+
+model CommunityDecorationVersion {
+  id              Int @id @default(autoincrement())
+  decorationId    Int @map("decoration_id")
+  versionNo       Int @map("version_no")
+  revision        Int
+  document        Json
+  sourceVersionId Int? @map("source_version_id")
+  createdById     Int @map("created_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  changeSummary   String @map("change_summary") @db.VarChar(255)
+  changes         Json
+  operationId     String @map("operation_id") @db.VarChar(80)
+  requestHash     String @map("request_hash") @db.Char(64)
+  model           String? @db.VarChar(128)
+  decoration      CommunityDecoration @relation("DecorationVersions",fields:[decorationId],references:[id],onDelete:Cascade)
+  currentFor      CommunityDecoration? @relation("CurrentDecoration")
+  @@unique([decorationId,versionNo])
+  @@unique([decorationId,createdById,operationId],map:"decoration_operation")
+  @@map("community_decoration_version")
 }

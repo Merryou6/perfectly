@@ -7,6 +7,12 @@ export class ListPostsDto extends SearchQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  authorId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
   communityId?: number;
 
   @IsOptional()

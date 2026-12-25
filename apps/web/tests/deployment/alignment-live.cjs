@@ -29,12 +29,13 @@ async function run() {
   const [demo, owner] = await Promise.all([login("demo"), login("momo")]);
   const directory = await api("/communities?pageSize=10");
   const { id: cid } = directory.items.find(({ slug }) => slug === "city-walk");
-  const community = await api(`/communities/${cid}`);
+  const community = await api(`/communities/${cid}`, {token:demo.token});
   const section = community.sections.find(({ name }) => name === "日常") ?? community.sections[0];
   const post = await api("/posts", { token: demo.token, method: "POST", data: { communityId: cid, sectionId: section.id,
-    title: heading, body: "真实联调测试", commentsEnabled: true, ratingEnabled: true } });
+    title: heading, body: "真实联调测试", commentsEnabled: true } });
+  const channels = await api(`/communities/${cid}/channel-directory`, { token: owner.token });
   const channel = await api(`/communities/${cid}/channels`, { token: owner.token, method: "POST", data: {
-    name: `测试频道${Date.now().toString().slice(-8)}`, kind: "TEXT", memberOnly: true,
+    groupId: channels.groups[0].id, name: `测试频道${Date.now().toString().slice(-8)}`, kind: "TEXT", memberOnly: true,
   } });
 
   const browser = await chromium.launch({ executablePath: process.env.PERFECTLY_E2E_EXECUTABLE });
@@ -62,7 +63,7 @@ async function run() {
       assert.equal(file.status, "READY", file.error);
       assert.equal(file.mimeType, "video/mp4");
       assert.equal(file.reviewStatus, "PUBLISHED");
-      const range = await fetch(new URL(file.url, base), { headers: { Range: "bytes=0-32" } });
+      const range = await fetch(new URL(file.url, base), { headers: { ...auth, Range: "bytes=0-32" } });
       assert.equal(range.status, 206);
       assert.equal((await range.arrayBuffer()).byteLength, 33);
     });
@@ -91,7 +92,7 @@ async function run() {
       await notice.getByRole("button", { name: "标记已读", exact: true }).click();
       await notice.getByText(/· 已读/).waitFor();
     });
-    await check("真实评论和回复、评分、访客回读", async () => {
+    await check("真实评论和回复、回读", async () => {
       await route(ownerPage, `/pages/post-detail/index?id=${post.id}`);
       await ownerPage.getByRole("button", { name: "写评论", exact: true }).click();
       await ownerPage.getByLabel("发表评论", { exact: true }).fill("真实评论核对");
@@ -101,63 +102,78 @@ async function run() {
       await ownerPage.getByLabel(/^回复 /).fill("真实回复核对");
       await ownerPage.getByRole("button", { name: "发布回复", exact: true }).click();
       await ownerPage.getByText("真实回复核对", { exact: true }).waitFor();
-      await ownerPage.getByLabel("选择分数").selectOption("5");
-      await ownerPage.getByRole("button", { name: "提交评分", exact: true }).click();
       const visitor = await browser.newPage();
       await route(visitor, `/pages/post-detail/index?id=${post.id}&comments=1`);
-      await visitor.getByText("真实评论核对", { exact: true }).waitFor({timeout:10000});
+      await visitor.getByText('你还没有加入社区').waitFor({timeout:10000});
+      assert.equal(await visitor.getByText('真实评论核对',{exact:true}).count(),0);
+      await route(demoPage, '/pages/post-detail/index?id='+post.id+'&comments=1');
+      await demoPage.getByText('真实评论核对',{exact:true}).waitFor();
       await visitor.close();
     });
     await check("文字频道通过真实 WebSocket 双端同步", async () => {
       const enter = (page) => route(page, `/pages/channels/index?communityId=${cid}`);
       await Promise.all([enter(demoPage), enter(ownerPage)]);
       await Promise.all([demoPage, ownerPage].map(async (page) => {
-        await page.getByRole("button", { name: new RegExp(channel.name) }).click();
+        await page.getByRole("button", { name: channel.name, exact: true }).click();
         await page.getByText(/实时连接 · 在线/).waitFor();
       }));
       await demoPage.getByLabel("文字消息", { exact: true }).fill("真实连接中的双端消息");
       await demoPage.getByRole("button", { name: "发送", exact: true }).click();
       await ownerPage.getByText("真实连接中的双端消息", { exact: true }).waitFor();
       await ownerPage.reload();
-      await ownerPage.getByRole("button", { name: new RegExp(channel.name) }).click();
+      await ownerPage.getByRole("button", { name: channel.name, exact: true }).click();
       await ownerPage.getByText("真实连接中的双端消息", { exact: true }).waitFor();
     });
-    await check("社区云盘上传、游客下载、发帖引用", async () => {
+    await check("社区云盘上传、成员下载、访客拦截、发帖引用", async () => {
       const filename = `联调云盘-${Date.now()}.png`;
       await route(demoPage, `/pages/community-files/index?communityId=${cid}`);
       await demoPage.getByLabel("上传云盘文件", { exact: true }).setInputFiles({
         name: filename, mimeType: "image/png", buffer: readFileSync(path.resolve(__dirname, "../fixtures/sample-image.png")),
       });
-      const link = demoPage.getByRole("link", { name: `下载 ${filename}`, exact: true });
-      await link.waitFor();
-      const visitor = await browser.newPage();
+      const choice=demoPage.getByRole('checkbox',{name:'选择 '+filename,exact:true});
+      await choice.check();
+      const download=demoPage.waitForEvent('download');
+      await demoPage.locator('.drive-footer').getByRole('button',{name:'下载',exact:true}).click();
+      const transfer=await download;
+      assert.deepEqual(readFileSync(await transfer.path()),readFileSync(path.resolve(__dirname,'../fixtures/sample-image.png')));
+      const visitor=await browser.newPage();
       try {
-        await route(visitor, `/pages/community-files/index?communityId=${cid}`);
-        const guestLink = visitor.getByRole("link", { name: `下载 ${filename}`, exact: true });
-        await guestLink.waitFor();
-        const response = await fetch(new URL(await guestLink.getAttribute("href"), base));
-        assert.equal(response.status, 200);
-        assert.match(response.headers.get("content-type"), /^image\/png/);
-      } finally { await visitor.close(); }
+        await route(visitor,'/pages/community-files/index?communityId='+cid);
+        await visitor.getByText('你还没有加入社区').waitFor({timeout:10000});
+        assert.equal(await visitor.getByText(filename).count(),0);
+      } finally {await visitor.close()}
       await route(demoPage, `/pages/publish/index?communityId=${cid}&sectionId=${section.id}`);
+      await demoPage.locator('.publish-title input').fill('云盘引用 '+heading);
+      await demoPage.getByRole("button", { name: "云盘文件", exact: true }).click();
       await demoPage.getByRole("button", { name: "从社区云盘选择", exact: true }).click();
-      await demoPage.getByRole("button", { name: `引用 ${filename}`, exact: true }).click();
+      await demoPage.getByRole('checkbox',{name:'引用 '+filename,exact:true}).check();
+      await demoPage.getByRole('button',{name:'确认引用',exact:true}).click();
       const response = demoPage.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/posts" && r.request().method()==="POST");
       await demoPage.locator(".publish-footer").getByRole("button", { name: "发布帖子", exact: true }).click();
       const { code, data } = await (await response).json();
       assert.equal(code, 0); assert.equal(data.attachments[0].name, filename);
     });
-    if(process.env.PERFECTLY_MODEL_FIXTURE==="1") await check("卡片草稿、确认发布、版本差异（隔离模型夹具）", async () => {
-      await route(ownerPage, `/pages/card-editor/index?communityId=${cid}&pageKey=home`);
-      await ownerPage.getByLabel("页面需求", { exact: true }).fill("新增一个欢迎卡片");
-      await ownerPage.getByRole("button", { name: "生成草稿", exact: true }).click();
-      await ownerPage.getByRole("region", { name: "生成草稿预览" }).getByText("联调生成卡片", { exact: true }).waitFor();
-      await ownerPage.getByRole("button", { name: "发布此草稿", exact: true }).click();
-      await ownerPage.getByText("发布生成的页面", { exact: true }).waitFor();
-      await ownerPage.getByText("发布", { exact: true }).last().click();
-      await ownerPage.getByRole("button", { name: /查看 v\d+ 差异/ }).first().click();
-      const current = await api(`/communities/${cid}/pages/home`);
-      assert.equal(current.schema.cards[0].title, "联调生成卡片");
+    if(process.env.PERFECTLY_MODEL_FIXTURE==="1") await check('装修候选、确认发布、版本差异（隔离模型夹具）',async()=>{
+      const {button,publish}=require('./decoration-templates.cjs');
+      await route(ownerPage,'/pages/community-admin/index?communityId='+cid+'&tab=decoration');
+      const editor=ownerPage.locator('dialog.dc-editor');
+      await button(editor,'主题').click();
+      await editor.getByLabel('主色十六进制').fill('#1764cc');
+      await editor.getByLabel('辅色十六进制').fill('#31'+Date.now().toString().slice(-4));
+      await button(editor,'AI装修').click();
+      await editor.getByLabel('修改范围').selectOption('all');
+      await editor.getByLabel('装修需求').fill('规划城市路线首页');
+      await button(editor,'生成候选').click();
+      await button(editor,'应用候选').click();
+      const result=await publish(ownerPage);
+      assert.equal(result.current.document.template,'city');
+      const previous=await api('/communities/'+cid+'/decoration/versions/'+result.currentVersionId,{token:owner.token});
+      assert.deepEqual(previous.changes,result.current.changes);
+      await button(editor,'历史版本').click();
+      await editor.getByRole('button',{name:new RegExp('^第'+result.current.versionNo+'版')}).click();
+      await button(editor,'回滚到此版本').waitFor();
+      const read=await api('/communities/'+cid+'/decoration',{token:demo.token});
+      assert.equal(read.versionId,result.currentVersionId);
     });
   } finally { await browser.close(); }
   const special = require("node:child_process").spawnSync(process.execPath, ["apps/server/tests/special-live-smoke.mjs"], {

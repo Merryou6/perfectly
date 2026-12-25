@@ -5,7 +5,7 @@ import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { PermissionService } from "../src/common/permissions/permission.service";
+import { PermissionService } from "../src/common/permissions/permission.service";
 import type { AuthUser } from "../src/modules/auth/current-user.decorator";
 import { FileService } from "../src/modules/file/file.service";
 import { isDisposableAcceptanceDatabase } from "../src/modules/health/health.controller";
@@ -21,11 +21,7 @@ test("real MySQL expiry removes an opted-in unreferenced draft and retains share
   const directory = await mkdtemp(join(tmpdir(), "perfectly-retention-live-"));
   const config = new ConfigService({ DATABASE_URL, UPLOAD_DRAFT_RETENTION_DAYS, UPLOAD_DIR: directory });
   const prisma = new PrismaService(config);
-  const fileService = new FileService(prisma, {
-    assertCanAccessSharedFiles: async (user: AuthUser, communityId: number) => {
-      assert.equal(await prisma.community.count({ where: { id: communityId, ownerId: user.sub } }), 1);
-    },
-  } as unknown as PermissionService, config, {} as never);
+  const fileService = new FileService(prisma, new PermissionService(prisma), config, {} as never);
   let ownerId: number | undefined;
   let communityId: number | undefined;
   try {
@@ -40,6 +36,8 @@ test("real MySQL expiry removes an opted-in unreferenced draft and retains share
     ownerId = owner.id;
     const community = await prisma.community.create({ data: {
       name: "Temporary expiry fixtures", slug: `retention-${suffix}`, ownerId,
+      members: { create: { userId: owner.id, status: "APPROVED", role: "ADMIN" } },
+      driveEntries: { create: { name: "全部文件", isRoot: true } },
       sections: { create: { name: "Expiry tests" } },
     }, include: { sections: true } });
     communityId = community.id;
@@ -59,6 +57,7 @@ test("real MySQL expiry removes an opted-in unreferenced draft and retains share
         },
       }));
       assert.equal(result.status, "READY");
+      assert.equal(await prisma.moderationTarget.count({ where: { targetId: file.moderationId, targetType: "FILE" } }), shared ? 1 : 0);
       const row = await prisma.driveFile.findUniqueOrThrow({ where: { id: file.id } });
       assert.equal(Boolean(row.draftExpiresAt), !shared);
       return row;
@@ -91,7 +90,7 @@ test("real MySQL expiry removes an opted-in unreferenced draft and retains share
     }
     assert.equal(await prisma.moderationRecord.count({ where: {
       target: { targetId: draft.moderationId, targetType: "FILE" }, result: "DELETE",
-    } }), 1);
+    } }), 0);
   } finally {
     try {
       if (communityId !== undefined) await prisma.$transaction(async (tx) => {

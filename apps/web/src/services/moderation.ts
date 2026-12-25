@@ -1,6 +1,6 @@
 import type {
-  CommunityModerationPolicy, ContentAttachment, ModerationAuditEntry, ModerationItem, ModerationItemDetail,
-  ModerationModelReview, ModerationQuery, ModerationTargetType, ModerationVerdict, FileSummary, PageResult, PaginationQuery,
+  CommunityModerationPolicy, ContentAttachment, ModerationAuditEntry, ModerationItem, ModerationItemDetail, ModerationPolicyScope,
+  ModerationMode, ModerationModelReview, ModerationPreviewInput, ModerationPreviewResult, ModerationQuery, ModerationRule, ModerationTargetType, ModerationVerdict, FileSummary, PageResult, PaginationQuery,
   ReviewContentInput, SensitiveWord, SensitiveWordInput,
 } from "@perfectly/contracts";
 import { queryString } from "./api";
@@ -11,7 +11,7 @@ const wordPath = (scope: number | "platform") => `/management/sensitive-words/${
 const liveWordScope = (scope: number | "platform") => queryString({ communityId: scope === "platform" ? 0 : scope });
 const liveModerationPath = (type: ModerationTargetType, id: number) => `/moderation/${id}${queryString({ targetType: type })}`;
 export const moderationTargetPath = (type: ModerationTargetType, id: number) =>
-  `${root}/${type === "POST" ? "posts" : "comments"}/${id}`;
+  `${root}/${type === "POST" ? "posts" : type === "FILE" ? "files" : "comments"}/${id}`;
 
 const verdictForStatus = {
   PENDING: "PENDING", PUBLISHED: "PASS", HIDDEN: "HIDE", DELETED: "DELETE", REJECTED: undefined,
@@ -40,10 +40,12 @@ interface WireItem {
 type WireRecord = Omit<ModerationAuditEntry, "verdict" | "modelReviewId" | "matches"> & {
   result: ModerationAuditEntry["verdict"]; aiReviewResultId: number | null;
 };
-type WireAI = Omit<ModerationModelReview, "risk" | "fallbackReason" | "modelVersion" | "recommendation"> & {
+type WireAI = Omit<ModerationModelReview, "risk" | "fallbackReason" | "modelVersion" | "recommendation" | "matchedRules"> & {
   modelVersion?: string | null; riskLevel: ModerationModelReview["risk"]; failureReason: string | null; recommendation: string | null;
+  matchedRules?: ModerationModelReview["matchedRules"] | null;
 };
-interface WirePolicy { aiEnabled: boolean; lowRisk?: "PASS" | "PENDING"; mediumRisk: "PASS" | "PENDING"; onFailure: "PASS" | "PENDING" | "BLOCK" }
+interface WirePolicy { aiEnabled: boolean; mode?: ModerationMode; modelRules?: ModerationRule[] | null;
+  lowRisk?: "PASS" | "PENDING"; mediumRisk: "PASS" | "PENDING"; onFailure: "PASS" | "PENDING" | "BLOCK" }
 interface WireWord { id: number; word: string; active: boolean; action: "PENDING" | "REVISE" | "BLOCK" }
 function fromItem(row: WireItem): ModerationItem {
   const s = row.snapshot;
@@ -58,12 +60,13 @@ function fromAudit(row: WireRecord): ModerationAuditEntry {
   return { ...row, verdict: row.result, modelReviewId: row.aiReviewResultId, matches: [] };
 }
 function fromAi(row: WireAI): ModerationModelReview {
-  return { ...row, risk: row.riskLevel, fallbackReason: row.failureReason, modelVersion: row.modelVersion ?? "",
+  return { ...row, matchedRules: row.matchedRules ?? [], risk: row.riskLevel, fallbackReason: row.failureReason, modelVersion: row.modelVersion ?? "",
     recommendation: row.recommendation === "PASS" ? "PASS" : row.recommendation === "BLOCK" || row.recommendation === "HIDE" ? "REJECT"
       : row.recommendation === "PENDING" || row.recommendation === "REVIEW" ? "REVIEW" : null };
 }
 function fromPolicy(row: WirePolicy): CommunityModerationPolicy {
-  return { enabled: row.aiEnabled, lowAction: row.lowRisk === "PENDING" ? "REVIEW" : "PASS", mediumAction: row.mediumRisk === "PENDING" ? "REVIEW" : "PASS",
+  return { mode: row.mode ?? (row.aiEnabled ? "MODEL" : "PASS"), rules: row.modelRules ?? [],
+    lowAction: row.lowRisk === "PENDING" ? "REVIEW" : "PASS", mediumAction: row.mediumRisk === "PENDING" ? "REVIEW" : "PASS",
     highAction: "REVIEW", fallbackAction: row.onFailure === "PENDING" ? "REVIEW" : row.onFailure === "BLOCK" ? "REJECT" : "PASS" };
 }
 function fromWord(row: WireWord, scope: number | "platform"): SensitiveWord {
@@ -81,6 +84,8 @@ async function readDetail(type: ModerationTargetType, id: number, signal?: Abort
   return { ...fromItem(item), attachments: [], liveAttachments: item.snapshot.attachments,
     audit: records.map(fromAudit), reviews: reviews.map(fromAi), allowed };
 }
+export class ReviewReadbackError extends Error {}
+
 export const moderationApi = {
   file: (target: { type: ModerationTargetType; id: number }, fileId: number, signal: AbortSignal) =>
     managementRequest<FileSummary>(`${moderationTargetPath(target.type, target.id)}/files/${fileId}`, { signal }),
@@ -101,21 +106,27 @@ export const moderationApi = {
     await managementRequest(`/moderation/${id}/review`, { method: "POST", data: {
       targetType: type, verdict, reason: data.reason, revision: data.revision,
     } });
-    return readDetail(type, id);
+    try { return await readDetail(type, id); }
+    catch { throw new ReviewReadbackError("已提交，暂时无法读取最新结果。请重新读取内容。"); }
   },
-  policy: async (id: number, signal: AbortSignal) => __MOCK_MODE__
-    ? managementRequest<CommunityModerationPolicy>(`${communityAdminPath(id)}/moderation-policy`, { signal })
-    : fromPolicy(await managementRequest<WirePolicy>(`/communities/${id}/moderation`, { signal })),
-  savePolicy: async (id: number, data: CommunityModerationPolicy) => {
-    if (__MOCK_MODE__) return managementRequest<CommunityModerationPolicy>(`${communityAdminPath(id)}/moderation-policy`, { method: "PUT", data });
-    return fromPolicy(await managementRequest<WirePolicy>(`/communities/${id}/moderation`, { method: "PUT", data: {
-      aiEnabled: data.enabled, lowRisk: data.lowAction === "REVIEW" ? "PENDING" : "PASS", mediumRisk: data.mediumAction === "PASS" ? "PASS" : "PENDING",
+  policy: async (id: number, scope: ModerationPolicyScope, signal: AbortSignal) => __MOCK_MODE__
+    ? managementRequest<CommunityModerationPolicy>(`${communityAdminPath(id)}/moderation-policy${queryString({ scope })}`, { signal })
+    : fromPolicy(await managementRequest<WirePolicy>(`/communities/${id}/moderation${queryString({ scope })}`, { signal })),
+  savePolicy: async (id: number, scope: ModerationPolicyScope, data: CommunityModerationPolicy) => {
+    if (__MOCK_MODE__) return managementRequest<CommunityModerationPolicy>(`${communityAdminPath(id)}/moderation-policy${queryString({ scope })}`, { method: "PUT", data });
+    return fromPolicy(await managementRequest<WirePolicy>(`/communities/${id}/moderation${queryString({ scope })}`, { method: "PUT", data: {
+      mode: data.mode, modelRules: data.rules,
+      lowRisk: data.lowAction === "REVIEW" ? "PENDING" : "PASS", mediumRisk: data.mediumAction === "PASS" ? "PASS" : "PENDING",
       onFailure: { PASS: "PASS", REVIEW: "PENDING", REJECT: "BLOCK" }[data.fallbackAction],
     } }));
   },
-  words: async (scope: number | "platform", query: PaginationQuery, signal: AbortSignal) => {
+  preview: (id: number, scope: ModerationPolicyScope, data: ModerationPreviewInput) => managementRequest<ModerationPreviewResult>(
+    `${__MOCK_MODE__ ? communityAdminPath(id) + "/moderation-policy" : `/communities/${id}/moderation`}/preview${queryString({ scope })}`, { method: "POST", data }),
+  words: async (scope: number | "platform", query: PaginationQuery & { keyword?: string; state?: "enabled" | "disabled" }, signal: AbortSignal) => {
     if (__MOCK_MODE__) return managementRequest<PageResult<SensitiveWord>>(`${wordPath(scope)}${queryString(query)}`, { signal });
-    const words = await managementRequest<WireWord[]>(`/sensitive-words${liveWordScope(scope)}`, { signal });
+    const words = (await managementRequest<WireWord[]>(`/sensitive-words${liveWordScope(scope)}`, { signal }))
+      .filter(word => (!query.keyword || word.word.toLowerCase().includes(query.keyword.toLowerCase())) &&
+        (!query.state || word.active === (query.state === "enabled")));
     const page = query.page ?? 1, pageSize = query.pageSize ?? 20;
     return { items: words.slice((page - 1) * pageSize, page * pageSize).map((row) => fromWord(row, scope)), total: words.length, page, pageSize };
   },

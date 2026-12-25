@@ -1,3 +1,5 @@
+import { chooseDropdown } from "../dropdown.cjs";
+import { chooseDate } from "../date-picker.cjs";
 import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 import type { MockScenario } from "../../src/mocks/transport";
@@ -38,7 +40,7 @@ test.beforeEach(async ({ page }) => {
   await page.route((url) => url.pathname.startsWith("/api/") || url.port === "3000", (route) => route.abort());
   await page.goto("/");
   await expect(page.getByText("模拟模式", { exact: true })).toBeVisible();
-  await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
+  await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
 });
 test.afterEach(({ page }) => expect(diagnostics.get(page)).toEqual([]));
 
@@ -46,8 +48,12 @@ for (const width of [375, 768, 1440]) {
   test.describe(`H5 ${width}px`, () => {
     test.use({ viewport: { width, height: width === 375 ? 812 : 900 } });
 
-    test("public search filters, page retry, clear and stale results", async ({ page, browser }) => {
+    test("member search filters, page retry, clear and stale results", async ({ page, browser }) => {
       test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
+      await page.getByRole("button", { name: "检索帖子" }).click();
+      await expect(page.getByText("没有符合条件的帖子", { exact: true })).toBeVisible();
+      await page.goto("/");
+      await signIn(page);
       await page.getByRole("button", { name: "检索帖子" }).click();
       const results = page.getByRole("region", { name: "检索结果" });
       const form = page.locator(".post-search-form");
@@ -65,17 +71,35 @@ for (const width of [375, 768, 1440]) {
       await expect(cards).toHaveCount(20);
       await results.getByRole("button", { name: "重试" }).click();
       await expect(cards).toHaveCount(26);
+      const last = cards.last();
+      await last.scrollIntoViewIfNeeded();
+      const scrollTop = () => results.evaluate((node) => node.closest(".taro_page")!.scrollTop);
+      const top = await scrollTop();
+      await last.getByRole("button", { name: "阅读全文" }).click();
+      await expect(page.locator(".detail-title")).toHaveText("城市漫游记录 1");
+      await fault(page, { method: "GET", path: "/posts?page=2&pageSize=20", delayMs: 700, failure: "network" });
+      await page.locator(".detail-page").getByRole("button", { name: "返回" }).click();
+      await expect(results.getByText("正在加载帖子")).toBeVisible();
+      await expect(cards).toHaveCount(0);
+      await expect(results.getByRole("alert")).toContainText("网络请求失败");
+      await results.getByRole("button", { name: "重试" }).click();
+      await expect(cards).toHaveCount(26);
+      await expect(last).toContainText("城市漫游记录 1");
+      await expect.poll(scrollTop).toBeCloseTo(top, 0);
 
-      await form.getByRole("combobox", { name: "社区", exact: true }).selectOption("1");
-      await form.getByRole("combobox", { name: "分区", exact: true }).selectOption("1");
+      await chooseDropdown(form.getByRole("combobox", { name: "社区", exact: true }), "1");
+      await chooseDropdown(form.getByRole("combobox", { name: "分区", exact: true }), "1");
       await form.getByRole("button", { name: "街巷", exact: true }).click();
-      await form.getByRole("button", { name: "步行", exact: true }).click();
-      await expect(form.getByRole("button", { name: "步行", exact: true })).toHaveCSS("background-color", "rgba(0, 113, 227, 0.1)");
-      await form.getByLabel("开始日期").fill("2026-11-24");
-      await form.getByLabel("截止日期").fill("2026-11-23");
+      const walkingTag = form.getByRole("button", { name: "步行", exact: true });
+      const unselectedBackground = await walkingTag.evaluate((tag) => getComputedStyle(tag).backgroundColor);
+      await walkingTag.click();
+      await expect(walkingTag).toHaveAttribute("aria-pressed", "true");
+      await expect(walkingTag).not.toHaveCSS("background-color", unselectedBackground);
+      await chooseDate(page, "开始日期", "2026-11-24");
+      await chooseDate(page, "截止日期", "2026-11-23");
       await search.click();
       await expect(form.getByRole("alert")).toHaveText("截止日期不能早于起始日期");
-      await form.getByLabel("截止日期").fill("2026-11-24");
+      await chooseDate(page, "截止日期", "2026-11-24");
       const keyword = form.getByRole("searchbox", { name: "关键词" });
       await keyword.fill("旧街");
       await search.click();
@@ -101,6 +125,95 @@ for (const width of [375, 768, 1440]) {
       await assertViewport(page, width);
     });
 
+    test("publish shows special errors in view and protects changed drafts only", async ({ page }) => {
+      await signIn(page);
+      await page.locator(".compose-prompt").click();
+      const close = page.locator(".publish-topbar__close");
+      const body = page.getByRole("textbox", { name: "正文", exact: true });
+      await body.fill("试写");
+      await body.clear();
+      await close.click();
+      await expect(page.locator(".compose-prompt")).toBeVisible();
+      await page.locator(".compose-prompt").click();
+      await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("沿河散步");
+      await body.fill("先选好路线再出发");
+      await chooseDropdown(page.getByRole("combobox", { name: "帖子类型" }), { label: "投票" });
+      await page.locator(".publish-topbar__submit").click();
+      const alert = page.locator(".publish-error");
+      await expect(alert).toHaveText("请填写主题");
+      await expect(alert).toBeInViewport({ ratio: 1 });
+      await page.evaluate(() => history.back());
+      const dialog = page.getByRole("dialog", { name: "放弃未保存的帖子？" });
+      await expect(dialog.getByRole("button", { name: "继续编辑" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(body).toHaveValue("先选好路线再出发");
+      await close.click();
+      await dialog.getByRole("button", { name: "放弃更改" }).click();
+      await expect(page.locator(".compose-prompt")).toBeVisible();
+    });
+
+    test("without Navigation API, draft guards reuse history entries and release after save", async ({ page }) => {
+      await page.addInitScript(() => { Object.defineProperty(window, "navigation", { value: undefined, configurable: true }); });
+      await page.reload();
+      await signIn(page);
+      const home = page.locator(".compose-prompt");
+      const dialog = page.getByRole("dialog");
+      const entry = () => page.evaluate(() => [location.href, history.length, history.state.idx, history.state.key]);
+      const back = () => page.evaluate(() => history.back());
+      const keepDraft = async (label: string, text: string) => {
+        const field = page.getByLabel(label, { exact: true });
+        await field.fill(text);
+        const current = await entry();
+        await back();
+        await dialog.getByRole("button", { name: "继续编辑" }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(field).toHaveValue(text);
+        expect(await entry()).toEqual(current);
+      };
+      await home.click();
+      await keepDraft("正文", "沿着河边散步");
+      await back();
+      await dialog.getByRole("button", { name: "放弃更改" }).click();
+      await expect(home).toBeVisible();
+      await home.click();
+      await page.locator('input[placeholder="给帖子一个清楚的标题"]').fill("周五的散步路线");
+      await keepDraft("正文", "从旧车站出发");
+      await page.locator(".publish-topbar__submit").click();
+      await expect(page.locator(".detail-title")).toHaveText("周五的散步路线");
+      const comments = page.getByRole("region", { name: "帖子评论" });
+      await comments.getByRole("button", { name: "写评论" }).click();
+      await keepDraft("发表评论", "傍晚见");
+      await comments.getByRole("button", { name: "发布评论", exact: true }).click();
+      await expect(comments.getByText("傍晚见", { exact: true })).toBeVisible();
+      await back();
+      await expect(home).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+    });
+
+    test("publish body scrolls without changing height", async ({ page, browser }) => {
+      test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
+      await signIn(page);
+      await page.locator(".compose-prompt").click();
+      const body = page.getByRole("textbox", { name: "正文", exact: true });
+      await expect(body).toBeEditable();
+      const readHeight = () => body.evaluate((element) => element.getBoundingClientRect().height);
+      const initialHeight = await readHeight();
+
+      for (const character of "abcde") {
+        await body.press(character);
+        expect(await readHeight()).toBe(initialHeight);
+      }
+      await expect(body).toHaveValue("abcde");
+
+      await body.fill("一段需要自动换行的正文".repeat(100));
+      expect(await readHeight()).toBe(initialHeight);
+      await body.press("Control+End");
+      await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+      await body.clear();
+      expect(await readHeight()).toBe(initialHeight);
+    });
+
     test("publish tags, edit readback and delete confirmation", async ({ page }) => {
       await signIn(page);
       await page.locator(".compose-prompt").click();
@@ -110,9 +223,9 @@ for (const width of [375, 768, 1440]) {
       const publish = composer.getByRole("button", { name: "发布帖子", exact: true });
       await expect(composer.getByRole("region", { name: "发帖规则" })).toContainText("仅社区成员可发帖");
       await expect(composer.getByRole("button", { name: /旧城/ })).toHaveCount(0);
+      await title.fill(publishedTitle);
       await publish.click();
       await expect(composer.getByRole("alert")).toContainText("请填写正文或添加至少一个已就绪的附件");
-      await title.fill(publishedTitle);
       await body.fill("<b>纯文本</b>\n第二行");
       const tag = (name: string) => composer.getByRole("button", { name, exact: true });
       for (const name of ["步行", "街巷", "建筑", "交通", "摄影"]) await tag(name).click();
@@ -137,6 +250,7 @@ for (const width of [375, 768, 1440]) {
       await assertViewport(page, width);
       await detail.getByRole("button", { name: "返回" }).click();
       await page.getByRole("button", { name: /^个人中心，/ }).click();
+      await page.getByRole("button", { name: "账号设置" }).click();
       await page.getByRole("button", { name: "我的帖子" }).click();
       const mine = page.getByRole("region", { name: "本人帖子" });
       await assertViewport(page, width);
@@ -147,11 +261,14 @@ for (const width of [375, 768, 1440]) {
       await title.fill("");
       await body.fill("修改后加上图片");
       await tag("街巷").click();
-      await composer.getByLabel("选择附件", { exact: true }).setInputFiles(image);
+      await composer.getByLabel("图片", { exact: true }).setInputFiles(image);
       await expect(composer.getByText("已上传", { exact: true })).toBeVisible();
       await composer.getByRole("button", { name: "保存修改" }).click();
+      await expect(composer.getByRole("alert")).toHaveText("请填写标题");
+      await title.fill("修改后的标题");
+      await composer.getByRole("button", { name: "保存修改" }).click();
       await expect(detail.locator(".detail-content")).toHaveText("修改后加上图片");
-      await expect(detail.locator(".detail-title")).toHaveCount(0);
+      await expect(detail.locator(".detail-title")).toHaveText("修改后的标题");
       await expect(detail.getByRole("listitem")).toHaveText(["步行", "建筑", "交通"]);
       await expect(detail.locator(".post-attachments img")).toBeVisible();
       await detail.getByRole("button", { name: "返回" }).click();
@@ -160,6 +277,7 @@ for (const width of [375, 768, 1440]) {
 
       const remove = detail.getByRole("button", { name: "删除帖子" });
       await remove.click();
+      await expect(page.getByRole("dialog")).toContainText("修改后的标题");
       await page.getByText("取消", { exact: true }).click();
       await expect(remove).toBeEnabled();
       const postId = new URLSearchParams(new URL(publicUrl).hash.split("?")[1]).get("id");
@@ -184,13 +302,15 @@ test("pending posts remain private and restricted posts cannot be changed", asyn
   await expect(composer.getByRole("region", { name: "发帖规则" })).toContainText("提交后须审核通过才会公开");
   const title = composer.locator('input[placeholder="给帖子一个清楚的标题"]');
   await title.fill("待审核路线分享");
-  await composer.getByLabel("选择附件", { exact: true }).setInputFiles(image);
-  await expect(composer.getByText("已上传", { exact: true })).toBeVisible();
   const publish = composer.getByRole("button", { name: "发布帖子", exact: true });
   await publish.click();
-  await expect(composer.getByRole("alert")).toHaveText("此分区要求填写正文");
-  await expect(title).toHaveValue("待审核路线分享");
-  await composer.locator("textarea").fill("从地铁站走到公园入口，大约 15 分钟。");
+  await expect(composer.getByRole("alert")).toContainText("请填写正文或添加至少一个已就绪的附件");
+  await title.clear();
+  await composer.getByLabel("图片", { exact: true }).setInputFiles(image);
+  await expect(composer.getByText("已上传", { exact: true })).toBeVisible();
+  await publish.click();
+  await expect(composer.getByRole("alert")).toHaveText("请填写标题");
+  await title.fill("待审核路线分享");
   await publish.click();
   await expect(page.locator(".detail-title")).toHaveText("待审核路线分享");
   await expect(page.getByText("帖子正在审核，暂时无法编辑或删除。")).toBeVisible();
@@ -220,6 +340,8 @@ test("pending posts remain private and restricted posts cannot be changed", asyn
   await page.goto(privateUrl);
   await expect(page.getByText("帖子不可访问")).toBeVisible();
   await page.goto("/#/pages/post-detail/index?id=1");
+  await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
+  await page.getByRole("button", { name: "加入社区", exact: true }).click();
   await expect(page.locator(".detail-title")).toHaveText("城市漫游记录 1");
   await expect(page.getByRole("button", { name: "编辑帖子" })).toHaveCount(0);
   await page.goto("/#/pages/publish/index?id=1");

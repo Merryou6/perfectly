@@ -1,4 +1,4 @@
-import type { SpecialPostInput } from "@perfectly/contracts";
+import type { ScoreValue, SpecialPostInput } from "@perfectly/contracts";
 import { request } from "./request";
 
 export { toLivePostType, fromLivePostType } from "./live-special-type";
@@ -10,11 +10,13 @@ export function liveSpecialPayload(input: SpecialPostInput) {
       maxChoices: input.typeConfig.mode === "SINGLE" ? 1 : input.typeConfig.options.length,
       resultsVisibility: input.typeConfig.resultsVisibility };
     case "SCORE": return { ...common, topic: input.typeConfig.topic, options: input.typeConfig.targets,
-      min: input.typeConfig.minScore, max: input.typeConfig.maxScore, description: input.typeConfig.instructions };
+      description: input.typeConfig.instructions };
     case "PREDICTION": return { ...common, topic: input.typeConfig.topic, options: input.typeConfig.options,
       startsAt: input.typeConfig.opensAt || new Date().toISOString(), resultsVisibility: input.typeConfig.resultsVisibility };
-    case "LOTTERY": return { ...common, topic: input.typeConfig.topic, prize: input.typeConfig.prize, winnerCount: input.typeConfig.winnerCount,
-      eligibility: input.typeConfig.eligibility, minParticipants: input.typeConfig.minParticipants, memberOnly: input.typeConfig.memberOnly };
+    case "LOTTERY": {
+      const { topic, prize, winnerCount, eligibility, minParticipants, memberOnly } = input.typeConfig;
+      return { ...common, topic, prize, winnerCount, minParticipants, memberOnly, ...(eligibility ? { eligibility } : {}) };
+    }
     case "QA": return { ...common, topic: input.typeConfig.topic };
   }
 }
@@ -35,6 +37,7 @@ export interface LiveSpecialState {
   result: { commentId?: number; optionId?: number; winners?: number[]; insufficient?: boolean } | null;
   statistics: { participants: number; options?: Option[] } | null;
   myEntry: number[] | Record<string, number | boolean> | null;
+  commentedScores?: ScoreValue[];
   canParticipate?: boolean;
   canResolve?: boolean;
   canCancel?: boolean;

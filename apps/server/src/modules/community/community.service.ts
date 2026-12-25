@@ -1,3 +1,5 @@
+import { HookService } from "../hooks/hook.service";
+import { clearMemberFields, readMemberFields } from "../customization/hook-fields";
 import {
   BadRequestException,
   Injectable,
@@ -10,6 +12,7 @@ import type {
   JoinCommunityResult,
 } from "@perfectly/contracts";
 import { postingCapability } from "../../common/permissions/posting-capability";
+import { PermissionService } from "../../common/permissions/permission.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../auth/current-user.decorator";
 import { activePostingRules } from "./posting-rules";
@@ -68,7 +71,7 @@ function toSummary(community: CommunityRow): CommunitySummary {
 
 @Injectable()
 export class CommunityService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly permissions: PermissionService, private readonly hooks: HookService) {}
 
   async list(query: ListCommunitiesDto) {
     const page = query.page ?? 1;
@@ -83,20 +86,21 @@ export class CommunityService {
         orderBy: { id: "asc" },
         skip: (page - 1) * pageSize,
         take: pageSize,
-        select: communitySelect,
+        select: { ...communitySelect, _count: false },
       }),
       this.prisma.community.count({ where }),
     ]);
 
     return {
-      items: items.map((item) => toSummary(item)),
+      items: items.map((item) => toSummary({ ...item, _count: { posts: 0, members: 0 } })),
       total,
       page,
       pageSize,
     };
   }
 
-  async get(id: number) {
+  async get(id: number, user?: AuthUser) {
+    const canRead = await this.permissions.canReadCommunity(user, id);
     const community = await this.prisma.community.findFirst({
       where: { id },
       select: {
@@ -120,8 +124,9 @@ export class CommunityService {
     }
 
     return {
-      ...toSummary(community),
-      sections: community.sections.map(({ postingRules, ...section }) => ({ ...section, postingRules: activePostingRules(postingRules) })),
+      ...toSummary(canRead ? community : { ...community, _count: { members: 0, posts: 0 } }),
+      canReadContent: canRead,
+      sections: canRead ? community.sections.map(({ postingRules, ...section }) => ({ ...section, postingRules: activePostingRules(postingRules) })) : [],
     };
   }
 
@@ -138,9 +143,9 @@ export class CommunityService {
         select: viewerMembershipSelect,
       }),
       this.prisma.communityJoinRequest.findFirst({
-        where: { communityId, userId, status: "PENDING" },
-        orderBy: { createdAt: "desc" },
-        select: { id: true, status: true, createdAt: true },
+        where: { communityId, userId, status: { in: ["PENDING", "REJECTED"] } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true, status: true, createdAt: true, reviewedAt: true, reviewReason: true },
       }),
     ]);
 
@@ -148,11 +153,13 @@ export class CommunityService {
     return {
       membership,
       posting: postingCapability(user, community, membership),
-      joinRequest: joinRequest
+      leave: membership?.status === "APPROVED" ? { allowed: community.ownerId !== userId } : undefined,
+      joinRequest: joinRequest && (membership?.status === "PENDING" || membership?.status === "REJECTED")
         ? {
             id: joinRequest.id,
             status: joinRequest.status,
             createdAt: joinRequest.createdAt.toISOString(),
+            ...(joinRequest.reviewedAt && { resolution: { reason: joinRequest.reviewReason, reviewedAt: joinRequest.reviewedAt.toISOString() } }),
           }
         : null,
     };
@@ -163,7 +170,8 @@ export class CommunityService {
     user: AuthUser,
     dto: JoinCommunityDto,
   ): Promise<JoinCommunityResult> {
-    return this.prisma.$transaction(async (tx) => {
+    let joined = false;
+    const result = await this.prisma.$transaction<JoinCommunityResult>(async (tx) => {
       await lockCommunity(tx, communityId);
       const community = await tx.community.findUniqueOrThrow({ where: { id: communityId } });
       if (community.status !== "NORMAL") throw new BadRequestException("社区当前不接受加入申请");
@@ -173,7 +181,14 @@ export class CommunityService {
       const existing = await tx.communityMember.findUnique({ where, select });
       if (existing?.status === "APPROVED") return { membership: existing, posting: postingCapability(user, community, existing), joinRequest: null };
 
-      const approved = user.role === "ADMIN" || community.ownerId === userId || !community.joinApprovalRequired;
+      const pending = { communityId, userId, status: "PENDING" as const };
+      const previousRequest = await tx.communityJoinRequest.findFirst({ where: pending, orderBy: { id: "desc" } });
+      if (existing?.status === "PENDING" && previousRequest) return {
+        membership: existing, posting: { allowed: false, reason: "加入社区后才能发布帖子" },
+        joinRequest: { id: previousRequest.id, status: previousRequest.status, createdAt: previousRequest.createdAt.toISOString() },
+      };
+
+      const approved = !community.joinApprovalRequired;
       const status = approved ? "APPROVED" : "PENDING";
       const role = community.ownerId === userId ? "ADMIN" : "MEMBER";
       const joinedAt = approved ? new Date() : null;
@@ -181,26 +196,31 @@ export class CommunityService {
         where, create: { communityId, userId, role, status, joinedAt },
         update: { role, status, joinedAt }, select,
       });
-      const pending = { communityId, userId, status: "PENDING" as const };
       if (approved) {
+        joined = true;
         await tx.communityJoinRequest.updateMany({ where: pending, data: { status: "CANCELLED" } });
         return { membership, posting: postingCapability(user, community, membership), joinRequest: null };
       }
-      const request = await tx.communityJoinRequest.findFirst({ where: pending, orderBy: { id: "desc" } })
+      const request = previousRequest
         ?? await tx.communityJoinRequest.create({ data: { ...pending, reason: dto.reason?.trim() || null } });
       return {
         membership,
-        posting: postingCapability(user, community, membership),
+        posting: { allowed: false, reason: "加入社区后才能发布帖子" },
         joinRequest: { id: request.id, status: request.status, createdAt: request.createdAt.toISOString() },
       };
     });
+    if (joined) await this.hooks.dispatch(communityId, "AFTER_MEMBER_JOIN", { actor: user });
+    return result;
   }
 
   async leave(communityId: number, user: AuthUser) {
-    return this.prisma.$transaction(async (tx) => {
+    const snapshot = await this.prisma.$transaction(async (tx) => {
       await lockCommunity(tx, communityId);
       const community = await tx.community.findUniqueOrThrow({ where: { id: communityId } });
       if (community.ownerId === user.sub) throw new BadRequestException("社区所有者不能退出");
+      const member = await tx.communityMember.count({ where: { communityId, userId: user.sub, status: "APPROVED" } });
+      const before = member ? await readMemberFields(tx, communityId, user.sub) : undefined;
+      if (before) await clearMemberFields(tx, communityId, user.sub);
       await tx.communityMember.updateMany({
         where: { communityId, userId: user.sub, status: { in: ["APPROVED", "PENDING"] } },
         data: { status: "LEFT", role: "MEMBER" },
@@ -209,7 +229,9 @@ export class CommunityService {
         where: { communityId, userId: user.sub, status: "PENDING" },
         data: { status: "CANCELLED" },
       });
-      return null;
-    });
+      return before;
+    }, { isolationLevel: "ReadCommitted" });
+    if (snapshot) await this.hooks.dispatch(communityId, "AFTER_MEMBER_LEAVE", { actor: user, snapshot });
+    return null;
   }
 }

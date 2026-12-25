@@ -3,12 +3,12 @@ import { tagsIn, type MockState } from "./fixtures";
 import { effectiveRules } from "./community-admin";
 import { describeAttachments, readAttachmentInput } from "./files";
 import { interactionSummary } from "./interactions";
-import { parseSpecialPost, specialConfigText } from "./special-posts";
+import { parseSpecialPost, scoreSummary, specialConfigText } from "./special-posts";
 import { authorNotice, evaluateSubmission, recordSubmission } from "./moderation-engine";
-import { isReadyAttachment } from "../utils/attachments";
+import { canSubmitAttachment } from "../utils/attachments";
 import {
   activeSectionOf, archivedPostSection, body, canManage, communityById, dateFilter, inputText, membershipOf, MockError, paginate,
-  optionalViewer, positiveInt, publicPost, sessionAccount, type MockContext, type MockRoute,
+  canReadCommunity, isPublicPost, optionalViewer, positiveInt, publicPost, requireCommunityContent, sessionAccount, type MockContext, type MockRoute,
 } from "./router";
 import { dispatchHook } from "./event-hooks";
 
@@ -58,9 +58,17 @@ function describePost(state: MockState, post: Post, includeConfig = true) {
   };
   const tags = tagsIn(state, post.community.id);
   const typeConfig = includeConfig ? state.specialPosts?.[post.id]?.typeConfig : undefined;
+  const special = state.specialPosts?.[post.id];
+  const score = post.status === "PUBLISHED" && special?.postType === "SCORE" ? scoreSummary(state, post.id, special.typeConfig) : undefined;
   return {
     ...post, section, ...(post.attachments ? { attachments: describeAttachments(state, post.attachments, post.community.id) } : {}),
     ...(typeConfig ? { typeConfig } : {}),
+    ...(score && special?.postType === "SCORE" ? { scorePreview: {
+      participants: score.participants, targets: special.typeConfig.targets.map(({ id, label }) => {
+        const result = score.targets.find(({ targetId }) => targetId === id);
+        return { id, label, count: result?.count ?? 0, average: result?.average ?? null };
+      }),
+    } } : {}),
     ...(detail ? { community: { id: detail.id, name: detail.name, slug: detail.slug } } : {}),
     ...(post.tags ? { tags: post.tags.map((tag) => {
       const current = tags.find(({ id }) => id === tag.id) ?? tag;
@@ -70,16 +78,13 @@ function describePost(state: MockState, post: Post, includeConfig = true) {
   };
 }
 
-function validateContent(rules: SectionSummary["postingRules"], type: string, title: string | null, text: string, attachments: Post["attachments"], tags: Post["tags"]) {
+function validateContent(rules: SectionSummary["postingRules"], type: string, title: string | null, text: string, attachments: Post["attachments"]) {
   if (rules?.allowedTypes && !rules.allowedTypes.some((item) => item === type)) throw new MockError(422, "此分区不允许发布该类型的帖子");
-  if (!title && rules?.requiresTitle) throw new MockError(422, "此分区要求填写标题");
-  if (!text && rules?.requiresBody) throw new MockError(422, "此分区要求填写正文");
-  const hasReadyAttachment = attachments?.some(({ file }) => isReadyAttachment(file));
-  if (rules?.requiredFields?.includes("attachments") && !hasReadyAttachment) throw new MockError(422, "此分区要求添加附件");
-  if (rules?.requiredFields?.includes("tags") && !tags?.length) throw new MockError(422, "此分区要求选择标签");
+  const hasReadyAttachment = attachments?.some(({ file }) => canSubmitAttachment(file));
   if (!text && !hasReadyAttachment) {
     throw new MockError(400, "请填写正文或添加至少一个已就绪的附件");
   }
+  if (!title) throw new MockError(400, "请填写标题");
 }
 
 function postTagOptions(state: MockState, id: number): PostTagOptions {
@@ -113,7 +118,7 @@ function postPage(state: MockState, posts: Post[], query: URLSearchParams, owned
   const result = paginate(posts.sort((first, second) =>
     Date.parse(second.createdAt) - Date.parse(first.createdAt) || second.id - first.id,
   ), query);
-  return { ...result, items: result.items.map((post) => owned ? describeOwnedPost(state, post, false) : describePost(state, post, false)) };
+  return { ...result, items: result.items.map((post) => owned ? describeOwnedPost(state, post) : describePost(state, post)) };
 }
 
 function moderationText(title: string | null, text: string, special?: SpecialPostConfig) {
@@ -122,10 +127,16 @@ function moderationText(title: string | null, text: string, special?: SpecialPos
 
 export const postRoutes: MockRoute[] = [
   ["GET", /^\/communities\/(\d+)\/tags$/, ({ state, params }) => postTagOptions(state, positiveInt(params[1]))],
-  ["GET", /^\/posts$/, ({ state, query }) => {
+  ["GET", /^\/posts$/, (context) => {
+    const { state, query } = context;
+    const viewer = optionalViewer(context);
+    const authorId = query.has("authorId") ? positiveInt(query.get("authorId")) : null;
     const communityId = query.has("communityId") ? positiveInt(query.get("communityId")) : null;
     const sectionId = query.has("sectionId") ? positiveInt(query.get("sectionId")) : null;
-    if (communityId !== null) communityById(state, communityId);
+    if (communityId !== null) {
+      communityById(state, communityId);
+      requireCommunityContent(context, communityId);
+    }
     if (sectionId !== null && !state.communities.some(({ id }) =>
       (communityId === null || id === communityId) && activeSectionOf(state, id, sectionId),
     )) throw new MockError(404, "分区不存在或已停用");
@@ -138,7 +149,9 @@ export const postRoutes: MockRoute[] = [
     const inRange = dateFilter(query);
     return postPage(state, state.posts.filter((post) =>
       post.status === "PUBLISHED" &&
-      activeSectionOf(state, post.community.id, post.section.id) &&
+      canReadCommunity(state, post.community.id, viewer) &&
+      (authorId === null ? activeSectionOf(state, post.community.id, post.section.id) :
+        post.author.id === authorId && isPublicPost(state, post) && state.accounts.some(({ user }) => user.id === authorId && user.status === "ACTIVE")) &&
       (communityId === null || post.community.id === communityId) &&
       (sectionId === null || post.section.id === sectionId) &&
       (!keyword || post.title?.toLowerCase().includes(keyword) || post.body.toLowerCase().includes(keyword)) &&
@@ -151,17 +164,20 @@ export const postRoutes: MockRoute[] = [
     const { user } = sessionAccount(context).account;
     const communityIds = new Set(state.communities.filter(({ status }) => status === "NORMAL").map(({ id }) => id));
     return postPage(state, state.posts.filter((post) =>
-      post.author.id === user.id && ownedStatus(state, post) && communityIds.has(post.community.id),
+      post.author.id === user.id && ownedStatus(state, post) && communityIds.has(post.community.id) && canReadCommunity(state, post.community.id, user),
     ), query, true);
   }],
   ["GET", /^\/posts\/mine\/(\d+)$/, (context) => {
     const { state, params } = context;
     const { user } = sessionAccount(context).account;
-    return describeOwnedPost(state, ownPost(state, positiveInt(params[1]), user.id));
+    const post = ownPost(state, positiveInt(params[1]), user.id);
+    requireCommunityContent(context, post.community.id);
+    return describeOwnedPost(state, post);
   }],
   ["GET", /^\/posts\/(\d+)$/, (context) => {
     const { state, params } = context;
     const post = publicPost(state, positiveInt(params[1]));
+    requireCommunityContent(context, post.community.id);
     const event = { user: optionalViewer(context), post };
     const before = state.nextId;
     const reason = dispatchHook(state, post.community, "post.beforeView", event);
@@ -176,11 +192,8 @@ export const postRoutes: MockRoute[] = [
     const { user } = sessionAccount(context).account;
     const data = readFields<CreatePostInput>(context, ["communityId", "sectionId", "title", "body", "attachments", "tagIds", "postType", "typeConfig"]);
     const community = communityById(state, positiveInt(data.communityId));
+    requireCommunityContent(context, community.id);
     if (membershipOf(state, community.id, user.id)?.postingRestricted) throw new MockError(403, "你在此社区已被限制发帖");
-    if (community.memberPostingOnly && !canManage(state, community.id, user) &&
-        membershipOf(state, community.id, user.id)?.status !== "APPROVED") {
-      throw new MockError(403, "加入社区后才能发布帖子");
-    }
     const sectionId = positiveInt(data.sectionId);
     const section = activeSectionOf(state, community.id, sectionId);
     if (!section) throw new MockError(400, "分区不属于当前社区或不可用");
@@ -189,7 +202,7 @@ export const postRoutes: MockRoute[] = [
     const title = data.title == null ? null : inputText(data.title, 100, "标题") || null;
     const rules = effectiveRules(state, section);
     const tags = data.tagIds === undefined ? undefined : selectTags(state, community.id, data.tagIds);
-    validateContent(rules, data.postType ?? "NORMAL", title, text, attachments, tags);
+    validateContent(rules, data.postType ?? "NORMAL", title, text, attachments);
     const special = parseSpecialPost(data);
     const evaluation = evaluateSubmission(state, community.id, moderationText(title, text, special),
       Boolean(rules?.reviewRequired), context.moderationScenario);
@@ -215,6 +228,7 @@ export const postRoutes: MockRoute[] = [
   }],
   ["PATCH", /^\/posts\/(\d+)$/, (context) => {
     const { post, section, user } = editablePost(context);
+    requireCommunityContent(context, post.community.id);
     if (membershipOf(context.state, post.community.id, user.id)?.postingRestricted) throw new MockError(403, "你在此社区已被限制发帖");
     const { title, body: text, attachments, tagIds } =
       readFields<UpdatePostInput>(context, ["title", "body", "attachments", "tagIds"]);
@@ -227,7 +241,7 @@ export const postRoutes: MockRoute[] = [
       : readAttachmentInput(context.state, attachments, user.id, { communityId: post.community.id, purpose: "POST" }, post.attachments);
     const tags = tagIds === undefined ? post.tags : selectTags(context.state, post.community.id, tagIds, post.tags);
     const rules = effectiveRules(context.state, section);
-    validateContent(rules, post.postType, nextTitle, nextBody, nextAttachments, tags);
+    validateContent(rules, post.postType, nextTitle, nextBody, nextAttachments);
     const evaluation = evaluateSubmission(context.state, post.community.id,
       moderationText(nextTitle, nextBody, context.state.specialPosts?.[post.id]),
       Boolean(rules?.reviewRequired), context.moderationScenario);

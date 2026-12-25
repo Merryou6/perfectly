@@ -23,7 +23,7 @@ export function specialConfigText(special: SpecialPostConfig | undefined) {
     ...special.typeConfig.targets.map(({ label }) => label)];
   if (special?.postType === "QA") return [special.typeConfig.topic];
   if (special?.postType === "PREDICTION") return [special.typeConfig.topic, ...special.typeConfig.options.map(({ label }) => label)];
-  if (special?.postType === "LOTTERY") return [special.typeConfig.topic, special.typeConfig.prize, special.typeConfig.eligibility];
+  if (special?.postType === "LOTTERY") return [special.typeConfig.topic, special.typeConfig.prize, special.typeConfig.eligibility ?? ""];
   return [];
 }
 
@@ -89,21 +89,22 @@ export function parseSpecialPost(data: CreatePostInput): SpecialPostConfig | und
   }
   if (data.postType === "LOTTERY") {
     const { prize, winnerCount, eligibility, minParticipants } = data.typeConfig;
-    const keys = [...baseFields, "prize", "winnerCount", "eligibility", "minParticipants"];
+    const keys = [...baseFields, "prize", "winnerCount", "minParticipants"];
     if ("memberOnly" in data.typeConfig) keys.push("memberOnly");
+    if ("eligibility" in data.typeConfig) keys.push("eligibility");
     checkFields(data.typeConfig, keys);
     if (!base.closesAt) throw new MockError(400, "请填写抽奖报名截止时间");
     if (!Number.isInteger(winnerCount) || winnerCount < 1 || winnerCount > 100) throw new MockError(400, "中奖人数需要是正整数");
     const minimum = minParticipants === undefined ? winnerCount : minParticipants;
     if (!Number.isInteger(minimum) || minimum < winnerCount) throw new MockError(400, "参与人数条件无效");
-    return { postType: "LOTTERY", typeConfig: { ...base, prize: requiredText(prize, 200, "奖品"), winnerCount, eligibility: inputText(eligibility, 240, "参与资格"), minParticipants: minimum } };
+    const note = eligibility === undefined ? "" : inputText(eligibility, 240, "活动说明");
+    return { postType: "LOTTERY", typeConfig: { ...base, prize: requiredText(prize, 200, "奖品"), winnerCount,
+      ...(note ? { eligibility: note } : {}), minParticipants: minimum } };
   }
-  const { minScore, maxScore, instructions, targets } = data.typeConfig;
-  checkFields(data.typeConfig, [...baseFields, "minScore", "maxScore", "instructions", "targets"]);
-  if (!Number.isInteger(minScore) || !Number.isInteger(maxScore) || minScore < 0 || maxScore > 100 || minScore >= maxScore) {
-    throw new MockError(400, "评分下限与上限需要为 0 至 100 内不同整数");
-  }
-  return { postType: "SCORE", typeConfig: { ...base, minScore, maxScore,
+  const { instructions, targets } = data.typeConfig;
+  const legacyFields = ["minScore", "maxScore"].filter((key) => Object.prototype.hasOwnProperty.call(data.typeConfig, key));
+  checkFields(data.typeConfig, [...baseFields, ...legacyFields, "instructions", "targets"]);
+  return { postType: "SCORE", typeConfig: { ...base, minScore: 2, maxScore: 10,
     instructions: inputText(instructions, 240, "评分说明"), targets: entries(targets, 1, "打分对象") } };
 }
 
@@ -149,23 +150,32 @@ function pollState(state: MockState, post: Post, config: PollConfig, user?: User
     })) } : null };
 }
 
-function scoreState(state: MockState, post: Post, config: ScoreConfig, user?: User): ScoreState {
-  const clock = timing(config);
-  const records = state.targetScores?.[post.id] ?? {};
-  const myScores = user ? records[user.id] ?? [] : [];
-  const all = Object.values(records);
-  const participation = eligible(state, post, user, clock.closed);
-  return { ...clock, config, myScores, comment: commentPermission(state, post, user),
-    participation: participation.allowed && !config.allowChange && myScores.length === config.targets.length
-      ? { allowed: false, reason: "所有对象均已评分且不可修改" } : participation,
-    summary: { participants: all.length, targets: config.targets.map(({ id }) => {
+export function scoreSummary(state: MockState, postId: number, config: ScoreConfig): ScoreState["summary"] {
+  const all = Object.values(state.targetScores?.[postId] ?? {});
+  return { participants: all.length, targets: config.targets.map(({ id }) => {
       const values = all.flatMap((scores) => scores.filter(({ targetId }) => targetId === id).map(({ score }) => score));
       const bins = new Map<number, number>();
       for (const score of values) bins.set(score, (bins.get(score) ?? 0) + 1);
       return { targetId: id, count: values.length,
         average: values.length ? Math.round(values.reduce((sum, score) => sum + score, 0) / values.length * 100) / 100 : null,
         distribution: [...bins].sort(([a], [b]) => a - b).map(([score, count]) => ({ score, count })) };
-    }) } };
+  }) };
+}
+
+function scoreState(state: MockState, post: Post, config: ScoreConfig, user?: User): ScoreState {
+  const clock = timing(config);
+  const myScores = user ? state.targetScores?.[post.id]?.[user.id] ?? [] : [];
+  const participation = eligible(state, post, user, clock.closed);
+  const comments = new Map<number, number>();
+  for (const item of state.comments ?? []) {
+    if (item.postId === post.id && item.authorId === user?.id && item.score && (item.status === "PUBLISHED" || item.status === "PENDING")) {
+      comments.set(item.score.targetId, item.score.score);
+    }
+  }
+  return { ...clock, config, myScores, commentedScores: [...comments].map(([targetId, score]) => ({ targetId, score })),
+    comment: commentPermission(state, post, user), summary: scoreSummary(state, post.id, config),
+    participation: participation.allowed && !config.allowChange && myScores.length === config.targets.length
+      ? { allowed: false, reason: "所有对象均已评分且不可修改" } : participation };
 }
 
 function optionalComment(context: MockContext, post: Post, user: User, alsoComment: unknown, text: string) {
@@ -200,7 +210,7 @@ function pollSubmission(context: MockContext): SpecialParticipationResult<PollSt
 function validScores(scores: ScoreValue[], config: ScoreConfig) {
   return Array.isArray(scores) && scores.length > 0 && scores.length <= config.targets.length &&
     scores.every((row) => row && Object.keys(row).length === 2 && Number.isInteger(row.score) &&
-      row.score >= config.minScore && row.score <= config.maxScore && config.targets.some(({ id }) => id === row.targetId)) &&
+      row.score >= 2 && row.score <= 10 && row.score % 2 === 0 && config.targets.some(({ id }) => id === row.targetId)) &&
     new Set(scores.map(({ targetId }) => targetId)).size === scores.length;
 }
 

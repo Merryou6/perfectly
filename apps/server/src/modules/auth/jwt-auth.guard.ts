@@ -35,13 +35,20 @@ export class JwtAuthGuard implements CanActivate {
     return true;
   }
 
+  optional(authorization?: string) {
+    return authorization?.startsWith("Bearer ") ? this.authenticate(authorization.slice(7)) : undefined;
+  }
+
   async authenticate(token: string): Promise<AuthUser> {
     let payload: TokenPayload;
     try {
       payload = await this.jwt.verifyAsync<TokenPayload>(
         token,
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === "TokenExpiredError") {
+        throw new UnauthorizedException("访问令牌已过期");
+      }
       throw new UnauthorizedException("登录已过期，请重新登录");
     }
     if (!payload.sessionId || payload.aud !== undefined) {

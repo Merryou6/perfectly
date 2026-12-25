@@ -1,75 +1,69 @@
-import type { CardInteraction, CardSource } from "./community-cards";
-
-export type HookEventType = "member.online" | "post.beforeView" | "post.viewed" | "post.published" | "comment.published";
-export type HookOperation = "log" | "notify" | "allow" | "deny";
-
-export interface HookSample {
-  community: { id: number; name: string };
-  user: { id: number; displayName: string } | null;
-  post?: { id: number; title: string | null };
-  comment?: { id: number };
-  occurredAt: string;
+export interface CommunityAnnouncement {
+  id: number;
+  text: string;
+  createdAt: string;
 }
 
+export interface PublishCommunityAnnouncementInput {
+  text: string;
+  clientRequestId: string;
+}
+
+export type HookEventType = "USER_ONLINE"
+  | "AFTER_MEMBER_JOIN"
+  | "AFTER_MEMBER_LEAVE"
+  | "BEFORE_POST_PUBLISH"
+  | "AFTER_POST_PUBLISH"
+  | "BEFORE_POST_VIEW"
+  | "AFTER_POST_VIEW"
+  | "BEFORE_COMMENT"
+  | "AFTER_COMMENT"
+  | "AFTER_VOTE"
+  | "AFTER_RATE"
+  | "AFTER_LOTTERY_JOIN"
+  | "AFTER_ANSWER_ACCEPTED"
+  | "AFTER_PREDICTION_JOIN"
+  | "BEFORE_MESSAGE_SEND"
+  | "AFTER_MESSAGE_SEND"
+  | "AFTER_FILE_UPLOAD"
+  | "BEFORE_FILE_DOWNLOAD";
+
 export interface HookEventDefinition {
-  type: HookEventType;
+  event: HookEventType;
   label: string;
   timing: string;
   blocking: boolean;
-  fields: string[];
-  operations: HookOperation[];
-  sample: HookSample;
+  parameters: Record<string, string>;
+  methods: string[];
+  example: string;
 }
-
-export interface HookInput {
-  name: string;
-  eventType: HookEventType;
-  script: string;
-  timeoutMs: number;
-}
-
+export interface HookInput { name: string; event: HookEventType; script: string }
 export interface EventHook extends HookInput {
   id: number;
   communityId: number;
   version: number;
   enabled: boolean;
-  updatedAt: string;
 }
-
-export interface HookIssue {
-  code: "SYNTAX" | "PARAMETER" | "RETURN" | "OPERATION" | "LIMIT";
-  line: number;
-  message: string;
-}
-
-export type HookRunStatus = "SUCCESS" | "INVALID" | "FAILED" | "TIMEOUT";
-
-export interface HookRun {
-  status: HookRunStatus;
-  durationMs: number;
-  decision: "ALLOW" | "DENY" | null;
-  message?: string;
-  output: string[];
-  issues: HookIssue[];
-}
-
-export interface HookLog extends HookRun {
+export type HookUpdate = (HookInput | { enabled: boolean }) & { version: number };
+export type HookRunStatus = "SUCCESS" | "DENIED" | "TIMEOUT" | "ERROR";
+export interface HookLog {
   id: number;
-  eventId: number;
-  hookId: number | null;
+  createdAt: string;
+  hookId: number;
   hookName: string;
-  version: number | null;
-  eventType: HookEventType;
-  source: "TEST" | "EVENT";
-  occurredAt: string;
+  info: {
+    version: number;
+    event: HookEventType;
+    eventId: string;
+    userId: number;
+    durationMs: number;
+    status: HookRunStatus;
+    logs: string[];
+    error?: string;
+    line?: number;
+    column?: number;
+  };
 }
-
-export type HookAssistInput = { kind: "hook"; eventType: HookEventType; prompt: string }
-  | { kind: "card-action"; source: CardSource; prompt: string };
-
-export type HookAssistDraft = {
-  purpose: string;
-  parameters: string[];
-  permission: string;
-  impact: string;
-} & ({ kind: "hook"; script: string } | { kind: "card-action"; action: CardInteraction });
+export interface GeneratedScript { script: string | null; summary: string; unsupported: string[] }
+export interface PresenceTicket { ticket: string; expiresAt: string }
+export interface CommunitySignal { id: string; communityId: number; type: "community.broadcast" | "hook.alert"; text: string }

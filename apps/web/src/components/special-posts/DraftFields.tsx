@@ -1,16 +1,16 @@
-import { Plus } from "lucide-react";
+import { type ReactNode } from "react";
+import { Plus, X } from "lucide-react";
 import type { LotteryConfigInput, PollConfigInput, PollResultsVisibility, PredictionConfigInput, QaConfigInput, ScoreConfigInput, SpecialPostInput } from "@perfectly/contracts";
+import { DropdownSelect } from "@/components/DropdownSelect";
+import { PollDeadlinePicker } from "./PollDeadlinePicker";
 
 export interface SpecialDraft {
   topic: string;
   items: string[];
   closesAt: string;
-  opensAt?: string;
   allowChange: boolean;
   mode: PollConfigInput["mode"];
   resultsVisibility: PollResultsVisibility;
-  minScore: string;
-  maxScore: string;
   instructions: string;
   prize: string;
   winnerCount: string;
@@ -31,10 +31,13 @@ export const pollVisibilityLabels: Record<PollResultsVisibility, string> = {
   AFTER_CLOSE: "截止后公开",
 };
 
+const pollVisibilityOptions = (Object.keys(pollVisibilityLabels) as PollResultsVisibility[])
+  .map((value) => ({ value, label: pollVisibilityLabels[value] }));
+
 export function initialSpecialDraft(minimum: number): SpecialDraft {
   return {
     topic: "", items: Array.from({ length: minimum }, () => ""), closesAt: "", allowChange: false,
-    mode: "SINGLE", resultsVisibility: "ALWAYS", minScore: "1", maxScore: "5", instructions: "",
+    mode: "SINGLE", resultsVisibility: "ALWAYS", instructions: "",
     prize: "", winnerCount: "1", eligibility: "", minParticipants: "1",
   };
 }
@@ -57,11 +60,7 @@ export function pollInput(value: SpecialDraft): SpecialPostInput {
 
 export function scoreInput(value: SpecialDraft): SpecialPostInput {
   const { items, ...base } = cleanDraft(value, 1, "打分对象");
-  const minScore = Number(value.minScore);
-  const maxScore = Number(value.maxScore);
-  if (!value.minScore || !value.maxScore || !Number.isInteger(minScore) || !Number.isInteger(maxScore) ||
-      minScore < 0 || maxScore > 100 || minScore >= maxScore) throw new Error("评分上下限需要是 0 至 100 内不同的整数");
-  const typeConfig: ScoreConfigInput = { ...base, targets: items, minScore, maxScore, instructions: value.instructions.trim() };
+  const typeConfig: ScoreConfigInput = { ...base, targets: items, instructions: value.instructions.trim() };
   return { postType: "SCORE", typeConfig };
 }
 
@@ -74,9 +73,7 @@ export function qaInput(value: SpecialDraft): SpecialPostInput {
 export function predictionInput(value: SpecialDraft): SpecialPostInput {
   const { items, ...base } = cleanDraft(value, 2, "竞猜选项");
   if (!base.closesAt) throw new Error("请填写竞猜截止时间");
-  const opensAt = value.opensAt ? new Date(value.opensAt).toISOString() : null;
-  if (opensAt && opensAt >= base.closesAt) throw new Error("开始时间须早于截止时间");
-  const typeConfig: PredictionConfigInput = { ...base, opensAt, options: items, resultsVisibility: value.resultsVisibility };
+  const typeConfig: PredictionConfigInput = { ...base, opensAt: null, options: items, resultsVisibility: value.resultsVisibility };
   return { postType: "PREDICTION", typeConfig };
 }
 
@@ -88,9 +85,11 @@ export function lotteryInput(value: SpecialDraft): SpecialPostInput {
   if (!Number.isFinite(time.getTime()) || time.getTime() <= Date.now()) throw new Error("抽奖必须设置未来的截止时间");
   const winnerCount = Number(value.winnerCount); const minParticipants = Number(value.minParticipants);
   if (!Number.isInteger(winnerCount) || winnerCount < 1 || !Number.isInteger(minParticipants) || minParticipants < winnerCount) throw new Error("中奖人数和最低参与人数无效");
-  const typeConfig: LotteryConfigInput = { topic, closesAt: time.toISOString(), allowChange: false, prize: value.prize.trim(), winnerCount,
-    eligibility: value.eligibility.trim(), memberOnly: value.memberOnly, minParticipants };
-  if (!typeConfig.prize || !typeConfig.eligibility) throw new Error("请填写奖品和参与资格");
+  const prize = value.prize.trim();
+  if (!prize) throw new Error("请填写奖品");
+  const eligibility = value.eligibility.trim();
+  const typeConfig: LotteryConfigInput = { topic, closesAt: time.toISOString(), allowChange: false, prize, winnerCount,
+    ...(eligibility ? { eligibility } : {}), memberOnly: value.memberOnly, minParticipants };
   return { postType: "LOTTERY", typeConfig };
 }
 
@@ -98,21 +97,18 @@ export function PollDraftFields(props: DraftProps) {
   const { value, update } = props;
   return (
     <DraftFields {...props} label="投票" itemLabel="选项" minimum={2}>
-      <label className="special-row">
-        <span className="special-row__label">选择方式</span>
-        <select className="text-input special-row__control" value={value.mode} onChange={(event) =>
-          update({ mode: event.target.value === "MULTIPLE" ? "MULTIPLE" : "SINGLE" })}>
-          <option value="SINGLE">单选</option>
-          <option value="MULTIPLE">多选</option>
-        </select>
-      </label>
-      <label className="special-row">
-        <span className="special-row__label">结果可见性</span>
-        <select className="text-input special-row__control" value={value.resultsVisibility}
-          onChange={(event) => update({ resultsVisibility: event.target.value as PollResultsVisibility })}>
-          {Object.entries(pollVisibilityLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-      </label>
+      <div className="special-rule-choice">
+        <span>选择方式</span>
+        <DropdownSelect
+          label="选择方式"
+          align="right"
+          options={[{ value: "SINGLE", label: "单选" }, { value: "MULTIPLE", label: "多选" }]}
+          value={value.mode}
+          onChange={(mode) => update({ mode })}
+          disabled={props.disabled}
+        />
+      </div>
+      <ResultsVisibilityField {...props} />
     </DraftFields>
   );
 }
@@ -120,126 +116,124 @@ export function PollDraftFields(props: DraftProps) {
 export function ScoreDraftFields(props: DraftProps) {
   const { value, update } = props;
   return (
-    <DraftFields {...props} label="打分" itemLabel="对象" minimum={1}>
-      <div className="special-row special-score-range">
-        <label className="special-inline-field">
-          <span className="special-row__label">最低分</span>
-          <input className="text-input special-row__control" type="number" min={0} max={99} value={value.minScore}
-            onChange={(event) => update({ minScore: event.target.value })} />
-        </label>
-        <label className="special-inline-field">
-          <span className="special-row__label">最高分</span>
-          <input className="text-input special-row__control" type="number" min={1} max={100} value={value.maxScore}
-            onChange={(event) => update({ maxScore: event.target.value })} />
-        </label>
-      </div>
-      <label className="special-row special-row--stacked">
-        <span className="special-row__label">评分说明</span>
-        <textarea className="text-area special-row__textarea" maxLength={240} value={value.instructions}
+    <DraftFields {...props} label="打分" itemLabel="对象" minimum={1} content={
+      <label className="special-field">
+        <span>评分说明</span>
+        <textarea className="text-area" maxLength={240} value={value.instructions}
           onChange={(event) => update({ instructions: event.target.value })} />
       </label>
+    }>
+      <p className="special-editor__hint">评分固定为2–10分，共五颗星，每颗星代表2分。</p>
     </DraftFields>
   );
 }
 
 export function QaDraftFields(props: DraftProps) {
-  return <DraftFields {...props} label="问答" itemLabel="答案" minimum={1}><p className="special-row special-hint muted">发布后由其他成员提交回答，提问者可采纳一个答案。</p></DraftFields>;
+  return <DraftFields {...props} label="问答" content={
+    <p className="special-editor__hint">发布后由其他成员提交回答，提问者可采纳一个答案。</p>
+  } />;
 }
 
 export function PredictionDraftFields(props: DraftProps) {
-  return <DraftFields {...props} label="竞猜" itemLabel="选项" minimum={2} closesAtLabel="截止时间（必填，本地时间）" closesAtRequired>
-    <label className="special-row special-row--stacked-sm">
-      <span className="special-row__label">开始时间（留空即刻开始）</span>
-      <input className="text-input special-row__control" type="datetime-local" value={props.value.opensAt ?? ""}
-        onChange={(event) => props.update({ opensAt: event.target.value })} />
-    </label>
-    <label className="special-row">
-      <span className="special-row__label">结果可见性</span>
-      <select className="text-input special-row__control" value={props.value.resultsVisibility} onChange={(event) => props.update({ resultsVisibility: event.target.value as PollResultsVisibility })}>
-        {Object.entries(pollVisibilityLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select>
-    </label>
+  return <DraftFields {...props} label="竞猜" itemLabel="选项" minimum={2} closesAtRequired>
+    <ResultsVisibilityField {...props} />
   </DraftFields>;
+}
+
+function ResultsVisibilityField({ value, update, disabled }: DraftProps) {
+  return <div className="special-rule-choice">
+    <span>结果可见性</span>
+    <DropdownSelect
+      label="结果可见性"
+      align="right"
+      options={pollVisibilityOptions}
+      value={value.resultsVisibility}
+      onChange={(resultsVisibility) => update({ resultsVisibility })}
+      disabled={disabled}
+    />
+  </div>;
 }
 
 export function LotteryDraftFields(props: DraftProps) {
   const { value, update } = props;
-  return <fieldset className="special-editor" disabled={props.disabled}>
-    <legend className="special-editor__legend">抽奖设置</legend>
-    <div className="special-group">
-      <label className="special-row">
-        <span className="special-row__label">抽奖主题</span>
-        <input className="text-input special-row__control" maxLength={100} value={value.topic} onChange={(event) => update({ topic: event.target.value })} />
+  return <DraftFields {...props} label="抽奖" closesAtLabel="报名截止时间" closesAtRequired content={<>
+    <label className="special-field">
+      <span>奖品</span>
+      <input className="text-input" maxLength={200} value={value.prize} onChange={(event) => update({ prize: event.target.value })} />
+    </label>
+    <label className="special-field">
+      <span>活动说明（选填）</span>
+      <textarea className="text-area" maxLength={240} value={value.eligibility} onChange={(event) => update({ eligibility: event.target.value })} />
+    </label>
+  </>}>
+    <div className="special-rule-pair">
+      <label className="special-field">
+        <span>中奖人数</span>
+        <input className="text-input" type="number" min={1} value={value.winnerCount} onChange={(event) => update({ winnerCount: event.target.value })} />
       </label>
-      <label className="special-row">
-        <span className="special-row__label">奖品</span>
-        <input className="text-input special-row__control" maxLength={200} value={value.prize} onChange={(event) => update({ prize: event.target.value })} />
-      </label>
-      {!__MOCK_MODE__ && <label className="special-row special-checkbox">
-        <span className="special-row__label">仅社区成员可报名</span>
-        <input type="checkbox" checked={value.memberOnly ?? false} onChange={(event) => update({ memberOnly: event.target.checked })} />
-      </label>}
-      <label className="special-row special-row--stacked">
-        <span className="special-row__label">参与资格</span>
-        <textarea className="text-area special-row__textarea" maxLength={240} value={value.eligibility} onChange={(event) => update({ eligibility: event.target.value })} />
-      </label>
-      <div className="special-row special-score-range">
-        <label className="special-inline-field">
-          <span className="special-row__label">中奖人数</span>
-          <input className="text-input special-row__control" type="number" min={1} value={value.winnerCount} onChange={(event) => update({ winnerCount: event.target.value })} />
-        </label>
-        <label className="special-inline-field">
-          <span className="special-row__label">最低参与人数</span>
-          <input className="text-input special-row__control" type="number" min={1} value={value.minParticipants} onChange={(event) => update({ minParticipants: event.target.value })} />
-        </label>
-      </div>
-      <label className="special-row special-row--stacked-sm">
-        <span className="special-row__label">报名截止时间（必填，本地时间）</span>
-        <input className="text-input special-row__control" type="datetime-local" required value={value.closesAt} onChange={(event) => update({ closesAt: event.target.value })} />
+      <label className="special-field">
+        <span>最低参与人数</span>
+        <input className="text-input" type="number" min={1} value={value.minParticipants} onChange={(event) => update({ minParticipants: event.target.value })} />
       </label>
     </div>
-  </fieldset>;
+    {!__MOCK_MODE__ && <label className="special-rule-toggle">
+      <span>仅社区成员可报名</span>
+      <input type="checkbox" checked={value.memberOnly ?? false} onChange={(event) => update({ memberOnly: event.target.checked })} />
+    </label>}
+  </DraftFields>;
 }
 
-function DraftFields({ value, update, disabled, label, itemLabel, minimum, closesAtLabel = "截止时间（本地时间，可留空）", closesAtRequired = false, children }: DraftProps & {
-  label: string; itemLabel: string; minimum: number; closesAtLabel?: string; closesAtRequired?: boolean; children: React.ReactNode;
+const changeLabels = { 投票: "允许改票", 打分: "允许改分", 竞猜: "允许修改预测", 问答: "允许更换采纳答案", 抽奖: "" };
+
+function DraftFields({
+  value, update, disabled, label, itemLabel, minimum = 0, closesAtLabel = "截止时间", closesAtRequired, content, children,
+}: DraftProps & {
+  label: keyof typeof changeLabels; itemLabel?: string; minimum?: number; closesAtLabel?: string;
+  closesAtRequired?: boolean; content?: ReactNode; children?: ReactNode;
 }) {
+  const changeLabel = changeLabels[label];
   return (
     <fieldset className="special-editor" disabled={disabled}>
       <legend className="special-editor__legend">{label}设置</legend>
-      <div className="special-group">
-        <label className="special-row">
-          <span className="special-row__label">{label}主题</span>
-          <input className="text-input special-row__control" maxLength={100} value={value.topic}
-            onChange={(event) => update({ topic: event.target.value })} />
-        </label>
-        {label !== "问答" && value.items.map((item, index) => (
-          <div className="special-row special-entry" key={index}>
-            <label className="special-entry__field">
-              <span className="special-entry__label">{itemLabel} {index + 1}</span>
-              <input className="text-input special-entry__input" maxLength={60} value={item}
+      <div className="special-editor__layout">
+        <div className="special-editor__content">
+          <label className="special-field special-field--topic">
+            <span>{label}主题</span>
+            <input className="text-input" maxLength={100} value={value.topic}
+              onChange={(event) => update({ topic: event.target.value })} />
+          </label>
+          {itemLabel && <div className="special-entries">
+            <div className="special-field__heading">
+              <span>{label}{itemLabel}</span>
+              <small>至少{minimum}项</small>
+            </div>
+            {value.items.map((item, index) => <div className="special-entry" key={index}>
+              <span className="special-entry__number" aria-hidden="true">{index + 1}</span>
+              <input className="text-input" aria-label={`${itemLabel} ${index + 1}`} maxLength={60} value={item}
                 onChange={(event) => update({ items: value.items.map((entry, i) => i === index ? event.target.value : entry) })} />
-            </label>
-            {value.items.length > minimum ? <button type="button" className="text-button special-entry__remove" aria-label={`移除${itemLabel} ${index + 1}`}
-              onClick={() => update({ items: value.items.filter((_, i) => i !== index) })}>移除</button> : null}
-          </div>
-        ))}
-        {label !== "问答" && (
-          <button type="button" className="special-row special-add-btn" disabled={value.items.length >= 12}
-            onClick={() => update({ items: [...value.items, ""] })}>
-            <Plus size={16} aria-hidden="true" />
-            添加{itemLabel}
-          </button>
-        )}
-        {children}
-        <label className="special-row special-row--stacked-sm">
-          <span className="special-row__label">{closesAtLabel}</span>
-          <input className="text-input special-row__control" type="datetime-local" required={closesAtRequired} value={value.closesAt} onChange={(event) => update({ closesAt: event.target.value })} />
-        </label>
-        <label className="special-row special-checkbox">
-          <span className="special-row__label">{{ 投票: "允许改票", 打分: "允许改分", 竞猜: "允许修改预测", 问答: "允许更换采纳答案" }[label]}</span>
-          <input type="checkbox" checked={value.allowChange} onChange={(event) => update({ allowChange: event.target.checked })} />
-        </label>
+              {value.items.length > minimum && <button type="button" className="special-entry__remove" aria-label={`移除${itemLabel} ${index + 1}`}
+                onClick={() => update({ items: value.items.filter((_, i) => i !== index) })}>
+                <X size={16} aria-hidden="true" />
+              </button>}
+            </div>)}
+            <button type="button" className="special-add-btn" disabled={value.items.length >= 12}
+              onClick={() => update({ items: [...value.items, ""] })}>
+              <Plus size={16} aria-hidden="true" />添加{itemLabel}
+            </button>
+          </div>}
+          {content}
+        </div>
+        <div className="special-editor__rules">
+          <p className="special-editor__rules-title">{label === "抽奖" ? "报名规则" : "参与规则"}</p>
+          {children}
+          <PollDeadlinePicker label={closesAtLabel} title={`${label}${closesAtLabel}`} hint={closesAtRequired ? "本地时间 · 必填" : "本地时间 · 可留空"}
+            value={value.closesAt} required={closesAtRequired} allowClear={!closesAtRequired} futureOnly={closesAtRequired}
+            onChange={(closesAt) => update({ closesAt })} disabled={disabled} />
+          {changeLabel && <label className="special-rule-toggle">
+            <span>{changeLabel}</span>
+            <input type="checkbox" checked={value.allowChange} onChange={(event) => update({ allowChange: event.target.checked })} />
+          </label>}
+        </div>
       </div>
     </fieldset>
   );

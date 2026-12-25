@@ -3,10 +3,24 @@ import { postingCapability, type PostingCommunity } from "./posting-capability";
 import type { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthUser } from "../../modules/auth/current-user.decorator";
+import { CommunityAccessRequired } from "./community-access-required";
 
 @Injectable()
 export class PermissionService {
   constructor(private readonly prisma: PrismaService) {}
+
+  contentScope(user?: Pick<AuthUser, "sub">): Prisma.CommunityWhereInput {
+    return user ? { members: { some: { userId: user.sub, status: "APPROVED" } } } : { id: -1 };
+  }
+
+  async canReadCommunity(user: AuthUser | undefined, id: number, tx: Prisma.TransactionClient = this.prisma) {
+    if (!user) return false;
+    return Boolean(await tx.community.count({ where: { AND: [{ id }, this.contentScope(user)] } }));
+  }
+
+  async assertCanReadCommunity(user: AuthUser | undefined, id: number, tx?: Prisma.TransactionClient) {
+    if (!await this.canReadCommunity(user, id, tx)) throw new CommunityAccessRequired(id);
+  }
 
   assertPlatformAdmin(user: AuthUser) {
     if (user.role !== "ADMIN") throw new ForbiddenException("只有平台管理员可以执行此操作");
@@ -43,8 +57,7 @@ export class PermissionService {
   }
 
   async assertCanPost(user: AuthUser, community: PostingCommunity, tx: Prisma.TransactionClient = this.prisma) {
-    const privileged = user.role === "ADMIN" || community.ownerId === user.sub;
-    const membership = community.status === "NORMAL" && !privileged ? await tx.communityMember.findUnique({
+    const membership = community.status === "NORMAL" ? await tx.communityMember.findUnique({
       where: { communityId_userId: { communityId: community.id, userId: user.sub } },
       select: { status: true, postingRestricted: true },
     }) : null;
@@ -70,8 +83,8 @@ export class PermissionService {
     return membership?.status === "APPROVED" && membership.role === "ADMIN";
   }
 
-  async assertCanManageCommunity(user: AuthUser, communityId: number) {
-    if (!(await this.canManageCommunity(user, communityId))) {
+  async assertCanManageCommunity(user: AuthUser, communityId: number, tx: Prisma.TransactionClient = this.prisma) {
+    if (!(await this.canManageCommunity(user, communityId, tx))) {
       throw new ForbiddenException("只有社区管理员可以执行此操作");
     }
   }

@@ -45,6 +45,7 @@ async function signIn(page, user, secret) {
 }
 
 (async () => {
+  assert.equal((await request("health")).disposableAcceptanceDatabase, true);
   const [{ token: owner, user: ownerInfo }, { token: admin }] = await Promise.all([login("momo", password), login("admin", password)]);
   await request("auth/register", { data: { username, password: "11111111" }, status: 400 });
   const registered = await request("auth/register", { data: { username, password: pass } });
@@ -82,7 +83,10 @@ async function signIn(page, user, secret) {
   await request(path, { token: member, data: { name: sectionLabel }, status: 403 });
   const section = await request(path, { token: owner, data: { name: sectionLabel, description: "专门验证分区介绍", sortOrder: 7, postingRules: normalRules } });
   const sectionEndpoint = "sections/" + section.id;
-  let current = (await request(prefix)).sections.find(({ id }) => section.id === id);
+  assert.deepEqual((await request(prefix)).sections, []);
+  assert.equal((await request(prefix, { token: member })).canReadContent, false);
+  const community = () => request(prefix, { token: owner });
+  let current = (await community()).sections.find(({ id }) => section.id === id);
   assert.equal(current.description, "专门验证分区介绍");
   assert.deepEqual(current.postingRules.guidelines, [guideline]);
   const post = (data, status) => request("posts", { token: member, data: { communityId: c.id, sectionId: section.id, ...data }, status });
@@ -95,7 +99,7 @@ async function signIn(page, user, secret) {
   await request("admin/tags", { token: member, data: { name: tagName }, status: 403 });
   const tag = await request("admin/tags", { token: admin, data: { name: tagName } });
   const title = "验收关键词 " + id;
-  const postInput = { title, body: "普通帖发布和检索", tagIds: [tag.id, tag.id], commentsEnabled: true, ratingEnabled: true };
+  const postInput = { title, body: "普通帖发布和检索", tagIds: [tag.id, tag.id], commentsEnabled: true };
   const queued = await post(postInput);
   assert.equal(queued.status, "PENDING");
   assert.equal(queued.tags.length, 1);
@@ -104,46 +108,53 @@ async function signIn(page, user, secret) {
   const review = "moderation/" + queued.id + "/review";
   await request(review, { token: member, data: { targetType: "POST", verdict: "PASS", reason: "无权限" }, status: 403 });
   await request(review, { token: owner, data: { targetType: "POST", verdict: "PASS", reason: "分区发布验收" } });
-  assert.equal((await request("posts/" + queued.id)).title, title);
+  await request("posts/" + queued.id, { status: 403 });
+  const readQueued = () => request("posts/" + queued.id, { token: member });
+  assert.equal((await readQueued()).title, title);
   const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   const query = "posts?" + new URLSearchParams({ communityId: c.id, sectionId: section.id, keyword: id, tags: tag.id, from: today, to: today, pageSize: 1 });
-  assert.equal((await request(query)).items[0].id, queued.id);
-  assert.equal((await request(query.replace(encodeURIComponent(id), "no-such-release-filter"))).total, 0);
+  assert.equal((await request(query, { token: member })).items[0].id, queued.id);
+  assert.equal((await request(query.replace(encodeURIComponent(id), "no-such-release-filter"), { token: member })).total, 0);
   const outsider = await login("newbie", password);
   await patch("posts/" + queued.id, outsider.token, { title: "他人标题" }, 403);
   await request("posts/" + queued.id, { token: outsider.token, method: "DELETE", status: 403 });
   await patch("admin/tags/" + tag.id, admin, { active: false });
   assert(!(await request("tags?pageSize=100")).items.some(({ id }) => id === tag.id));
   await post({ ...postInput, title: "不能使用停用标签" }, 400);
-  assert((await request("posts/" + queued.id)).tags.some(({ id }) => id === tag.id));
+  assert((await readQueued()).tags.some(({ id }) => id === tag.id));
   console.log("V1.3 0229–0235 PASS: scoped community, real section, gated publishing, tags and combined date/keyword/tag search");
 
   const publishLater = new Date(Date.now() + 4300).toISOString();
   await patch(sectionEndpoint, owner, { postingRules: { ...normalRules, reviewRequired: false, requiredFields: [], effectiveAt: publishLater } });
-  current = (await request(prefix)).sections.find(({ id }) => section.id === id);
+  current = (await community()).sections.find(({ id }) => section.id === id);
   assert.deepEqual(current.postingRules.requiredFields, ["title"]);
   await post({ body: "旧规则仍生效" }, 400);
   await new Promise((resolve) => setTimeout(resolve, Math.max(0, Date.parse(publishLater) - Date.now() + 200)));
-  current = (await request(prefix)).sections.find(({ id }) => section.id === id);
-  assert.deepEqual(current.postingRules.requiredFields, []);
-  const changing = await post({ body: "新规则生效后的原文" });
+  current = (await community()).sections.find(({ id }) => section.id === id);
+  assert.deepEqual(current.postingRules.requiredFields, ["title"]);
+  await post({ body: "新规则仍要求标题" }, 400);
+  const changing = await post({ title: "新审核规则", body: "新规则生效后的原文" });
   assert.equal(changing.status, "PUBLISHED");
   const updated = await patch("posts/" + changing.id, member, { body: "编辑后保留的内容 " + id });
-  assert.equal((await request("posts/" + changing.id)).body, updated.body);
+  assert.equal((await request("posts/" + changing.id, { token: member })).body, updated.body);
   await request("posts/" + changing.id, { token: member, method: "DELETE" });
   await request("posts/" + changing.id, { status: 404 });
   await patch("posts/" + changing.id, member, { body: "不能复活" }, 404);
   await patch(sectionEndpoint, owner, { status: "DISABLED" });
-  assert(!(await request(prefix)).sections.some(({ id }) => id === section.id));
+  assert(!(await community()).sections.some(({ id }) => id === section.id));
   await post({ title: "停用分区", body: "不能新发" }, 400);
-  assert.equal((await request("posts/" + queued.id)).status, "PUBLISHED");
+  assert.equal((await readQueued()).status, "PUBLISHED");
   await patch(sectionEndpoint, owner, { status: "NORMAL" });
 
   await request(prefix + "/leave", { token: member, method: "POST" });
   await post({ title: "退出后", body: "不能新发" }, 403);
-  assert.equal((await request("posts/" + queued.id)).status, "PUBLISHED");
+  await request("posts/" + queued.id, { token: member, status: 403 });
+  await request(query, { token: member, status: 403 });
   await patch(prefix, owner, { memberPostingOnly: false });
-  assert.equal((await post({ body: "开放发帖后非成员也可以参与" })).status, "PUBLISHED");
+  await post({ title: "旧配置", body: "非成员仍需先加入社区" }, 403);
+  await request(prefix + "/join", { token: member, data: {} });
+  assert.equal((await readQueued()).status, "PUBLISHED");
+  assert.equal((await post({ title: "再次加入", body: "重新加入后可以发帖" })).status, "PUBLISHED");
   assert((await request( "admin/statistics?communityId=" + c.id + "&from=" + today + "&to=" + today, { token: owner })).totals.posts > 0);
   await request("admin/statistics", { token: member, status: 403 });
   const users = await request("admin/users?" + new URLSearchParams({ username, displayName: named, status: "ACTIVE", from: today, to: today }), { token: admin });
@@ -163,10 +174,10 @@ async function signIn(page, user, secret) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage(); page.setDefaultTimeout(15_000);
     const session = await signIn(page, username, changedPass);
-    await route(page, "/pages/profile/index");
+    await route(page, "/pages/profile-edit/index");
     await page.getByLabel("昵称", { exact: true }).fill("浏览器资料 " + id);
     await page.getByRole("button", { name: "保存资料", exact: true }).click();
-    await expect(page.getByRole("region", { name: "当前账号" }).getByText("浏览器资料 " + id, { exact: true })).toBeVisible();
+    await expect.poll(async () => (await request("users/" + user.id + "/profile")).displayName).toBe("浏览器资料 " + id);
     await route(page, `/pages/feed/index?communityId=${c.id}&sectionId=${section.id}`);
     await expect(page.getByRole("heading", { name: release + " / " + sectionLabel, exact: true })).toBeVisible();
     await expect(page.getByText(guideline, { exact: true })).toBeVisible();

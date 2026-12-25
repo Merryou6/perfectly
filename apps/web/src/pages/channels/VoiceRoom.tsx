@@ -1,83 +1,77 @@
 import { useEffect, useRef, useState } from "react";
+import { subscribeChannel } from "@/services/channels";
 import { joinVoice, type VoicePeer } from "@/services/voice";
 import { confirmAction } from "@/services/navigation";
+import { ApiError } from "@/services/transport";
+import { useAuthStore } from "@/store/auth";
+import { RoomAudio } from "./ChannelAudio";
+import { VoiceMembers, type VoiceLifecycle } from "./VoiceMembers";
 
-export function VoiceRoom({ channelId }: { channelId: number }) {
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [deviceId, setDeviceId] = useState("");
-  const [phase, setPhase] = useState<"idle" | "joining" | "joined">("idle");
+export function VoiceRoom({ channelId, lifecycle }: { channelId: number; lifecycle: VoiceLifecycle }) {
+  const user = useAuthStore((state) => state.user);
   const [error, setError] = useState("");
-  const [muted, setMuted] = useState(false);
+  useEffect(() => { lifecycle.onInputError(error); }, [error]);
+  const [micEnabled, setMicEnabled] = useState(false);
   const [peers, setPeers] = useState<VoicePeer[]>([]);
   const [canRemove, setCanRemove] = useState(false);
   const [removing, setRemoving] = useState<string>();
-  const controller = useRef<AbortController>();
   const room = useRef<Awaited<ReturnType<typeof joinVoice>>>();
+  const settings = useRef(lifecycle.settings);
+  settings.current = lifecycle.settings;
 
   useEffect(() => {
-    let active = true;
-    const refresh = () => void navigator.mediaDevices?.enumerateDevices()
-      .then((list) => { if (active) setDevices(list.filter(({ kind }) => kind === "audioinput")); })
-      .catch(() => {});
-    refresh();
-    navigator.mediaDevices?.addEventListener("devicechange", refresh);
-    return () => {
-      active = false;
-      const pending = controller.current;
-      controller.current = undefined;
-      pending?.abort();
-      navigator.mediaDevices?.removeEventListener("devicechange", refresh);
+    const controller = new AbortController();
+    let canceled = false;
+    const disconnect = (message: string) => {
+      if (canceled) return;
+      controller.abort();
+      lifecycle.onDisconnected(message);
     };
-  }, []);
-
-  function leave() {
-    const current = controller.current;
-    controller.current = undefined;
-    room.current = undefined;
-    current?.abort();
-    setPhase("idle");
-    setPeers([]);
-    setMuted(false);
-    setRemoving(undefined);
-  }
-
-  async function join() {
-    if (controller.current) return;
-    const current = new AbortController();
-    controller.current = current;
-    setError("");
-    setPhase("joining");
-    try {
-      const connection = await joinVoice(channelId, deviceId, current, {
-        onPeers: setPeers,
-        onPermission: setCanRemove,
-        onError: (message) => {
-          if (controller.current !== current) return;
-          leave();
-          setError(message);
+    void joinVoice(channelId, controller, {
+      onPeers: setPeers,
+      onPermission: setCanRemove,
+      onError: disconnect,
+      getSettings: () => settings.current,
+      onMicrophone: setMicEnabled,
+      onMicrophoneError: setError,
+      onSpeaking: lifecycle.onSpeaking,
+    }).then((connection) => {
+      if (controller.signal.aborted) return;
+      room.current = connection;
+      connection.setMuted(settings.current.microphoneMuted);
+      connection.updateInput(settings.current);
+      lifecycle.onJoined();
+      subscribeChannel(channelId, 0, controller.signal, {
+        onEvents: async ({ channel }) => {
+          if (channel.status === "CLOSED") disconnect("频道已关闭");
+          else if (!channel.actions.enter) disconnect("频道访问权限已撤销");
+        },
+        onError: (err) => {
+          if (err instanceof ApiError && [401, 403, 404].includes(err.statusCode)) {
+            disconnect(err.message);
+            return false;
+          }
+          return true;
         },
       });
-      if (controller.current !== current) return;
-      room.current = connection;
-      setPhase("joined");
-      void navigator.mediaDevices.enumerateDevices().then((list) => {
-        if (controller.current === current) setDevices(list.filter(({ kind }) => kind === "audioinput"));
-      }).catch(() => {});
-    } catch (err) {
-      if (controller.current !== current) return;
-      leave();
-      setError(err instanceof Error ? err.message : "无法加入语音");
-    }
-  }
+    }).catch((err) => disconnect(err instanceof Error ? err.message : "无法加入语音"));
+    return () => {
+      canceled = true;
+      room.current = undefined;
+      controller.abort();
+    };
+  }, [channelId]);
+
+  useEffect(() => { room.current?.setMuted(lifecycle.settings.microphoneMuted); }, [lifecycle.settings.microphoneMuted, lifecycle.settings.inputDevice]);
+  useEffect(() => { room.current?.updateInput(lifecycle.settings); }, [lifecycle.settings]);
 
   async function remove(peer: VoicePeer) {
     const current = room.current;
     if (!current || removing) return;
     setRemoving(peer.peerId);
     try {
-      if (await confirmAction({ title: "移出语音", content: `将 ${peer.user.displayName} 移出语音频道？`, confirmText: "移出" })) {
-        await current.remove(peer.peerId);
-      }
+      if (await confirmAction({ title: "移出语音", content: `将 ${peer.user.displayName} 移出语音频道？`, confirmText: "移出" })
+        && room.current === current) await current.remove(peer.peerId);
     } catch (err) {
       if (room.current === current) setError(err instanceof Error ? err.message : "移出失败");
     } finally {
@@ -85,52 +79,18 @@ export function VoiceRoom({ channelId }: { channelId: number }) {
     }
   }
 
-  return <section className="channel-voice" aria-label="语音交流">
-    <h3>语音交流</h3>
-    <label className="management-field">麦克风
-      <select className="text-input" value={deviceId} disabled={phase !== "idle"} onChange={(event) => setDeviceId(event.target.value)}>
-        <option value="">系统默认</option>
-        {devices.filter(({ deviceId: id }) => id && id !== "default").map(({ deviceId: id, label }, index) =>
-          <option key={id} value={id}>{label || `麦克风 ${index + 1}`}</option>)}
-      </select>
-    </label>
-    <p role="status">{phase === "joining" ? "正在连接语音" : phase === "joined" ? "已加入语音" : "未加入语音"}</p>
+  return <VoiceMembers members={[
+    { id: "self", name: user?.displayName ?? "你", avatarUrl: user?.avatarUrl, avatarFileId: user?.avatarFileId,
+      status: micEnabled ? "麦克风开启" : "已静音" },
+    ...peers.map((peer) => ({
+      id: peer.peerId, name: peer.user.displayName, avatarUrl: peer.user.avatarUrl, avatarFileId: peer.user.avatarFileId,
+      status: peer.muted ? "已静音" : peer.stream ? "麦克风开启" : "音轨连接中",
+      audio: peer.stream ? <RoomAudio name={peer.user.displayName} stream={peer.stream}
+        volume={lifecycle.settings.listeningVolume} muted={lifecycle.settings.listeningMuted} /> : null,
+      action: canRemove ? <button type="button" className="text-button" disabled={Boolean(removing)}
+        onClick={() => void remove(peer)}>移出 {peer.user.displayName}</button> : null,
+    })),
+  ]}>
     {error ? <p className="form-error" role="alert">{error}</p> : null}
-    <div className="channel-voice__actions">
-      {phase === "idle" ? <button type="button" className="primary-button" onClick={() => void join()}>加入语音</button>
-        : <button type="button" className="secondary-button" onClick={leave}>{phase === "joining" ? "取消加入" : "退出语音"}</button>}
-      {phase === "joined" ? <button type="button" className="secondary-button" onClick={() => {
-        room.current?.setMuted(!muted);
-        setMuted(!muted);
-      }}>{muted ? "开启麦克风" : "关闭麦克风"}</button> : null}
-    </div>
-    {phase === "joined" ? <ul aria-label="语音成员">
-      <li>你 · {muted ? "已静音" : "麦克风开启"}</li>
-      {peers.map((peer) => <li key={peer.peerId}>
-        <span>{peer.user.displayName} · {peer.muted ? "已静音" : peer.stream ? "麦克风开启" : "音轨连接中"}</span>
-        {peer.stream ? <PeerAudio stream={peer.stream} /> : null}
-        {canRemove ? <button type="button" className="text-button" disabled={Boolean(removing)}
-          onClick={() => void remove(peer)}>移出 {peer.user.displayName}</button> : null}
-      </li>)}
-    </ul> : null}
-  </section>;
-}
-
-function PeerAudio({ stream }: { stream: MediaStream }) {
-  const audio = useRef<HTMLAudioElement>(null);
-  const [blocked, setBlocked] = useState(false);
-  function play() {
-    void audio.current?.play().then(() => setBlocked(false), () => setBlocked(true));
-  }
-  useEffect(() => {
-    const element = audio.current;
-    if (!element) return;
-    element.srcObject = stream;
-    play();
-    return () => { element.srcObject = null; };
-  }, [stream]);
-  return <>
-    <audio ref={audio} autoPlay />
-    {blocked ? <button type="button" className="text-button" onClick={play}>播放音频</button> : null}
-  </>;
+  </VoiceMembers>;
 }

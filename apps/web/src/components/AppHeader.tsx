@@ -2,14 +2,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import Taro from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
 import { Bell, LogIn, LogOut, PenLine, Plus, Search, Shield } from "lucide-react";
-import { HOME_PATH, openLogin, PLATFORM_MANAGEMENT_PATH, PROFILE_PATH, SEARCH_PATH, SOCIAL_PATH } from "@/services/navigation";
+import { HOME_PATH, openLogin, openMemberProfile, PLATFORM_MANAGEMENT_PATH, SEARCH_PATH, SOCIAL_PATH } from "@/services/navigation";
 import { managementAvailable } from "@/services/management";
 import { socialApi, socialAvailable } from "@/services/social";
 import { useAuthStore } from "@/store/auth";
 import { Avatar } from "./Avatar";
 import "./AppHeader.css";
 
-export function AppHeader({ onPublish, active = true }: { onPublish: () => void; active?: boolean }) {
+export function AppHeader({ onPublish, active = true }: { onPublish?: () => void; active?: boolean }) {
   const { user, loading, signingOut, signOut, token } = useAuthStore();
   const [noticeCount, setNoticeCount] = useState<{ token: string; count: number }>();
   const [keyword, setKeyword] = useState("");
@@ -47,12 +47,12 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
 
   return (
     <View className="app-header">
-      <View className="app-header__mob-dock lg-glass" aria-hidden="true" />
+      <View className="app-header__mob-dock raised-surface" aria-hidden="true" />
       <View className="app-header__topbar">
         <View className="app-header__topbar-inner">
-          <View className="brand" onClick={openHome}>
+          <button type="button" className="brand" aria-label="Perfectly 首页" onClick={openHome}>
             <Text className="brand__name">Perfectly</Text>
-          </View>
+          </button>
 
           <form role="search" className="app-header__search-form" onSubmit={submitSearch}>
             <input
@@ -97,10 +97,9 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
                 onClick={() => void Taro.navigateTo({ url: PLATFORM_MANAGEMENT_PATH })}
               >
                 <Shield size={17} aria-hidden="true" />
-                <span className="app-header__row-label" aria-hidden="true">平台管理</span>
               </button>
             ) : null}
-            <button
+            {onPublish ? <button
               type="button"
               className={`primary-button app-header__publish${!user ? " app-header__publish--guest" : ""}`}
               onClick={onPublish}
@@ -108,13 +107,13 @@ export function AppHeader({ onPublish, active = true }: { onPublish: () => void;
               <PenLine className="app-header__publish-icon--desk" size={15} aria-hidden="true" />
               <Plus className="app-header__publish-icon--mob" size={26} aria-hidden="true" />
               <span className="app-header__publish-label">发布帖子</span>
-            </button>
+            </button> : null}
             {user ? (
               <View className="app-header__user">
                 <button
                   type="button"
                   className="app-header__profile"
-                  onClick={() => void Taro.navigateTo({ url: PROFILE_PATH })}
+                  onClick={() => openMemberProfile(user.id)}
                   disabled={signingOut}
                   aria-label={`个人中心，${user.displayName}`}
                 >

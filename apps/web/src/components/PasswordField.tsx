@@ -10,9 +10,10 @@ interface PasswordFieldProps {
   autoComplete: "current-password" | "new-password";
   placeholder?: string;
   hint?: string;
+  error?: string;
 }
 
-export function PasswordField({ id, label, value, onChange, autoComplete, placeholder, hint }: PasswordFieldProps) {
+export function PasswordField({ id, label, value, onChange, autoComplete, placeholder, hint, error }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
   const ToggleIcon = visible ? EyeOff : Eye;
 
@@ -28,7 +29,8 @@ export function PasswordField({ id, label, value, onChange, autoComplete, placeh
           autoComplete={autoComplete}
           value={value}
           placeholder={placeholder}
-          aria-describedby={hint ? `${id}-hint` : undefined}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
           onChange={(event) => onChange(event.target.value)}
         />
         <button
@@ -40,7 +42,7 @@ export function PasswordField({ id, label, value, onChange, autoComplete, placeh
           <ToggleIcon size={17} aria-hidden="true" />
         </button>
       </div>
-      {hint ? <p id={`${id}-hint`} className="account-field-hint">{hint}</p> : null}
+      {error ? <p className="form-error" id={`${id}-error`} role="alert">{error}</p> : hint ? <p id={`${id}-hint`} className="account-field-hint">{hint}</p> : null}
     </div>
   );
 }

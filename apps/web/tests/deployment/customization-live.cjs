@@ -1,3 +1,4 @@
+const { chooseDropdown } = require("../dropdown.cjs");
 /* Browser + real API smoke. Use a disposable, seeded stack: the test creates custom fields and a board. */
 const assert = require("node:assert/strict");
 const { chromium, expect } = require("@playwright/test");
@@ -38,12 +39,12 @@ async function run() {
     await page.locator(".auth-submit").click();
     await expect(page.getByRole("button", { name: /^个人中心，/ })).toBeVisible();
     await page.goto(base + "/#/pages/community-admin/index?communityId=" + community.id);
-    await page.getByRole("button", { name: "管理自定义字段和排行榜" }).click();
+    await page.getByRole("button", { name: "成员资料卡" }).click();
 
     await page.getByRole("button", { name: "新增自定义字段" }).click();
     await page.getByLabel("字段名称").fill(fieldName);
     await page.getByLabel("字段标识").fill("qa_" + label);
-    await page.getByLabel("字段类型").selectOption("NUMBER");
+    await chooseDropdown(page.getByRole("combobox", { name: "字段类型", exact: true }), "NUMBER");
     await page.getByRole("button", { name: "创建字段" }).click();
     await expect(page.getByRole("button", { name: "编辑 " + fieldName })).toBeVisible();
     const fields = await request(endpoint + "/custom-fields", { token });
@@ -56,19 +57,20 @@ async function run() {
     const profile = await request(endpoint + "/profiles/" + user.id + "/fields", { token });
     assert.equal(profile.fields.find(({ id }) => id === field.id).value, null, "failed batch was rolled back");
 
-    await page.getByRole("button", { name: "资料卡片设置", exact: true }).click();
-    const show = page.getByRole("checkbox", { name: fieldName, exact: true });
-    if (!(await show.isChecked())) await show.check();
-    await page.getByRole("button", { name: "保存资料卡片设置" }).click();
-    await expect.poll(async () => (await request(endpoint + "/profile-card")).fieldIds?.includes(field.id)).toBe(true);
+    await expect(page.getByRole("button", { name: "资料卡片设置", exact: true })).toHaveCount(0);
+    const publicProfile = await request(endpoint + "/profiles/" + user.id, {token});
+    assert.equal(publicProfile.fields.find(({ id }) => id === field.id)?.value, null);
+    await page.goto(base + "/#/pages/customization/index?communityId=" + community.id + "&userId=" + user.id);
+    await expect(page.locator(".profile-field-list div").filter({ hasText: fieldName }).locator("dd")).toHaveText("暂无");
+    await page.goto(base + "/#/pages/community-admin/index?communityId=" + community.id);
 
-    await page.getByRole("button", { name: "排行榜设置", exact: true }).click();
+    await page.getByRole("button", { name: "排行榜", exact: true }).click();
     await page.getByRole("button", { name: "新增排行榜" }).click();
     await page.getByLabel("榜单名称").fill(boardName);
-    await page.getByLabel("排名字段").selectOption(String(field.id));
+    await chooseDropdown(page.getByRole("combobox", { name: "排名字段", exact: true }), String(field.id));
     await page.getByRole("button", { name: "创建排行榜" }).click();
     await expect(page.getByRole("button", { name: "编辑 " + boardName })).toBeVisible();
-    console.log("LIVE CUSTOMIZATION PASS: scoped field permissions, atomic writes, field/card/ranking management");
+    console.log("LIVE CUSTOMIZATION PASS: scoped field permissions, atomic writes, automatic public fields and ranking management");
 
     await page.goto(base + "/#/pages/customization/index?communityId=" + community.id);
     await page.getByLabel(fieldName, { exact: true }).fill("73.5");
@@ -79,28 +81,26 @@ async function run() {
     await expect(page.locator(".profile-field-list div").filter({ hasText: fieldName }).getByText("73.5", { exact: true })).toBeVisible();
     console.log("LIVE CUSTOMIZATION PASS: end-user field save, ranking refresh and author profile card");
 
-    await page.goto(base + "/#/pages/community-admin/index?communityId=" + community.id);
-    await page.getByRole("button", { name: "管理自定义字段和排行榜" }).click();
-    await page.getByRole("button", { name: "社区主题", exact: true }).click();
-    const reset = page.waitForResponse((res) => new URL(res.url()).pathname.endsWith(endpoint + "/theme") && res.request().method() === "DELETE");
-    await page.getByRole("button", { name: "恢复默认主题" }).click();
-    assert.equal((await (await reset).json()).code, 0);
-    await expect.poll(async () => (await request(endpoint + "/theme")).accentColor).toBe("#31704A");
-    await page.getByLabel("主题颜色").fill("#91444a");
-    await page.getByLabel("显示模式").selectOption("DARK");
-    await page.getByRole("button", { name: "预览主题" }).click();
-    await expect(page.locator(".community-theme")).toHaveAttribute("data-theme-mode", "dark");
-    assert.equal((await request(endpoint + "/theme")).accentColor, "#31704A");
-
-    const saveTheme = page.waitForResponse((res) => new URL(res.url()).pathname.endsWith(endpoint + "/theme") && res.request().method() === "PUT");
-    await page.getByRole("button", { name: "保存社区主题" }).click();
-    const persisted = await (await saveTheme).json();
-    assert.equal(persisted.code, 0, persisted.message);
-    await expect.poll(async () => (await request(endpoint + "/theme")).accentColor).toBe("#91444a");
-    await page.goto(base + "/#/pages/feed/index?communityId=" + community.id);
-    await expect(page.locator(".community-hero")).toHaveAttribute("data-theme-mode", "dark");
-    await expect(page.locator(".community-hero")).toHaveCSS("border-top-color", "rgb(145, 68, 74)");
-    console.log("LIVE CUSTOMIZATION PASS: theme preview does not save, persisted dark theme applied on real feed");
+    const {button,publish}=require('./decoration-templates.cjs');
+    await request(endpoint+'/theme',{token,method:'DELETE'});
+    const online=()=>request(endpoint+'/theme',{token:outsider});
+    assert.equal((await online()).accentColor,'#31704A');
+    await page.goto(base+'/#/pages/community-admin/index?communityId='+community.id+'&tab=decoration');
+    const editor=page.locator('dialog.dc-editor');
+    await button(editor,'主题').click();
+    await editor.getByLabel('主色十六进制').fill('#91444a');
+    await editor.getByLabel('明暗策略').selectOption('DARK');
+    await expect(editor.locator('.dc-surface')).toHaveCSS('color-scheme','dark');
+    assert.equal((await online()).accentColor,'#31704A');
+    const result=await publish(page);
+    const {themeColors}=require('@perfectly/contracts/decoration-colors');
+    const accent=themeColors(result.current.document.theme,false).accent;
+    assert.equal((await online()).accentColor.toLowerCase(),'#91444a');
+    await page.goto(base+'/#/pages/feed/index?communityId='+community.id);
+    const surface=page.locator('.dc-surface:visible').first();
+    await expect(surface).toHaveCSS('color-scheme','dark');
+    assert.equal((await surface.evaluate(el=>getComputedStyle(el).getPropertyValue('--accent'))).trim().toLowerCase(),accent.toLowerCase());
+    console.log('LIVE CUSTOMIZATION PASS: editor preview is local, published theme visible to members');
   } finally {
     await browser.close();
   }

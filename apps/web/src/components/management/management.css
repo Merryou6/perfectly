@@ -1,5 +1,5 @@
 .management {
-  width: min(var(--page-wide), calc(100% - 40px));
+  width: min(var(--page-wide), calc(100% - 48px));
   margin: 0 auto;
   padding: 24px 0 max(72px, calc(48px + env(safe-area-inset-bottom)));
   color: var(--label);
@@ -11,12 +11,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .management-header {
-  gap: 12px;
-  margin-bottom: 18px;
+  gap: 16px;
+  margin-bottom: 24px;
 }
 
 .management-header h1 {
@@ -32,15 +32,15 @@
 .management-tabs {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   max-width: 100%;
-  margin: 14px 0 16px;
-  padding: 3px;
+  margin: 16px 0;
+  padding: 4px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   border: 0;
-  border-radius: var(--r-ctl);
-  background: var(--fill);
+  border-radius: var(--r-group);
+  background: var(--bg-elevated);
   scrollbar-width: none;
 }
 
@@ -50,8 +50,8 @@
 
 .management-tabs > button.secondary-button {
   flex: none;
-  min-height: 32px;
-  padding: 0 14px;
+  min-height: 40px;
+  padding: 0 16px;
   border: 0;
   border-radius: var(--r-ctl);
   background: transparent;
@@ -69,12 +69,15 @@
   color: var(--label);
 }
 
+.management-tabs > button:focus-visible {
+  outline-offset: -2px;
+}
+
 .management-tabs > button[aria-pressed="true"],
 .management-tabs > button[aria-pressed="true"]:hover:not(:disabled) {
-  background: var(--bg-elevated);
-  color: var(--label);
+  background: var(--accent-tint);
+  color: var(--accent-text);
   font-weight: 600;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
 }
 
 .management-field.management-chooser {
@@ -84,8 +87,8 @@
 
 .management-panel {
   min-width: 0;
-  margin: 14px 0;
-  padding: clamp(18px, 3vw, 26px);
+  margin: 16px 0;
+  padding: 24px;
   border: 0;
   border-radius: var(--r-card);
   background: var(--bg-elevated);
@@ -103,7 +106,7 @@
 }
 
 .management-panel h3 {
-  margin: 22px 0 10px;
+  margin: 24px 0 8px;
   color: var(--label);
   font-size: 15px;
   font-weight: 600;
@@ -137,11 +140,34 @@
   margin: 0 0 16px;
 }
 
+.moderation-policy-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 16px;
+}
+
+.moderation-policy-column {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--sep);
+  border-radius: var(--r-field);
+}
+
+.moderation-policy-column > p {
+  margin: 0 0 16px;
+  color: var(--label-2);
+  font-size: 13px;
+}
+
+.moderation-policy-column .management-form {
+  margin: 0;
+}
+
 .management-form fieldset {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 14px 16px;
+  gap: 16px;
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -151,6 +177,15 @@
 /* Submit and inline buttons line up with the bottom edge of the inputs. */
 .management-form fieldset > button {
   align-self: flex-end;
+}
+
+.moderation-policy-column .management-form fieldset {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.moderation-policy-column .management-field {
+  flex-basis: auto;
 }
 
 .management-form > [role="status"] {
@@ -167,7 +202,7 @@
 .management-field {
   display: grid;
   flex: 1 1 220px;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
   color: var(--label-2);
   font-size: 13px;
@@ -182,10 +217,6 @@
   font: inherit;
   font-size: 14px;
   font-weight: 400;
-}
-
-.management-field select.text-input {
-  padding: 0 34px 0 12px;
 }
 
 .management-field input[type="color"] {
@@ -240,19 +271,15 @@
 }
 
 .management-list {
-  margin: 14px 0;
+  margin: 16px 0;
   padding: 0;
   list-style: none;
 }
 
 .management-list > li {
-  padding: 14px 0;
+  padding: 16px 0;
   border-top: 0.5px solid var(--sep);
   line-height: 1.6;
-}
-
-.management-list > li:last-child {
-  border-bottom: 0.5px solid var(--sep);
 }
 
 .management-list > li > strong {
@@ -331,7 +358,7 @@
 
 @media (max-width: 640px) {
   .management {
-    width: calc(100% - 28px);
+    width: calc(100% - 32px);
     padding: 16px 0 max(84px, calc(56px + env(safe-area-inset-bottom)));
   }
 
@@ -343,13 +370,13 @@
     max-width: none;
   }
 
-  .management-tabs {
-    padding: 4px;
+  .management-panel {
+    padding: 16px;
   }
 
   .management-tabs > button.secondary-button {
-    min-height: 36px;
-    padding: 0 12px;
+    min-height: 40px;
+    padding: 0 16px;
   }
 
   .management-field .text-input {
@@ -371,3 +398,19 @@
     min-height: 44px;
   }
 }
+
+.admin-discard {
+  width: min(350px, calc(100vw - 32px));
+  margin: auto;
+  padding: 22px;
+  color: var(--label);
+  background: var(--bg-elevated);
+  border: 1px solid var(--sep);
+  border-radius: var(--r-card);
+}
+.admin-discard::backdrop { background: rgba(18, 32, 50, .35); }
+.admin-discard h3 { margin: 0; font-size: 17px; }
+.admin-discard p { margin: 8px 0 20px; color: var(--label-2); font-size: 14px; }
+.admin-discard > div { display: flex; gap: 16px; align-items: center; }
+.admin-discard button { min-height: 44px; font-size: 14px; }
+.admin-discard .text-button { color: var(--danger, #b42318); }

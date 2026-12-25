@@ -16,7 +16,7 @@ test("moderation separates public state, model failures, scope and reviewer hist
   };
   const read = <T>(path: string) => request<T>({ path, auth: true });
   const write = <T>(path: string, data: object, method: "POST" | "PUT" | "DELETE" = "POST") => request<T>({ path, data, method, auth: true });
-  const create = (body: string, communityId = 1, sectionId = 1) => write<Post>("/posts", { body, communityId, sectionId });
+  const create = (body: string, communityId = 1, sectionId = 1) => write<Post>("/posts", { title: "审核测试", body, communityId, sectionId });
   const posts = "/management/moderation/posts";
   const detail = (id: number) => read<ModerationItemDetail>(`${posts}/${id}`);
   const mod = (item: ModerationItemDetail, verdict: string, reason: string) =>
@@ -83,7 +83,7 @@ test("moderation separates public state, model failures, scope and reviewer hist
   token = moderator;
   const commentPath = "/management/moderation/comments/" + comment.comment!.id;
   const inspected = await read<ModerationItemDetail>(commentPath);
-  assert.equal(inspected.reviews[0].status, "INVALID_OUTPUT");
+  assert.equal(inspected.reviews.length, 0);
   assert.equal(inspected.audit[0].matches[0].scope, "COMMUNITY");
   await write(commentPath + "/review", { verdict: "REJECT", reason: "未通过审核", revision: inspected.revision });
   token = writer;
@@ -91,7 +91,7 @@ test("moderation separates public state, model failures, scope and reviewer hist
   assert.equal(own.items[0].moderation.reason, "未通过审核");
 
   const policyPath = "/management/communities/1/moderation-policy";
-  const policy = { enabled: true, lowAction: "PASS", mediumAction: null, highAction: "REVIEW" };
+  const policy = { mode: "MODEL", rules: [], lowAction: "PASS", mediumAction: null, highAction: "REVIEW" };
   token = moderator;
   await write(policyPath, { ...policy, fallbackAction: "REVIEW" }, "PUT");
   token = writer;
@@ -107,6 +107,13 @@ test("moderation separates public state, model failures, scope and reviewer hist
   assert.equal(denied.status, "REJECTED");
   token = moderator;
   assert.equal((await detail(denied.id)).audit[0].source, "FALLBACK");
+  await write(policyPath, { ...policy, mode: "MANUAL", fallbackAction: "REJECT" }, "PUT");
+  assert.deepEqual(await write(policyPath + "/preview", { text: "模拟提交", modelResult: "FAILURE" }), { action: "REVIEW", source: "MANUAL" });
+  token = writer;
+  const manual = await create("固定人工审核");
+  assert.equal(manual.status, "PENDING");
+  token = moderator;
+  assert.equal((await detail(manual.id)).reviews.length, 0);
 
   await login("admin");
   const global = await write<SensitiveWord>("/management/sensitive-words/platform", { term: "共用文本", action: "REVISE", enabled: true });

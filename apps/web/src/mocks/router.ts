@@ -7,7 +7,7 @@ import type { MediaScenario } from "./files";
 import type { ModerationScenario } from "./moderation-engine";
 
 export class MockError extends Error {
-  constructor(readonly status: number, message: string, readonly persist = false) { super(message); }
+  constructor(readonly status: number, message: string, readonly persist = false, readonly communityId?: number) { super(message); }
 }
 
 export interface MockContext {
@@ -18,7 +18,6 @@ export interface MockContext {
   media: MediaStorage;
   mediaScenario?: MediaScenario;
   moderationScenario?: ModerationScenario;
-  invalidCardGeneration?: boolean;
   persistRead?: () => void;
 }
 
@@ -34,9 +33,10 @@ export function sessionAccount({ state, request }: MockContext) {
   const token = request.headers.Authorization?.replace(/^Bearer /, "");
   const session = token ? state.sessions[token] : undefined;
   const account = session && state.accounts.find(({ user }) => user.id === session.userId);
-  if (!token || !session || session.expiresAt <= Date.now() || !account || account.user.status !== "ACTIVE") {
+  if (!token || !session || !account || account.user.status !== "ACTIVE") {
     throw new MockError(401, "需要登录");
   }
+  if (session.expiresAt <= Date.now()) throw new MockError(401, "访问令牌已过期");
   return { account, token };
 }
 
@@ -58,6 +58,17 @@ export function communityById(state: MockState, id: number) {
 
 export function membershipOf(state: MockState, communityId: number, userId: number) {
   return state.viewers[viewerKey(communityId, userId)]?.membership;
+}
+
+export function canReadCommunity(state: MockState, communityId: number, user: User | null) {
+  return user !== null && membershipOf(state, communityId, user.id)?.status === "APPROVED";
+}
+
+export function requireCommunityContent(context: MockContext, communityId: number) {
+  const user = context.request.headers.Authorization ? sessionAccount(context).account.user : null;
+  if (!canReadCommunity(context.state, communityId, user)) {
+    throw new MockError(403, "加入社区后才能查看社区内容", false, communityId);
+  }
 }
 
 export function activeSectionOf(state: MockState, communityId: number, sectionId: number) {
@@ -91,9 +102,7 @@ export function canManage(state: MockState, communityId: number, user: User) {
 }
 
 export function canEnterChannel(state: MockState, channel: Channel, user: User) {
-  const member = membershipOf(state, channel.communityId, user.id);
-  return canManage(state, channel.communityId, user) ||
-    (member?.exitReason !== "REMOVED" && (!channel.memberOnly || member?.status === "APPROVED"));
+  return canReadCommunity(state, channel.communityId, user);
 }
 
 export function positiveInt(value: unknown) {

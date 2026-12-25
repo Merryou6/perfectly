@@ -1,15 +1,23 @@
+import { DropdownSelect } from "@/components/DropdownSelect";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleCheck, ShieldCheck, Trophy, Users } from "lucide-react";
 import type {
   CommentWriteResult, InteractionPermission, PollState, QaState, ScoreState, SpecialParticipationResult,
 } from "@perfectly/contracts";
 import { PageState } from "@/components/PageState";
 import { openLogin } from "@/services/navigation";
+import { PredictionComment, type AttachedCommentContext } from "@/pages/post-detail/CommentEditor";
 import { lotteryApi, pollApi, predictionApi, qaApi, scoreApi } from "@/services/special-posts";
-import { fullDate } from "@/utils/date";
+import { fullDate, relativeTime } from "@/utils/date";
+import { activityRemaining } from "@/pages/post-detail/activity-clock";
+import { Avatar } from "@/components/Avatar";
 import { pollVisibilityLabels } from "./DraftFields";
+import { ActivityHeading, ActivityTimer, PollHeading, PollOption, predictionRules } from "./PollDisplay";
+import { ScoreCards } from "./ScoreCards";
 
 export interface ParticipationProps {
   postId: number;
+  attachedComment: AttachedCommentContext;
   onComment: (result: CommentWriteResult) => void;
 }
 
@@ -89,20 +97,21 @@ function useParticipation<State extends ParticipationState, Input>(
   return { state, loading, busy, error, feedback, load, submit };
 }
 
-function Panel({ label, resource, children }: {
+function Panel({ label, resource, children, heading }: {
   label: string;
   resource: Pick<ReturnType<typeof useParticipation>, "state" | "loading" | "busy" | "error" | "feedback" | "load">;
   children: ReactNode;
+  heading?: ReactNode;
 }) {
   const { state, loading, busy, error, feedback, load } = resource;
   if (!state) return loading ? <PageState kind="loading" message={`正在读取${label}`} /> :
     <PageState kind="error" title={`${label}暂时无法读取`} message={error} retry={() => void load()} />;
   return (
-    <section className="special-panel" aria-label={label} aria-busy={busy}>
-      <header className="special-heading">
+    <section className={`special-panel activity-panel${heading ? " poll-panel" : ""}`} aria-label={label} aria-busy={busy}>
+      {heading ?? <header className="special-heading">
         <h2>{state.config.topic}</h2>
         <p>{state.closed ? "已截止" : "开放参与"}{state.config.closesAt ? ` · ${fullDate(state.config.closesAt)} 截止` : ""}</p>
-      </header>
+      </header>}
       {children}
       {!state.participation.allowed ? <p className="muted">
         {state.participation.signInRequired ? <button type="button" className="secondary-button" onClick={openLogin}>登录后参与</button>
@@ -139,36 +148,34 @@ export function PollParticipation(props: ParticipationProps) {
   const changed = selected.length !== state?.myOptionIds.length || selected.some((id) => !state?.myOptionIds.includes(id));
 
   return (
-    <Panel label="投票" resource={resource}>
+    <Panel label="投票" resource={resource} heading={state && <PollHeading topic={state.config.topic}
+      status={state.closed ? "已截止" : "进行中"}
+      rules={`${multiple ? "多选" : "单选"} · ${state.config.allowChange ? "截止前可修改" : "提交后不可修改"} · ${pollVisibilityLabels[state.config.resultsVisibility]}`}
+      timing={state.config.closesAt && <time dateTime={state.config.closesAt}>{fullDate(state.config.closesAt)} 截止</time>} />}>
       {state ? (
         <>
-          <p className="muted">{multiple ? "多选" : "单选"} · {pollVisibilityLabels[state.config.resultsVisibility]}</p>
-          {state.summary ? <p className="special-total" aria-label="投票汇总">{state.summary.voters} 人投票</p>
-            : <p className="muted">当前结果未公开</p>}
-          <form onSubmit={async (event) => {
+          <form className="poll-form" onSubmit={async (event) => {
             event.preventDefault();
             if (await resource.submit({ optionIds: selected, alsoComment: state.comment.allowed && alsoComment })) {
               setDraft(null);
               setAlsoComment(false);
             }
           }}>
-            <fieldset className="special-options" disabled={!state.participation.allowed || resource.busy || resource.loading}>
-              <legend>选择投票选项</legend>
+            <fieldset className="poll-options" aria-label="选择投票选项" disabled={!state.participation.allowed || resource.busy || resource.loading}>
               {state.config.options.map(({ id, label }) => {
                 const votes = state.summary?.options.find(({ optionId }) => optionId === id)?.votes ?? 0;
-                return <label key={id} className="special-option">
-                  <input type={multiple ? "checkbox" : "radio"} name="poll-option" checked={selected.includes(id)}
-                    onChange={(event) => setDraft(multiple ? event.target.checked ? [...selected, id]
-                      : selected.filter((current) => current !== id) : [id])} />
-                  <span>{label}</span>
-                  {state.summary ? <span className="special-count">{votes} 票</span> : null}
-                </label>;
+                return <PollOption key={id} label={label} multiple={multiple} selected={selected.includes(id)} mine={state.myOptionIds.includes(id)}
+                  count={state.summary ? votes : undefined} participants={state.summary?.voters}
+                  onChange={(checked) => setDraft(multiple ? checked ? [...selected, id] : selected.filter((current) => current !== id) : [id])} />;
               })}
-              {state.participation.allowed ? <>
+            </fieldset>
+            <div className="poll-actions">
+              <p className="poll-actions__total">{state.summary ? `${state.summary.voters} 人投票` : "当前结果未公开"}</p>
+              {state.participation.allowed && <fieldset className="poll-actions__submit" disabled={resource.busy || resource.loading}>
                 <CommentChoice permission={state.comment} checked={alsoComment} change={setAlsoComment} />
                 <button type="submit" className="primary-button" disabled={!selected.length || !changed}>提交投票</button>
-              </> : null}
-            </fieldset>
+              </fieldset>}
+            </div>
           </form>
         </>
       ) : null}
@@ -178,64 +185,23 @@ export function PollParticipation(props: ParticipationProps) {
 
 export function ScoreParticipation(props: ParticipationProps) {
   const resource = useParticipation(props, scoreApi);
-  const [draft, setDraft] = useState<Record<number, string>>({});
-  const [alsoComment, setAlsoComment] = useState(false);
-  const state = resource.state;
-  const previous = new Map(state?.myScores.map(({ targetId, score }) => [targetId, score]));
-  const changes = Object.entries(draft).flatMap(([key, value]) => {
-    const targetId = Number(key);
-    const score = Number(value);
-    return value && previous.get(targetId) !== score ? [{ targetId, score }] : [];
-  });
-
-  return (
-    <Panel label="多对象打分" resource={resource}>
-      {state ? (
-        <>
-          <p className="muted">评分范围 {state.config.minScore}–{state.config.maxScore} 分
-            {state.config.instructions ? ` · ${state.config.instructions}` : ""}</p>
-          <p className="special-total" aria-label="评分汇总">{state.summary.participants} 人参与</p>
-          <form onSubmit={async (event) => {
-            event.preventDefault();
-            if (await resource.submit({ scores: changes, alsoComment: state.comment.allowed && alsoComment })) {
-              setDraft({});
-              setAlsoComment(false);
-            }
-          }}>
-            <fieldset className="special-options" disabled={!state.participation.allowed || resource.busy || resource.loading}>
-              <legend>逐项打分</legend>
-              {state.config.targets.map(({ id, label }) => {
-                const result = state.summary.targets.find(({ targetId }) => targetId === id);
-                return <div className="special-score-item" key={id}>
-                  <label>{label}
-                    <select className="text-input" aria-label={label} value={draft[id] ?? previous.get(id)?.toString() ?? ""}
-                      disabled={previous.has(id) && !state.config.allowChange}
-                      onChange={(event) => setDraft({ ...draft, [id]: event.target.value })}>
-                      {!previous.has(id) ? <option value="">暂不评分</option> : null}
-                      {Array.from({ length: state.config.maxScore - state.config.minScore + 1 }, (_, index) => {
-                        const score = state.config.minScore + index;
-                        return <option key={score} value={score}>{score} 分</option>;
-                      })}
-                    </select>
-                  </label>
-                  {result?.count ? <div>
-                    <p>{result.average} 分 · {result.count} 人评分</p>
-                    <ul className="special-distribution" aria-label={`${label}评分分布`}>
-                      {result.distribution.map(({ score, count }) => <li key={score}>{score} 分 · {count} 人</li>)}
-                    </ul>
-                  </div> : <p className="muted">暂无评分</p>}
-                </div>;
-              })}
-              {state.participation.allowed ? <>
-                <CommentChoice permission={state.comment} checked={alsoComment} change={setAlsoComment} />
-                <button type="submit" className="primary-button" disabled={!changes.length}>提交打分</button>
-              </> : null}
-            </fieldset>
-          </form>
-        </>
-      ) : null}
-    </Panel>
-  );
+  const { state } = resource;
+  return <Panel label="多对象打分" resource={resource} heading={state && <ActivityHeading kind="score" topic={state.config.topic}
+    status={state.closed ? "已截止" : "进行中"} open={!state.closed}
+    rules={`每颗星 2 分，满分 10 分 · ${state.config.allowChange ? "截止前可改分" : "打分后不可修改"}`}
+    timing={state.config.closesAt && <time dateTime={state.config.closesAt}>{fullDate(state.config.closesAt)} 截止</time>} />}>
+    {state && <>
+      {state.config.instructions ? <p className="activity-note">{state.config.instructions}</p> : null}
+      <ScoreCards postId={props.postId} context={props.attachedComment}
+        preview={{ participants: state.summary.participants, targets: state.config.targets.map(({ id, label }) => {
+          const result = state.summary.targets.find(({ targetId }) => targetId === id);
+          return { id, label, average: result?.average ?? null, count: result?.count ?? 0 };
+        }) }}
+        myScores={state.myScores} commentedScores={state.commentedScores} distributions={state.summary.targets} allowChange={state.config.allowChange}
+        canRate={state.participation.allowed} busy={resource.busy || resource.loading}
+        onRate={(rating) => { void resource.submit({ scores: [rating], alsoComment: false }); }} onComment={props.onComment} />
+    </>}
+  </Panel>;
 }
 
 function useSimpleState<T>(postId: number, get: (id: number, signal: AbortSignal) => Promise<T>) {
@@ -253,13 +219,42 @@ export function QaParticipation({ postId }: ParticipationProps) {
   const [body, setBody] = useState(""); const [actionError, setActionError] = useState(""); const [answering, setAnswering] = useState(false);
   if (!state) return resource.error ? <p className="form-error" role="alert">{resource.error}</p> : <PageState kind="loading" message="正在读取问答" />;
   const submitAnswer = async () => { if (!body.trim() || resource.busy) return; resource.setBusy(true); setActionError(""); try { const result = await qaApi.answer(postId, { body }, new AbortController().signal); resource.setState(result.state); setBody(""); setAnswering(false); } catch (err) { setActionError(err instanceof Error ? err.message : "回答提交失败"); } finally { resource.setBusy(false); } };
-  return <section className="special-panel" aria-label="问答" aria-busy={resource.busy}><header className="special-heading"><h2>{state.config.topic}</h2><p>{state.closed ? "已截止" : "开放回答"}</p></header>
-    <div className="special-options"><h3>回答</h3>{state.answers.map((answer) => <article className="special-option" key={answer.id}><div><p>{answer.body}</p><span className="muted">{answer.author.displayName}{answer.accepted ? " · 已采纳" : ""}</span></div>{state.accept.allowed && answer.status === "PUBLISHED" ? <button type="button" className="secondary-button" onClick={async () => { try { const result = await qaApi.accept(postId, { answerId: answer.id }, new AbortController().signal); resource.setState(result.state); } catch (err) { setActionError(err instanceof Error ? err.message : "采纳失败"); } }}>采纳</button> : null}</article>)}</div>
-    {state.participation.allowed ? <>{answering ? <div><textarea className="text-area" value={body} onChange={(event) => setBody(event.target.value)} placeholder="写下你的回答" /><button type="button" className="primary-button" onClick={() => void submitAnswer()} disabled={!body.trim()}>提交回答</button></div> : <button type="button" className="primary-button" onClick={() => setAnswering(true)}>回答问题</button>}</> : <p className="muted">{state.participation.reason}</p>}
-    {actionError ? <p className="form-error" role="alert">{actionError}</p> : null}</section>;
+  const accept = async (answerId: number) => { try { const result = await qaApi.accept(postId, { answerId }, new AbortController().signal); resource.setState(result.state); } catch (err) { setActionError(err instanceof Error ? err.message : "采纳失败"); } };
+  const answers = [...state.answers].sort((a, b) => Number(b.accepted) - Number(a.accepted));
+  const solved = state.acceptedAnswerId !== null || state.answers.some(({ accepted }) => accepted);
+  return <section className="special-panel activity-panel qa-panel" aria-label="问答" aria-busy={resource.busy}>
+    <ActivityHeading kind="qa" topic={state.config.topic} open={!state.closed && !solved}
+      status={state.closed ? "已截止" : solved ? "已解决" : "等待回答"}
+      rules={`${state.answers.length} 个回答 · 提问者可采纳一个最佳回答`}
+      timing={state.config.closesAt && <time dateTime={state.config.closesAt}>{fullDate(state.config.closesAt)} 截止</time>} />
+    {answers.length ? <ol className="qa-answers" aria-label="回答">
+      {answers.map((answer) => <li className="qa-answer" data-accepted={answer.accepted} key={answer.id}>
+        <Avatar name={answer.author.displayName} size="small" />
+        <div className="qa-answer__body">
+          <p className="qa-answer__meta">
+            <strong>{answer.author.displayName}</strong>
+            <time dateTime={answer.createdAt}>{relativeTime(answer.createdAt)}</time>
+            {answer.accepted ? <span className="qa-answer__accepted"><CircleCheck size={13} aria-hidden="true" />已采纳</span> : null}
+          </p>
+          <p className="qa-answer__text">{answer.body}</p>
+        </div>
+        {state.accept.allowed && answer.status === "PUBLISHED" && !answer.accepted ? <button type="button" className="secondary-button qa-answer__accept"
+          onClick={() => void accept(answer.id)}>采纳</button> : null}
+      </li>)}
+    </ol> : <p className="qa-empty">还没有回答，来做第一个回答的人。</p>}
+    {state.participation.allowed ? answering ? <div className="qa-compose">
+      <textarea className="text-area" value={body} onChange={(event) => setBody(event.target.value)} placeholder="写下你的回答" autoFocus />
+      <div className="qa-compose__actions">
+        <button type="button" className="text-button" onClick={() => setAnswering(false)}>取消</button>
+        <button type="button" className="primary-button" onClick={() => void submitAnswer()} disabled={!body.trim()}>提交回答</button>
+      </div>
+    </div> : <button type="button" className="primary-button activity-cta" onClick={() => setAnswering(true)}>回答问题</button>
+      : <p className="muted">{state.participation.reason}</p>}
+    {actionError ? <p className="form-error" role="alert">{actionError}</p> : null}
+  </section>;
 }
 
-export function PredictionParticipation({ postId }: ParticipationProps) {
+export function PredictionParticipation({ postId, attachedComment, onComment }: ParticipationProps) {
   const resource = useSimpleState(postId, predictionApi.get);
   const { state } = resource;
   const [selected, setSelected] = useState<number>();
@@ -286,7 +281,8 @@ export function PredictionParticipation({ postId }: ParticipationProps) {
   const beforeOpen = !!state.config.opensAt && Date.parse(state.config.opensAt) > Date.parse(state.serverTime);
   const end = beforeOpen ? state.config.opensAt : state.config.closesAt;
   const remaining = end ? Math.max(0, Math.ceil((Date.parse(end) - Math.max(now, Date.parse(state.serverTime))) / 1000)) : null;
-  const label = (id: number | null) => state.config.options.find((item) => item.id === id)?.label;
+  const participants = state.summary?.reduce((total, option) => total + option.predictions, 0);
+  const myOption = state.config.options.find(({ id }) => id === state.myOptionId);
   async function submit(optionId: number | undefined, publish: boolean) {
     if (optionId === undefined || resource.busy) return;
     resource.setBusy(true);
@@ -299,29 +295,46 @@ export function PredictionParticipation({ postId }: ParticipationProps) {
     } catch (err) { setError(err instanceof Error ? err.message : "提交失败"); }
     finally { resource.setBusy(false); }
   }
-  return <section className="special-panel" aria-label="竞猜" aria-busy={resource.busy}>
-    <h2>{state.config.topic}</h2>
-    <p>{state.closed ? "已截止" : beforeOpen ? "尚未开始" : "开放预测"}
-      {!state.closed && remaining !== null ? ` · 距${beforeOpen ? "开始" : "截止"} ${remaining} 秒` : ""}</p>
-    <fieldset className="special-options" disabled={!state.participation.allowed || resource.busy}>
-      <legend>选择预测</legend>
-      {state.config.options.map(({ id, label }) => <label className="special-option" key={id}>
-        <input type="radio" name={`prediction-${postId}`} checked={(selected ?? state.myOptionId) === id} onChange={() => setSelected(id)} />
-        {label}{state.summary ? ` · ${state.summary.find((row) => row.optionId === id)?.predictions ?? 0} 人` : ""}
-      </label>)}
-      {state.participation.allowed && <button type="button" className="primary-button" disabled={selected === undefined || selected === state.myOptionId}
-        onClick={() => void submit(selected, false)}>提交预测</button>}
-    </fieldset>
-    {!beforeOpen && !state.participation.allowed && <p className="muted">{state.participation.reason}</p>}
-    {state.myOptionId !== null && <p>我的预测：{label(state.myOptionId)}</p>}
-    {state.publishResult.allowed && state.closed && !state.resultOptionId && <div className="special-actions">
-      <label>正确选项<select value={result ?? ""} onChange={(event) => setResult(Number(event.target.value))}>
-        <option value="" disabled>选择正确结果</option>
-        {state.config.options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-      </select></label>
+  const countdown = remaining !== null ? activityRemaining(new Date(Date.parse(state.serverTime) + remaining * 1000).toISOString(), Date.parse(state.serverTime)) : null;
+  return <section className="special-panel activity-panel poll-panel" aria-label="竞猜" aria-busy={resource.busy}>
+    <PollHeading topic={state.config.topic} prediction
+      status={state.resultOptionId !== null ? "已公布" : state.closed ? "已截止" : beforeOpen ? "未开始" : "进行中"}
+      rules={predictionRules(state.config.allowChange, state.config.resultsVisibility)}
+      timing={<>
+        {!state.closed && countdown && <ActivityTimer label={beforeOpen ? "距开始" : "距截止"}>{countdown.label}</ActivityTimer>}
+        {state.config.opensAt && <time dateTime={state.config.opensAt}>{fullDate(state.config.opensAt)} 开始</time>}
+        {state.config.closesAt && <time dateTime={state.config.closesAt}>{fullDate(state.config.closesAt)} 截止</time>}
+      </>} />
+    {state.closed && state.resultOptionId === null && <p className="muted">已截止，等待公布答案</p>}
+    <div className="poll-form">
+      <fieldset className="poll-options" aria-label="选择预测" disabled={!state.participation.allowed || resource.busy}>
+        {state.config.options.map(({ id, label }) => <PollOption key={id} label={label} prediction name={`prediction-${postId}`}
+          selected={(selected ?? state.myOptionId) === id} mine={state.myOptionId === id} correct={state.resultOptionId === id}
+          count={state.summary ? state.summary.find((row) => row.optionId === id)?.predictions ?? 0 : undefined} participants={participants}
+          onChange={() => setSelected(id)} />)}
+      </fieldset>
+      <div className="poll-actions">
+        <p className="poll-actions__total">{participants === undefined ? "当前结果未公开" : `${participants} 人参与`}</p>
+        {state.participation.allowed && <button type="button" className="primary-button"
+          disabled={resource.busy || selected === undefined || selected === state.myOptionId}
+          onClick={() => void submit(selected, false)}>提交预测</button>}
+      </div>
+    </div>
+    {myOption && attachedComment.permission.allowed && <PredictionComment postId={postId}
+      option={{ optionId: myOption.id, label: myOption.label }} context={attachedComment} onSaved={onComment} />}
+    {!state.closed && !beforeOpen && !state.participation.allowed && state.myOptionId === null && state.participation.reason && <p className="muted">{state.participation.reason}</p>}
+    {state.publishResult.allowed && state.closed && state.resultOptionId === null && <div className="poll-management">
+      <label>正确选项<DropdownSelect
+        label="正确选项"
+        value={result ?? ""}
+        options={[
+          { value: "", label: "选择正确结果", disabled: true },
+          ...(state.config.options.map((option) => ({ value: option.id, label: option.label }))),
+        ]}
+        onChange={(nextValue) => setResult(Number(nextValue))}
+      /></label>
       <button type="button" className="secondary-button" disabled={!result || resource.busy} onClick={() => void submit(result, true)}>公布结果</button>
     </div>}
-    {state.resultOptionId && <p role="status">公布结果：{label(state.resultOptionId)}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
   </section>;
 }
@@ -338,6 +351,7 @@ export function LotteryParticipation({ postId }: ParticipationProps) {
   }, [state, resource.load]);
   if (resource.error) return <PageState kind="error" title="抽奖暂时无法读取" message={resource.error} retry={resource.load} />;
   if (!state) return <PageState kind="loading" message="正在读取抽奖" />;
+  const note = state.config.eligibility?.trim();
   async function submit(draw: boolean) {
     if (resource.busy) return;
     resource.setBusy(true);
@@ -353,24 +367,36 @@ export function LotteryParticipation({ postId }: ParticipationProps) {
     }
   }
 
-  return <section className="special-panel" aria-label="抽奖" aria-busy={resource.busy}>
-    <header className="special-heading">
-      <h2>{state.config.topic}</h2>
-      <p>{state.outcome === "CANCELLED" ? "活动已取消" : state.closed ? "报名已截止" : "正在报名"}</p>
-    </header>
-    <p>{state.config.prize}</p>
-    <p className="muted">参与资格：{state.config.eligibility}</p>
-    <p className="special-total">{state.participantCount} 人已报名 · 中奖 {state.config.winnerCount} 人</p>
-    {state.participation.allowed ? <button type="button" className="primary-button"
+  const status = state.outcome === "CANCELLED" ? "已取消" : state.outcome !== "PENDING" ? "已开奖" : state.closed ? "报名已截止" : "正在报名";
+  const closesAt = state.config.closesAt;
+  const countdown = !state.closed && closesAt ? activityRemaining(closesAt, Date.parse(state.serverTime)) : null;
+  return <section className="special-panel activity-panel lottery-panel" aria-label="抽奖" aria-busy={resource.busy}>
+    <ActivityHeading kind="lottery" topic={state.config.topic} status={status} open={!state.closed}
+      timing={closesAt && <>
+        {countdown && <ActivityTimer label="距报名截止">{countdown.label}</ActivityTimer>}
+        <time dateTime={closesAt}>{fullDate(closesAt)} 截止</time>
+      </>} />
+    <div className="lottery-prize">
+      <span className="lottery-prize__eyebrow">本次奖品</span>
+      <strong>{state.config.prize}</strong>
+    </div>
+    <dl className="lottery-facts">
+      <div><dt><Users size={15} aria-hidden="true" />报名</dt><dd><strong>{state.participantCount}</strong> 人已报名</dd></div>
+      <div><dt><Trophy size={15} aria-hidden="true" />名额</dt><dd><strong>{state.config.winnerCount}</strong> 人中奖</dd></div>
+      {state.config.minParticipants && state.config.minParticipants > state.config.winnerCount ? <div><dt>开奖条件</dt><dd>满 <strong>{state.config.minParticipants}</strong> 人</dd></div> : null}
+    </dl>
+    <p className="lottery-rule"><ShieldCheck size={15} aria-hidden="true" />登录后可报名 · 每人可报名一次</p>
+    {note && <p className="lottery-note"><span>活动说明：</span>{note}</p>}
+    {state.myResult && <p className="lottery-result" data-winner={state.myResult === "WINNER"} role="status"><Trophy size={16} aria-hidden="true" />{state.myResult === "WINNER" ? "你中奖了" : "本次未中奖"}</p>}
+    {state.outcome === "INSUFFICIENT" && <p className="lottery-result" role="status">参与人数不足，活动未开奖</p>}
+    {state.winners.length > 0 && <p className="muted">中奖成员编号：{state.winners.join("、")}</p>}
+    {state.resultAt && <p className="muted">结果公布时间 {fullDate(state.resultAt)}</p>}
+    {state.participation.allowed ? <button type="button" className="primary-button activity-cta"
       disabled={state.participated || resource.busy} onClick={() => void submit(false)}>
       {state.participated ? "已报名" : "立即报名"}
-    </button> : <p className="muted">{state.participation.reason}</p>}
+    </button> : state.outcome === "PENDING" ? <p className="muted">{state.participation.reason}</p> : null}
     {state.draw.allowed && state.outcome === "PENDING" && <button type="button" className="secondary-button"
       disabled={!state.closed || resource.busy} onClick={() => void submit(true)}>公布抽奖结果</button>}
-    {state.resultAt && <p>结果公布时间 {fullDate(state.resultAt)}</p>}
-    {state.winners.length > 0 && <p>中奖成员编号：{state.winners.join("、")}</p>}
-    {state.outcome === "INSUFFICIENT" && <p role="status">参与人数不足，活动未开奖</p>}
-    {state.myResult && <p role="status">{state.myResult === "WINNER" ? "你中奖了" : "本次未中奖"}</p>}
     {actionError && <p className="form-error" role="alert">{actionError}</p>}
   </section>;
 }

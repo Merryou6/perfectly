@@ -3,6 +3,7 @@ import { SearchQueryDto } from "../../common/dto/search-query.dto";
 import { pagination } from "../../common/query";
 import { PrismaService } from "../../prisma/prisma.service";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
+import type { Prisma } from "../../generated/prisma/client";
 
 const publicSelect = { id: true, username: true, displayName: true, avatarUrl: true } as const;
 
@@ -23,11 +24,13 @@ export class UserService {
     return user;
   }
 
-  async search(query: SearchQueryDto) {
+  async search(query: SearchQueryDto, driveCommunityId?: number) {
     const keyword = query.keyword?.trim();
     const { page, pageSize, skip } = pagination(query);
     if (!keyword) return { items: [], total: 0, page, pageSize };
-    const where = { status: "ACTIVE" as const, OR: [{ username: { contains: keyword } }, { displayName: { contains: keyword } }] };
+    const where: Prisma.UserWhereInput = { status: "ACTIVE", OR: [{ username: { contains: keyword } }, { displayName: { contains: keyword } }],
+      ...(driveCommunityId === undefined ? {} : { role: "USER", ownedCommunities: { none: { id: driveCommunityId } },
+        memberships: { none: { communityId: driveCommunityId, status: "APPROVED", role: "ADMIN" } } }) };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({ where, skip, take: pageSize, orderBy: { id: "asc" }, select: publicSelect }),
       this.prisma.user.count({ where }),

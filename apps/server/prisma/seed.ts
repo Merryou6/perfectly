@@ -3,6 +3,8 @@ import { config as loadEnv } from "dotenv";
 import bcrypt from "bcrypt";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../src/generated/prisma/client.js";
+import { defaultChannelGroups } from "../src/modules/channel/default-channels";
+import { DRIVE_ROOT } from "../src/modules/file/drive-storage";
 
 loadEnv({ path: path.resolve(process.cwd(), "../../.env") });
 
@@ -67,6 +69,8 @@ async function main() {
     create: {
       name: "城市漫游",
       slug: "city-walk",
+      channelGroups: { create: defaultChannelGroups },
+      driveEntries: { create: DRIVE_ROOT },
       description: "记录街道、光影和城市里不急着被定义的小事。",
       ownerId: momo.id,
       joinApprovalRequired: false,
@@ -86,6 +90,8 @@ async function main() {
     create: {
       name: "胶片与光",
       slug: "film-and-light",
+      channelGroups: { create: defaultChannelGroups },
+      driveEntries: { create: DRIVE_ROOT },
       description: "关于拍摄、冲洗、构图和一台旧相机的日常。",
       ownerId: demo.id,
       joinApprovalRequired: true,
@@ -139,40 +145,6 @@ async function main() {
     await prisma.tag.upsert({ where: { name }, create: { name }, update: {} });
   }
 
-  await ensureCommunityPage(cityWalk.id, momo.id, {
-    version: 1,
-    theme: { accent: "forest" },
-    cards: [
-      {
-        id: "city-intro",
-        type: "hero",
-        title: "把城市走成一页手记",
-        body: "这里收集街角、路线和那些值得停一下的瞬间。",
-        action: null,
-      },
-      {
-        id: "weekly-topic",
-        type: "notice",
-        title: "本周主题",
-        body: "拍下你下班路上最想停留的一分钟，配一句当时的心情。",
-        action: null,
-      },
-      {
-        id: "community-stats",
-        type: "stats",
-        title: "社区正在发生",
-        body: "成员和帖子数量来自真实社区数据。",
-        action: null,
-      },
-      {
-        id: "write-together",
-        type: "action",
-        title: "写下你的路线",
-        body: "不需要完整攻略，一条有用的线索就够了。",
-        action: "publish-post",
-      },
-    ],
-  });
 }
 
 async function ensureSection(communityId: number, name: string, sortOrder: number) {
@@ -256,56 +228,6 @@ async function ensurePost(
       });
     }
     return post;
-  });
-}
-
-async function ensureCommunityPage(
-  communityId: number,
-  createdById: number,
-  schema: {
-    version: 1;
-    theme: { accent: string };
-    cards: Array<{
-      id: string;
-      type: string;
-      title: string;
-      body: string;
-      action: string | null;
-    }>;
-  },
-) {
-  let page = await prisma.communityPage.findUnique({
-    where: { communityId_pageKey: { communityId, pageKey: "home" } },
-    select: { id: true, currentVersionId: true },
-  });
-  if (page?.currentVersionId) return page;
-
-  page ??= await prisma.communityPage.create({
-    data: { communityId, pageKey: "home" },
-    select: { id: true, currentVersionId: true },
-  });
-
-  const version = await prisma.communityPageVersion.upsert({
-    where: { pageId_versionNo: { pageId: page.id, versionNo: 1 } },
-    update: {},
-    create: {
-      pageId: page.id,
-      versionNo: 1,
-      schemaJson: schema as unknown as object,
-      changeSummary: "初始化社区卡片页面",
-      status: "PUBLISHED",
-      createdById,
-      publishedAt: new Date(),
-    },
-    select: { id: true },
-  });
-  return prisma.communityPage.update({
-    where: { id: page.id },
-    data: {
-      currentVersionId: version.id,
-      draftSchema: schema as unknown as object,
-    },
-    select: { id: true, currentVersionId: true },
   });
 }
 

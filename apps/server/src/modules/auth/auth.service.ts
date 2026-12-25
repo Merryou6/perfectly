@@ -5,18 +5,19 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import type { UserRole, UserStatus } from "@perfectly/contracts";
+import type { UserRole } from "@perfectly/contracts";
 import bcrypt from "bcrypt";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { ChangePasswordDto } from "../user/dto/change-password.dto";
 import type { AuthUser } from "./current-user.decorator";
-import { AuthSessionEvents } from "./auth-session.events";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
 
-const SESSION_SECONDS = 7200;
+export const ACCESS_TOKEN_SECONDS = 7200;
+const BROWSER_SESSION_MS = 400 * 24 * 60 * 60 * 1000;
+const refreshHash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 const publicUserSelect = {
   id: true,
@@ -28,12 +29,13 @@ const publicUserSelect = {
   createdAt: true,
 } as const;
 
+type SessionUser = Prisma.UserGetPayload<{ select: typeof publicUserSelect }>;
+
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
-    private readonly events: AuthSessionEvents,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -46,14 +48,13 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
     try {
-      const { sessionId: _, ...session } = await this.prisma.$transaction(async (tx) => {
+      return await this.prisma.$transaction(async (tx) => {
         const user = await tx.user.create({
           data: { username, passwordHash, displayName: dto.displayName?.trim() || username },
           select: publicUserSelect,
         });
-        return this.issueSession(user, tx);
+        return this.issueSession(user, tx, dto.autoLogin);
       });
-      return session;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         throw new ConflictException("用户名已被占用");
@@ -83,12 +84,33 @@ export class AuthService {
       const safeUser = await tx.user.update({
         where: { id: user.id }, data: { failedLogins: 0, loginLockedUntil: null }, select: publicUserSelect,
       });
-      return { session: await this.issueSession(safeUser, tx) };
+      return { session: await this.issueSession(safeUser, tx, dto.autoLogin) };
     });
     if (!result.session) throw new UnauthorizedException(result.error);
-    const { user: account, sessionId, ...session } = result.session;
-    this.events.emit("online", { sub: account.id, username: account.username, role: account.role, sessionId } satisfies AuthUser);
-    return { ...session, user: account };
+    return result.session;
+  }
+
+  async refresh(sessionId: string, value: string | undefined) {
+    if (!value) throw new UnauthorizedException("登录状态已失效，请重新登录");
+    const now = new Date();
+    const where = {
+      id: sessionId, refreshHash: refreshHash(value), revokedAt: null,
+      expiresAt: { gt: now }, user: { status: "ACTIVE" as const },
+    };
+    return this.prisma.$transaction(async (tx) => {
+      const expiresAt = new Date(+now + BROWSER_SESSION_MS);
+      const { count } = await tx.authSession.updateMany({ where, data: { expiresAt } });
+      if (!count) throw new UnauthorizedException("登录状态已失效，请重新登录");
+      const { persistent, user } = await tx.authSession.findUniqueOrThrow({
+        where: { id: sessionId },
+        select: { persistent: true, user: { select: publicUserSelect } },
+      });
+      return {
+        sessionId,
+        body: { ...(await this.issueAccess(user, sessionId, tx)), sessionId },
+        cookie: persistent ? { value, expires: expiresAt } : undefined,
+      };
+    });
   }
 
   async getProfile(userId: number) {
@@ -114,6 +136,14 @@ export class AuthService {
     return null;
   }
 
+  async logoutBrowserSession(sessionId: string, value: string) {
+    await this.prisma.authSession.updateMany({
+      where: { id: sessionId, refreshHash: refreshHash(value), revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return null;
+  }
+
   async changePassword(user: AuthUser, dto: ChangePasswordDto) {
     this.assertPasswordPolicy(dto.newPassword);
     const currentUser = await this.prisma.user.findUnique({
@@ -133,20 +163,23 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
-    const { sessionId: _, ...session } = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const changed = await tx.user.updateMany({
         where: { id: user.sub, status: "ACTIVE", passwordHash: currentUser.passwordHash },
         data: { passwordHash, failedLogins: 0, loginLockedUntil: null },
       });
       if (!changed.count) throw new ConflictException("账号已变化，请重新登录");
+      const previous = await tx.authSession.findUnique({
+        where: { id: user.sessionId },
+        select: { refreshHash: true, persistent: true },
+      });
       const updated = await tx.user.findUniqueOrThrow({ where: { id: user.sub }, select: publicUserSelect });
       await tx.authSession.updateMany({
         where: { userId: updated.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-      return this.issueSession(updated, tx);
+      return this.issueSession(updated, tx, previous?.refreshHash ? previous.persistent : undefined);
     });
-    return session;
   }
 
   private async withCommunityScope<T extends { id: number; role: UserRole }>(user: T, tx: Prisma.TransactionClient) {
@@ -161,24 +194,22 @@ export class AuthService {
     };
   }
 
-  private async issueSession(user: {
-    id: number;
-    username: string;
-    displayName: string;
-    avatarUrl: string | null;
-    role: UserRole;
-    status: UserStatus;
-    createdAt: Date;
-  }, tx: Prisma.TransactionClient) {
+  private async issueSession(user: SessionUser, tx: Prisma.TransactionClient, persistent?: boolean) {
     const sessionId = randomUUID();
-    const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000);
+    const value = persistent === undefined ? undefined : randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + (value ? BROWSER_SESSION_MS : ACCESS_TOKEN_SECONDS * 1000));
     await tx.authSession.create({
-      data: {
-        id: sessionId,
-        userId: user.id,
-        expiresAt,
-      },
+      data: { id: sessionId, userId: user.id, expiresAt, refreshHash: value && refreshHash(value), persistent },
     });
+    const access = await this.issueAccess(user, sessionId, tx);
+    return {
+      sessionId,
+      body: value ? { ...access, sessionId } : access,
+      cookie: value ? { value, expires: persistent ? expiresAt : undefined } : undefined,
+    };
+  }
+
+  private async issueAccess(user: SessionUser, sessionId: string, tx: Prisma.TransactionClient) {
     const token = await this.jwt.signAsync({
       sub: user.id,
       username: user.username,
@@ -187,8 +218,7 @@ export class AuthService {
     });
     return {
       token,
-      expiresIn: SESSION_SECONDS,
-      sessionId,
+      expiresIn: ACCESS_TOKEN_SECONDS,
       user: await this.withCommunityScope(user, tx),
     };
   }

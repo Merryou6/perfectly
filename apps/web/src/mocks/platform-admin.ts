@@ -5,6 +5,7 @@ import type {
 import { accessibleCommunity, fields, recordAction, requirePlatformAdmin, requiredText, summarizeCommunity, userSummary } from "./admin-support";
 import { checkCommunityName } from "./community-admin";
 import { viewerKey, type MockState } from "./fixtures";
+import { makeDefaultMockChannels } from "./channel-defaults";
 import { dateFilter, inputText, MockError, paginate, positiveInt, type MockContext, type MockRoute } from "./router";
 
 function accountById(state: MockState, id: number) {
@@ -114,6 +115,9 @@ export const platformAdminRoutes: MockRoute[] = [
       ...input, id, name, description, slug, ownerId: actor.id, status: "NORMAL", createdAt: new Date().toISOString(),
       memberCount: 0, postCount: 0, sections: [],
     });
+    const defaults = makeDefaultMockChannels(id, () => state.nextId++);
+    (state.channelGroups ??= []).push(...defaults.groups);
+    (state.channels ??= []).push(...defaults.channels);
     state.viewers[viewerKey(id, actor.id)] = { membership: { id: state.nextId++, role: "ADMIN", status: "APPROVED" }, joinRequest: null };
     recordAction(state, "platform", actor, "创建社区", name);
     return describeCommunity(state, id);

@@ -1,7 +1,9 @@
+import { HookService } from "../hooks/hook.service";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { EventEmitter } from "node:events";
+import type { ChannelType } from "@perfectly/contracts";
 import { PermissionService } from "../../common/permissions/permission.service";
 import { pagination } from "../../common/query";
 import type { ChannelHistoryQueryDto } from "./channel-history.dto";
@@ -17,7 +19,7 @@ const messageInclude = {
   author, attachments: { orderBy: { displayOrder: "asc" }, select: { file: true } },
 } as const satisfies Prisma.ChannelMessageInclude;
 type Message = Prisma.ChannelMessageGetPayload<{ include: typeof messageInclude }>;
-type MessageInput = { body?: unknown; fileIds?: unknown };
+type MessageInput = { body?: unknown; fileIds?: unknown; clientRequestId?: string };
 
 function describeMessage(message: Message, key: { communityId: number; id: number }) {
   const { attachments, ...data } = message;
@@ -29,7 +31,7 @@ function describeMessage(message: Message, key: { communityId: number; id: numbe
     }),
   };
 }
-type ChannelInput = { name?: string; description?: string; kind?: string; memberOnly?: boolean; active?: boolean };
+type ChannelInput = { name?: string; description?: string; kind?: ChannelType; memberOnly?: boolean; active?: boolean };
 type ChannelKey = Pick<Prisma.ChannelGetPayload<{}>, "id" | "communityId">;
 
 @Injectable()
@@ -39,10 +41,13 @@ export class ChannelService {
   constructor(
     private readonly prisma: PrismaService, private readonly permissions: PermissionService,
     private readonly moderation: ModerationService, private readonly jwt: JwtService, private readonly config: ConfigService,
-    private readonly files: FileService,
+    private readonly files: FileService, private readonly hooks: HookService,
   ) {
     this.moderation.events.on("channel.review", (id: number) => {
       void this.broadcastReview(id).catch(() => undefined);
+    });
+    this.files.events.on("attachment.changed", (moderationId: number) => {
+      void this.broadcastAttachmentChange(moderationId).catch(() => undefined);
     });
   }
 
@@ -50,10 +55,9 @@ export class ChannelService {
     if (manage) await this.permissions.assertCanManageCommunity(user, communityId);
     const community = await this.prisma.community.findUnique({ where: { id: communityId }, select: { ownerId: true } });
     if (!community) throw new NotFoundException("社区不存在");
-    const member = await this.membership(user, communityId);
+    if (!manage) await this.permissions.assertCanReadCommunity(user, communityId);
     return this.prisma.channel.findMany({
-      where: { communityId, active: manage ? undefined : true,
-        memberOnly: manage || user.role === "ADMIN" || community.ownerId === user.sub || member?.status === "APPROVED" ? undefined : false },
+      where: { communityId, active: manage ? undefined : true },
       orderBy: { id: "asc" },
     });
   }
@@ -62,28 +66,63 @@ export class ChannelService {
     return this.permissions.canManageCommunity(user, communityId);
   }
 
-  async directory(user: AuthUser, communityId: number) {
-    const canManage = await this.canManage(user, communityId);
-    return { items: await this.list(user, communityId, canManage), canManage };
+  voiceUsers(ids: number[]) {
+    return this.prisma.user.findMany({ where: { id: { in: ids }, status: "ACTIVE" }, ...author });
   }
 
-  async save(user: AuthUser, communityId: number, dto: ChannelInput, id?: number) {
+  async directory(user: AuthUser, communityId: number) {
+    await this.permissions.assertCanReadCommunity(user, communityId);
+    const canManage = await this.canManage(user, communityId);
+    const [items, community] = await Promise.all([
+      this.list(user, communityId, canManage),
+      this.prisma.community.findUnique({ where: { id: communityId }, select: {
+        id: true, name: true, channelGroups: { orderBy: { id: "asc" } },
+      } }),
+    ]);
+    if (!community) throw new NotFoundException("社区不存在");
+    const { channelGroups, ...summary } = community;
+    const visibleGroups = new Set(items.map(({ groupId }) => groupId));
+    return { community: summary, items, groups: canManage ? channelGroups : channelGroups.filter(({ id }) => visibleGroups.has(id)), canManage };
+  }
+
+  async saveGroup(user: AuthUser, communityId: number, rawName: string, groupId?: number) {
+    await this.permissions.assertCanManageCommunity(user, communityId);
+    const name = rawName.trim();
+    if (!name) throw new BadRequestException("分组名称不能为空");
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const group = groupId === undefined ? await tx.channelGroup.create({ data: { communityId, name } })
+          : await tx.channelGroup.update({ where: { id: groupId, communityId }, data: { name } });
+        await tx.auditLog.create({ data: { actorId: user.sub, communityId, targetId: group.id,
+          action: groupId === undefined ? "CREATE_CHANNEL_GROUP" : "UPDATE_CHANNEL_GROUP" } });
+        return group;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === "P2002") throw new ConflictException("该分组名称已存在");
+        if (error.code === "P2025") throw new NotFoundException("频道分组不存在");
+      }
+      throw error;
+    }
+  }
+
+  async save(user: AuthUser, communityId: number, dto: ChannelInput, target: { id: number } | { groupId: number }) {
     await this.permissions.assertCanManageCommunity(user, communityId);
     const name = dto.name?.trim();
-    if ((!id || dto.name !== undefined) && !name) throw new BadRequestException("频道名称不能为空");
+    if (("groupId" in target || dto.name !== undefined) && !name) throw new BadRequestException("频道名称不能为空");
     try {
       return await this.prisma.$transaction(async (tx) => {
         const data = { name, description: dto.description?.trim(), kind: dto.kind, memberOnly: dto.memberOnly, active: dto.active };
-        const channel = id === undefined
-          ? await tx.channel.create({ data: { ...data, name: name!, communityId } })
-          : await tx.channel.update({ where: { id, communityId }, data });
+        const channel = "groupId" in target
+          ? await tx.channel.create({ data: { ...data, name: name!, communityId, groupId: target.groupId } })
+          : await tx.channel.update({ where: { id: target.id, communityId }, data });
         await tx.auditLog.create({ data: { actorId: user.sub, communityId, targetId: channel.id, action: "SAVE_CHANNEL" } });
         return channel;
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === "P2002") throw new ConflictException("该频道名称已存在");
-        if (error.code === "P2025" || error.code === "P2003") throw new NotFoundException("频道或社区不存在");
+        if (error.code === "P2003" || error.code === "P2025") throw new NotFoundException("频道或分组不存在");
       }
       throw error;
     }
@@ -95,9 +134,7 @@ export class ChannelService {
     });
     if (!channel) throw new NotFoundException("频道不存在或已关闭");
     const member = await this.membership(user, communityId);
-    if (channel.memberOnly && user.role !== "ADMIN" && channel.community.ownerId !== user.sub && member?.status !== "APPROVED") {
-      throw new ForbiddenException("只有社区成员可进入该频道");
-    }
+    await this.permissions.assertCanReadCommunity(user, communityId);
     return { ...channel, muted: member?.muted ?? false };
   }
 
@@ -155,7 +192,31 @@ export class ChannelService {
       nextBeforeId: rows.length > pageSize ? items[items.length - 1].id : null };
   }
 
+  private readonly requests = new Map<string, { input: string; expires: number; result: Promise<ReturnType<typeof describeMessage>> }>();
   async send(user: AuthUser, key: ChannelKey, input: MessageInput, editId?: number) {
+    const request = input.clientRequestId;
+    if (editId !== undefined || request === undefined) return this.sendOnce(user, key, input, editId);
+    if (typeof request !== "string" || !request.trim() || request.length > 64) throw new BadRequestException("消息请求编号无效");
+    const now = Date.now();
+    for (const [id, item] of this.requests) {
+      if (item.expires > now && this.requests.size < 2048) break;
+      this.requests.delete(id);
+    }
+    const id = [key.communityId, key.id, user.sub, request].join(":");
+    const previous = this.requests.get(id);
+    const signature = JSON.stringify([input.body, input.fileIds]);
+    if (previous) {
+      await this.access(user, key);
+      if (previous.input !== signature) throw new ConflictException("消息请求编号已用于其他内容");
+      return previous.result;
+    }
+    const result = this.sendOnce(user, key, input);
+    this.requests.set(id, { input: signature, result, expires: now + 120000 });
+    try { return await result; }
+    catch (error) { this.requests.delete(id); throw error; }
+  }
+
+  private async sendOnce(user: AuthUser, key: ChannelKey, input: MessageInput, editId?: number) {
     const channel = await this.access(user, key);
     if (channel.kind === "VOICE" || channel.muted || channel.community.status !== "NORMAL") {
       throw new ForbiddenException("当前无法发送频道消息");
@@ -179,18 +240,21 @@ export class ChannelService {
       fileIds = [...new Set(input.fileIds as string[])];
     }
     if (!body && !fileIds.length) throw new BadRequestException("消息正文和附件至少填写一项");
-    const files = await this.files.attachable(this.prisma, fileIds, key.communityId, user.sub, oldFiles);
+    if (!previous && body) {
+      await this.files.attachable(this.prisma, fileIds, key.communityId, user.sub, oldFiles);
+      const denied = await this.hooks.dispatch(key.communityId, "BEFORE_MESSAGE_SEND", { actor: user, channel, message: { id: null, text: body } });
+      if (denied) throw new ForbiddenException(denied);
+    }
     const ref = { targetType: "CHANNEL_MESSAGE" as const, authorId: user.sub, communityId: key.communityId, sectionId: null };
-    const decision = await this.moderation.evaluate(ref, { body, attachments: files.map(({ name }) => name) });
     const message = await this.prisma.$transaction(async (tx) => {
       const current = await tx.channel.findFirst({ where: { id: key.id, active: true, kind: { not: "VOICE" }, community: { status: "NORMAL" } }, include: { community: true } });
       if (!current) throw new ConflictException("频道状态已变化");
       const membership = await tx.communityMember.findUnique({ where: { communityId_userId: { communityId: key.communityId, userId: user.sub } } });
-      if (membership?.muted || (current.memberOnly && membership?.status !== "APPROVED" && user.role !== "ADMIN" && current.community.ownerId !== user.sub)) {
+      if (membership?.muted || membership?.status !== "APPROVED") {
         throw new ForbiddenException("频道访问权限已变化");
       }
       await this.files.attachable(tx, fileIds, key.communityId, user.sub, oldFiles);
-      const status = this.moderation.contentStatus(decision);
+      const status = "PUBLISHED";
       const attachments = fileIds.map((fileId, displayOrder) => ({ fileId, displayOrder }));
       let saved: Message;
       if (previous) {
@@ -207,17 +271,38 @@ export class ChannelService {
           include: messageInclude,
         });
       }
-      await this.moderation.record(tx, { ...ref, targetId: saved.id }, decision);
+      await this.moderation.record(tx, { ...ref, targetId: saved.id }, {
+        verdict: "PASS", source: "RULE", reason: "频道消息即时发布", hitRules: [],
+      });
       return describeMessage(saved, key);
     }, { isolationLevel: "Serializable" });
-    if (message.status === "PUBLISHED") this.events.emit("message", key, { type: previous ? "message.updated" : "message", message });
-    else if (previous?.status === "PUBLISHED") this.events.emit("message", key, { type: "message.deleted", messageId: previous.id });
+    this.events.emit("message", key, { type: previous ? "message.updated" : "message", message });
+    if (!previous && body) await this.hooks.dispatch(key.communityId, "AFTER_MESSAGE_SEND", { actor: user, channel, message: { id: message.id, text: body } });
     return message;
   }
 
   async attachment(user: AuthUser, key: ChannelKey, id: string) {
     await this.access(user, key);
-    return this.files.channelContent(key.id, id);
+    const stored = await this.files.channelContent(key.id, id);
+    if (stored.file.kind === "FILE") await this.files.assertExplicitDownload(user, stored.file);
+    return stored;
+  }
+
+  private async broadcastAttachmentChange(moderationId: number) {
+    let after = 0;
+    while (true) {
+      const messages = await this.prisma.channelMessage.findMany({
+        where: { id: { gt: after }, status: "PUBLISHED", attachments: { some: { file: { moderationId } } } },
+        orderBy: { id: "asc" }, take: 50,
+        include: { ...messageInclude, channel: { select: { id: true, communityId: true } } },
+      });
+      if (!messages.length) return;
+      for (const { channel, ...message } of messages) {
+        this.events.emit("message", channel, { type: "message.updated", message: describeMessage(message, channel) });
+        after = message.id;
+      }
+      if (messages.length < 50) return;
+    }
   }
 
   private async broadcastReview(id: number) {

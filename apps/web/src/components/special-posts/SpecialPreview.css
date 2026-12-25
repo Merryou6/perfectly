@@ -1,0 +1,184 @@
+/* Feed preview of a special post. Sits inside .post-card, below the body. */
+.special-preview {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 14px 16px 16px;
+  border-radius: 14px;
+  background: #fbfbfa;
+  box-shadow: inset 0 0 0 1px var(--hairline, var(--sep));
+  --preview-ink: var(--accent-text);
+}
+
+.special-preview--score,
+.special-preview--lottery {
+  --preview-ink: #8a6a3f;
+}
+
+.special-preview__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.special-preview__type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--preview-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.special-preview__deadline {
+  color: var(--label-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.special-preview__topic {
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* Poll / prediction choices */
+.special-preview__choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.special-preview__choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--sep);
+  color: var(--label-body);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.special-preview__choice::before {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid #c9c9c6;
+  border-radius: 50%;
+}
+
+.special-preview--prediction .special-preview__choice::before {
+  border-radius: 3px;
+  transform: rotate(45deg) scale(0.85);
+}
+
+.special-preview__choices--versus {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.special-preview__choices--versus::after {
+  content: "VS";
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--label-3);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.special-preview__choices--versus > .special-preview__choice:last-child {
+  grid-column: 3;
+}
+
+.special-preview__choices--versus > .special-preview__choice::before {
+  display: none;
+}
+
+.special-preview__choices--versus > .special-preview__choice {
+  justify-content: center;
+  text-align: center;
+}
+
+.special-preview__more {
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  color: var(--label-3);
+  font-size: 12.5px;
+}
+
+/* Lottery prize */
+.special-preview__prize {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--sep);
+}
+
+.special-preview__prize span {
+  color: var(--label-3);
+  font-size: 12px;
+}
+
+.special-preview__prize strong {
+  min-width: 0;
+  color: var(--label);
+  font-size: 16px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.special-preview__prize em {
+  margin-left: auto;
+  color: var(--preview-ink);
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Score: the shared rows render inside the frame */
+.special-preview .score-preview {
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  .special-preview {
+    padding: 12px 13px 14px;
+  }
+
+  .special-preview__choices:not(.special-preview__choices--versus) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .special-preview__choices:not(.special-preview__choices--versus) > .special-preview__choice {
+    min-height: 34px;
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+
+  .special-preview__choices--versus {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+}

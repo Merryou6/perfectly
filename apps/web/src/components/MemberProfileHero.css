@@ -1,0 +1,57 @@
+.member-hero {
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid var(--sep);
+  border-radius: 20px;
+  background: var(--bg-elevated);
+}
+
+.member-hero__cover {
+  position: relative;
+  height: clamp(112px, 20cqw, 202px);
+  background-color: #dce9df;
+  background-image: radial-gradient(ellipse at 87% -45%, #f5f3dd 0%, transparent 72%),
+    linear-gradient(153deg, #bdcec5 0%, #dce9db 48%, #c9dcda 100%);
+}
+
+.member-hero__cover img, .member-hero__avatar > img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.member-hero__body { padding: 0 clamp(15px, 3.3cqw, 34px) clamp(17px, 3cqw, 27px); }
+.member-hero__top {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.member-hero__avatar {
+  --portrait: clamp(66px, 11cqw, 102px);
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--portrait);
+  height: var(--portrait);
+  margin-top: calc(var(--portrait) * -.42);
+  border: 4px solid var(--bg-elevated);
+  border-radius: 50%;
+  overflow: hidden;
+}
+.member-hero__avatar .avatar { width: 100%; height: 100%; font-size: clamp(25px, 5cqw, 41px); }
+.member-hero__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.member-hero__name { margin: 12px 0 0; font-size: clamp(25px, 4.8cqw, 40px); line-height: 1.16; overflow-wrap: anywhere; }
+.member-hero__handle, .member-hero__facts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 5px 0 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.member-hero__handle span + span { padding-inline-start: 12px; border-inline-start: 1px solid var(--sep-strong); }
+.member-hero__facts { list-style: none; padding: 0; margin-top: 9px; }
+.member-hero__bio { margin: 13px 0 0; max-width: 60ch; color: var(--label-body); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.member-hero__interests { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 12px 0 0; list-style: none; }
+.member-hero__interests li {
+  border-radius: 6px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  padding: 4px 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

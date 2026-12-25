@@ -1,3 +1,4 @@
+import { HookService } from "../hooks/hook.service";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomInt } from "node:crypto";
 import { PermissionService } from "../../common/permissions/permission.service";
@@ -27,7 +28,7 @@ function lifecycle(state: { startsAt: Date | null; endsAt: Date | null; closedAt
 export class SpecialService {
   constructor(
     private readonly prisma: PrismaService, private readonly comments: InteractionService,
-    private readonly permissions: PermissionService,
+    private readonly permissions: PermissionService, private readonly hooks: HookService,
   ) {}
 
   async details(id: number, user?: AuthUser) {
@@ -37,6 +38,12 @@ export class SpecialService {
     const own = user ? await this.prisma.specialParticipation.findUnique({
       where: { postId_userId: { postId: id, userId: user.sub } }, select: { value: true },
     }) : null;
+    const scoreComments = config.type === "RATING" && user && own ? await this.prisma.comment.findMany({
+      where: { postId: id, authorId: user.sub, scoreTargetId: { not: null }, status: { in: ["PUBLISHED", "PENDING"] } },
+      orderBy: { id: "asc" }, select: { scoreTargetId: true, scoreValue: true },
+    }) : [];
+    const commentedScores = new Map(scoreComments.flatMap(({ scoreTargetId, scoreValue }) =>
+      scoreTargetId !== null && scoreValue !== null ? [[scoreTargetId, scoreValue] as const] : []));
     const visibility = config.resultsVisibility ?? (config.type === "POLL" && config.resultsAfterClose ? "AFTER_CLOSE" : undefined);
     const statsAllowed = visibility === "AFTER_CLOSE" ? status === "CLOSED"
       : visibility === "AFTER_PARTICIPATION" ? Boolean(own) || status === "CLOSED" : true;
@@ -73,6 +80,7 @@ export class SpecialService {
     }) : [];
     return { ...state, status, result, statistics, serverTime: new Date(), resultsVisibility: visibility ?? "ALWAYS",
       commentsEnabled: post.commentsEnabled, membershipRequired, winnerProfiles, myEntry: own?.value ?? null,
+      ...(config.type === "RATING" && user ? { commentedScores: [...commentedScores].map(([targetId, score]) => ({ targetId, score })) } : {}),
       canParticipate: Boolean(user && status === "OPEN" && config.type !== "QNA" && !membershipRequired
         && post.community.status === "NORMAL" && post.section.status === "NORMAL" && !(own && (config.type === "LOTTERY" || (config.allowChange === false && config.type !== "RATING")))),
       canResolve: Boolean(manages && !state.cancelled && (config.type === "QNA" ? post.commentsEnabled : !state.closedAt
@@ -89,7 +97,7 @@ export class SpecialService {
     const { value, summary } = this.participation(config, dto.value);
     const commentText = dto.comment?.trim();
     if ((dto.includeComment || commentText) && !["POLL", "RATING"].includes(config.type)) throw new BadRequestException("此活动类型不支持随参与提交评论");
-    const prepared = (dto.includeComment || commentText) ? await this.comments.prepare(user, post, { body: commentText ? `${commentText}\n${summary}` : summary }) : null;
+    const prepared = (dto.includeComment || commentText) ? await this.comments.prepare(user, post, { body: commentText ? `${commentText}\n${summary}` : summary }, commentText ?? "") : null;
     const entry = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, id);
       const current = await this.load(tx, id);
@@ -104,7 +112,7 @@ export class SpecialService {
       }
       const where = { postId_userId: { postId: id, userId: user.sub } };
       const previous = await tx.specialParticipation.findUnique({ where });
-      if (previous && config.type === "LOTTERY") return { participation: previous, comment: null };
+      if (previous && config.type === "LOTTERY") return { participation: previous, comment: null, first: false };
       if (previous && config.allowChange === false) {
         if (config.type !== "RATING") throw new ConflictException("此活动不允许修改已提交的选择");
         if (Object.keys(value as object).some((item) => Object.hasOwn(previous.value as object, item))) {
@@ -116,14 +124,18 @@ export class SpecialService {
         where, create: { postId: id, userId: user.sub, value: merged }, update: { value: merged },
       });
       const comment = prepared ? await this.comments.insert(tx, user, current.post, prepared) : null;
-      return { participation, comment };
+      return { participation, comment, first: !previous };
     });
-    if (entry.comment) this.comments.commentPublished(user, post, entry.comment);
-    return { ...entry, activity: await this.details(id, user) };
+    if (entry.first) {
+      const event = ({ POLL: "AFTER_VOTE", RATING: "AFTER_RATE", PREDICTION: "AFTER_PREDICTION_JOIN", LOTTERY: "AFTER_LOTTERY_JOIN" } as const)[config.type];
+      await this.hooks.dispatch(post.communityId, event, { actor: user, post });
+    }
+    if (entry.comment) await this.comments.commentPublished(user, post, entry.comment, commentText ?? "");
+    return { participation: entry.participation, comment: entry.comment, activity: await this.details(id, user) };
   }
 
   async resolve(user: AuthUser, id: number, dto: ResolveSpecialDto, cancel = false) {
-    await this.prisma.$transaction(async (tx) => {
+    const accepted = await this.prisma.$transaction(async (tx) => {
       await lockPost(tx, id);
       const { post, state } = await this.load(tx, id);
       if (post.authorId !== user.sub) {
@@ -147,8 +159,9 @@ export class SpecialService {
         }
         const answer = await tx.comment.findFirst({ where: { id: dto.commentId ?? 0, postId: id, parentId: null, status: "PUBLISHED", authorId: { not: post.authorId } } });
         if (!answer) throw new BadRequestException("请选择本帖下可见的回答");
+        if (previous?.commentId === answer.id) return;
         await tx.specialPost.update({ where: { postId: id }, data: { result: { commentId: answer.id } } });
-        return;
+        return { post, answer };
       }
       if (state.closedAt) throw new ConflictException("结果已公布");
       if ((config.type === "LOTTERY" || config.type === "PREDICTION") && lifecycle(state) !== "CLOSED") {
@@ -179,6 +192,9 @@ export class SpecialService {
       }
       await tx.specialPost.update({ where: { postId: id }, data: { closedAt: new Date(), result } });
     });
+    if (accepted) await this.hooks.dispatch(accepted.post.communityId, "AFTER_ANSWER_ACCEPTED", {
+      actor: { sub: accepted.answer.authorId }, post: accepted.post, comment: accepted.answer,
+    });
     return this.details(id, user);
   }
 
@@ -198,7 +214,7 @@ export class SpecialService {
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new BadRequestException("请提交评分对象与分数");
       const entries = Object.entries(input);
       if (!entries.length || entries.some(([id, score]) => !config.options.some((option) => String(option.id) === id)
-        || typeof score !== "number" || !Number.isInteger(score) || score < config.min || score > config.max)) {
+        || typeof score !== "number" || !Number.isInteger(score) || score < 2 || score > 10 || score % 2 !== 0)) {
         throw new BadRequestException("评分对象或分数不合法");
       }
       return { value: Object.fromEntries(entries), summary: entries.map(([id, score]) => `${config.options.find((option) => String(option.id) === id)?.label} ${score} 分`).join("、") };

@@ -1,0 +1,23 @@
+.member-layout { max-width: 1000px; padding: 18px 20px 60px; margin: 0 auto; }
+.member-topbar { display: flex; align-items: center; gap: 11px; margin-bottom: 14px; font-weight: 650; }
+.member-topbar .icon-button { width: 37px; height: 37px; padding: 0; }
+.member-posts { margin-top: 22px; }
+.member-posts__heading { display: flex; align-items: center; gap: 8px; margin: 0 0 11px; }
+.member-posts__heading svg { color: var(--muted); }
+.member-posts__heading h2 { margin: 0; font-size: 20px; }
+.member-posts__notice { font-size: 14px; color: var(--accent); }
+.member-posts__pinned { position: relative; margin-bottom: 12px; border-radius: 15px; background: var(--bg-elevated); overflow: hidden; }
+.member-posts__pin-label { display: flex; align-items: center; gap: 7px; padding: 12px 17px 0; color: var(--accent); font-size: 13px; font-weight: 650; }
+.member-posts .post-results__list > li { position: relative; }
+.member-posts .post-results__count { display: none; }
+.member-posts__pin { position: absolute; inset: 12px 12px auto auto; z-index: 1; min-height: 30px; padding: 4px 8px; font-size: 12px; }
+.member-posts__pin + .post-card .post-card__header { padding-inline-end: 72px; }
+.member-posts__pinned .post-card { box-shadow: none; border: 0; }
+@media (max-width: 540px) {
+  .member-layout { padding: 12px 12px 38px; }
+  .member-topbar { margin-bottom: 10px; }
+  .member-posts { margin-top: 16px; }
+  .member-posts__heading h2 { font-size: 18px; }
+  .member-posts .post-card__read { min-height: 44px; }
+  .member-settings-label { display: none; }
+}

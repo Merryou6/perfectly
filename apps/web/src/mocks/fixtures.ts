@@ -1,14 +1,15 @@
 import type {
-  Comment, CommunityDetail, CommunityModerationPolicy, CommunityPageSchema, CommunityViewerState, ManagementRecord, ModerationAuditEntry,
-  PageVersionSummary, Post, PostTag, ScheduledPostingRules, ScoreValue, SectionSummary, SensitiveWord, SpecialPostConfig, User,
-  QaAnswer,
+  Comment, CommunityDetail, CommunityModerationPolicy, CommunityViewerState, ManagementRecord, ModerationAuditEntry,
+  Post, PostTag, ScheduledPostingRules, ScoreValue, SectionSummary, SensitiveWord, SpecialPostConfig, User,
+  OwnMemberProfile, QaAnswer,
 } from "@perfectly/contracts";
 import type { MockFile } from "./files";
 import type { ModerationHistory } from "./moderation-engine";
 import type { MockNotification } from "./notification-events";
 import type { MockFriendship } from "./social";
-import type { CardGenerationAudit, Channel, ChannelMessage, CustomField, CustomFieldValue, GeneratedCardDraft, Leaderboard } from "@perfectly/contracts";
-import type { EventHook, HookLog } from "@perfectly/contracts";
+import type { Channel, ChannelGroup, ChannelMessage, CustomField, CustomFieldValue, Leaderboard } from "@perfectly/contracts";
+import type { CommunityAnnouncement, EventHook, HookLog } from "@perfectly/contracts";
+import { makeDefaultMockChannels } from "./channel-defaults";
 
 export const fixtureTime = "2026-11-24T08:00:00.000Z";
 export const fixturePostTags: Record<number, PostTag[]> = {
@@ -31,13 +32,7 @@ const fixturePasswordHash = "51459c23ca91ebce271449dd8b5c26751c99039c2ae4c628067
 export interface MockAccount {
   user: User;
   passwordHash: string;
-}
-
-export interface MockPage {
-  id: number;
-  draft: CommunityPageSchema;
-  draftGeneration?: CardGenerationAudit;
-  versions: Array<{ summary: PageVersionSummary; schema: CommunityPageSchema }>;
+  profile?: Pick<OwnMemberProfile, "bio" | "interests" | "birthDate" | "gender" | "coverFileId" | "pinnedPostId">;
 }
 
 export type MockComment = Omit<Comment, "author" | "replyCount" | "actions"> & { authorId: number };
@@ -46,18 +41,18 @@ export interface MockInteractionRules {
   commentsClosed?: boolean;
   memberCommentsOnly?: boolean;
   reviewComments?: boolean;
-  rating?: { minScore: number; maxScore: number; allowUpdate: boolean } | null;
 }
 
 export interface MockState {
   nextId: number;
   accounts: MockAccount[];
-  sessions: Record<string, { userId: number; expiresAt: number }>;
+  sessions: Record<string, { userId: number; expiresAt: number; renewable?: boolean }>;
   communities: CommunityDetail[];
   archivedSections?: SectionSummary[];
   friendships?: MockFriendship[];
   notifications?: MockNotification[];
   files?: Record<number, MockFile>;
+  driveFolders?: Record<string, import("./drive").MockDriveFolder>;
   viewers: Record<string, CommunityViewerState>;
   posts: Post[];
   specialPosts?: Record<number, SpecialPostConfig>;
@@ -71,7 +66,6 @@ export interface MockState {
   lotteryParticipants?: Record<number, number[]>;
   lotteryOutcomes?: Record<number, { outcome: "PENDING" | "DRAWN" | "CANCELLED" | "INSUFFICIENT"; winners: number[]; resultAt: string | null }>;
   comments?: MockComment[];
-  ratings?: Record<number, Record<number, number>>;
   interactionRules?: Record<number, MockInteractionRules>;
   mutedCommenters?: Record<string, boolean>;
   tags?: Record<number, Array<PostTag & { mergedIntoId?: number }>>;
@@ -80,18 +74,18 @@ export interface MockState {
   protectedUserIds?: number[];
   moderationHistory?: Record<string, ModerationHistory>;
   moderationPolicies?: Record<number, CommunityModerationPolicy>;
+  cloudModerationPolicies?: Record<number, CommunityModerationPolicy>;
   sensitiveWords?: Partial<Record<number | "platform", SensitiveWord[]>>;
   rejectedSubmissions?: Record<number, ModerationAuditEntry[]>;
-  pages: Record<string, MockPage>;
-  cardGenerations?: Record<string, GeneratedCardDraft[]>;
   hooks?: EventHook[];
   hookLogs?: Record<number, HookLog[]>;
+  publishedAnnouncements?: Record<number, Array<{ announcement: CommunityAnnouncement; actorId: number; clientRequestId: string }>>;
+  channelGroups?: ChannelGroup[];
   channels?: Channel[];
   channelMessages?: ChannelMessage[];
   channelEvents?: Array<{ sequence: number; messageId: number; channelId: number }>;
   customFields?: CustomField[];
   customFieldValues?: CustomFieldValue[];
-  communityProfileFields?: Record<number, number[]>;
   leaderboards?: Leaderboard[];
 }
 
@@ -101,18 +95,6 @@ export function viewerKey(communityId: number, userId: number) {
 
 export function tagsIn(state: MockState, communityId: number) {
   return (state.tags ??= {})[communityId] ??= (fixturePostTags[communityId] ?? []).map((tag) => ({ ...tag }));
-}
-
-export function starterSchema(community: CommunityDetail): CommunityPageSchema {
-  return {
-    version: 1,
-    theme: { accent: "forest" },
-    cards: [
-      { id: "welcome", type: "hero", title: community.name, body: community.description, action: null },
-      { id: "overview", type: "stats", title: "社区概览", body: "浏览成员与帖子数据", action: null },
-      { id: "join", type: "action", title: "加入讨论", body: "在社区里分享你的近况", action: "publish-post" },
-    ],
-  };
 }
 
 export function createFixtures(): MockState {
@@ -215,19 +197,15 @@ export function createFixtures(): MockState {
     },
   );
   posts[0].tags = [...(posts[0].tags ?? []), fixturePostTags[1][6]];
-  const draft = starterSchema(communities[0]);
-  const channels: Channel[] = [
-    { id: 701, communityId: 1, name: "街巷闲聊", description: "实时交流今天走过的路线。", type: "TEXT", status: "OPEN", memberOnly: true, createdAt: fixtureTime, actions: { edit: true, close: true, send: true, enter: true } },
-    { id: 703, communityId: 1, name: "河边会客厅", description: "边走边聊，也可以发文字。", type: "MIXED", status: "OPEN", memberOnly: true, createdAt: fixtureTime, actions: { edit: true, close: true, send: true, enter: true } },
-  ];
-  const channelMessages: ChannelMessage[] = [{ id: 702, channelId: 701, author: accounts[0].user, body: "今晚有人走河边吗？", attachments: [], createdAt: new Date().toISOString(), status: "PUBLISHED", actions: { remove: false } }];
+  let channelFixtureId = 700;
+  const defaultRooms = communities.map(({ id }) => makeDefaultMockChannels(id, () => channelFixtureId++));
   const customFields: CustomField[] = [
     { id: 801, communityId: 1, key: "favoriteRoute", name: "常走路线", type: "TEXT", defaultValue: null,
-      description: "填写你常走的路线", visibility: "PUBLIC", editableBy: "USER", limits: { maxLength: 100 }, required: false, active: true, createdAt: fixtureTime },
+      description: "填写你常走的路线", visibility: "PUBLIC", editPermissions: { self: true, admin: true, hook: false }, limits: { maxLength: 100 }, required: false, active: true, createdAt: fixtureTime },
     { id: 802, communityId: 1, key: "walkCount", name: "步行次数", type: "NUMBER", defaultValue: 0,
-      description: "由成员填写", visibility: "PUBLIC", editableBy: "USER", limits: { min: 0 }, required: false, active: true, createdAt: fixtureTime },
+      description: "由成员填写", visibility: "PUBLIC", editPermissions: { self: true, admin: true, hook: true }, limits: { min: 0 }, required: false, active: true, createdAt: fixtureTime },
     { id: 803, communityId: 1, key: "moderatorNote", name: "管理员备注", type: "TEXT", defaultValue: null,
-      description: "由管理员填写", visibility: "PRIVATE", editableBy: "ADMIN", limits: {}, required: false, active: true, createdAt: fixtureTime },
+      description: "由管理员填写", visibility: "PRIVATE", editPermissions: { self: false, admin: true, hook: false }, limits: {}, required: false, active: true, createdAt: fixtureTime },
   ];
   const now = new Date().toISOString();
   const customFieldValues: CustomFieldValue[] = [
@@ -249,26 +227,14 @@ export function createFixtures(): MockState {
         attachments: [], status: "PUBLISHED", createdAt: fixtureTime, updatedAt: fixtureTime,
       },
     ],
-    ratings: { 25: { 2: 4 } },
     interactionRules: {
-      22: { rating: null, commentsClosed: true },
-      23: { reviewComments: true, rating: { minScore: 1, maxScore: 10, allowUpdate: false } },
+      22: { commentsClosed: true },
+      23: { reviewComments: true },
       26: { memberCommentsOnly: true },
     },
     mutedCommenters: { "1:9": true },
-    pages: {
-      "1:home": {
-        id: 301, draft, versions: [{
-          schema: draft,
-          summary: {
-            id: 401, versionNo: 1, status: "PUBLISHED", changeSummary: "初始发布",
-            createdBy: { id: 2, displayName: "莫默" }, publishedAt: fixtureTime, createdAt: fixtureTime,
-          },
-        }],
-      },
-    },
-    channels, channelMessages, customFields, customFieldValues,
-    communityProfileFields: { 1: [801, 802] },
+    channelGroups: defaultRooms.flatMap(({ groups }) => groups),
+    channels: defaultRooms.flatMap(({ channels }) => channels), channelMessages: [], customFields, customFieldValues,
     leaderboards: [{ id: 901, communityId: 1, name: "步行次数榜", description: "按成员填写的步行次数排序。", fieldId: 802, period: "MONTH", sort: "DESC", limit: 10, active: true }],
   };
 }

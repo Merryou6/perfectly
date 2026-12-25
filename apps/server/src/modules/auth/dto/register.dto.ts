@@ -1,4 +1,4 @@
-import { IsOptional, IsString, Length, MaxLength } from "class-validator";
+import { IsBoolean, IsOptional, IsString, Length, MaxLength, ValidateIf } from "class-validator";
 
 export class RegisterDto {
   @IsString()
@@ -13,4 +13,8 @@ export class RegisterDto {
   @IsString()
   @MaxLength(32)
   displayName?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  autoLogin?: boolean;
 }

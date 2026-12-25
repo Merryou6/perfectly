@@ -2,7 +2,7 @@ import path from "node:path";
 import { config as loadEnv } from "dotenv";
 import { defineConfig, type UserConfigExport } from "@tarojs/cli";
 import TsconfigPathsPlugin from "tsconfig-paths-webpack-plugin";
-import devConfig from "./dev";
+import createDevConfig from "./dev";
 import prodConfig from "./prod";
 
 loadEnv({ path: path.resolve(process.cwd(), "../../.env") });
@@ -67,12 +67,14 @@ export default defineConfig<"webpack5">(async (merge) => {
       },
       webpackChain(chain) {
         chain.resolve.plugin("tsconfig-paths").use(TsconfigPathsPlugin);
+        // Worklets load as standalone modules in the audio rendering thread.
+        chain.module.rule("script").exclude.add(/\.worklet\.js$/);
       },
     },
   };
 
   if (process.env.NODE_ENV === "development") {
-    return merge({}, baseConfig, devConfig);
+    return merge({}, baseConfig, createDevConfig(mockMode));
   }
   return merge({}, baseConfig, prodConfig);
 });

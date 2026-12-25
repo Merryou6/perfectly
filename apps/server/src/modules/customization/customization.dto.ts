@@ -32,15 +32,15 @@ export class FieldDto {
 
   @IsOptional()
   @IsBoolean()
-  active?: boolean;
-}
+  adminEditable?: boolean;
 
-export class ProfileCardDto {
-  @IsArray()
-  @ArrayMaxSize(20)
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  fieldIds: number[];
+  @IsOptional()
+  @IsBoolean()
+  hookEditable?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
 }
 
 export class FieldValueDto {

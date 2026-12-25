@@ -1,6 +1,6 @@
 import type {
   CustomField, CustomFieldInput, CustomFieldValue, EditableProfileFields, FieldLimits, FieldValue,
-  Leaderboard, LeaderboardInput, LeaderboardResult, ProfileCardConfig, PublicProfileCard, User,
+  Leaderboard, LeaderboardInput, LeaderboardResult, PublicProfileCard, User,
 } from "@perfectly/contracts";
 import type { MockState } from "./fixtures";
 import { body, canManage, communityById, inputText, membershipOf, MockError, positiveInt, sessionAccount, type MockContext, type MockRoute } from "./router";
@@ -68,11 +68,15 @@ function fieldDefinition(input: CustomFieldInput): CustomFieldInput {
   const name = inputText(input.name, 60, "字段名称");
   if (!name || !/^[A-Za-z][A-Za-z0-9_]*$/.test(key)) throw new MockError(400, "请填写字段名称及英文标识");
   if (!["TEXT", "NUMBER", "BOOLEAN", "DATE"].includes(input.type) || !["PUBLIC", "MEMBERS", "PRIVATE"].includes(input.visibility) ||
-      !["USER", "ADMIN"].includes(input.editableBy) || typeof input.required !== "boolean") throw new MockError(400, "字段配置无效");
+      typeof input.required !== "boolean") throw new MockError(400, "字段配置无效");
+  const editPermissions = input.editPermissions;
+  if (!editPermissions || [editPermissions.self, editPermissions.admin, editPermissions.hook].some((value) => typeof value !== "boolean")) {
+    throw new MockError(400, "值编辑权限无效");
+  }
   const limits = checkedLimits(input.type, input.limits);
   const defaultValue = valueFor({ type: input.type, limits }, input.defaultValue ?? null);
   return { key, name, description: inputText(input.description ?? "", 200, "字段说明"), limits, defaultValue,
-    type: input.type, visibility: input.visibility, editableBy: input.editableBy, required: input.required };
+    type: input.type, visibility: input.visibility, editPermissions, required: input.required };
 }
 
 function findMember(state: MockState, id: number, userId: number) {
@@ -90,9 +94,11 @@ function editableFields(context: MockContext): EditableProfileFields {
   const { user } = sessionAccount(context).account;
   const target = findMember(state, communityId, positiveInt(context.params[2]));
   const manager = canManage(state, communityId, user);
-  if (!manager && user.id !== target.id) throw new MockError(403, "不能读取其他成员的字段值");
-  return { user: identity(target), items: fields.filter((field) => field.active && (manager || field.visibility !== "PRIVATE" || field.editableBy === "USER"))
-    .map((field) => ({ field, value: storedValue(state, field, target.id), canEdit: manager || field.editableBy === "USER" })) };
+  const own = user.id === target.id;
+  if (!manager && !own) throw new MockError(403, "不能读取其他成员的字段值");
+  return { user: identity(target), items: fields.filter((field) => field.active && (manager || field.visibility !== "PRIVATE" || field.editPermissions.self))
+    .map((field) => ({ field, value: storedValue(state, field, target.id),
+      canEdit: (manager && field.editPermissions.admin) || (own && field.editPermissions.self) })) };
 }
 
 function publicCard(context: MockContext): PublicProfileCard {
@@ -102,11 +108,9 @@ function publicCard(context: MockContext): PublicProfileCard {
   const isMember = !!viewer && (member(state, communityId, viewer.id) || canManage(state, communityId, viewer));
   return {
     user: identity(target),
-    fields: (state.communityProfileFields?.[communityId] ?? []).flatMap((id) => {
-      const field = fields.find((item) => item.id === id && item.active &&
-        (item.visibility === "PUBLIC" || (item.visibility === "MEMBERS" && isMember)));
-      return field ? [{ id, name: field.name, value: storedValue(state, field, target.id) }] : [];
-    }),
+    fields: fields.filter(({ active, visibility }) => active && (visibility === "PUBLIC" || (visibility === "MEMBERS" && isMember)))
+      .sort((a, b) => a.id - b.id)
+      .map((field) => ({ id: field.id, name: field.name, value: storedValue(state, field, target.id) })),
   };
 }
 
@@ -126,11 +130,15 @@ function boardDefinition(fields: CustomField[], input: LeaderboardInput): Leader
 
 export function leaderboardResult(state: MockState, board: Leaderboard, now: number): LeaderboardResult {
   const cutoff = board.period === "ALL_TIME" ? -Infinity : now - (board.period === "WEEK" ? 7 : 30) * dayMs;
-  const rows = (state.customFieldValues ?? []).flatMap(({ fieldId, userId, value, updatedAt }) => {
-    if (fieldId !== board.fieldId || typeof value !== "number" || Date.parse(updatedAt) < cutoff ||
-        !member(state, board.communityId, userId)) return [];
-    const { user } = state.accounts.find(({ user }) => user.id === userId && user.status === "ACTIVE") ?? {};
-    return user ? [{ user: identity(user), value }] : [];
+  const defaultValue = state.customFields?.find(({ id }) => id === board.fieldId)?.defaultValue;
+  const values = new Map((state.customFieldValues ?? []).filter(({ fieldId }) => fieldId === board.fieldId)
+    .map((entry) => [entry.userId, entry]));
+  const rows = state.accounts.flatMap(({ user }) => {
+    if (user.status !== "ACTIVE" || !member(state, board.communityId, user.id)) return [];
+    const saved = values.get(user.id);
+    if (saved?.value != null && Date.parse(saved.updatedAt) < cutoff) return [];
+    const value = saved?.value ?? defaultValue;
+    return typeof value === "number" ? [{ user: identity(user), value }] : [];
   }).sort((a, b) => (board.sort === "DESC" ? b.value - a.value : a.value - b.value) || a.user.id - b.user.id)
     .slice(0, board.limit);
   let rank = 0;
@@ -143,12 +151,13 @@ export function leaderboardResult(state: MockState, board: Leaderboard, now: num
 export const customizationRoutes: MockRoute[] = [
   ["GET", /^\/communities\/(\d+)\/customization$/, (context) => {
     const { state, communityId, fields } = management(context);
-    return { fields, fieldIds: state.communityProfileFields?.[communityId] ?? [],
+    return { fields,
       boards: (state.leaderboards ?? []).filter((item) => item.communityId === communityId) };
   }],
   ["POST", /^\/communities\/(\d+)\/custom-fields$/, (context) => {
     const { state, communityId, fields } = management(context);
-    const definition = fieldDefinition(body(context.request));
+    const { visibility = "PUBLIC", ...input } = body<CustomFieldInput>(context.request);
+    const definition = fieldDefinition({ ...input, visibility });
     if (fields.some(({ key }) => key.toLowerCase() === definition.key.toLowerCase())) throw new MockError(409, "字段标识已存在");
     const field: CustomField = { ...definition, id: state.nextId++, communityId, active: true, createdAt: new Date().toISOString() };
     (state.customFields ??= []).push(field);
@@ -190,17 +199,6 @@ export const customizationRoutes: MockRoute[] = [
     return editableFields(context);
   }],
   ["GET", /^\/communities\/(\d+)\/profile-card\/(\d+)$/, publicCard],
-  ["PUT", /^\/communities\/(\d+)\/profile-card$/, (context): ProfileCardConfig => {
-    const { state, communityId, fields } = management(context);
-    const { fieldIds } = body<Pick<ProfileCardConfig, "fieldIds">>(context.request);
-    if (!Array.isArray(fieldIds) || new Set(fieldIds).size !== fieldIds.length) throw new MockError(400, "资料卡字段格式无效");
-    for (const id of fieldIds) {
-      const field = scopedField(fields, id);
-      if (!field.active || field.visibility === "PRIVATE") throw new MockError(422, "只能选择已启用且允许展示的字段");
-    }
-    (state.communityProfileFields ??= {})[communityId] = [...fieldIds];
-    return { communityId, fieldIds };
-  }],
   ["GET", /^\/communities\/(\d+)\/leaderboards$/, (context) => {
     const { state, communityId, fields } = scope(context);
     const now = Date.now();

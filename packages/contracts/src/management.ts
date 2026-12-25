@@ -23,10 +23,13 @@ export type ConfigurablePostType = "NORMAL" | "POLL" | "SCORE" | "QA" | "PREDICT
 
 export interface SectionPostingRules {
   guidelines: string[];
+  /** @deprecated Posts use a fixed title requirement across sections. */
   requiresBody?: boolean;
   reviewRequired?: boolean;
   allowedTypes?: ConfigurablePostType[];
+  /** @deprecated Posts use a fixed title requirement across sections. */
   requiresTitle?: boolean;
+  /** @deprecated Retained for existing section rule payloads. */
   requiredFields?: string[];
 }
 
@@ -49,10 +52,14 @@ export interface ManagedSection {
 export interface SaveSectionInput {
   name: string;
   description: string;
-  sortOrder: number;
+  sortOrder?: number;
   status: SectionStatus;
   rules: SectionPostingRules;
   effectiveAt: string | null;
+}
+
+export interface ReorderSectionsInput {
+  sectionIds: number[];
 }
 
 export interface CommunityAdminDetail extends Omit<CommunityDetail, "sections"> {

@@ -5,7 +5,7 @@ import { communityPosting } from "../../src/utils/community-posting";
 
 const user = { id: 1, role: "USER" } as User;
 const community = { ownerId: 5, status: "NORMAL", memberPostingOnly: false } as CommunitySummary;
-const restricted = { membership: { id: 9, role: "MEMBER", status: "LEFT", postingRestricted: true }, joinRequest: null } as CommunityViewerState;
+const restricted = { membership: { id: 9, role: "MEMBER", status: "APPROVED", postingRestricted: true }, joinRequest: null } as CommunityViewerState;
 
 test("community posting fails closed until viewer is loaded and prefers the server decision", () => {
   assert.equal(communityPosting(user, community, null).allowed, false);
@@ -15,8 +15,9 @@ test("community posting fails closed until viewer is loaded and prefers the serv
   assert.deepEqual(communityPosting(user, community, { ...restricted, posting: { allowed: true } }), { allowed: true });
 });
 
-test("privileged accounts can post in active communities while membership-only communities need approval", () => {
+test("privileged accounts bypass posting restrictions after joining and every community needs approval", () => {
   assert.equal(communityPosting({ ...user, id: 5 }, community, restricted).allowed, true);
   assert.equal(communityPosting({ ...user, role: "ADMIN" }, community, restricted).allowed, true);
-  assert.equal(communityPosting(user, { ...community, memberPostingOnly: true }, { membership: null, joinRequest: null }).allowed, false);
+  assert.equal(communityPosting(user, community, { membership: null, joinRequest: null }).allowed, false);
+  assert.equal(communityPosting({ ...user, role: "ADMIN" }, community, { membership: null, joinRequest: null }).allowed, false);
 });

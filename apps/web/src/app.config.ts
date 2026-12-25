@@ -3,6 +3,8 @@ export default defineAppConfig({
     "pages/feed/index",
     "pages/login/index",
     "pages/profile/index",
+    "pages/member-profile/index",
+    "pages/profile-edit/index",
     "pages/my-posts/index",
     "pages/my-comments/index",
     "pages/search/index",
@@ -17,9 +19,9 @@ export default defineAppConfig({
     "pages/customization/index",
   ],
   window: {
-    navigationBarBackgroundColor: "#F2F2F7",
+    navigationBarBackgroundColor: "#f3f3f3",
     navigationBarTextStyle: "black",
-    backgroundColor: "#F2F2F7",
+    backgroundColor: "#f3f3f3",
     backgroundTextStyle: "dark",
   },
 });

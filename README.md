@@ -2,7 +2,7 @@
 
 多媒体贴吧社区系统依据《软件架构文档 V0.6》和《用户故事文档 V1.3》开发。后端使用 NestJS、Prisma 和 MySQL，接口见 [API V1](docs/api.md)。
 
-后端覆盖账号、社区与成员、帖子与检索、评论与评分、媒体与云盘、AI 与人工审核、特殊帖子、好友通知、实时频道、社区卡片与主题、自定义字段、事件回调、排行榜和平台统计。Taro H5 含用户端、社区管理端和平台管理端。真实 H5 的接口接入与实测范围见 [联调状态](docs/integration-status.md)；模拟模式仍可独立运行。
+后端覆盖账号、社区与成员、帖子与检索、评论与回复、媒体与云盘、AI 与人工审核、特殊帖子、好友通知、实时频道、社区装修与主题、自定义字段、事件回调、排行榜和平台统计。Taro H5 含用户端、社区管理端和平台管理端。真实 H5 的接口接入与实测范围见 [联调状态](docs/integration-status.md)；模拟模式仍可独立运行。
 
 [访问 Perfectly](https://perfectly.imerryou.com/) · [API 健康检查](https://perfectly.imerryou.com/api/v1/health)
 
@@ -82,6 +82,8 @@ pnpm dev
 
 `pnpm dev` 会并行启动 NestJS API 和 Taro H5。若只需要其中一个服务，可以分别运行 `pnpm dev:server` 或 `pnpm dev:web`。
 
+音视频处理使用 `ffmpeg.exe` 和 `ffprobe.exe`。如果启动终端里的 `Get-Command ffmpeg,ffprobe` 查不到它们，在根目录的 `.env` 中设置 `FFMPEG_PATH` 和 `FFPROBE_PATH`，分别填两个可执行文件的绝对路径，再重启后端。
+
 后续重新启动已经创建的数据库容器时，不需要再次执行 `docker run`：
 
 ```powershell
@@ -89,13 +91,17 @@ docker start perfectly-mysql
 pnpm dev
 ```
 
+拉取包含数据库迁移的更新后，在启动开发服务前，等 `mysqladmin ping` 返回 `mysqld is alive`，再运行 `pnpm --filter @perfectly/server db:deploy` 和 `pnpm db:generate`。已有演示数据可继续使用。
+
 默认地址：
 
 - Web: `http://localhost:10086`
 - API: `http://127.0.0.1:3000/api/v1`
 - Health: `http://127.0.0.1:3000/api/v1/health`
 
-H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` 请求及 `/ws` 升级会由 H5 开发服务器代理到 NestJS，因此通过 `localhost`、`127.0.0.1` 或 Taro 输出的本机地址访问时都能正常加载数据。正式构建默认请求同源 `/api/v1`；跨设备语音需 HTTPS，跨网络还应配置并验证 TURN。前后端分域部署时，在构建前设置 `TARO_APP_API_BASE`，并在后端 `WEB_ORIGIN` 中填写允许的 Web 来源，多个来源以逗号分隔。
+真实 H5 开发服务器默认监听 `127.0.0.1`，可通过 `http://127.0.0.1:10086` 或 `http://localhost:10086` 访问。开发服务器将 `/api/v1` 请求和 `/ws/communities/` 下的频道连接转发给 NestJS，Webpack 热更新使用 `/ws`。频道连接会校验页面来源，`.env.example` 已允许这两个本机地址。需要从局域网访问时，在 `.env` 中将 `PERFECTLY_WEB_HOST` 设为实际网卡地址，并把页面的完整来源（协议、主机和端口）加入 `WEB_ORIGIN`，然后重启 H5 和 API。更换 H5 端口时也需更新 `WEB_ORIGIN`，多个来源以逗号分隔。
+
+正式构建默认请求同源 `/api/v1`。跨设备语音需 HTTPS，跨网络还应配置并验证 TURN。前后端分域部署时，在构建前设置 `TARO_APP_API_BASE`，并在后端 `WEB_ORIGIN` 中填写允许的 Web 来源。
 
 ### 使用 Docker Compose（可选）
 
@@ -110,12 +116,28 @@ H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` �
 - `admin`：平台管理员
 - `newbie`：尚未加入社区，可用于体验加入流程
 
-社区管理员可以从社区首页进入“管理卡片”。卡片支持主视觉、公告、数据统计和动作四种白名单组件，可增配布局、数据源和访问范围。草稿经过校验后才能发布。
+用`momo`进入「社区管理 → 社区装修」，可以从六套模板中选一套，仅更换外观、仅编排当前页或整套应用。组件库按基础、社区、内容、导航和扩展分为五类，共22种。页面支持局部配色、背景渐隐、手机排序和素材替换。保存草稿后成员仍看到原页面，确认发布后才切换整套配置。历史版本可比较，回滚会追加新版本。
+
+在「主题 → 阅读与材质」调整「导航染色比例」。顶部栏和社区目录共用纯色底和1px分隔线，0%为平台底色，100%为当前主题主色，默认42%。文字与图标根据底色计算对比度。手机底栏沿用平台配色。
+
+图片或视频的「素材来源」选「自定义」即可上传。图片接收完成、视频转码完成后填入当前设置。组件选用玻璃材质时，可调整底色不透明度与模糊半径。操作和复测见[装修验收记录](docs/community-decoration-verification.md#current-decoration)。
+
+「社区管理 → 事件回调」提供18种事件、代码补全和执行日志。新脚本默认停用，管理员确认启用后由服务端QuickJS执行。模型只返回候选，缺少模型配置时仍可手工编辑。
+
+从社区首页进入「社区云盘」。管理员为每个目录单独设置建目录权限。每社区配额为10GiB，公开时按实际大小计算。帖子、评论和频道引用文件UUID，移动和改名不影响引用。
+
+### 从旧卡片升级
+
+1. 暂停写入，使用`mysqldump --single-transaction --routines --triggers`备份MySQL，同时保留对应的上传目录。在空白副本中导入并检查帖子和文件引用。
+2. 执行`pnpm --filter @perfectly/server db:deploy`和`pnpm db:generate`。已有库不重复初始化。目录迁移保留文件编号，同名项分配可用后缀并写入审计。
+3. 先运行`pnpm --filter @perfectly/server exec tsx prisma/decoration-cutover.ts`检查清单，再在命令末尾加`--apply --retire`导入独立主题并清理已识别的旧页、草稿及版本。复查`skipped`和`retired`。旧规则在服务启动时归档，历史日志保留。
+4. 验证成员页、管理预览、旧文件下载和发布回滚。需要整体恢复时保持停写，把备份导入空库，指向对应的上传副本，用升级前匹配的程序核验后切换连接。详见[联动验收记录](docs/community-joint-verification.md)。
 
 ## 后端扩展配置
 
-- 视频依赖本机 `ffmpeg` 和 `ffprobe`。可通过 `FFMPEG_PATH` 和 `FFPROBE_PATH` 指定可执行文件。文件默认写入仓库的 `.local/uploads`，将 `UPLOAD_DIR` 设为持久化目录可以覆盖该位置。启用弃稿清理前请读[媒体接收与临时上传保留](docs/upload-retention.md)；未配置时不自动删除弃稿。
+- 音视频依赖本机 `ffmpeg` 和 `ffprobe`。可通过 `FFMPEG_PATH` 和 `FFPROBE_PATH` 指定可执行文件。文件默认写入仓库的 `.local/uploads`，将 `UPLOAD_DIR` 设为持久化目录可以覆盖该位置。启用弃稿清理前请读[媒体接收与临时上传保留](docs/upload-retention.md)；未配置时不自动删除弃稿。
 - `AI_BASE_URL` 指向兼容 Chat Completions 的 API 基地址，通常以 `/v1` 结尾。用 `AI_API_KEY` 配置凭据，用 `AI_MODEL` 指定默认模型，或分别用 `AI_MODERATION_MODEL`、`AI_CARDS_MODEL`、`AI_HOOKS_MODEL` 覆盖。未配置时审核执行词库降级，AI 草稿生成返回服务不可用。兼容图片输入且允许发送审核媒体时，可设 `AI_VISION_ENABLED=true` 发送小图片或视频首帧。语音可配置 `AI_TRANSCRIPTION_MODEL`，服务需兼容 `/audio/transcriptions`，转写文本进入词库和 AI 审核。
+- 装修生成、回调生成、内容审核和语音转写的单次模型请求均在60秒后超时。语音审核会先转写再审核，[Nginx部署示例](deploy/nginx.conf)为API留出130秒的上游读取时间。若同一请求包含多段需逐一转写的录音，部署时还需考虑累计耗时。
 - 语音使用 WebRTC。通过 `WEBRTC_ICE_URLS` 提供逗号分隔的 STUN/TURN 地址。配置 TURN 时，API 的 `WEBRTC_TURN_SECRET` 与 coturn 的 `static-auth-secret` 使用同一个至少 32 字节的高熵密钥，并在 coturn 启用 `use-auth-secret`。账号在获准加入语音后短期签发，默认 900 秒；部署者可用 `WEBRTC_TURN_TTL_SECONDS` 设为 60–3600 秒。升级时移除旧的 `WEBRTC_TURN_USERNAME` / `WEBRTC_TURN_CREDENTIAL`；若未配置有效密钥，API 不返回 TURN，仅保留已配置的 STUN 和直连。密钥不要写入前端、仓库或日志。参见 [coturn 官方 TURN REST 文档](https://github.com/coturn/coturn/blob/master/README.turnserver)。反向代理需转发 `/ws` 的 WebSocket Upgrade 和 API 上传请求。
 - 官方 H5 支持禁言成员旁听并关闭其发言能力。当前语音为端到端 WebRTC，TURN 只转发数据，不是具备发言授权的媒体服务。若上线要求在传输层强制「可听不可发」，应先部署具备服务端轨道授权的媒体服务；当前配置不作此保证。
 - 生产构建后，可通过 `pnpm --filter @perfectly/server start` 启动后端。新环境先执行 `pnpm db:generate`，并使用 `pnpm --filter @perfectly/server db:deploy` 执行迁移。
@@ -124,13 +146,15 @@ H5 推荐通过 `http://localhost:10086` 访问。开发环境中的 `/api/v1` �
 
 用户端、社区管理端和平台管理端的模拟演示、51 条故事回归索引、正式 H5 部署步骤和真实联调待办见[前端交付记录](docs/frontend-delivery.md)。
 
-运行 `pnpm dev:web:mock`，打开 `http://localhost:10086`。页面显示“模拟模式”，可直接使用模拟账号浏览、加入社区、发帖和管理卡片。账号、角色、场景注入和数据重置方法见 [前端接口就绪表](docs/frontend-api-readiness.md)。
+运行 `pnpm dev:web:mock`，打开 `http://localhost:10087`。页面显示“模拟模式”，可直接使用模拟账号浏览、加入社区、发帖和编辑装修。真实 H5 使用 `10086`，两种模式可以同时运行。如果之前的模拟服务仍占用 `10086`，先停止该进程，再重新启动开发服务。账号、角色、场景注入和数据重置方法见 [前端接口就绪表](docs/frontend-api-readiness.md)。
 
-打开模拟帖子“城市漫游记录 25”可浏览评论、回复、上传评论图片和提交普通评分，写入结果在当前标签页刷新后可读回。真实模式的评论、回复和评分也已走真实接口；请使用本地数据库或隔离测试服验证。
+打开模拟帖子“城市漫游记录 25”可浏览评论、回复和上传评论图片，写入结果在当前标签页刷新后可读回。真实模式的评论和回复走真实接口。
 
 用 `momo` 登录后，可从城市漫游进入“社区管理”，操作成员、分区、标签及审核。用 `admin` 登录后，可从首页进入“平台管理”，处理平台账号、社区和审核。这里描述的是模拟模式入口；使用真实模式登录后，可通过相同入口对有权限的数据操作。
 
 `pnpm dev:web` 默认接真实 API。生产构建只使用真实传输。模拟会话与数据存在当前标签页，在真实模式下使用独立的登录存储。
+
+登录页的「记住账号」只保存最近一次成功登录的用户名。「自动登录」同时勾选「记住账号」，浏览器重开后可以恢复会话。普通登录也会在当前浏览器会话内续期。手动退出会撤销当前会话，已记住的账号可继续用于下次填写。前后端分域部署时，`WEB_ORIGIN` 需要包含 H5 的实际来源，浏览器需要允许 API 的会话 Cookie。
 
 安装依赖后，首次运行浏览器测试前执行：
 
@@ -144,7 +168,7 @@ Linux 环境缺少 Chromium 系统依赖时可以使用 `playwright install --wi
 
 - 搜索支持关键词、分区、标签和日期；真实模式使用后端的 `tags`、`from`、`to` 参数。
 - 发帖和编辑支持附件。先上传到社区，再将已处理的文件 ID 随帖提交。媒体审核与转码状态分开，未公开的附件不会被页面请求播放。
-- 真实模式使用独立的 API 契约，不会用模拟响应冒充成功。包含语音、回调、主题、卡片绑定的局部验收结果见[联调状态](docs/integration-status.md)。历史模拟格式见[前端模拟契约](docs/frontend-mock-contract.md)。
+- 真实模式使用独立的 API 契约，不会用模拟响应冒充成功。包含语音、回调、主题、装修绑定的局部验收结果见[联调状态](docs/integration-status.md)。历史模拟格式见[前端模拟契约](docs/frontend-mock-contract.md)。
 
 ## 公网部署
 

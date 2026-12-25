@@ -1,6 +1,17 @@
 import { Type } from "class-transformer";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
-import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from "class-validator";
+import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from "class-validator";
+
+class CommentScoreDto {
+  @IsInt()
+  @Min(1)
+  targetId: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  score: number;
+}
 
 export class CommentDto {
   @IsOptional()
@@ -20,11 +31,17 @@ export class CommentDto {
   fileIds?: string[];
 }
 
-export class PostRatingDto {
+export class CreateCommentDto extends CommentDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CommentScoreDto)
+  score?: CommentScoreDto;
+
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
   @Min(1)
-  @Max(5)
-  score: number;
+  predictionOptionId?: number;
 }
 
 export class ParticipationDto {

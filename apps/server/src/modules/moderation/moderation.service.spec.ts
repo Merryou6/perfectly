@@ -6,19 +6,20 @@ import { AiRequestError, type AiService } from "../ai/ai.service";
 import type { HookService } from "../hooks/hook.service";
 import type { FileService } from "../file/file.service";
 import { ModerationService } from "./moderation.service";
+import type { ModerationMode, ModerationRule } from "@perfectly/contracts";
 
 const ref = { targetType: "FILE", communityId: 7, sectionId: null, authorId: 3 } as const;
 const audio = { path: "/unused.wav", name: "test.wav", mimeType: "audio/wav" };
 const rule = { id: 1, word: "需要复核", action: "PENDING" };
 
-function setup(transcript: () => string, words = [rule]) {
+function setup(transcript: () => string, words = [rule], mode: ModerationMode = "MODEL", modelRules: ModerationRule[] = [], matchedRuleIds?: string[]) {
   const prisma = {
-    moderationPolicy: { findUnique: async () => ({ aiEnabled: true, mediumRisk: "PENDING", onFailure: "PENDING" }) },
+    moderationPolicy: { findUnique: async () => ({ mode, modelRules, aiEnabled: mode === "MODEL", mediumRisk: "PENDING", onFailure: "PENDING" }) },
     sensitiveWord: { findMany: async () => words },
   } as unknown as PrismaService;
   const transcribe = mock.fn(transcript);
   const generate = mock.fn(async () => ({
-    riskLevel: "LOW", labels: [], recommendation: "PASS", rationale: "测试模型返回",
+    riskLevel: "LOW", labels: [], recommendation: "PASS", rationale: "测试模型返回", matchedRuleIds,
   }));
   const service = new ModerationService(prisma, {} as PermissionService, {
     metadata: () => ({ provider: "test", modelName: "test-review" }),
@@ -27,6 +28,47 @@ function setup(transcript: () => string, words = [rule]) {
   } as unknown as AiService, {} as FileService, {} as HookService);
   return { service, transcribe, generate };
 }
+
+test("新帖与新评论直接创建审核目标，编辑仍复用已有审核目标", async () => {
+  const { service } = setup(() => "", [], "PASS");
+  const moderationTarget = { create: mock.fn(() => ({ id: 2 })), upsert: mock.fn(() => ({ id: 2 })) };
+  const moderationRecord = { create: mock.fn() };
+  const tx = { moderationTarget, moderationRecord } as unknown as Parameters<ModerationService["record"]>[0];
+  for (const targetType of ["POST", "COMMENT"] as const) {
+    const target = { ...ref, targetType, targetId: 12 };
+    const decision = await service.evaluate(target, { body: "正常内容" });
+    await service.record(tx, target, decision, "create");
+    await service.record(tx, target, decision);
+  }
+  assert.equal(moderationTarget.create.mock.callCount(), 2);
+  assert.equal(moderationTarget.upsert.mock.callCount(), 2);
+  assert.equal(moderationRecord.create.mock.callCount(), 4);
+});
+
+test("固定人工和放行均优先查词库且跳过模型与语音转写", async () => {
+  const manual = setup(() => "不应执行", [rule], "MANUAL");
+  const pass = setup(() => "不应执行", [rule], "PASS");
+  assert.equal((await manual.service.evaluate(ref, { body: "正常内容", audio })).verdict, "PENDING");
+  assert.equal((await pass.service.evaluate(ref, { body: "正常内容", audio })).verdict, "PASS");
+  assert.equal((await pass.service.evaluate(ref, { body: "需要复核", audio })).verdict, "PENDING");
+  for (const entry of [manual, pass]) {
+    assert.equal(entry.generate.mock.callCount(), 0);
+    assert.equal(entry.transcribe.mock.callCount(), 0);
+  }
+});
+
+test("仅拼接启用规则并记录命中时的规则文本，拒绝未知编号", async () => {
+  const rules = [{ text: "停用规则", enabled: false }, { text: "启用规则", enabled: true }];
+  const accepted = setup(() => "", [], "MODEL", rules, ["R2"]);
+  const decision = await accepted.service.evaluate(ref, { body: "待审核正文" });
+  assert.deepEqual(decision.ai?.matchedRules, [{ id: "R2", text: "启用规则" }]);
+  const [, prompt, input] = accepted.generate.mock.calls[0].arguments as unknown[];
+  assert.match(String(prompt), /"id":"R2","text":"启用规则"/);
+  assert.doesNotMatch(String(prompt), /停用规则|待审核正文/);
+  assert.deepEqual(input, { type: "FILE", body: "待审核正文", transcript: undefined });
+  const rejected = setup(() => "", [], "MODEL", rules, ["R1"]);
+  assert.equal((await rejected.service.evaluate(ref, { body: "待审核正文" })).ai?.status, "INVALID_OUTPUT");
+});
 
 test("转写中命中敏感词时转人工，不再调用风险模型", async () => {
   const { service, generate } = setup(() => "这段语音需要复核");

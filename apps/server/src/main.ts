@@ -1,24 +1,24 @@
 import "reflect-metadata";
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 import { RealtimeGateway } from "./modules/channel/realtime.gateway";
+import { webOrigins } from "./modules/auth/browser-session-cookies";
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
   });
+  app.useBodyParser('json', {limit:'320kb'});
   const config = app.get(ConfigService);
-  const allowedOrigins = config
-    .get<string>("WEB_ORIGIN", "http://localhost:10086")
-    .split(",")
-    .map((origin) => origin.trim());
+  const allowedOrigins = webOrigins(config);
 
   app.setGlobalPrefix("api/v1");
   app.enableCors({
     origin: allowedOrigins,
-    credentials: false,
+    credentials: true,
   });
   app.useGlobalPipes(
     new ValidationPipe({

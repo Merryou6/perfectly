@@ -4,6 +4,8 @@ import { MockDoodleEditor } from "./DoodleEditor";
 import { VoiceRecorder } from "./VoiceRecorder";
 import { uploadsAvailable } from "@/services/media";
 import type { useUploads } from "./useUploads";
+import { AttachmentToolbar } from "./AttachmentToolbar";
+import { DriveFilePicker } from "./DriveFile";
 import "./media.css";
 
 interface Props {
@@ -16,13 +18,17 @@ interface Props {
   voiceOpen?: boolean;
   doodleOpen?: boolean;
   uploadOnly?: boolean;
+  part?: "tools" | "items";
+  cloudCommunityId?: number;
 }
 
-export function AttachmentEditor({ uploads, single = false, disabled = false, label, enableVoice = false, enableDoodle = false, voiceOpen, doodleOpen, uploadOnly = false }: Props) {
+export function AttachmentEditor({ uploads, single = false, disabled = false, label, enableVoice = false, enableDoodle = false, voiceOpen, doodleOpen, uploadOnly = false, part, cloudCommunityId }: Props) {
   if (!uploadsAvailable) return null;
   const pickerLabel = label ?? (single ? "选择头像图片" : "选择附件");
   const showVoice = enableVoice && uploads.visible && (voiceOpen ?? true);
   const showDoodle = enableDoodle && uploads.visible && (doodleOpen ?? true);
+  const doodle = showDoodle ? <MockDoodleEditor disabled={disabled || !uploads.policy || uploads.uploading}
+    onFile={(file, metadata) => uploads.add([file], metadata)} /> : null;
   const onChoose = (input: HTMLInputElement) => {
     const files = Array.from(input.files ?? []);
     input.value = "";
@@ -30,29 +36,33 @@ export function AttachmentEditor({ uploads, single = false, disabled = false, la
   };
   return (
     <div className="attachment-editor">
-      <div className="attachment-picker-row">
+      {part !== "items" && (cloudCommunityId !== undefined ? <AttachmentToolbar disabled={disabled || !uploads.policy}
+        onMedia={uploads.add} onCloud={cloudCommunityId ? (files) => uploads.addCloud(files, cloudCommunityId) : undefined}
+        drive={<DriveFilePicker communityId={cloudCommunityId} disabled={disabled || uploads.uploading} remaining={uploads.maxFiles - uploads.items.length}
+          excluded={uploads.items.flatMap(item => item.file ? [String(item.file.id)] : [])} onConfirm={uploads.addReferences} />} doodle={doodle}
+      /> : <div className="attachment-picker-row">
         <label className="attachment-picker">
           <Paperclip size={16} aria-hidden="true" />
           <span>{pickerLabel}</span>
-          <input type="file" aria-label={pickerLabel} accept={uploads.policy?.formats.flatMap(({ mimeTypes }) => mimeTypes).join(",")}
+          <input type="file" aria-label={pickerLabel} accept={uploads.policy?.allowOtherFiles ? undefined : uploads.policy?.formats.flatMap(({ mimeTypes }) => mimeTypes).join(",")}
             multiple={!single} disabled={disabled || !uploads.policy} onChange={(event) => onChoose(event.currentTarget)} />
         </label>
-        {uploads.policy ? (
+        {uploads.policy?.allowOtherFiles ? <p className="attachment-hint">单文件最多 200 MiB。审核通过后在云盘公开。</p> : uploads.policy ? (
           <p className="account-field-hint attachment-hint">
             {uploads.policy.formats.map(({ mimeTypes, maxBytes }) =>
               `${mimeTypes.map((mime) => mime.split("/")[1].toUpperCase()).join(" / ")}${maxBytes ? `（最多 ${maxBytes / 1024 ** 2} MB）` : ""}`,
             ).join("，")}
           </p>
         ) : null}
-      </div>
-      {!uploads.policy && uploads.policyError ? (
+      </div>)}
+      {part !== "items" && (!uploads.policy && uploads.policyError ? (
         <div role="alert" className="form-error">
           {uploads.policyError}
           <button type="button" className="text-button" onClick={() => void uploads.loadPolicy()}>重试上传配置</button>
         </div>
-      ) : !uploads.policy ? <p role="status" className="media-status">正在读取上传配置</p> : null}
-      {uploads.validationError ? <p className="form-error" role="alert">{uploads.validationError}</p> : null}
-      {uploads.items.length ? (
+      ) : !uploads.policy ? <p role="status" className="media-status">正在读取上传配置</p> : null)}
+      {part !== "tools" && uploads.validationError ? <p className="form-error" role="alert">{uploads.validationError}</p> : null}
+      {part !== "tools" && uploads.items.length ? (
         <ol className="attachment-items" aria-label={single ? label ?? "头像上传" : "附件顺序"}>
           {uploads.items.map((item, index) => (
             <li key={item.key} className="attachment-item">
@@ -101,8 +111,8 @@ export function AttachmentEditor({ uploads, single = false, disabled = false, la
           ))}
         </ol>
       ) : null}
-      {showVoice ? <VoiceRecorder disabled={disabled || !uploads.policy || uploads.uploading} onFile={(file) => uploads.add([file])} /> : null}
-      {showDoodle ? <MockDoodleEditor disabled={disabled || !uploads.policy || uploads.uploading} onFile={(file, doodle) => uploads.add([file], doodle)} /> : null}
+      {showVoice && cloudCommunityId === undefined ? <VoiceRecorder disabled={disabled || !uploads.policy || uploads.uploading} onFile={(file) => uploads.add([file])} /> : null}
+      {cloudCommunityId === undefined ? doodle : null}
     </div>
   );
 }

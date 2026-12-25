@@ -1,3 +1,5 @@
+import { CommunitySurface } from "@/decoration/CommunitySurface";
+import { useCommunityPresence } from "@/services/presence";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
 import { Text, View } from "@tarojs/components";
@@ -5,10 +7,12 @@ import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { LiveAttachment } from "@/components/media/LivePostMedia";
 import { MediaAttachment } from "@/components/media/MediaAttachment";
-import { postsApi, postExtensionsApi, interactionsAvailable } from "@/services/api";
-import { backOrHome, confirmAction, openPublicProfile, useSignedInRoute } from "@/services/navigation";
-import { socialAvailable } from "@/services/social";
-import { customizationAvailable } from "@/services/customization";
+import { postsApi, postExtensionsApi, interactionsAvailable, communitiesApi } from "@/services/api";
+import type { CommunitySummary } from "@perfectly/contracts";
+import { CommunityJoinGate } from "@/pages/feed/CommunityJoinGate";
+import { useCommunityMembership } from "@/pages/feed/useCommunityMembership";
+import { backOrHome, confirmAction, openMemberProfile, openRouteLogin, useSignedInRoute } from "@/services/navigation";
+import { customizationApi, customizationAvailable } from "@/services/customization";
 import { ApiError } from "@/services/transport";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
@@ -21,8 +25,23 @@ import { postRestriction } from "@/utils/posts";
 import { PostInteractions } from "./PostInteractions";
 import "./index.css";
 
+function AuthorCommunityProfile({ communityId, userId }: { communityId: number; userId: number }) {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void customizationApi.profileCard(communityId, userId, controller.signal).then((profile) => {
+      if (!controller.signal.aborted) setAvailable(profile.fields.length > 0);
+    }, () => {});
+    return () => controller.abort();
+  }, [communityId, userId]);
+  return available ? <button type="button" data-leave-post className="secondary-button detail-author__card" onClick={() =>
+    void Taro.navigateTo({ url: `/pages/customization/index?communityId=${communityId}&userId=${userId}` })}>社区资料卡片</button> : null;
+}
+
 export default function PostDetailPage() {
-  const { params } = useRouter();
+  const router = useRouter();
+  // The auth store can refresh this hidden page while Taro is still on the login route.
+  const [params] = useState(() => ({ ...router.params }));
   const token = useAuthStore((state) => state.token);
   const id = Number(params.id);
   return params.mine === "1"
@@ -36,18 +55,56 @@ function OwnPostDetail({ id, params }: { id: number; params: ReturnType<typeof u
   return signedIn ? <PostDetail id={id} token={token} own /> : <SessionState allowSwitch />;
 }
 
+function PostJoinGate({ communityId, postId, showComments, onJoined }: {
+  communityId: number; postId: number; showComments: boolean; onJoined: () => void;
+}) {
+  const { user, token } = useAuthStore();
+  const [community, setCommunity] = useState<CommunitySummary | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const membership = useCommunityMembership(community, user, token, attempt, () => {});
+  useEffect(() => {
+    let active = true;
+    void communitiesApi.get(communityId).then((result) => {
+      if (active) setCommunity(result);
+    }, (failure: unknown) => {
+      if (active) setError(failure instanceof Error ? failure.message : "社区资料加载失败");
+    });
+    return () => { active = false; };
+  }, [communityId, attempt]);
+
+  const approved = membership.viewer?.membership?.status === "APPROVED";
+  useEffect(() => {
+    if (approved) onJoined();
+  }, [approved]);
+
+  if (error) return <PageState kind="error" title="社区资料加载失败" message={error} retry={() => {
+    setError("");
+    setAttempt((value) => value + 1);
+  }} />;
+  return community && !approved ? <CommunityJoinGate community={community} signedIn={Boolean(user)} membership={membership}
+    onLogin={() => openRouteLogin("/pages/post-detail/index", { id: String(postId), ...(showComments ? { comments: "1" } : {}) })} />
+    : <PageState kind="loading" message="正在打开这篇帖子" />;
+}
+
 function PostDetail({ id, token, own = false, showComments = false }: {
   id: number; token: string; own?: boolean; showComments?: boolean;
 }) {
   const { user, loading: restoringSession } = useAuthStore();
   const [post, setPost] = useState<Post | null>(null);
+  useCommunityPresence(own ? undefined : post?.community.id);
+  const [visitId] = useState(() => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [unavailable, setUnavailable] = useState(false);
   const [denied, setDenied] = useState(false);
+  const [gatedCommunityId, setGatedCommunityId] = useState<number>();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [visible, setVisible] = useState(true);
+  const reading = useRef({ pages: new Map<number, number>(), expanded: new Set<number>(), jump: showComments });
+  const layout = useRef<HTMLDivElement>(null);
+  const resumeTop = useRef<number>();
   const request = useRef<AbortController>();
   const deletion = useRef<AbortController>();
   const sameSession = () => token === useAuthStore.getState().token;
@@ -69,8 +126,9 @@ function PostDetail({ id, token, own = false, showComments = false }: {
     setError("");
     setUnavailable(false);
     setDenied(false);
+    setGatedCommunityId(undefined);
     try {
-      const result = own ? await postExtensionsApi.ownDetail(id, controller.signal) : await postsApi.get(id, controller.signal);
+      const result = own ? await postExtensionsApi.ownDetail(id, controller.signal) : await postsApi.get(id, controller.signal, visitId);
       if (!current(controller)) return;
       if (!own && result.status !== "PUBLISHED") {
         setPost(null);
@@ -84,6 +142,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
       setPost(null);
       setUnavailable(err instanceof ApiError && err.statusCode === 404);
       setDenied(err instanceof ApiError && err.statusCode === 403);
+      if (err instanceof ApiError) setGatedCommunityId(err.communityAccessRequired?.communityId);
       setError(err instanceof Error ? err.message : "帖子加载失败");
     } finally {
       if (current(controller)) setLoading(false);
@@ -93,6 +152,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
 
   useDidShow(() => setVisible(true));
   useDidHide(() => {
+    resumeTop.current = layout.current?.closest(".taro_page")?.scrollTop;
     setVisible(false);
     setPost(null);
     setLoading(true);
@@ -108,6 +168,30 @@ function PostDetail({ id, token, own = false, showComments = false }: {
     return () => { request.current?.abort(); };
   }, [visible, restoringSession, id, own, token]);
 
+  // The article and replies are verified again before restoring the reading position.
+  useLayoutEffect(() => {
+    const node = layout.current;
+    const scroller = node?.closest(".taro_page");
+    const top = resumeTop.current;
+    if (!visible || !post || !node || !scroller || !top) return;
+    const controller = new AbortController();
+    const stop = () => {
+      controller.abort();
+      observer.disconnect();
+    };
+    const restore = () => {
+      scroller.scrollTop = top;
+      if (scroller.scrollTop >= top - 1) stop();
+    };
+    const observer = new ResizeObserver(restore);
+    for (const event of ["wheel", "pointerdown", "keydown"]) {
+      scroller.addEventListener(event, stop, { signal: controller.signal });
+    }
+    observer.observe(node);
+    restore();
+    return stop;
+  }, [post, visible]);
+
   const owner = Boolean(post && user?.id === post.author.id);
   const restriction = post ? postRestriction(post) : "";
   const canEdit = visible && !restoringSession && owner && !restriction && !loading && !error;
@@ -121,7 +205,7 @@ function PostDetail({ id, token, own = false, showComments = false }: {
     try {
       const confirmed = await confirmAction({
         title: "删除帖子",
-        content: "删除后无法恢复，确定继续吗？",
+        content: "《" + (post.title || "帖子 #" + post.id) + "》删除后无法恢复，确定继续吗？",
         confirmText: "删除",
         confirmColor: "#D70015",
       });
@@ -144,19 +228,20 @@ function PostDetail({ id, token, own = false, showComments = false }: {
   };
 
   return (
+    <CommunitySurface id={post?.community.id} section={post?.section.id} detail>
     <PageFrame className="detail-page">
       <View className="detail-topbar">
         <View className="detail-topbar__inner">
-          <button type="button" className="detail-nav-btn lg-glass" onClick={backOrHome} aria-label="返回">
+          <button type="button" data-leave-post className="detail-nav-btn raised-surface" onClick={backOrHome} aria-label="返回">
             <ArrowLeft size={17} aria-hidden="true" />
             <span className="detail-btn-label">返回</span>
           </button>
           <Text className="detail-topbar__title">帖子详情</Text>
           {post && canEdit ? (
-            <View className="detail-actions lg-glass">
+            <View className="detail-actions raised-surface">
               <button
                 type="button"
-                className="detail-action-btn"
+                data-leave-post className="detail-action-btn"
                 onClick={() => Taro.navigateTo({ url: `/pages/publish/index?id=${post.id}&returnToDetail=1` })}
                 aria-label="编辑帖子"
                 disabled={deleting}
@@ -182,9 +267,11 @@ function PostDetail({ id, token, own = false, showComments = false }: {
         </View>
       </View>
 
-      <View className="detail-layout">
+      <div className="detail-layout" ref={layout}>
         {loading || restoringSession || !visible ? (
           <PageState kind="loading" message="正在打开这篇帖子" />
+        ) : gatedCommunityId !== undefined ? (
+          <PostJoinGate key={gatedCommunityId} communityId={gatedCommunityId} postId={id} showComments={showComments} onJoined={() => void loadPost()} />
         ) : error || !post ? (
           <PageState kind="error" title={denied ? "帖子访问被拒绝" : unavailable ? "帖子不可访问" : "帖子暂时没有加载出来"}
             message={error} retry={unavailable ? undefined : loadPost}
@@ -192,27 +279,27 @@ function PostDetail({ id, token, own = false, showComments = false }: {
         ) : (
           <>
             <View className="detail-article">
-              <View className="detail-context">
-                <Text className="detail-context__community">{post.community.name}</Text>
-                <Text className="detail-context__divider" aria-hidden="true">/</Text>
-                <Text>{post.section.name}{post.section.status === "ARCHIVED" ? "（已归档）" : ""}</Text>
-              </View>
-              {post.title ? <h1 className="detail-title">{post.title}</h1> : null}
-              <View className="detail-author">
-                <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="large" />
+              <View className="detail-author"><span className="dc-floor">1楼</span>
+                <button data-leave-post className="detail-author__avatar" type="button" aria-label={"查看 " + post.author.displayName + " 的个人主页"}
+                  onClick={() => openMemberProfile(post.author.id)}>
+                  <Avatar name={post.author.displayName} src={post.author.avatarUrl} fileId={post.author.avatarFileId} active={visible} size="medium" />
+                </button>
                 <View className="detail-author__copy">
-                  {socialAvailable && user ? (
-                    <button type="button" className="text-button detail-author__name" onClick={() => openPublicProfile(post.author.id)}>
-                      {post.author.displayName}
-                    </button>
-                  ) : <Text className="detail-author__name">{post.author.displayName}</Text>}
+                  <button type="button" data-leave-post className="text-button detail-author__name" onClick={() => openMemberProfile(post.author.id)}>
+                    {post.author.displayName}
+                  </button>
                   <Text className="detail-author__meta">@{post.author.username}
                     <Text className="detail-date">{fullDate(post.createdAt)}</Text>
+                    <Text className="detail-context">
+                      <Text className="detail-context__community">{post.community.name}</Text>
+                      <Text aria-hidden="true"> / </Text>
+                      <Text>{post.section.name}{post.section.status === "ARCHIVED" ? "（已归档）" : ""}</Text>
+                    </Text>
                   </Text>
                 </View>
-                {customizationAvailable ? <button type="button" className="secondary-button detail-author__card" onClick={() =>
-                  void Taro.navigateTo({ url: `/pages/customization/index?communityId=${post.community.id}&userId=${post.author.id}` })}>社区资料卡片</button> : null}
+                {customizationAvailable ? <AuthorCommunityProfile key={post.id} communityId={post.community.id} userId={post.author.id} /> : null}
               </View>
+              {post.title ? <h1 className="detail-title">{post.title}</h1> : null}
 
               {owner && restriction ? <p className="detail-restriction">{restriction}</p> : null}
               {own && post.moderation ? <p className="detail-restriction">{post.moderation.reason}</p> : null}
@@ -233,11 +320,12 @@ function PostDetail({ id, token, own = false, showComments = false }: {
               ) : null}
             </View>
             {interactionsAvailable && visible && post.status === "PUBLISHED" && !restoringSession ? (
-              <PostInteractions key={`${post.id}:${token}`} post={post} showComments={showComments} />
+              <PostInteractions reading={reading.current} key={`${post.id}:${token}`} post={post} />
             ) : null}
           </>
         )}
-      </View>
+      </div>
     </PageFrame>
+    </CommunitySurface>
   );
 }

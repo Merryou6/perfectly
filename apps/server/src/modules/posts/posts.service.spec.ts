@@ -41,6 +41,46 @@ function setup(status: "PUBLISHED" | "DELETED" = "PUBLISHED") {
   return { service: new PostsService(prisma, new PermissionService(prisma), {} as FileService, moderation as unknown as ModerationService, {} as HookService), post, moderation };
 }
 
+test("发帖事务遇到死锁只重做已回滚的写入，审核计算和发布回调各执行一次", async () => {
+  const events: string[] = [];
+  const hooks = { dispatch: async (_id: number, event: string) => { events.push(event); } };
+  const community = { id: communityId };
+  const section = { id: 1, community, postingRules: null };
+  const tx = {
+    section: { findFirst: async () => section },
+    post: { create: async () => ({ id: postId, status: "PUBLISHED", tags: [], attachments: [], _count: { comments: 0 } }) },
+  };
+  let attempts = 0;
+  let conflict = Object.assign(new Error("write conflict"), { code: "P2034" });
+  const evaluate = mock.fn(() => ({}));
+  const moderation = {
+    evaluate, forSection: () => ({}), contentStatus: () => "PUBLISHED",
+    record: async () => { if (++attempts !== 3) throw conflict; },
+  };
+  const prisma = {
+    ...tx, community: { findUnique: async () => community },
+    $transaction: async (fn: (client: typeof tx) => unknown, options: { isolationLevel: string }) => {
+      assert.equal(options.isolationLevel, "Serializable");
+      return fn(tx);
+    },
+  };
+  const service = new PostsService(prisma as unknown as PrismaService,
+    { assertCanPost: async () => undefined } as unknown as PermissionService,
+    { attachable: async () => [] } as unknown as FileService,
+    moderation as unknown as ModerationService, hooks as unknown as HookService);
+  const create = () => service.create(author.sub, author, { communityId, sectionId: section.id, title: "河畔", body: "步行路线" });
+  assert.equal((await create()).id, postId);
+  assert.equal(attempts, 3);
+  assert.equal(evaluate.mock.callCount(), 1);
+  assert.deepEqual(events, ["BEFORE_POST_PUBLISH", "AFTER_POST_PUBLISH"]);
+  await assert.rejects(create(), conflict);
+  assert.equal(attempts, 7);
+  conflict = Object.assign(new Error("other error"), { code: "P2002" });
+  await assert.rejects(create(), conflict);
+  assert.equal(attempts, 8);
+  assert.equal(events.filter(event => event === "AFTER_POST_PUBLISH").length, 1);
+});
+
 test("普通用户不能修改或删除他人的帖子", async () => {
   const { service, post } = setup();
 
@@ -92,7 +132,7 @@ function editable({ restricted = false, rules = {}, status = "PUBLISHED", priorP
     post: { findUnique: async () => record, findUniqueOrThrow: async () => ({ ...record, status: "PUBLISHED" }), updateMany: mock.fn(() => ({ count: 1 })) },
     section: { findFirst: async () => ({ postingRules: rules }) },
     community: { findUnique: async () => ({ id: communityId, ownerId: 24, status: "NORMAL" }) },
-    communityMember: { findUnique: async () => ({ postingRestricted: restricted }) },
+    communityMember: { findUnique: async () => ({ status: "APPROVED", postingRestricted: restricted }) },
   };
   const prisma = { ...tx, $transaction: async (fn: (client: typeof tx) => unknown) => await fn(tx) } as unknown as PrismaService;
   const moderation = {
@@ -111,8 +151,8 @@ function editable({ restricted = false, rules = {}, status = "PUBLISHED", priorP
 test("编辑时重查发帖权限与分区必填规则", async () => {
   const restricted = editable({ restricted: true });
   await assert.rejects(restricted.service.update(author, postId, { body: "修改正文" }), ForbiddenException);
-  const requiresTitle = editable({ rules: { requiredFields: ["title"] } });
-  await assert.rejects(requiresTitle.service.update(author, postId, { title: "", body: "修改正文" }), /该分区要求填写标题/);
+  const requiresTitle = editable();
+  await assert.rejects(requiresTitle.service.update(author, postId, { title: "", body: "修改正文" }), /请填写标题/);
   assert.equal(requiresTitle.tx.post.updateMany.mock.callCount(), 0);
 });
 
@@ -121,7 +161,7 @@ test("首次获审通过的帖子编辑触发发布事件，已发过的帖子�
   await first.service.update(author, postId, { body: "修改正文" });
   assert.equal(first.moderation.dispatchPublication.mock.callCount(), 1);
   assert.deepEqual(first.moderation.evaluate.mock.calls[0].arguments[1], {
-    title: "原标题", body: "修改正文", attachments: [], activityText: ["活动主题", "方案"],
+    title: "原标题", body: "修改正文", attachments: [], directMedia: [], activityText: ["活动主题", "方案"],
   });
   const already = editable({ status: "PENDING", priorPublication: true });
   await already.service.update(author, postId, { body: "再修改正文" });

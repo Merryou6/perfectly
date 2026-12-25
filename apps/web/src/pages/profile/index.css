@@ -1,5 +1,5 @@
 .profile-page {
-  padding: 24px 20px 64px;
+  padding: 24px 24px 64px;
 }
 
 .profile-topbar,
@@ -11,17 +11,17 @@
 .profile-topbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
-.profile-back.lg-glass {
-  background: var(--g-bg);
+.profile-back.raised-surface {
+  background: var(--bg-elevated);
   color: var(--label);
 }
 
-.profile-back.lg-glass:hover:not(:disabled) {
-  background: var(--g-bg-strong);
+.profile-back.raised-surface:hover:not(:disabled) {
+  background: var(--fill);
 }
 
 .profile-topbar h1,
@@ -32,17 +32,19 @@
 }
 
 .profile-topbar h1 {
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
 .profile-layout {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
+
+.profile-panel .profile-form { max-width: 520px; }
 
 .profile-panel {
   min-width: 0;
@@ -53,7 +55,7 @@
 }
 
 .profile-panel h2 {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
   font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -93,7 +95,7 @@
 }
 
 .profile-identity__actions .secondary-button {
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 14px;
   font-size: 13.5px;
 }
@@ -118,28 +120,21 @@
   margin: 2px 0 0;
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .profile-back.lg-glass,
-  .profile-back.lg-glass:hover:not(:disabled) {
-    background: var(--bg-elevated);
-  }
-}
-
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .profile-identity {
     flex-wrap: wrap;
   }
 
   .profile-identity__actions {
     flex-basis: 100%;
-    padding-top: 14px;
+    padding-top: 12px;
     border-top: 0.5px solid var(--sep);
   }
 }
 
 @media (max-width: 640px) {
   .profile-page {
-    padding: 16px 14px 48px;
+    padding: 16px 16px 48px;
   }
 
   .profile-topbar {
@@ -156,12 +151,11 @@
   }
 
   .profile-panel {
-    padding: 18px 16px;
-    border-radius: 20px;
+    padding: 16px;
   }
 
   .profile-identity__actions .secondary-button {
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 12px;
   }
 }

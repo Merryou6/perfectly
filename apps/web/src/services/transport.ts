@@ -22,6 +22,8 @@ export class ApiError extends Error {
     readonly statusCode: number,
     readonly code = statusCode,
     readonly requestId?: string,
+    readonly communityAccessRequired?: ApiEnvelope<unknown>["communityAccessRequired"],
+    readonly issues?: ApiEnvelope<unknown>["issues"],
   ) {
     super(message);
     this.name = "ApiError";
@@ -30,9 +32,11 @@ export class ApiError extends Error {
 
 export function createRequest(
   send: Transport,
-  { getToken, invalidate }: {
-    getToken: () => string;
+  { getToken, invalidate, getSessionKey, renew }: {
+    getToken: () => string | Promise<string>;
     invalidate: (token: string) => void;
+    getSessionKey?: () => string;
+    renew?: (sessionKey: string, expiredToken: string) => Promise<string>;
   },
 ) {
   return async function request<T>({
@@ -45,9 +49,10 @@ export function createRequest(
     signal?: AbortSignal;
     onProgress?: (percent: number) => void;
   }): Promise<T> {
-    const token = auth ? getToken() : "";
     signal?.throwIfAborted();
-    const response = await send({
+    const sessionKey = auth ? getSessionKey?.() : undefined;
+    let token = auth ? await getToken() : "";
+    const sendWithToken = () => send({
       path,
       method,
       data,
@@ -59,6 +64,20 @@ export function createRequest(
       },
     });
     signal?.throwIfAborted();
+    if (sessionKey !== undefined && getSessionKey?.() !== sessionKey) {
+      throw new Error("登录状态已变化，请重试");
+    }
+    let response = await sendWithToken();
+    if (response.statusCode === 401 && token && sessionKey && renew && response.data?.message === "访问令牌已过期") {
+      signal?.throwIfAborted();
+      const replacement = await renew(sessionKey, token);
+      if (replacement) {
+        signal?.throwIfAborted();
+        token = replacement;
+        response = await sendWithToken();
+      }
+    }
+    signal?.throwIfAborted();
 
     const { statusCode, data: body } = response;
     if (statusCode === 401 && token) {
@@ -67,7 +86,7 @@ export function createRequest(
     }
     if (statusCode < 200 || statusCode >= 300 ||
         !body || typeof body !== "object" || body.code !== 0 || !("data" in body)) {
-      throw new ApiError(body?.message || "请求失败，请稍后重试", statusCode, body?.code, body?.requestId);
+      throw new ApiError(body?.message || "请求失败，请稍后重试", statusCode, body?.code, body?.requestId, body?.communityAccessRequired, body?.issues);
     }
     return body.data as T;
   };

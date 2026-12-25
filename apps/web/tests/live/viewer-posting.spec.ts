@@ -1,3 +1,4 @@
+import { memberView } from './community-fixture';
 import { expect, test, type Page } from "@playwright/test";
 
 const now = "2026-12-10T00:00:00.000Z";
@@ -52,6 +53,10 @@ test("post detail clears the previous viewer immediately and recovers after acce
       return completeOldRead();
     }
     if (path === "/api/v1/posts/99") return done(post);
+    if (path.endsWith('/decoration/appearance')) return done(memberView);
+    if (path.endsWith('/discussion')) return done(pageData([]));
+    if (path.endsWith('/interaction')) return done({commentCount:0, comments:{maxBodyLength:4000,create:{allowed:true}}});
+    if (path.includes('/profiles/')) return done({fields:[]});
     return done(null);
   });
 
@@ -61,7 +66,7 @@ test("post detail clears the previous viewer immediately and recovers after acce
   await page.getByRole("button", { name: "删除帖子" }).click();
   const previousConfirmation = page.getByText("删除", { exact: true });
   await expect(previousConfirmation).toBeVisible();
-  const nextRequest = page.waitForRequest((req) => req.url().endsWith("/api/v1/posts/99") && req.headers().authorization === "Bearer fixture-denied");
+  const nextRequest = page.waitForRequest((req) => new URL(req.url()).pathname === "/api/v1/posts/99" && new URL(req.url()).searchParams.has("visitId") && req.headers().authorization === "Bearer fixture-denied");
   await switchViewer(page, "fixture-denied");
   await nextRequest;
   await expect(title).toHaveCount(0);
@@ -71,7 +76,7 @@ test("post detail clears the previous viewer immediately and recovers after acce
   await expect(page.getByText("帖子访问被拒绝")).toBeVisible();
   expect(deleteAttempts).toBe(0);
 
-  const pendingOldRead = page.waitForRequest((req) => req.url().endsWith("/api/v1/posts/99") && req.headers().authorization === "Bearer fixture-old-reader");
+  const pendingOldRead = page.waitForRequest((req) => new URL(req.url()).pathname === "/api/v1/posts/99" && new URL(req.url()).searchParams.has("visitId") && req.headers().authorization === "Bearer fixture-old-reader");
   await switchViewer(page, "fixture-old-reader");
   await pendingOldRead;
   await switchViewer(page, "fixture-reader");
@@ -90,7 +95,9 @@ test("posting restriction is reflected on feed and edit; recheck keeps the edit 
     const done = (data: unknown) => route.fulfill({ json: { code: 0, data } });
     if (path.endsWith("/auth/me")) return done(user);
     if (path.endsWith("/communities")) return done(pageData([community]));
-    if (path.endsWith("/communities/1")) return done({ ...community, sections: [section] });
+    if (path.endsWith("/communities/1")) return done({ ...community, canReadContent: true, sections: [section] });
+    if (path.endsWith('/decoration') || path.endsWith('/decoration/appearance')) return done(memberView);
+    if (path.endsWith('/announcements')) return done(pageData([]));
     if (path.endsWith("/communities/1/me")) return done({
       membership: { ...member, postingRestricted: restricted }, joinRequest: null,
       posting: restricted ? { allowed: false, reason: "你在此社区已被限制发帖" } : { allowed: true },

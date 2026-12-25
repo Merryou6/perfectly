@@ -1,13 +1,15 @@
+import { PresenceService } from "../hooks/presence.service";
 import { HttpException, Injectable, Logger, type OnModuleDestroy } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import type { Duplex } from "node:stream";
+import type { VoiceRoster, VoiceSpeakingEvent } from "@perfectly/contracts";
 import WebSocket, { WebSocketServer } from "ws";
 import type { AuthUser } from "../auth/current-user.decorator";
 import { ChannelService } from "./channel.service";
 
 type Key = { communityId: number; id: number };
-type Peer = { id: string; socket: WebSocket; user: AuthUser; key: Key; kind: string; canWrite: boolean; mic: boolean; voice: boolean; iceExpiresAt?: number; queue: Promise<void>; waiting: number; burst: number; burstAt: number; lastMessage: number; alive: boolean };
+type Peer = { id: string; socket: WebSocket; user: AuthUser; key: Key; kind: string; canWrite: boolean; mic: boolean; voice: boolean; speaking?: boolean; iceExpiresAt?: number; queue: Promise<void>; waiting: number; burst: number; burstAt: number; lastMessage: number; alive: boolean };
 
 @Injectable()
 export class RealtimeGateway implements OnModuleDestroy {
@@ -17,7 +19,7 @@ export class RealtimeGateway implements OnModuleDestroy {
   private readonly logger = new Logger(RealtimeGateway.name);
   private timer?: NodeJS.Timeout;
 
-  constructor(private readonly channels: ChannelService) {}
+  constructor(private readonly channels: ChannelService, private readonly subscriptions: PresenceService) {}
 
   attach(server: Server, origins: string[]) {
     server.on("upgrade", (request, socket: Duplex, head) => {
@@ -27,6 +29,12 @@ export class RealtimeGateway implements OnModuleDestroy {
         url = new URL(request.url ?? "/", "http://localhost");
       } catch {
         socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+        return;
+      }
+      const presence = /^\/ws\/communities\/(\d+)\/presence$/.exec(url.pathname);
+      if (presence && (!request.headers.origin || origins.includes(request.headers.origin))) {
+        void this.subscriptions.upgrade(request, socket, head, url.searchParams.get("ticket") ?? "", Number(presence[1]))
+          .catch(() => socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"));
         return;
       }
       const match = /^\/ws\/communities\/(\d+)\/channels\/(\d+)$/.exec(url.pathname);
@@ -61,6 +69,29 @@ export class RealtimeGateway implements OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
     for (const socket of this.server.clients) socket.terminate();
     this.server.close();
+  }
+
+  async voiceRoster(user: AuthUser, communityId: number): Promise<VoiceRoster> {
+    const channels = await this.channels.list(user, communityId, false);
+    const channelIds = channels.filter(({ kind }) => kind === "VOICE").map(({ id }) => id);
+    const online = (channelId: number) => [...this.rooms.get(channelId)?.values() ?? []]
+      .filter((peer) => peer.voice && peer.socket.readyState === WebSocket.OPEN);
+    const userIds = [...new Set(channelIds.flatMap((id) => online(id).map((peer) => peer.user.sub)))];
+    if (!userIds.length) return {};
+    const users = new Map((await this.channels.voiceUsers(userIds)).map((account) => [account.id, account]));
+    const roster: VoiceRoster = {};
+    for (const id of channelIds) {
+      const members = new Map<number, boolean>();
+      for (const { user: account, mic } of online(id)) {
+        members.set(account.sub, Boolean(members.get(account.sub) || mic));
+      }
+      const rows = [...members].flatMap(([userId, mic]) => {
+        const account = users.get(userId);
+        return account ? [{ user: account, muted: !mic }] : [];
+      });
+      if (rows.length) roster[id] = rows;
+    }
+    return roster;
   }
 
   private connect(socket: WebSocket, user: AuthUser, key: Key, kind: string, canWrite: boolean) {
@@ -117,7 +148,7 @@ export class RealtimeGateway implements OnModuleDestroy {
           this.voiceRemovals.set(key, Date.now() + 30 * 60_000);
           const removed = [...this.rooms.get(peer.key.id)?.values() ?? []].filter((item) => item.voice && this.voiceAccountKey(item) === key);
           for (const item of removed) {
-            item.voice = false; item.mic = false; item.iceExpiresAt = undefined;
+            item.voice = false; item.mic = false; item.speaking = false; item.iceExpiresAt = undefined;
             this.send(item, { type: "voice.state", enabled: false, removed: true });
             await this.broadcast(item.key.id, { type: "peer.voice", peer: this.presence(item) }, item.id);
           }
@@ -133,15 +164,29 @@ export class RealtimeGateway implements OnModuleDestroy {
         const ice = data.enabled ? this.channels.voiceIce(peer.user, peer.key) : undefined;
         peer.voice = data.enabled;
         peer.iceExpiresAt = ice?.expiresAt;
-        if (!peer.voice) peer.mic = false;
-        this.send(peer, { type: "voice.state", enabled: peer.voice, ...(ice ? { iceServers: ice.servers } : {}) });
+        if (!peer.voice) { peer.mic = false; peer.speaking = false; }
+        const speakers = peer.voice ? [...this.rooms.get(peer.key.id)?.values() ?? []]
+          .filter((other) => other !== peer && other.voice && other.speaking && other.socket.readyState === WebSocket.OPEN)
+          .map((other) => ({ peerId: other.id, userId: other.user.sub })) : undefined;
+        this.send(peer, { type: "voice.state", enabled: peer.voice, speakers, ...(ice ? { iceServers: ice.servers } : {}) });
         await this.broadcast(peer.key.id, { type: "peer.voice", peer: this.presence(peer) }, peer.id);
         return;
       }
       if (peer.voice && data?.type === "mic" && typeof data.enabled === "boolean"
           && (!data.enabled || (!current.muted && current.community.status === "NORMAL"))) {
         peer.mic = data.enabled;
+        if (!peer.mic) peer.speaking = false;
         await this.broadcast(peer.key.id, { type: "peer.mic", peer: this.presence(peer) });
+        return;
+      }
+      if (peer.voice && data?.type === "speaking" && typeof data.enabled === "boolean") {
+        if (!peer.mic || Boolean(peer.speaking) === data.enabled) return;
+        peer.speaking = data.enabled;
+        const event: VoiceSpeakingEvent = { type: "peer.speaking", peerId: peer.id, userId: peer.user.sub, enabled: data.enabled };
+        await Promise.all([...this.rooms.get(peer.key.id)?.values() ?? []].map(async (other) => {
+          if (other !== peer && other.voice && await this.refresh(other) && other.voice &&
+            peer.voice && peer.mic && peer.speaking === event.enabled && peer.socket.readyState === WebSocket.OPEN) this.send(other, event);
+        }));
         return;
       }
       if (peer.voice && data?.type === "signal" && typeof data.to === "string" && data.signal && typeof data.signal === "object") {

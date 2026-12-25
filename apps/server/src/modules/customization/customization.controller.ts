@@ -1,35 +1,13 @@
+import { RequireCommunityContent } from "../../common/permissions/community-content.guard";
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, UseGuards } from "@nestjs/common";
 import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
-import { BatchFieldValueDto, FieldDto, FieldValueDto, LeaderboardDto, ProfileCardDto, ThemeDto } from "./customization.dto";
+import { BatchFieldValueDto, FieldDto, FieldValueDto, LeaderboardDto } from "./customization.dto";
 import { CustomizationService } from "./customization.service";
 
 @Controller("communities/:communityId")
 export class CustomizationController {
   constructor(private readonly service: CustomizationService) {}
-
-  @Get("theme")
-  theme(@Param("communityId", ParseIntPipe) communityId: number) {
-    return this.service.theme(communityId);
-  }
-
-  @Post("theme/preview")
-  @UseGuards(JwtAuthGuard)
-  previewTheme(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Body() dto: ThemeDto) {
-    return this.service.setTheme(user, communityId, dto, true);
-  }
-
-  @Put("theme")
-  @UseGuards(JwtAuthGuard)
-  setTheme(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Body() dto: ThemeDto) {
-    return this.service.setTheme(user, communityId, dto);
-  }
-
-  @Delete("theme")
-  @UseGuards(JwtAuthGuard)
-  resetTheme(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number) {
-    return this.service.setTheme(user, communityId, null);
-  }
 
   @Get("custom-fields")
   @UseGuards(JwtAuthGuard)
@@ -49,18 +27,8 @@ export class CustomizationController {
     return this.service.saveField(user, communityId, dto, id);
   }
 
-  @Get("profile-card")
-  profileCard(@Param("communityId", ParseIntPipe) communityId: number) {
-    return this.service.profileCard(communityId);
-  }
-
-  @Put("profile-card")
-  @UseGuards(JwtAuthGuard)
-  configureProfileCard(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Body() dto: ProfileCardDto) {
-    return this.service.setProfileCard(user, communityId, dto.fieldIds);
-  }
-
   @Get("profiles/:userId")
+  @RequireCommunityContent()
   profile(@Param("communityId", ParseIntPipe) communityId: number, @Param("userId", ParseIntPipe) userId: number) {
     return this.service.profile(communityId, userId);
   }
@@ -87,12 +55,14 @@ export class CustomizationController {
   }
 
   @Get("leaderboards")
+  @RequireCommunityContent()
   boards(@Param("communityId", ParseIntPipe) communityId: number) {
     return this.service.boards(communityId);
   }
 
   @Get("leaderboards/member")
   @UseGuards(JwtAuthGuard)
+  @RequireCommunityContent()
   memberBoards(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number) {
     return this.service.boards(communityId, user);
   }
@@ -104,12 +74,14 @@ export class CustomizationController {
   }
 
   @Get("leaderboards/:id")
+  @RequireCommunityContent()
   board(@Param("communityId", ParseIntPipe) communityId: number, @Param("id", ParseIntPipe) id: number) {
     return this.service.leaderboard(communityId, id);
   }
 
   @Get("leaderboards/:id/member")
   @UseGuards(JwtAuthGuard)
+  @RequireCommunityContent()
   memberBoard(@CurrentUser() user: AuthUser, @Param("communityId", ParseIntPipe) communityId: number, @Param("id", ParseIntPipe) id: number) {
     return this.service.leaderboard(communityId, id, user);
   }

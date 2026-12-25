@@ -1,4 +1,7 @@
+import { chooseDropdown } from "../dropdown.cjs";
+import { chooseDate } from "../date-picker.cjs";
 import { expect, test, type Page } from "@playwright/test";
+import { clickEditor, tool, openCommunityCards } from "./admin-navigation";
 import { resolve } from "node:path";
 import type { MockScenario } from "../../src/mocks/transport";
 
@@ -44,7 +47,7 @@ test.beforeEach(async ({ page }) => {
   await page.route((url) => url.pathname.startsWith("/api/") || url.port === "3000", (route) => route.abort());
   await page.goto("/");
   await expect(page.getByText("模拟模式", { exact: true })).toBeVisible();
-  await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
+  await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
   test.info().annotations.push({ type: "network and console", description: "Business requests and browser errors must remain empty" });
 });
 
@@ -54,9 +57,22 @@ for (const width of widths) {
   test.describe(`H5 ${width}px`, () => {
     test.use({ viewport: { width, height: width === 375 ? 812 : 900 } });
 
-    test("public browsing, login, join, post retry and write readback", async ({ page, browser }) => {
+    test("members-only browsing, login, join, post retry and write readback", async ({ page, browser }) => {
       test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
       await assertViewport(page, width);
+      await expect(page.locator(".post-list")).toHaveCount(0);
+      await page.getByRole("button", { name: "登录后加入", exact: true }).click();
+      await signIn(page, "newbie", "wrong123");
+      await expect(page.getByText("用户名或密码错误", { exact: true })).toBeVisible();
+      await expect(page.locator('input[placeholder="输入用户名"]')).toHaveValue("newbie");
+      await signIn(page, "newbie");
+      await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+      await page.getByRole("button", { name: "加入社区", exact: true }).click();
+      await expect(page.getByText("已加入", { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(page.getByText("已加入", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+
       await expect(page.locator(".post-list").getByText("城市漫游记录 25")).toBeVisible();
 
       await fault(page, { method: "GET", path: "/posts", delayMs: 500, failure: { status: 503, message: "列表暂时不可用" } });
@@ -71,17 +87,6 @@ for (const width of widths) {
       await page.getByRole("button", { name: "路线推荐", exact: true }).click();
       await expect(page.getByText("这个分区还没有帖子", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "全部", exact: true }).click();
-      await page.getByRole("button", { name: "加入社区", exact: true }).click();
-      await signIn(page, "newbie", "wrong123");
-      await expect(page.getByText("用户名或密码错误", { exact: true })).toBeVisible();
-      await expect(page.locator('input[placeholder="输入用户名"]')).toHaveValue("newbie");
-      await signIn(page, "newbie");
-      await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
-      await page.getByRole("button", { name: "加入社区", exact: true }).click();
-      await expect(page.getByText("已加入", { exact: true })).toBeVisible();
-      await page.reload();
-      await expect(page.getByText("已加入", { exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
 
       await page.locator(".compose-prompt").click();
       const title = `模拟模式发帖 ${width}`;
@@ -124,72 +129,52 @@ for (const width of widths) {
       test.info().annotations.push({ type: "browser", description: `${browser.browserType().name()} ${browser.version()}` });
       await page.getByRole("button", { name: "登录", exact: true }).click();
       await signIn(page, "momo");
-      await page.getByRole("button", { name: "管理卡片", exact: true }).click();
-      await expect(page.getByText("发布效果预览", { exact: true })).toBeVisible();
-      await assertViewport(page, width);
-      const title = `社区卡片草稿 ${width}`;
-      const cardTitle = page.locator(".editor-card .editor-field input").first();
-      await cardTitle.fill(title);
-      await expect(page.locator(".card-editor-preview").getByText(title, { exact: true })).toBeVisible();
-      const preview = page.locator(".card-editor-preview");
-      await preview.getByRole("button", { name: "手机", exact: true }).click();
-      await expect(preview.locator(".card-page")).toHaveCSS("grid-template-columns", /^[\d.]+px$/);
-      await preview.getByRole("button", { name: "平板", exact: true }).click();
-      await expect(preview.locator(".card-page")).toHaveCSS("grid-template-columns", /^[\d.]+px [\d.]+px$/);
-      await preview.getByRole("button", { name: "桌面", exact: true }).click();
-      await assertViewport(page, width);
-      await preview.getByRole("button", { name: "自适应", exact: true }).click();
-      await page.getByLabel("卡片样式").selectOption("tinted");
-      await page.getByLabel("选择背景图片").setInputFiles(resolve("tests/fixtures/sample-image.png"));
-      await page.getByRole("button", { name: "使用此背景" }).click();
-      await expect.poll(() => preview.locator("img.community-theme__background").evaluate((node: HTMLImageElement) =>
-        node.naturalWidth)).toBe(160);
-      const action = preview.getByRole("button", { name: "查看", exact: true });
-      if (await action.count()) {
-        await action.first().click();
-        await expect(page.getByText(/预览动作/)).toBeVisible();
-        await expect(page.getByText("社区卡片编辑器", { exact: true })).toBeVisible();
+      await openCommunityCards(page);
+      const click=(name:string)=>clickEditor(page,name);
+      const editor=page.locator(".dc-editor");
+      page.on("dialog",d=>d.accept());
+      await assertViewport(page,width);
+      await tool(page,"模板");
+      const template=editor.locator(".dc-template").filter({hasText:"城市漫游"});
+      await template.getByText("整套应用").click();
+      await expect(editor.locator(".dc-city")).toBeVisible();
+      for (const [device,size] of [["手机",375],["平板",768],["桌面",1440]] as const) {
+        await click(device+"预览");
+        await expect.poll(()=>editor.locator(".dc-canvas").evaluate(node=>node.clientWidth)).toBe(size);
       }
-      await page.getByRole("button", { name: "保存草稿", exact: true }).click();
-      await expect(page.getByText("草稿已保存", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "返回", exact: true }).click();
-      await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
-      await expect(page.getByText(title, { exact: true })).toHaveCount(0);
-      await page.getByRole("button", { name: "管理卡片", exact: true }).click();
-      await expect(cardTitle).toHaveValue(title);
-      await page.getByLabel("发布说明").fill("调整城市漫游首页");
-      await fault(page, { method: "POST", path: "/communities/1/pages/home/publish", failure: { status: 503, message: "发布暂时失败" } });
-      await page.getByRole("button", { name: "发布", exact: true }).click();
-      await page.getByText("确认发布", { exact: true }).click();
-      await expect(page.getByText("发布暂时失败", { exact: true })).toBeVisible();
-      await expect(page.getByText(/线上 v1/)).toBeVisible();
-      await expect(cardTitle).toHaveValue(title);
-      await page.getByRole("button", { name: "发布", exact: true }).click();
-      await page.getByText("确认发布", { exact: true }).click();
-      await expect(page.getByText(/线上 v2/)).toBeVisible();
-      await page.getByRole("button", { name: "查看 v2 差异" }).click();
-      await expect(page.getByRole("region", { name: "版本差异" })).toContainText(title);
-      await expect(page.getByText("调整城市漫游首页", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "返回", exact: true }).click();
-      await expect(page.getByText(title, { exact: true })).toBeVisible();
-      await expect.poll(() => page.locator("img.community-theme__background").evaluate((node: HTMLImageElement) =>
-        node.naturalWidth)).toBe(160);
+      await editor.getByLabel("预览视角").selectOption("guest");
+      await expect(editor.locator(".dc-guest")).toContainText("你还没有加入社区");
+      await editor.getByLabel("预览视角").selectOption("edit");
+      await click("保存草稿");
+      await expect(editor.locator(".dc-bar")).toContainText("已保存未发布");
+      await click("退出装修");
+      await page.getByRole("button",{name:"返回社区",exact:true}).click();
+      await expect(page.locator(".dc-classic")).toBeVisible();
+      await openCommunityCards(page);
+      await expect(editor.locator(".dc-city")).toBeVisible();
+      await fault(page,{method:"POST",path:"/communities/1/decoration/publish",failure:{status:503,message:"发布暂时失败"}});
+      await click("发布");await click("确认发布");
+      await expect(editor.locator(".dc-confirm")).toContainText("发布暂时失败");
+      await expect(editor.locator(".dc-city")).toBeVisible();
+      await click("确认发布");
+      await expect(editor.locator(".dc-bar")).toContainText("线上版本 1");
+      await tool(page,"模板");await editor.locator(".dc-template").filter({hasText:"胶片摄影"}).getByText("整套应用").click();
+      await click("发布");await click("确认发布");
+      await expect(editor.locator(".dc-bar")).toContainText("线上版本 2");
+      await tool(page,"历史版本");
+      await editor.getByRole("button",{name:/^第1版/}).click();
+      await expect(editor.locator(".dc-city")).toBeVisible();
+      await fault(page,{method:"POST",path:"/communities/1/decoration/rollback",failure:{status:503,message:"回滚暂时失败"}});
+      await click("回滚到此版本");await click("确认回滚");
+      await expect(editor.locator(".dc-confirm")).toContainText("回滚暂时失败");
+      await click("确认回滚");
+      await expect(editor.locator(".dc-bar")).toContainText("线上版本 3");
+      await click("退出装修");await page.getByRole("button",{name:"返回社区",exact:true}).click();
+      await expect(page.locator(".dc-city")).toBeVisible();
+      await expect(page.locator(".dc-cover img")).toHaveJSProperty("complete",true);
       await page.getByRole("button", { name: /^街角书架/ }).click();
-      await expect(page.locator(".community-hero__title")).toHaveText("街角书架");
-      await expect(page.locator(".card-page")).toHaveCount(0);
-      await expect(page.locator("img.community-theme__background")).toHaveCount(0);
-      await page.getByRole("button", { name: /^城市漫游/ }).click();
-      await page.getByRole("button", { name: "管理卡片", exact: true }).click();
-      await fault(page, { method: "POST", path: "/communities/1/pages/home/rollback", failure: { status: 503, message: "回滚暂时失败" } });
-      await page.getByRole("button", { name: "回滚", exact: true }).click();
-      await page.getByText("回滚", { exact: true }).last().click();
-      await expect(page.getByText("回滚暂时失败", { exact: true })).toBeVisible();
-      await expect(page.getByText(/线上 v2/)).toBeVisible();
-      await page.getByRole("button", { name: "回滚", exact: true }).click();
-      await expect(page.getByText("回滚到 v1", { exact: true })).toBeVisible();
-      await page.getByText("回滚", { exact: true }).last().click();
-      await expect(page.getByText(/线上 v3/)).toBeVisible();
-      await expect(cardTitle).toHaveValue("城市漫游");
+      await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
+      await expect(page.locator(".dc-city")).toHaveCount(0);
     });
 
     test("register, restore, update profile and replace password session", async ({ page, browser }) => {
@@ -201,7 +186,8 @@ for (const width of widths) {
       const profileLink = page.getByRole("button", { name: /^个人中心，/ });
       const logout = page.getByRole("button", { name: "退出登录", exact: true });
       const nickname = page.getByLabel("昵称", { exact: true });
-      const avatar = page.getByLabel("头像地址", { exact: true });
+      const birthday = page.getByRole("button", { name: /^生日 / });
+      const gender = page.getByRole("combobox", { name: "性别", exact: true });
       const save = page.getByRole("button", { name: "保存资料", exact: true });
       const oldPassword = page.getByLabel("原密码", { exact: true });
       const newPassword = page.getByLabel("新密码", { exact: true });
@@ -209,12 +195,7 @@ for (const width of widths) {
       const sessionKey = "perfectly_mock_session";
       const testPassword = "demo12345";
       const replacementPassword = "changed12345";
-      const avatarUrl = "/fe02-avatar.svg";
-      const displayName = `新的作者昵称 ${width}`;
-      await page.route(`**${avatarUrl}`, (route) => route.fulfill({
-        contentType: "image/svg+xml",
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="teal"/></svg>',
-      }));
+      const displayName = "新的作者昵称 " + width;
 
       await page.getByRole("button", { name: "登录", exact: true }).click();
       await page.getByRole("button", { name: "注册", exact: true }).click();
@@ -224,6 +205,8 @@ for (const width of widths) {
       await password.fill(testPassword);
       await registration.click();
       await expect(page.getByRole("alert")).toContainText("3 到 32");
+      await expect(username).toBeFocused();
+      await expect(username).toHaveAccessibleDescription(/3 到 32/);
       await username.fill("demo");
       await password.fill("lowercase");
       await registration.click();
@@ -264,36 +247,44 @@ for (const width of widths) {
       await page.getByRole("button", { name: "登录", exact: true }).click();
       await signIn(page, "demo");
       await profileLink.click();
-      await expect(page.getByRole("heading", { name: "个人中心" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "林晚", exact: true })).toBeVisible();
       await assertViewport(page, width);
       await expect(page.getByText("@demo", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "编辑主页" }).click();
       await expect(page.getByLabel(/角色|账号状态|用户名/)).toHaveCount(0);
-      await expect(save).toBeDisabled();
-
+      await expect(page.getByLabel("外部链接", { exact: true })).toHaveCount(0);
+      await expect(page.locator(".profile-editor__account-id")).toContainText("用户ID");
+      await expect(page.getByLabel("用户ID", { exact: true })).toHaveCount(0);
       await nickname.fill(" ");
       await save.click();
-      await expect(page.getByRole("alert")).toContainText("昵称长度");
+      await expect(page.getByRole("alert")).toContainText("昵称需要");
+      await expect(nickname).toBeFocused();
+      await expect(nickname).toHaveAccessibleDescription(/昵称需要/);
       await nickname.fill(displayName);
-      await avatar.fill("invalid avatar");
-      await save.click();
-      await expect(page.getByRole("alert")).toContainText("HTTP 或 HTTPS");
-      await avatar.fill(avatarUrl);
-      await fault(page, { method: "PATCH", path: "/users/me", delayMs: 450, failure: "network" });
+      await page.getByRole("button", { name: "返回", exact: true }).click();
+      await page.getByRole("button", { name: "继续编辑" }).click();
+      await expect(nickname).toHaveValue(displayName);
+      await chooseDate(page, "生日", "2000-02-29");
+      await chooseDropdown(gender, "OTHER");
+      await fault(page, { method: "PATCH", path: "/users/me/profile", delayMs: 450, failure: "network" });
       await save.click();
       await expect(nickname).toBeDisabled();
-      await expect(updatePassword).toBeDisabled();
       await expect(page.getByRole("alert")).toHaveText("网络请求失败，请稍后重试");
       await expect(nickname).toHaveValue(displayName);
-      await expect(avatar).toHaveValue(avatarUrl);
+      await expect(birthday).toHaveText("2000年2月29日");
       await save.click();
-      await expect(page.locator(".profile-identity strong")).toHaveText(displayName);
-      await expect(page.locator(".profile-identity img")).toHaveAttribute("src", avatarUrl);
-      await expect.poll(() => page.locator(".profile-identity img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(32);
+      await expect(page.getByRole("heading", { name: displayName, exact: true })).toBeVisible();
+      await expect(page.getByText("生日 2月29日", { exact: true })).toBeVisible();
+      await expect(page.getByText("性别 其他", { exact: true })).toBeVisible();
+      await expect(page.getByText("2000-02-29", { exact: true })).toHaveCount(0);
+      await page.getByRole("button", { name: "账号设置" }).click();
 
       await oldPassword.fill(testPassword);
       await newPassword.fill("lowercase");
       await updatePassword.click();
       await expect(page.getByRole("alert")).toContainText("新密码需要");
+      await expect(newPassword).toBeFocused();
+      await expect(newPassword).toHaveAccessibleDescription(/新密码需要/);
       await oldPassword.fill("wrong123");
       await newPassword.fill(replacementPassword);
       await updatePassword.click();
@@ -320,24 +311,18 @@ for (const width of widths) {
       await signIn(page, "demo", testPassword);
       await expect(page.getByRole("alert")).toHaveText("用户名或密码错误");
       await signIn(page, "demo", replacementPassword);
-      await expect(nickname).toHaveValue(displayName);
-      await expect(avatar).toHaveValue(avatarUrl);
-      await page.getByRole("button", { name: "返回", exact: true }).click();
-      await expect(profileLink).toHaveAccessibleName(`个人中心，${displayName}`);
-      await expect(profileLink.locator("img")).toHaveAttribute("src", avatarUrl);
+      await expect(page.getByRole("region", { name: "当前账号" })).toContainText(displayName);
+      await page.goto("/");
+      await expect(profileLink).toHaveAccessibleName("个人中心，" + displayName);
       const post = page.locator(".post-card").filter({ hasText: "城市漫游记录 25" });
       await expect(post.locator(".post-card__name")).toHaveText(displayName);
-      await expect(post.locator("img")).toHaveAttribute("src", avatarUrl);
       await post.click();
       await expect(page.locator(".detail-author__name")).toHaveText(displayName);
-      await expect(page.locator(".detail-author img")).toHaveAttribute("src", avatarUrl);
-
-      await page.getByRole("button", { name: "返回", exact: true }).click();
-      await profileLink.click();
-      await avatar.fill("");
-      await save.click();
-      await expect(page.locator(".profile-identity img")).toHaveCount(0);
+      await page.locator(".detail-author__avatar").click();
+      await expect(page.getByRole("heading", { name: displayName, exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "账号设置" }).click();
       await page.locator(".profile-identity").getByRole("button", { name: "退出登录" }).click();
+      await page.goto("/");
       await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
       await page.goto("/#/pages/profile/index");
       await expect(login).toBeVisible();
@@ -369,7 +354,13 @@ for (const width of widths) {
       await expect(directory.getByRole("button", { name: "加载更多社区" })).toHaveCount(0);
       await expect(community("旧站档案")).toHaveCount(0);
 
+      await page.getByRole("button", { name: "登录后加入", exact: true }).click();
+      await signIn(page, "newbie");
+      await page.getByRole("button", { name: "加入社区", exact: true }).click();
+      await expect(title).toHaveText("城市漫游");
       await community("桌面植物").click();
+      await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
+      await page.getByRole("button", { name: "加入社区", exact: true }).click();
       await expect(title).toHaveText("桌面植物");
       await expect(page.getByText("这个社区还没有帖子")).toBeVisible();
       await community("城市漫游").click();
@@ -395,12 +386,6 @@ for (const width of widths) {
       await expect(firstPage).toHaveCount(6);
       await expect.poll(scrollTop).toBeGreaterThan(before - 80);
 
-      await page.getByRole("button", { name: "加入社区", exact: true }).click();
-      await signIn(page, "newbie");
-      await expect(page.getByRole("button", { name: "加入社区", exact: true })).toBeVisible();
-      await expect(page.locator(".compose-prompt")).toHaveText("加入社区后即可发布帖子");
-      await expect(posts).toHaveCount(25);
-      await page.getByRole("button", { name: "加入社区", exact: true }).click();
       const leave = page.getByRole("button", { name: "退出社区", exact: true });
       await expect(leave).toBeVisible();
       await leave.click();
@@ -414,50 +399,41 @@ for (const width of widths) {
       await expect(page.getByText("已加入", { exact: true })).toBeVisible();
       await leave.click();
       await page.getByText("退出", { exact: true }).click();
-      await expect(page.getByText("已退出", { exact: true })).toBeVisible();
-      await expect(page.locator(".compose-prompt")).toHaveText("加入社区后即可发布帖子");
-      await expect(posts).toHaveCount(25);
+      await expect(page.getByText("你已退出社区。", { exact: true })).toBeVisible();
+      await expect(posts).toHaveCount(0);
       await page.reload();
-      await expect(page.getByText("已退出", { exact: true })).toBeVisible();
-      await expect(posts).toHaveCount(20);
+      await expect(page.getByText("你已退出社区。", { exact: true })).toBeVisible();
+      await expect(posts).toHaveCount(0);
       await assertViewport(page, width);
     });
   });
 }
 
-test("published card and theme failures leave the community usable", async ({ page }) => {
-  await page.getByRole("button", { name: "登录", exact: true }).click();
-  await signIn(page, "momo");
-  await page.getByRole("button", { name: "管理卡片", exact: true }).click();
-  await page.getByRole("button", { name: "恢复默认主题" }).click();
-  await page.getByLabel("显示此卡片").last().uncheck();
-  await page.getByRole("button", { name: "发布", exact: true }).click();
-  await page.getByText("确认发布", { exact: true }).click();
-  await expect(page.getByText(/线上 v2/)).toBeVisible();
-  await page.evaluate(() => {
-    const key = "perfectly_mock_data_v1";
-    const data = JSON.parse(sessionStorage.getItem(key)!);
-    const { schema } = data.pages["1:home"].versions[0];
-    schema.theme.backgroundFileId = 999_999;
-    schema.cards[1].type = "unknown";
-    sessionStorage.setItem(key, JSON.stringify(data));
+test("damaged decoration falls back to a discussion without overwriting history", async ({ page }) => {
+  await page.getByRole("button",{name:"登录",exact:true}).click();await signIn(page,"momo");
+  await openCommunityCards(page);await tool(page,"模板");
+  await page.locator(".dc-template").nth(2).getByText("仅外观").click();
+  await clickEditor(page,"发布");await clickEditor(page,"确认发布");
+  await expect(page.locator(".dc-bar")).toContainText("线上版本 1");
+  await page.evaluate(()=>{
+    const key="perfectly_mock_data_v1";const state=JSON.parse(sessionStorage.getItem(key)!);
+    state.decorations[1].state.current.document.pages[0].blocks.cover.type="unknown";
+    sessionStorage.setItem(key,JSON.stringify(state));
   });
-  await page.goto("/");
-  await expect(page.getByText("此卡片暂不可用")).toBeVisible();
-  await expect(page.locator(".card-page").getByText("城市漫游", { exact: true })).toBeVisible();
-  await expect(page.locator(".page-card__action")).toHaveCount(0);
-  await expect(page.locator("img.community-theme__background")).toHaveCount(0);
+  await page.goto("/");await page.reload();
   await expect(page.locator(".post-list")).toBeVisible();
   await expect(page.locator(".compose-prompt")).toHaveText("发布帖子");
+  await expect(page.locator(".dc-cover")).toHaveCount(0);
+  expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("perfectly_mock_data_v1")!).decorations[1].state.current.document.pages[0].blocks.cover.type)).toBe("unknown");
 });
 
 test("permission scope, stale response, session invalidation and reset", async ({ page }) => {
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await signIn(page, "demo");
   await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "管理卡片" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "社区管理", exact: true })).toHaveCount(0);
   await page.goto("/#/pages/card-editor/index?communityId=1");
-  await expect(page.getByText("没有管理该社区的权限", { exact: true })).toBeVisible();
+  await expect(page.getByText("没有此社区的管理权限", { exact: true })).toBeVisible();
 
   await page.goto("/");
   await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
@@ -466,15 +442,16 @@ test("permission scope, stale response, session invalidation and reset", async (
   await expect(page.getByText("正在加载帖子", { exact: true })).toBeVisible();
   await page.locator(".community-chip:visible, .community-nav button:visible").filter({ hasText: "胶片俱乐部" }).click();
   await expect(page.locator(".community-hero__title")).toHaveText("胶片俱乐部");
-  await expect(page.getByRole("button", { name: "管理卡片" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "社区管理", exact: true })).toBeVisible();
   await expect(page.getByText("第一次自己冲洗黑白胶卷", { exact: true })).toBeVisible();
 
-  await fault(page, { method: "GET", path: "/communities/2/pages/home/draft", failure: { status: 401, message: "失效" } });
-  await page.getByRole("button", { name: "管理卡片" }).click();
+  await fault(page, { method: "GET", path: "/communities/2/decoration/draft", failure: { status: 401, message: "失效" } });
+  await page.getByRole("button",{name:"社区管理",exact:true}).click();
+  await page.getByRole("button",{name:"社区装修",exact:true}).click();
   await expect(page.locator(".auth-submit")).toBeVisible();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("perfectly_mock_session"))).toBeNull();
   await page.evaluate(() => window.perfectlyMock!.reset());
-  await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
+  await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
   await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("perfectly_mock_data_v1"))).toBeNull();
   await expect(page.getByText("过期响应", { exact: true })).toHaveCount(0);
@@ -486,11 +463,10 @@ test("mock browsing and login work without secure-context crypto methods", async
     Object.defineProperty(crypto, "subtle", { value: undefined });
   });
   await page.reload();
-  await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
-  await expect(page.locator(".post-list .post-card").first()).toBeVisible();
-
-  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
+  await page.getByRole("button", { name: "登录后加入", exact: true }).click();
   await signIn(page, "demo");
+  await expect(page.locator(".post-list .post-card").first()).toBeVisible();
   const profile = page.getByRole("button", { name: "个人中心，林晚" });
   await expect(profile).toBeVisible();
   await page.reload();
@@ -524,7 +500,7 @@ test("protected routes restore after a retry and only return to registered pages
     return sessionStorage.getItem("perfectly_mock_session");
   });
   await page.reload();
-  await expect(page.getByLabel("昵称")).toHaveValue("林晚");
+  await expect(page.getByRole("region", { name: "当前账号" })).toContainText("林晚");
   expect(await page.evaluate(() => sessionStorage.getItem("perfectly_mock_data_v1"))).not.toContain("demo12345");
   expect(await page.evaluate(() => sessionStorage.getItem("perfectly_mock_session"))).toBe(legacyStorage);
 
@@ -537,7 +513,7 @@ test("protected routes restore after a retry and only return to registered pages
       get: () => mock,
       set(value: NonNullable<Window["perfectlyMock"]>) {
         mock = value;
-        void value.enqueue({ method: "GET", path: "/auth/me", delayMs: 550, failure: "network" });
+        void value.enqueue({ method: "POST", path: "/auth/refresh", delayMs: 550, failure: "network" });
       },
     });
   });
@@ -548,7 +524,7 @@ test("protected routes restore after a retry and only return to registered pages
   await expect(page.getByText("暂时无法恢复登录状态")).toBeVisible();
   await expect(login).toHaveCount(0);
   await page.getByRole("button", { name: "重试" }).click();
-  await expect(page.getByLabel("昵称")).toHaveValue("林晚");
+  await expect(page.getByRole("region", { name: "当前账号" })).toContainText("林晚");
   await page.getByRole("button", { name: "退出登录" }).click();
   await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
   await page.goto("/#/pages/login/index?returnTo=https%3A%2F%2Fexample.invalid");
@@ -556,64 +532,58 @@ test("protected routes restore after a retry and only return to registered pages
   await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
 });
 
-test("membership badges, independent switches and delayed actions stay in their community", async ({ page }) => {
+test("pending requests disable joining and switching communities keeps each state", async ({ page }) => {
   const directory = page.getByRole("navigation", { name: "社区列表" });
-  const title = page.locator(".community-hero__title");
   const pick = (name: string) => directory.getByRole("button", { name: new RegExp(`^${name}`) }).click();
-  const selectAccount = async (name: string) => {
-    await page.getByRole("button", { name: "退出登录", exact: true }).click();
-    await page.getByRole("button", { name: "登录", exact: true }).click();
-    await signIn(page, name);
-    await expect(page.locator(".community-membership-group")).toBeVisible();
-  };
-  await pick("胶片俱乐部");
-  await expect(page.getByText("第一次自己冲洗黑白胶卷", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "申请加入", exact: true }).click();
-  await signIn(page, "pending");
-  await expect(page.getByText("审核中", { exact: true })).toBeVisible();
-  await selectAccount("rejected");
-  await expect(page.getByText("申请未通过", { exact: true })).toBeVisible();
-  await selectAccount("removed");
-  await expect(page.getByText("已被移除", { exact: true })).toBeVisible();
-  await selectAccount("left");
-  await expect(page.getByText("已退出", { exact: true })).toBeVisible();
-  await selectAccount("demo");
-  await expect(page.getByText("请先移交社区管理职责再退出。", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "退出社区", exact: true })).toHaveCount(0);
-  await selectAccount("newbie");
-
+  await page.getByRole("button", { name: "登录后加入", exact: true }).click();
+  await signIn(page, "newbie");
   await pick("街角书架");
-  await expect(page.getByText("加入需审核", { exact: true })).toBeVisible();
-  await expect(page.getByText("登录后可发帖", { exact: true })).toBeVisible();
   await fault(page, { method: "POST", path: "/communities/3/join", delayMs: 800 });
   await page.getByRole("button", { name: "申请加入", exact: true }).click();
   await expect(page.getByRole("button", { name: "正在提交" })).toBeDisabled();
   await pick("城市漫游");
-  await expect(title).toHaveText("城市漫游");
   await expect(page.getByRole("button", { name: "加入社区", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "审核中" })).toHaveCount(0);
   await page.waitForFunction(() => {
     const state = sessionStorage.getItem("perfectly_mock_data_v1");
     return state && JSON.parse(state).viewers["3:4"]?.joinRequest.status === "PENDING";
   });
-  await expect(page.getByText("审核中", { exact: true })).toHaveCount(0);
   await pick("街角书架");
-  await expect(page.getByText("审核中", { exact: true })).toBeVisible();
-  await page.locator(".compose-prompt").click();
-  await expect(page.locator(".publish-selects")).toContainText("读书笔记");
-  await page.locator('textarea[placeholder="写下你想分享的内容、问题或见闻。"]').fill("审核期间仍可在这里发帖。");
-  await page.getByRole("button", { name: "发布帖子", exact: true }).click();
-  await expect(page.locator(".detail-content")).toHaveText("审核期间仍可在这里发帖。");
-  await page.getByRole("button", { name: "返回", exact: true }).click();
-  await expect(title).toHaveText("街角书架");
-  await expect(page.getByText("审核中", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "审核中", exact: true })).toBeDisabled();
+  await expect(page.locator(".post-list, .compose-prompt")).toHaveCount(0);
+});
+
+test("joining from a direct post link opens that post and leaving hides it again", async ({ page }) => {
+  await page.goto("/#/pages/post-detail/index?id=25");
+  await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
+  await expect(page.locator(".detail-content")).toHaveCount(0);
+  await page.getByRole("button", { name: "登录后加入", exact: true }).click();
+  await signIn(page, "newbie");
+  await page.getByRole("button", { name: "加入社区", exact: true }).click();
+  await expect(page.locator(".detail-title")).toHaveText("城市漫游记录 25");
+  await expect(page).toHaveURL(/post-detail/);
+  await page.goto("/");
+  await page.getByRole("button", { name: "退出社区", exact: true }).click();
+  await page.getByText("退出", { exact: true }).click();
+  await expect(page.getByText("你已退出社区。", { exact: true })).toBeVisible();
+  await page.goto("/#/pages/post-detail/index?id=25");
+  await expect(page.getByRole("heading", { name: "你还没有加入社区" })).toBeVisible();
+  await expect(page.locator(".detail-content")).toHaveCount(0);
 });
 
 test("unavailable locations offer a return and archived posts are available by direct link", async ({ page }) => {
+  await page.getByRole("button", { name: "登录后加入", exact: true }).click();
+  await signIn(page, "demo");
+  await expect(page.getByRole("button", { name: /^个人中心，/ })).toBeVisible();
+  const openLink = async (url: string) => {
+    await page.goto(url);
+    await page.reload();
+  };
   for (const id of [7, 999]) {
     await page.goto(`/#/pages/feed/index?communityId=${id}`);
     await expect(page.getByText("社区不存在或已停用", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "返回社区广场" }).click();
-    await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
+    await expect(page.locator(".taro_page_show").getByRole("heading", { name: "城市漫游", exact: true })).toHaveText("城市漫游");
   }
   for (const id of [50, 999]) {
     await page.goto(`/#/pages/feed/index?communityId=1&sectionId=${id}`);
@@ -622,7 +592,7 @@ test("unavailable locations offer a return and archived posts are available by d
     await page.getByRole("button", { name: "返回社区主页" }).click();
     await expect(page.locator(".post-list .post-card")).toHaveCount(20);
   }
-  await page.goto("/#/pages/post-detail/index?id=50");
+  await openLink("/#/pages/post-detail/index?id=50");
   await expect(page.locator(".detail-title")).toHaveText("归档前的旧城记录");
   await expect(page.getByText("旧城档案（已归档）", { exact: true })).toBeVisible();
   for (const id of [51, 52, 53, 99]) {
@@ -631,5 +601,5 @@ test("unavailable locations offer a return and archived posts are available by d
     await expect(page.locator(".detail-content")).toHaveCount(0);
   }
   await page.getByRole("button", { name: "返回浏览" }).click();
-  await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
+  await expect(page.locator(".taro_page_show").getByRole("heading", { name: "城市漫游", exact: true })).toHaveText("城市漫游");
 });

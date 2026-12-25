@@ -30,12 +30,26 @@ createServer(async (request, response) => {
       result = { riskLevel: input.body?.includes("fixture-high-risk") ? "HIGH" : input.body?.includes("fixture-medium-risk") ? "MEDIUM" : "LOW", labels: ["fixture"],
         recommendation: "REVIEW", rationale: "本机协议夹具测试" };
     } else if (model === "fixture-hooks") {
-      result = { summary: "联调回调草稿", unsupported: [], program: { when: [], actions: [{ type: "ANNOUNCE", text: "夹具生成的公告（未发布）" }] } };
-    } else if (model === "fixture-cards" && input.purpose === "card-action") {
-      result = { action: "refresh", summary: "仅刷新所绑定数据", unsupported: [] };
-    } else if (model === "fixture-cards") {
-      result = { summary: "联调卡片草稿", unsupported: [], schema: { version: 1, theme: { accent: "forest" },
-        cards: [{ id: "fixture-hero", type: "hero", title: "联调生成卡片", body: "仅用于隔离测试" }] } };
+      if (input.request === "fixture-unavailable") return send({ error: "test failure" }, 503);
+      if (input.request === "fixture-invalid") result = { summary: "语法错误", unsupported: [], script: "if (*)" };
+      else if (input.event?.event === "AFTER_POST_VIEW") result = { summary: "阅读奖励", unsupported: [], script: "user.fields.coins += 5" };
+      else result = { summary: "联调回调草稿", unsupported: [], script: 'community.publishAnnouncement("夹具生成的公告（未发布）")' };
+    } else if (model === 'fixture-cards' && input.purpose === 'community-decoration') {
+      const {document,scope,prompt,pageKey,blockId}=input;
+      const page=document.pages.find(p=>p.pageKey===pageKey)??document.pages[0];
+      // Keep the request open past the API's one-minute deadline.
+      if (prompt.includes('fixture-timeout')) {
+        const timer = setTimeout(() => send({ error: 'fixture deadline exceeded' }, 504), 65_000);
+        response.once('close', () => clearTimeout(timer));
+        return;
+      }
+      result={document,unsupported:[]};
+      if(prompt.includes('fixture-invalid'))document.platform={width:999};
+      else if(prompt.includes('平台'))result.unsupported.push('平台导航尺寸不能修改');
+      else if(scope==='order')page.order.reverse();
+      else if(scope==='block')page.blocks[blockId].title='城市路线';
+      else if(scope==='theme')document.theme.primary='#156045';
+      else {document.template='city';document.theme.primary='#156045';page.name='城市路线';page.blocks.cover={id:'cover',type:'cover',props:{asset:{builtin:'map'}}};if(!page.order.includes('cover')){page.order.unshift('cover');page.mobile?.order?.unshift('cover')}}
     } else return send({ error: "unexpected model " + model }, 400);
     return send({ model, model_version: model + "-v1", choices: [{ message: { content: JSON.stringify(result) } }] });
   } catch (error) { return send({ error: String(error) }, 400); }

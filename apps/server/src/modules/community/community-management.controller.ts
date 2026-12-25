@@ -1,3 +1,4 @@
+import { RequireCommunityContent } from "../../common/permissions/community-content.guard";
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { SearchQueryDto } from "../../common/dto/search-query.dto";
 import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
@@ -5,7 +6,7 @@ import { CurrentUser, type AuthUser } from "../auth/current-user.decorator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { CommunityManagementService } from "./community-management.service";
 import { CommunityService } from "./community.service";
-import { CreateCommunityDto, JoinRequestsDto, ListManagedCommunitiesDto, MemberDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
+import { CreateCommunityDto, JoinRequestsDto, ListManagedCommunitiesDto, MemberDto, ReorderSectionsDto, ReviewJoinDto, SectionDto, UpdateCommunityDto } from "./dto/manage-community.dto";
 
 @Controller()
 export class CommunityManagementController {
@@ -48,6 +49,7 @@ export class CommunityManagementController {
   }
 
   @Get("communities/:id/sections")
+  @RequireCommunityContent("id")
   sections(@Param("id", ParseIntPipe) id: number) {
     return this.management.sections(id);
   }
@@ -62,6 +64,12 @@ export class CommunityManagementController {
   @UseGuards(JwtAuthGuard)
   createSection(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Body() dto: SectionDto) {
     return this.management.saveSection(user, dto, { communityId: id });
+  }
+
+  @Patch("communities/:id/sections/order")
+  @UseGuards(JwtAuthGuard)
+  reorderSections(@CurrentUser() user: AuthUser, @Param("id", ParseIntPipe) id: number, @Body() dto: ReorderSectionsDto) {
+    return this.management.reorderSections(user, id, dto.sectionIds);
   }
 
   @Patch("sections/:id")
@@ -89,6 +97,7 @@ export class CommunityManagementController {
   }
 
   @Get("communities/:id/members")
+  @RequireCommunityContent("id")
   members(@Param("id", ParseIntPipe) id: number, @Query() query: PaginationQueryDto) {
     return this.management.members(undefined, id, query);
   }

@@ -1,3 +1,4 @@
+const { chooseDropdown } = require("../dropdown.cjs");
 const assert = require("node:assert/strict");
 const { chromium } = require("@playwright/test");
 
@@ -28,42 +29,59 @@ const route = (page, path) => page.goto(base + "/#" + path);
 const role = (page, name) => page.getByRole("button", { name, exact: true });
 
 (async () => {
+  assert.equal((await api("/health")).disposableAcceptanceDatabase, true);
+  const owner = await api("/auth/login", { data: { username: "momo", password: "demo12345" } });
+  const demo = await api("/auth/login", { data: { username: "demo", password: "demo12345" } });
+  const { id } = (await api("/communities")).items.find(({ slug }) => slug === "city-walk");
+  const name = "回调验收" + runId;
+  const decoration = '/communities/' + id + '/decoration';
+  const token = owner.token;
+  const initial = await api(decoration+'/draft',{token});
+  const home = (await api(decoration,{token})).page;
+  let temporary;
+  const revision = state=>({expectedRevision:state.revision,baseVersionId:state.currentVersionId});
   const browser = await chromium.launch({ executablePath: process.env.PERFECTLY_E2E_EXECUTABLE,
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
   try {
-    const directory = await api("/communities");
-    const { id } = directory.items.find(({ slug }) => slug === "city-walk");
-    const community = await api("/communities/" + id);
+    // A published gallery or reading template may intentionally omit announcements.
+    if (!Object.values(home.blocks).some(b=>b.type==='announcements' && b.access!=='admins' && !home.mobile?.overrides?.[b.id]?.hidden)) {
+      assert.equal(initial.draft,null);
+      assert.ok(initial.currentVersionId);
+      const document = require('@perfectly/contracts/decoration-policy').classicDecoration();
+      const saved = await api(decoration+'/draft',{token,method:'PUT',data:{...revision(initial),document}});
+      temporary = await api(decoration+'/publish',{token,data:{...revision(saved),operationId:'news-'+runId,changeSummary:'验证回调公告展示'}});
+    }
+    const community = await api("/communities/" + id, { token: owner.token });
     const section = community.sections.find(({ name }) => name === "日常") ?? community.sections[0];
-    const owner = await api("/auth/login", { data: { username: "momo", password: "demo12345" } });
-    const demo = await api("/auth/login", { data: { username: "demo", password: "demo12345" } });
     const context = await browser.newContext({ permissions: ["microphone"] });
     const page = await context.newPage(); page.setDefaultTimeout(15_000);
     await signIn(page, "momo");
     await route(page, `/pages/community-admin/index?communityId=${id}&tab=hooks`);
-    const name = "回调验收" + runId;
+    await role(page, "新建回调").click();
     const announcement = "自动发布公告 " + runId;
     await page.getByLabel("回调名称", { exact: true }).fill(name);
-    await page.locator("textarea").first().fill(JSON.stringify({ when: [], actions: [{ type: "ANNOUNCE", text: announcement }] }));
-    await role(page, "试运行").click();
-    await page.getByText("试运行匹配，未执行实际动作", { exact: true }).waitFor();
-    assert(!(await api(`/communities/${id}/announcements`)).items.some(({ text }) => text === announcement));
+    await chooseDropdown(page.getByRole("combobox", { name: "触发事件" }), "AFTER_POST_PUBLISH");
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("community.publishAnnouncement(" + JSON.stringify(announcement) + ")");
+    assert(!(await api(`/communities/${id}/announcements`, { token: owner.token })).items.some(({ text }) => text === announcement));
     await role(page, "保存回调").click();
     await role(page, "启用回调").click();
-    await page.getByText("确认启用", { exact: true }).click();
-    await page.getByText("已启用", { exact: true }).waitFor();
+    await page.getByText("确定", { exact: true }).click();
+    await page.getByText("回调已启用", { exact: true }).waitFor();
     const hook = (await api(`/communities/${id}/hooks`, { token: owner.token })).find((item) => item.name === name);
     assert.equal(hook.enabled, true);
     await api(`/hooks/${hook.id}`, { token: owner.token, method: "PATCH", data: { version: hook.version - 1, enabled: false }, status: 409 });
     await api(`/hooks/${hook.id}/runs`, { token: demo.token, status: 403 });
 
     await route(page, `/pages/publish/index?communityId=${id}&sectionId=${section.id}`);
+    await page.getByRole("textbox", { name: "给帖子一个清楚的标题" }).fill("录音与涂鸦 " + runId);
     await role(page, "开始录音").click();
     await role(page, "停止并添加").waitFor();
     await page.waitForTimeout(850);
     await role(page, "停止并添加").click();
     await page.getByRole("button", { name: /移除 录音-/ }).waitFor();
-    await page.getByText("创建或复用涂鸦", { exact: true }).click();
+    await page.getByRole("button", { name: "涂鸦", exact: true }).click();
     const canvas = page.getByLabel("涂鸦画布");
     await canvas.scrollIntoViewIfNeeded();
     const bounds = await canvas.boundingBox();
@@ -82,13 +100,20 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
     const audio = data.attachments.find((item) => item.kind === "AUDIO");
     const doodle = data.attachments.find((item) => item.doodle);
     assert(audio?.duration > 0); assert(doodle?.reusable);
-    const savedPost = await api(`/posts/${data.id}`);
+    await api(`/posts/${data.id}`, { status: 403 });
+    const savedPost = await api(`/posts/${data.id}`, { token: demo.token });
     assert.deepEqual(savedPost.attachments.map((item) => item.id), [audio.id, doodle.id]);
-    assert.equal((await fetch(new URL(audio.url, base))).headers.get("content-type"), "audio/webm");
-    assert.equal((await fetch(new URL(doodle.url, base))).headers.get("content-type"), "image/png");
+    const content = (url, account) => fetch(new URL(url, base), { headers: account ? { Authorization: "Bearer " + account.token } : {} });
+    for (const [file, mime] of [[audio, "audio/webm"], [doodle, "image/png"]]) {
+      assert.equal((await content(file.url)).status, 404);
+      const response = await content(file.url, demo);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-type"), mime);
+      assert((await response.arrayBuffer()).byteLength > 0);
+    }
     await route(page, `/pages/post-detail/index?id=${data.id}`);
     await page.locator("audio[controls]").first().waitFor();
-    console.log("PASS native MediaRecorder → FFmpeg audio → post and Canvas → public PNG");
+    console.log("PASS native MediaRecorder → FFmpeg audio → post and Canvas → member-visible PNG");
 
     const second = await browser.newContext({ viewport: { width: 390, height: 844 } });
     try {
@@ -97,9 +122,9 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
       await route(reader, `/pages/post-detail/index?id=${data.id}&comments=1`);
       await role(reader, "写评论").click();
       await reader.getByLabel("发表评论", { exact: true }).fill("公开涂鸦复用结果 " + runId);
-      await reader.getByText("创建或复用涂鸦", { exact: true }).click();
+      await role(reader, "涂鸦").click();
       await role(reader, "查找可复用涂鸦").click();
-      await reader.getByLabel("复制公开作品").selectOption(doodle.id);
+      await chooseDropdown(reader.getByRole("combobox", { name: "复制公开作品", exact: true }), doodle.id);
       await reader.waitForFunction(() => {
         const c = document.querySelector('canvas[aria-label="涂鸦画布"]');
         return c && c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((v, index) => index % 4 < 3 && v < 250);
@@ -109,7 +134,8 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
       const copied = await (await upload).json();
       assert.equal(copied.code, 0, copied.message);
       assert.equal(copied.data.copiedFromId, doodle.id);
-      assert.equal((await fetch(base + `/api/v1/files/${copied.data.id}/content`)).status, 404);
+      const copiedUrl = `/api/v1/files/${copied.data.id}/content`;
+      assert.equal((await content(copiedUrl, owner)).status, 404);
       const commenting = reader.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/posts/${data.id}/comments` && r.request().method() === "POST");
       await reader.getByRole("button", { name: /移除 涂鸦-/ }).waitFor();
       await role(reader, "发布评论").click();
@@ -118,50 +144,32 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
       assert.equal(reply.data.comment.status, "PUBLISHED");
       assert.equal(reply.data.comment.liveAttachments[0].id, copied.data.id);
       await reader.getByText("公开涂鸦复用结果 " + runId, { exact: true }).waitFor();
-      assert.equal((await fetch(base + `/api/v1/files/${copied.data.id}/content`)).status, 200);
+      assert.equal((await content(copiedUrl, owner)).status, 200);
+      assert.equal((await content(copiedUrl)).status, 404);
       await route(reader, `/pages/feed/index?communityId=${id}`);
       await reader.getByRole("region", { name: "社区公告" }).getByText(announcement, { exact: false }).waitFor();
     } finally { await second.close(); }
     await route(page, `/pages/community-admin/index?communityId=${id}&tab=hooks`);
-    await page.locator("select").filter({ has: page.locator(`option[value="${hook.id}"]`).filter({ hasText: name }) }).selectOption(String(hook.id));
-    await page.getByText(/真实触发 · 成功/).first().waitFor();
-    await role(page, "停用回调").click(); await page.getByText("已停用", { exact: true }).waitFor();
-    await role(page, "删除回调").click(); await page.getByText("确认删除", { exact: true }).click();
-    await page.getByText("已删除，日志仍可查看", { exact: true }).waitFor();
-    await page.getByText(/真实触发 · 成功/).first().waitFor();
-    console.log("PASS real hook dry-run, enable, event, visible announcement, archived logs and access/version checks; reusable doodle attribution");
-    const guestText = `访客查看触发公告 ${runId}`;
-    const guestProgram = { when: [
-      { field: "actor.signedIn", op: "eq", value: false },
-      { field: "post.id", op: "eq", value: data.id },
-    ], actions: [{ type: "ANNOUNCE", text: guestText }] };
-    const guestHook = await api(`/communities/${id}/hooks`, { token: owner.token, data: {
-      name: `访客规则 ${runId}`, event: "AFTER_POST_VIEW", program: guestProgram,
-    } });
-    {
-      const dry = await api(`/hooks/${guestHook.id}/test`, { token: owner.token, data: {
-        context: { "post.id": data.id, "actor.signedIn": false },
-      } });
-      assert.equal(dry.matched, true);
-      assert(!(await api(`/communities/${id}/announcements`)).items.some(({ text }) => text === guestText));
-      await api(`/hooks/${guestHook.id}/test`, { token: owner.token, data: {
-        context: { "post.id": data.id, "actor.signedIn": "false" },
-      }, status: 400 });
-      const enabled = await api(`/hooks/${guestHook.id}`, { token: owner.token, method: "PATCH", data: { enabled: true, version: guestHook.version } });
-      await api(`/posts/${data.id}`, { token: demo.token });
-      const signedInRuns = await api(`/hooks/${guestHook.id}/runs`, { token: owner.token });
-      assert(signedInRuns.items.every(({ test }) => test));
-      const guest = await browser.newPage();
-      try {
-        await route(guest, `/pages/post-detail/index?id=${data.id}`);
-        await guest.locator("audio[controls]").first().waitFor();
-        await route(guest, `/pages/feed/index?communityId=${id}`);
-        await guest.getByRole("region", { name: "社区公告" }).getByText(guestText, { exact: false }).waitFor();
-      } finally { await guest.close(); }
-      const stopped = await api(`/hooks/${guestHook.id}`, { token: owner.token, method: "PATCH", data: { enabled: false, version: enabled.version } });
-      await api(`/hooks/${guestHook.id}?version=${stopped.version}`, { token: owner.token, method: "DELETE" });
-      console.log("PASS guest-only hook from real post view; typed sample and no-write dry run");
+    await role(page, name).click();
+    await page.getByText(/· 成功 ·/).first().waitFor();
+    await role(page, "停用回调").click(); await page.getByText("回调已停用", { exact: true }).waitFor();
+    await role(page, "删除回调").click(); await page.getByText("确定", { exact: true }).click();
+    await page.getByText("回调已删除", { exact: true }).waitFor();
+    assert((await api(`/hooks/${hook.id}/runs`, { token: owner.token })).items.some(item => item.info.status === "SUCCESS"));
+    console.log("PASS real hook save, enable, event, announcement, archived logs and access/version checks");
+  } finally {
+    await browser.close();
+    if (temporary) {
+      const restored = await api(decoration+'/rollback',{token,data:{...revision(temporary),targetVersionId:initial.currentVersionId,
+        operationId:'restore-'+runId,changeSummary:'还原公告验收前版本'}});
+      assert.deepEqual(restored.current.document,initial.current.document);
+      console.log('PASS 公告验收还原原装修', initial.currentVersionId, restored.currentVersionId);
     }
-
-  } finally { await browser.close(); }
+    const leftover = (await api(`/communities/${id}/hooks`, { token: owner.token })).find(item => item.name === name);
+    if (leftover) {
+      const disabled = leftover.enabled ? await api(`/hooks/${leftover.id}`, { token: owner.token, method: "PATCH",
+        data: { enabled: false, version: leftover.version } }) : leftover;
+      await api(`/hooks/${leftover.id}?version=${disabled.version}`, { token: owner.token, method: "DELETE" });
+    }
+  }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

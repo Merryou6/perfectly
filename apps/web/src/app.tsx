@@ -1,9 +1,24 @@
 import { useEffect, type PropsWithChildren } from "react";
+import "./components/draftHistory";
 import "./app.css";
+import "./components/DropdownSelect.css";
+import "./components/special-posts/PollDeadlinePicker.css";
 
 function App({ children }: PropsWithChildren) {
   useEffect(() => {
-    void import("./store/auth").then(({ useAuthStore }) => useAuthStore.getState().restoreSession());
+    const restore = () => {
+      void import("./store/auth").then(({ resumeSession }) => resumeSession());
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") restore();
+    };
+    restore();
+    window.addEventListener("online", restore);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("online", restore);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
   if (__MOCK_MODE__) {
     return (

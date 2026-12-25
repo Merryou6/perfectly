@@ -1,4 +1,4 @@
-import { IsString, MaxLength } from "class-validator";
+import { IsBoolean, IsString, MaxLength, ValidateIf } from "class-validator";
 
 export class LoginDto {
   @IsString()
@@ -8,4 +8,8 @@ export class LoginDto {
   @IsString()
   @MaxLength(72)
   password: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  autoLogin?: boolean;
 }
