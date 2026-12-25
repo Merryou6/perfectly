@@ -70,7 +70,7 @@ export function ThemeSettings({id,doc,update}:EditProps) {
           {range("navigationTintPercent","导航染色比例",t.navigationTintPercent??42,
             navigationTintPercent=>change({navigationTintPercent},"navigationTint-"+gesture.current),true,()=>gesture.current++)}
           <button type="button" onClick={()=>change({navigationTintPercent:42})} disabled={(t.navigationTintPercent??42)===42}>恢复默认</button>
-          <small>顶部栏和社区导航共用此颜色。0%为平台底色，100%为当前主题主色。</small>
+          <small>仅调整侧栏当前社区的图标底色。0%为平台底色，100%为当前主题主色。</small>
         </div>}
       </div>)}
     </Section>

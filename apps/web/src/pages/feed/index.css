@@ -1,36 +1,53 @@
+.feed-page-frame {
+  --feed-canvas: #f5f5f7;
+  --bg: var(--feed-canvas);
+  --feed-line: rgb(0 0 0 / 10%);
+  --feed-shadow: 0 1px 3px rgb(0 0 0 / 5%);
+  --feed-radius: 12px;
+  background: var(--bg);
+}
+
 .feed-shell {
+  --feed-top: calc(var(--topbar-h) + 26px);
+  --feed-inset: max(24px, (100% - 1332px) / 2);
   width: 100%;
   min-height: 100vh;
 }
 
-.feed-layout {
-  display: block;
-}
 .feed-sidebar {
   position: fixed;
-  top: calc(var(--topbar-h) + 20px);
-  bottom: 10px;
-  left: 10px;
+  top: var(--feed-top);
+  bottom: 16px;
+  left: var(--feed-inset);
   z-index: 30;
   width: var(--sidebar-w);
   display: flex;
   flex-direction: column;
   gap: 16px;
   padding: 16px;
-  border-radius: 22px;
+  background: var(--bg-elevated);
 }
 
 @media (min-width: 901px) {
-  .feed-sidebar::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    border-radius: inherit;
-    -webkit-backdrop-filter: var(--g-blur-panel);
-    backdrop-filter: var(--g-blur-panel);
-    box-shadow: var(--g-shadow);
+  .feed-shell .app-header__topbar {
+    left: var(--feed-inset);
+    right: var(--feed-inset);
+  }
+
+  .feed-sidebar {
+    border: 1px solid var(--feed-line);
+    border-radius: var(--feed-radius);
+    box-shadow: var(--feed-shadow);
+  }
+
+  /* The page already provides 24px of padding on each side. */
+  .feed-main {
+    padding-left: calc(var(--feed-inset) + var(--sidebar-w) - 4px);
+    padding-right: calc(var(--feed-inset) - 24px);
+  }
+
+  .feed-main > .dc-surface .dc-page {
+    padding: 24px 24px 90px;
   }
 }
 
@@ -245,8 +262,7 @@
    ===================================================================== */
 .feed-main {
   min-width: 0;
-  padding-top: calc(var(--topbar-h) + 24px);
-  padding-left: calc(var(--sidebar-w) + 20px);
+  padding-top: var(--feed-top);
 }
 
 .feed-content {
@@ -769,8 +785,7 @@
     gap: 8px;
     padding: calc(var(--topbar-h) + 16px) 24px 0;
     border-radius: 0;
-    background: transparent;
-    border-right: 0;
+    border-bottom: 1px solid var(--feed-line);
   }
 
   .sidebar-personal {

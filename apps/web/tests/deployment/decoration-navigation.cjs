@@ -27,17 +27,18 @@ async function glassBounds(page,width){
     const offset=nav.scrollLeft;
     nav.scrollLeft=0;
     const mobile=matchMedia('(max-width: 640px)').matches;
-    const horizontal=matchMedia('(max-width: 900px)').matches;
     return {top:mobile?layer('.brand',null):layer('.app-header__topbar'),
-      side:layer('.feed-sidebar',horizontal?null:'::before'),max,offset,
+      side:layer('.feed-sidebar',null),max,offset,
       dock:[dock.offsetWidth,dock.offsetHeight,getComputedStyle(dock).backgroundColor]};
   });
   for(const layer of [faces.top,faces.side]){
     assert.ok(layer.width>0 && layer.height>0,JSON.stringify(layer));
-    assert.ok(layer.background.includes('linear-gradient'));
     assert.equal(layer.opacity,'1');
-    if(layer===faces.top || width>900)assert.match(layer.filter,/blur\((22|36)px\)/);
   }
+  assert.ok(faces.top.background.includes('linear-gradient'));
+  assert.match(faces.top.filter,/blur\((22|36)px\)/);
+  assert.equal(faces.side.filter,'none');
+  assert.equal(faces.side.background,'none');
   if(width<=900)assert.equal(faces.max,faces.offset);
   if(width<=640)assert.ok(faces.dock[0] && faces.dock[1]);
   fs.writeFileSync(root+'/faces'+width+'.json',JSON.stringify(faces,null,2));

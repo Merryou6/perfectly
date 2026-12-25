@@ -1,87 +1,47 @@
-/* Preserve community tint without filtering the fixed controls inside the header. */
-.feed-shell {
-  --nav-glass: var(--dc-nav-surface, #f8fafc);
+/* Community color is confined to the selected community's icon. */
+.feed-shell .community-nav__item--active .community-nav__mark,
+.dc-preview-side strong::before {
+  background: var(--dc-nav-surface);
+  color: var(--dc-nav-ink);
 }
 
-@supports (background: color-mix(in srgb, white, transparent)) {
-  .feed-shell {
-    --nav-glass: linear-gradient(145deg, #ffffff1a, transparent 44%, #ffffff0d),
-      color-mix(in srgb, var(--dc-nav-surface, #f8fafc) var(--g-nav-opacity), transparent);
-  }
-}
-.feed-shell .app-header__topbar::before,
-.feed-shell .feed-sidebar::before {
-  background: var(--nav-glass);
+.feed-shell .community-nav__item--active,
+.feed-shell .community-nav__item--active:hover,
+.dc-preview-side strong {
+  background: #f2f2f4;
+  color: var(--label);
 }
 
-@media (max-width: 640px) {
-  .feed-shell .app-header :is(.brand, .app-header__logout, .app-header__admin, .app-header__login) {
-    background: var(--nav-glass);
-  }
+.feed-shell .community-nav__item--active .community-nav__name {
+  color: var(--label);
 }
 
-.feed-shell .feed-sidebar, .dc-preview-shell, .feed-shell .app-header :is(.brand,.app-header__logout,.app-header__login,.app-header__admin) {
-  --label:var(--dc-nav-ink,#101824);
-  --label-2:var(--dc-nav-muted,#485363);
-  --label-3:var(--label-2);
-  --accent:var(--dc-nav-accent,#245da8);
-  --accent-text:var(--accent);
-  --accent-tint:var(--dc-nav-selected,#f8fafc);
-  --accent-tint-2:var(--dc-nav-mark,#f8fafc);
-  --on-accent:var(--dc-nav-on-accent,#fff);
-  --fill:var(--dc-nav-fill,#f8fafc);
-  --fill-2:var(--dc-nav-hover,#f8fafc);
-  --fill-press:var(--dc-nav-selected,#f8fafc);
-}
-.feed-shell .feed-sidebar {
-  --bg-elevated:var(--dc-nav-fill,#f8fafc);
-  --sep:var(--dc-nav-line,#dce2eb);
-  --av:var(--dc-nav-mark,#f8fafc);
-  --av-ink:var(--dc-nav-selected-ink,#101824);
-}
-.feed-shell .community-nav__item--active :is(.community-nav__name,.community-nav__mark), .dc-preview-side strong {
-  color:var(--dc-nav-selected-ink,#101824);
-}
-@media (min-width:641px) {
-  .feed-shell .app-header__topbar {
-    --label:var(--dc-nav-ink,#101824);
-    --label-2:var(--dc-nav-muted,#485363);
-    --label-3:var(--label-2);
-    --accent:var(--dc-nav-accent,#245da8);
-    --accent-text:var(--accent);
-    --accent-hover:var(--accent);
-    --accent-tint:var(--dc-nav-selected,#f8fafc);
-    --on-accent:var(--dc-nav-on-accent,#fff);
-    --fill:var(--dc-nav-fill,#f8fafc);
-    --fill-2:var(--dc-nav-hover,#f8fafc);
-    --fill-press:var(--dc-nav-selected,#f8fafc);
-    --bg-elevated:var(--dc-nav-fill,#f8fafc);
-  }
-  .feed-shell .app-header__search-form { outline:1px solid var(--dc-nav-line); outline-offset:-1px; }
-  .feed-shell .app-header__search-form:focus-within { outline:2px solid var(--label); }
-}
-.feed-shell .feed-sidebar :focus-visible,.feed-shell .app-header :is(.brand,.app-header__logout,.app-header__admin,.app-header__login):focus-visible { outline:2px solid var(--label); }
-
-@media (max-width:900px) {
-  .feed-shell .feed-sidebar { background: var(--nav-glass); }
+.dc-preview-side strong::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  margin-right: 8px;
+  vertical-align: middle;
 }
 
 .dc-preview-shell { display:grid; grid-template-columns:var(--sidebar-w) minmax(0,1fr); }
 .dc-preview-header, .dc-preview-side {
   pointer-events:none; user-select:none;
   display:flex; align-items:center; gap:16px; padding:0 24px; font-size:14px;
-  color:var(--label); background:var(--dc-nav-surface,#f8fafc);
+  color:var(--label); background:#fff;
 }
-.dc-preview-header { grid-column:1/-1; height:var(--topbar-h); justify-content:space-between; border-bottom:1px solid var(--dc-nav-line,var(--sep)); }
+.dc-preview-header { grid-column:1/-1; background:var(--g-surface); box-shadow:var(--g-header-shadow); height:var(--topbar-h); justify-content:space-between; border-bottom:1px solid var(--sep); }
 .dc-preview-header strong { font-size:20px; }
 .dc-preview-header span { padding:8px 16px; width:36%; background:var(--fill); border-radius:8px; }
 .dc-preview-header b { color:var(--on-accent); background:var(--accent); border-radius:8px; padding:8px 14px; }
-.dc-preview-side { flex-direction:column; align-items:stretch; padding:20px 16px; border-right:1px solid var(--dc-nav-line,var(--sep)); }
-.dc-preview-side strong { padding:10px; background:var(--accent-tint); border-radius:10px; overflow-wrap:anywhere; }
+.dc-preview-side { flex-direction:column; align-items:stretch; padding:20px 16px; border-right:1px solid var(--sep); }
+.dc-preview-side strong { padding:10px; border-radius:10px; overflow-wrap:anywhere; }
 .dc-preview-shell[data-horizontal=true] { display:block; }
 .dc-preview-shell[data-horizontal=true] .dc-preview-side {
   flex-direction:row; align-items:center; padding:12px 16px;
-  border-right:0; border-bottom:1px solid var(--dc-nav-line,var(--sep));
+  border-right:0; border-bottom:1px solid var(--sep);
 }
 @media (prefers-reduced-motion:reduce) {
   .feed-shell .app-header button, .feed-shell .feed-sidebar button, .feed-shell .community-nav__mark { transition:none; }

@@ -62,7 +62,8 @@
     inset 0 10px 20px -12px rgb(255 255 255 / 90%), inset 0 -6px 14px -10px rgb(15 23 42 / 8%);
   --g-surface: var(--g-sheen), var(--g-bg-strong);
   --g-light: var(--g-sheen), var(--g-bg);
-  --g-nav-opacity: 70%;
+  --g-header-shadow: 0 0 0 1px rgb(0 0 0 / 5%), 0 3px 10px -4px rgb(0 0 0 / 14%),
+    inset 1px 1px 0 var(--g-hi), inset -1px -1px 0 var(--g-lo);
   --g-button: linear-gradient(145deg, #ffffff40, #ffffff0a 48%, #ffffff24), rgb(0 113 227 / 80%);
   --g-button-shadow: 0 8px 22px -6px rgb(0 113 227 / 42%),
     inset 1.5px 1.5px 0 -0.4px #ffffffa0, inset -1px -1px 0 -0.4px #ffffff38;
@@ -617,7 +618,7 @@ body:has(.taro_page_show .profile-editor__layout) .mock-mode-banner {
   :root {
     --g-surface: #fff;
     --g-light: #fff;
-    --g-nav-opacity: 100%;
+    --g-header-shadow: 0 0 0 1px var(--sep);
     --g-button: var(--accent);
   }
 }
@@ -628,7 +629,7 @@ body:has(.taro_page_show .profile-editor__layout) .mock-mode-banner {
     --g-blur-panel: none;
     --g-surface: #fff;
     --g-light: #fff;
-    --g-nav-opacity: 100%;
+    --g-header-shadow: 0 0 0 1px var(--sep);
     --g-button: var(--accent);
     --g-shadow: 0 0 0 1px var(--sep-strong);
     --g-button-shadow: none;

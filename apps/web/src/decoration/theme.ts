@@ -1,8 +1,10 @@
 import type { CSSProperties } from "react";
 import type { DecorationBlock, DecorationTheme, DecorationToken } from "@perfectly/contracts";
-import { decorationRanges } from "@perfectly/contracts/decoration-policy";
+import { classicDecoration, decorationRanges } from "@perfectly/contracts/decoration-policy";
 import { blend, themeColors } from '@perfectly/contracts/decoration-colors';
 export { themeColors };
+
+const defaults = classicDecoration().theme;
 
 export const tokenNames: Record<DecorationToken,string> = {
   heading: "标题", text: "正文", muted: "次要文字", link: "链接", surface: "面板", raised: "浮层", divider: "分隔线", border: "边框",
@@ -19,19 +21,25 @@ export function blockGlass(theme: DecorationTheme, block: DecorationBlock) {
 
 export function themeStyles(theme: DecorationTheme, systemDark: boolean): CSSProperties {
   const { tokens:c, accent, background, dark } = themeColors(theme,systemDark);
+  const neutral = !dark && theme.background === defaults.background &&
+    theme.tint === defaults.tint && theme.secondary === defaults.secondary;
+  const canvas = neutral ? "var(--feed-canvas, " + background + ")" : background;
+  const divider = neutral && !theme.light.divider && c.surface === defaults.panel
+    ? "var(--feed-line, " + c.divider + ")" : c.divider;
+  const shadow = "0 5px 19px rgb(0 0 0 / " + theme.shadow + "%)";
   const radius = { round: "9px", square: "2px", pill: "999px" };
   return {
     ...Object.fromEntries(Object.entries(c).map(([k,v]) => ["--dc-"+k,v])),
-    "--bg": background, "--bg-elevated": c.surface, "--bg-hover": c.hover, "--bg-inset": c.hover,
+    "--bg": canvas, "--bg-elevated": c.surface, "--bg-hover": c.hover, "--bg-inset": c.hover,
     "--fill": c.hover, "--fill-2": c.hover, "--fill-press": c.pressed, "--label": c.heading, "--label-body":c.text,
-    "--label-2":c.muted, "--label-3":c.muted, "--sep":c.divider, "--sep-strong":c.border, "--accent":accent,
+    "--label-2":c.muted, "--label-3":c.muted, "--sep":divider, "--sep-strong":c.border, "--accent":accent,
     "--accent-text":c.link, "--accent-tint":c.selected, "--accent-tint-2":c.pressed, "--on-accent":c.buttonText,
     "--accent-hover":blend(accent,c.buttonText === "#ffffff" ? "#000000" : "#ffffff",0.09),
-    "--ink":c.heading, "--muted":c.muted, "--line":c.divider, "--paper":c.surface, "--canvas":background,
+    "--ink":c.heading, "--muted":c.muted, "--line":c.divider, "--paper":c.surface, "--canvas":canvas,
     "--green":accent,"--green-soft":c.selected,"--green-600":c.link,"--av":c.selected,"--av-ink":c.selectedText,
     "--r-card":theme.radius+"px", "--r-group":theme.radius+"px", "--r-ctl":radius[theme.button], "--r-field":radius[theme.button],
     "--dc-tag-radius":radius[theme.tag], "--dc-width":theme.width+"px", "--dc-gap":theme.gap+"px",
-    "--dc-border":theme.border+"px", "--dc-shadow":"0 5px 19px rgb(0 0 0 / "+ theme.shadow+"%)",
+    "--dc-border":theme.border+"px", "--dc-shadow":theme.shadow === defaults.shadow ? "var(--feed-shadow, " + shadow + ")" : shadow,
     "--dc-pad":({ compact: "10px",normal:"16px",relaxed:"24px" })[theme.density],
     "--font-sans":theme.font === "serif" ? '"Songti SC", "SimSun", serif' : theme.font === "sans" ? '"Segoe UI", "Microsoft YaHei", sans-serif' : 'system-ui, sans-serif',
     colorScheme: dark ? "dark" : "light", fontFamily: "var(--font-sans)", fontWeight:theme.weight,

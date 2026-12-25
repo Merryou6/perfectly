@@ -4,7 +4,7 @@ import { classicDecoration } from "@perfectly/contracts/decoration-policy";
 
 test.use({viewport:{width:1440,height:900}});
 
-test("导航染色只改两栏，一次拖动可撤销，三种模板操作都保留零值",async({page})=>{
+test("导航染色只改社区图标，一次拖动可撤销，三种模板操作都保留零值",async({page})=>{
   await loginEditor(page);
   const tools=page.locator(".dc-tools");
   const shell=page.locator(".dc-preview-shell");
@@ -63,7 +63,7 @@ test("导航染色只改两栏，一次拖动可撤销，三种模板操作都�
   await expect(slider).toHaveCount(0);
 });
 
-test("玻璃导航保留社区主色，切换及退出时更新，移动端底栏独立",async({page})=>{
+test("顶部玻璃和白色侧栏保持中性，社区图标随选中项切换",async({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");
   await page.getByRole("button",{name:"登录",exact:true}).click();
@@ -98,21 +98,18 @@ test("玻璃导航保留社区主色，切换及退出时更新，移动端底�
   });
   await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
   await expect.poll(tint).toBe("#164760");
-  // Read the target color independently of the navigation transition.
-  const targetColor=()=>shell.evaluate(el=>{
-    const probe=document.createElement("div");
-    probe.style.background="var(--nav-glass)";
-    el.append(probe);
-    const color=getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return color;
-  });
-  await expect.poll(async()=>(await face(".app-header__topbar")).color).toBe(await targetColor());
   const header=await face(".app-header__topbar");
   expect(header.filter).toContain("blur(");
   expect(header.shadow).toContain("inset");
-  expect(header.color).not.toBe("rgba(0, 0, 0, 0)");
-  await expect.poll(()=>face(".feed-sidebar")).toEqual(header);
+  expect(header.color).toMatch(/^rgba\(255, 255, 255, 0\./);
+  const mark=page.locator(".community-nav__item--active .community-nav__mark");
+  await expect(mark).toHaveCSS("background-color","rgb(22, 71, 96)");
+  await expect(side).toHaveCSS("background-color","rgb(255, 255, 255)");
+  await expect(side).toHaveCSS("backdrop-filter","none");
+  const panel=page.locator(".dc-intro");
+  await expect(panel).toBeVisible();
+  expect((await side.boundingBox())!.y).toBeCloseTo((await panel.boundingBox())!.y,0);
+  await expect(side).toHaveCSS("box-shadow",await panel.evaluate(el=>getComputedStyle(el).boxShadow));
   const choose=async(name:string)=>{
     await page.locator(".community-nav__item").filter({hasText:name}).click();
     await expect(page.locator(".community-hero__title")).toHaveText(name);
@@ -130,10 +127,9 @@ test("玻璃导航保留社区主色，切换及退出时更新，移动端底�
   const buttonColor=await dock.evaluate(el=>getComputedStyle(el).backgroundColor);
   await choose("胶片俱乐部");
   await expect.poll(tint).toBe("#a72e54");
-  const next=await targetColor();
-  expect(next).not.toBe(header.color);
-  await expect(brand).toHaveCSS("background-color",next);
-  await expect(side).toHaveCSS("background-color",next);
+  await expect(mark).toHaveCSS("background-color","rgb(167, 46, 84)");
+  await expect(brand).toHaveCSS("background-color",header.color);
+  await expect(side).toHaveCSS("background-color","rgb(255, 255, 255)");
   expect(await dock.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(buttonColor);
   await page.locator(".app-header__logout").click();
   await expect.poll(()=>shell.evaluate(el=>el.style.getPropertyValue("--dc-nav-surface"))).toBe("#f8fafc");

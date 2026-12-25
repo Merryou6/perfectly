@@ -3,8 +3,9 @@
   align-items: center;
   min-height: min(520px, 62vh);
   width: 100%;
-  border: 1px solid var(--sep);
-  border-radius: 22px;
+  border: 1px solid var(--feed-line);
+  border-radius: var(--feed-radius);
+  box-shadow: var(--feed-shadow);
   background: var(--bg-elevated);
 }
 

@@ -27,7 +27,7 @@
   background: var(--g-surface);
   -webkit-backdrop-filter: var(--g-blur-panel);
   backdrop-filter: var(--g-blur-panel);
-  box-shadow: var(--g-shadow);
+  box-shadow: var(--g-header-shadow);
   pointer-events: none;
 }
 
@@ -68,7 +68,7 @@
   height: 40px;
   padding: 4px 4px 4px 16px;
   border-radius: var(--r-ctl);
-  background: var(--fill-2);
+  background: rgb(0 0 0 / 5%);
   transition: background-color 0.2s, box-shadow 0.2s;
 }
 
@@ -265,7 +265,7 @@
   background: var(--fill-press);
 }
 
-@media (max-width: 1120px) and (min-width: 641px) {
+@media (max-width: 1240px) and (min-width: 641px) {
   .app-header__topbar-inner {
     grid-template-columns: auto minmax(180px, 1fr) auto;
     gap: 10px;
@@ -383,7 +383,7 @@
     background: var(--g-surface);
     -webkit-backdrop-filter: var(--g-blur);
     backdrop-filter: var(--g-blur);
-    box-shadow: var(--g-shadow);
+    box-shadow: var(--g-header-shadow);
   }
 
   .app-header__mob-dock {

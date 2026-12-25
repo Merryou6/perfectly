@@ -166,6 +166,14 @@
 @media (max-width:900px) { .feed-main > .dc-surface { margin-top:0; } }
 @media (prefers-reduced-motion:reduce) { .dc-page,.dc-wash,.dc-scroll-parallax .dc-back { animation:none; } }
 .dc-intro { overflow:clip; border-radius:var(--r-card); background:var(--bg-elevated); }
+.dc-intro:has(> .dc-block-cover:not([data-border=false],[data-material=transparent],[data-material=glass])) {
+  border: var(--dc-border) solid var(--sep);
+  box-shadow: var(--dc-shadow);
+}
+.dc-block-sections > .section-filter {
+  border-radius: var(--r-card);
+  box-shadow: var(--dc-shadow);
+}
 .dc-intro:has(> .dc-block:is([data-material=glass],[data-material=transparent])) { background:transparent; }
 .dc-intro .dc-block-cover { border-radius:0; box-shadow:none; }
 .dc-intro .dc-actions { border-top:1px solid var(--sep); border-radius:0; }
