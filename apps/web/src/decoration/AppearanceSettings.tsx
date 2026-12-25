@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { DecorationBackground, DecorationPostRules, DecorationTheme, DecorationToken } from "@perfectly/contracts";
+import { WALLPAPER_CHOICES, isBuiltinWallpaper, type BuiltinWallpaper } from "@/store/wallpaper";
 import { Asset, Section, Color, check, range, select, Resource, type EditProps } from "./Controls";
 import { details, lists, template, names } from "./model";
 import { useAsset } from "./Surface";
@@ -66,6 +67,7 @@ export function ThemeSettings({id,doc,update}:EditProps) {
       {select("按钮",t.button,shapes,button=>change({button}))}{select("标签",t.tag,shapes,tag=>change({tag}))}
       {keys(themeRanges).map(k=><div key={k}>
         {range(k,themeRanges[k],t[k],v=>change({[k]:v},k))}
+        {k==="glass" && <small className="dc-glass-hint">大于 0 时启用液态玻璃与独立帖子玻璃卡片，可搭配背景壁纸、渐变或自定义图片使用；设为 0 恢复实体面板。</small>}
         {k==="tint" && <div className="dc-navigation-tint">
           {range("navigationTintPercent","导航染色比例",t.navigationTintPercent??42,
             navigationTintPercent=>change({navigationTintPercent},"navigationTint-"+gesture.current),true,()=>gesture.current++)}
@@ -83,10 +85,100 @@ export function ThemeSettings({id,doc,update}:EditProps) {
     <button onClick={()=>update({...doc,theme:template(doc.template).theme})}>恢复模板主题</button>
   </div>;
 }
+const wallpaperKeys: BuiltinWallpaper[] = ["lake", "tide", "dune", "ribbon"];
+
 export function BackgroundSettings({id,doc,update}:EditProps) {
   const bg=doc.background;
   const change=(values:Partial<DecorationBackground>,group?:string)=>update({...doc,background:{...bg,...values}},group);
+  const activeBuiltin = isBuiltinWallpaper(bg.media?.builtin) ? bg.media.builtin : null;
+  const glassEnabled = doc.theme.glass > 0;
+  const applyWallpaper = (choice: BuiltinWallpaper | "plain") => {
+    if (choice === "plain") {
+      update({
+        ...doc,
+        background: { ...bg, media: null },
+      });
+      return;
+    }
+    const enableGlass = doc.theme.glass === 0;
+    const nextTheme = enableGlass
+      ? {
+          ...doc.theme,
+          glass: 24,
+          opacity: doc.theme.opacity === 100 ? (doc.theme.mode === "DARK" ? 46 : 34) : doc.theme.opacity,
+          radius: Math.max(doc.theme.radius, 22),
+          gap: Math.max(doc.theme.gap, 16),
+        }
+      : doc.theme;
+    update({
+      ...doc,
+      theme: nextTheme,
+      background: {
+        ...bg,
+        fill: "solid",
+        scroll: "fixed",
+        media: { builtin: choice, fit: "cover" },
+      },
+    });
+  };
+  const toggleLiquidGlass = (enabled: boolean) => {
+    if (enabled) {
+      const dark = doc.theme.mode === "DARK";
+      const hasBackdrop = Boolean(bg.media || bg.fill !== "solid" || Object.values(bg.layers).some(Boolean));
+      const nextBackground: DecorationBackground = hasBackdrop
+        ? { ...bg, scroll: "fixed" }
+        : dark
+          ? { ...bg, fill: "linear", angle: 135, colors: [doc.theme.background, doc.theme.primary, doc.theme.background], scroll: "fixed" }
+          : { ...bg, scroll: "fixed", media: { builtin: "lake", fit: "cover" } };
+      update({
+        ...doc,
+        theme: {
+          ...doc.theme,
+          glass: doc.theme.glass > 0 ? doc.theme.glass : 24,
+          opacity: doc.theme.opacity === 100 ? (dark ? 58 : 34) : doc.theme.opacity,
+          radius: Math.max(doc.theme.radius, 22),
+          gap: Math.max(doc.theme.gap, 16),
+        },
+        background: nextBackground,
+      });
+    } else {
+      update({
+        ...doc,
+        theme: { ...doc.theme, glass: 0, opacity: 100 },
+      });
+    }
+  };
   return <div className="dc-fields">
+    <Section title="液态玻璃与壁纸预设" open>
+      {check("启用液态玻璃与独立帖子卡片", glassEnabled, toggleLiquidGlass)}
+      <div className="dc-wallpaper-grid" role="group" aria-label="内置壁纸预设">
+        {wallpaperKeys.map(key => (
+          <button
+            key={key}
+            type="button"
+            className="dc-wallpaper-card"
+            data-swatch={key}
+            aria-pressed={activeBuiltin === key}
+            onClick={() => applyWallpaper(key)}
+          >
+            <span className="dc-wallpaper-card__preview" />
+            <span>{WALLPAPER_CHOICES[key]}</span>
+          </button>
+        ))}
+        <button
+          key="plain"
+          type="button"
+          className="dc-wallpaper-card"
+          data-swatch="plain"
+          aria-pressed={!bg.media}
+          onClick={() => applyWallpaper("plain")}
+        >
+          <span className="dc-wallpaper-card__preview" />
+          <span>无壁纸</span>
+        </button>
+      </div>
+      <small>选择内置壁纸会自动设为固定背景并开启液态玻璃；也可在下方上传自定义图片或视频配合玻璃强度使用。</small>
+    </Section>
     {select("底色",bg.fill,{solid:"纯色",linear:"线性渐变",radial:"径向渐变"},fill=>change({fill,colors:bg.colors.length<2&&fill!=="solid"?[doc.theme.background,doc.theme.secondary]:bg.colors}))}
     {bg.fill==="solid" ? <Color label="页面底色" value={doc.theme.background} change={background=>update({...doc,theme:{...doc.theme,background}},"background")}/> : <>
       {bg.colors.map((value,i)=><Color key={i} label={"颜色"+(i+1)} value={value} change={v=>change({colors:bg.colors.map((c,j)=>i===j?v:c)},"color"+i)} reset={bg.colors.length>2?()=>change({colors:bg.colors.filter((_,j)=>i!==j)}):undefined}/>)}

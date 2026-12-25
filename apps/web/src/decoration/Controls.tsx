@@ -53,7 +53,18 @@ export function Resource({id,label,kind,value,pick,multiple,imageOnly}:{id:numbe
     {more && <button onClick={()=>go(p=>p+1)}>加载更多</button>}{error && <small role="alert">{error}</small>}
   </div>;
 }
-const builtins = {map:"路线地图",film:"胶片风景",sakura:"樱花枝",tactical:"斜纹",paper:"纸张",classic:"浅色波纹"};
+const builtins = {
+  lake: "晓湖壁纸",
+  tide: "潮汐壁纸",
+  dune: "沙丘壁纸",
+  ribbon: "流光壁纸",
+  map: "路线地图",
+  film: "胶片风景",
+  sakura: "樱花枝",
+  tactical: "斜纹",
+  paper: "纸张",
+  classic: "浅色波纹",
+};
 export function Asset({id,label,value,change,imageOnly,slotCount}:{id:number;label:string;imageOnly?:boolean;value?:AssetRef|null;change:(asset?:AssetRef)=>void;slotCount?:number}) {
   const [custom,setCustom] = useState(false);
   const [customMobile,setCustomMobile] = useState(false);

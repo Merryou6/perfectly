@@ -268,3 +268,300 @@
 @media (prefers-reduced-transparency:reduce) {
   .dc-page .dc-block[data-material=glass] { background:var(--bg-elevated); -webkit-backdrop-filter:none; backdrop-filter:none; text-shadow:none; }
 }
+
+/* =====================================================================
+   Community Decoration Liquid Glass Mode (theme.glass > 0)
+   Applies consistently in live Feed, CommunitySurface subpages, and
+   WYSIWYG Decoration Editor while preserving explicit per-block overrides
+   (solid / transparent / explicit glassOpacity & glassBlur).
+   ===================================================================== */
+.dc-surface.dc-surface--shared-wallpaper {
+  isolation: auto;
+  overflow: visible;
+  container-type: normal;
+  background: transparent !important;
+}
+
+.dc-surface[data-liquid-glass="1"] {
+  --dc-lg-radius: clamp(16px, var(--r-card, 24px), 32px);
+  --dc-lg-gap: max(12px, var(--dc-gap, 16px));
+  --dc-lg-blur: clamp(3px, calc(var(--dc-theme-glass, 16px) * 0.28), 12px);
+}
+
+.dc-surface[data-liquid-glass="1"][data-theme-mode="light"] {
+  --dc-lg-surface: linear-gradient(134deg, rgb(255 255 255 / 54%), rgb(255 255 255 / 18%) 46%, rgb(255 255 255 / 34%)),
+    color-mix(in srgb, var(--bg-elevated) var(--dc-theme-opacity, 34%), transparent);
+  --dc-lg-card: linear-gradient(142deg, rgb(255 255 255 / 54%) 0%, rgb(255 255 255 / 20%) 42%, rgb(255 255 255 / 34%) 100%),
+    color-mix(in srgb, var(--bg-elevated) var(--dc-theme-opacity, 32%), transparent);
+  --dc-lg-card-hover: linear-gradient(142deg, rgb(255 255 255 / 62%) 0%, rgb(255 255 255 / 26%) 42%, rgb(255 255 255 / 42%) 100%),
+    color-mix(in srgb, var(--bg-elevated) calc(var(--dc-theme-opacity, 32%) + 8%), transparent);
+  --dc-lg-rim: inset 1.25px 1.25px 0 rgb(255 255 255 / 92%), inset -1px -1px 0 rgb(255 255 255 / 52%),
+    inset 0 4px 8px -5px rgb(255 255 255 / 95%), inset 0 -5px 10px -7px rgb(36 46 64 / 26%),
+    0 1px 2px rgb(24 36 54 / 7%), 0 10px 26px -14px rgb(24 36 54 / 20%);
+  --dc-lg-bevel: radial-gradient(ellipse 160px 92px at var(--glint-x, 12%) var(--glint-y, 2%), rgb(255 255 255 / 96%), transparent 74%),
+    linear-gradient(140deg, rgb(255 255 255 / 95%) 0%, rgb(210 240 255 / 24%) 24%, transparent 56%, rgb(255 224 246 / 32%) 82%, rgb(255 255 255 / 80%) 100%);
+  --dc-lg-inset: rgb(255 255 255 / 48%);
+}
+
+.dc-surface[data-liquid-glass="1"][data-theme-mode="dark"] {
+  --dc-lg-surface: linear-gradient(138deg, rgb(255 255 255 / 14%), rgb(255 255 255 / 4%) 46%, rgb(255 255 255 / 10%)),
+    color-mix(in srgb, var(--bg-elevated) max(58%, var(--dc-theme-opacity, 58%)), transparent);
+  --dc-lg-card: linear-gradient(142deg, rgb(255 255 255 / 16%) 0%, rgb(255 255 255 / 5%) 42%, rgb(255 255 255 / 11%) 100%),
+    color-mix(in srgb, var(--bg-elevated) max(56%, var(--dc-theme-opacity, 56%)), transparent);
+  --dc-lg-card-hover: linear-gradient(142deg, rgb(255 255 255 / 22%) 0%, rgb(255 255 255 / 8%) 42%, rgb(255 255 255 / 15%) 100%),
+    color-mix(in srgb, var(--bg-elevated) max(64%, calc(var(--dc-theme-opacity, 56%) + 8%)), transparent);
+  --dc-lg-rim: inset 1.25px 1.25px 0 rgb(255 255 255 / 34%), inset -1px -1px 0 rgb(255 255 255 / 14%),
+    inset 0 4px 8px -5px rgb(255 255 255 / 40%), inset 0 -5px 10px -7px rgb(0 0 0 / 56%),
+    0 2px 6px rgb(0 0 0 / 26%), 0 12px 28px -14px rgb(0 0 0 / 50%);
+  --dc-lg-bevel: radial-gradient(ellipse 160px 92px at var(--glint-x, 12%) var(--glint-y, 2%), rgb(255 255 255 / 62%), transparent 74%),
+    linear-gradient(140deg, rgb(255 255 255 / 56%) 0%, rgb(160 218 255 / 16%) 26%, transparent 58%, rgb(255 204 238 / 18%) 84%, rgb(255 255 255 / 38%) 100%);
+  --dc-lg-inset: rgb(255 255 255 / 10%);
+}
+
+/* Independent per-post card spacing in Liquid Glass decorations (including non-backdrop fallback) */
+.dc-surface[data-liquid-glass="1"] .dc-page {
+  animation: none;
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-page .dc-block-post-list:not([data-material="solid"]) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-page .dc-block-post-list:not([data-material="solid"]) > h2 {
+  padding-top: 0;
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dc-lg-gap);
+  border: 0;
+  background: transparent;
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-list.dc-list-grid {
+  display: grid;
+  gap: var(--dc-lg-gap);
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card {
+  position: relative;
+  overflow: clip;
+  contain: layout style;
+  padding: 20px 24px 18px;
+  border: 0;
+  border-radius: var(--dc-lg-radius);
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  box-shadow: var(--dc-lg-rim);
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .dc-list-compact .post-card {
+  padding: 14px 20px;
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card + .post-card {
+  border-top: 0;
+}
+
+.dc-surface[data-liquid-glass="1"].dc-route--liquid .detail-layout {
+  margin-top: 16px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.dc-surface[data-liquid-glass="1"].dc-route--liquid .comment-list:not(.comment-list--replies) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dc-surface[data-liquid-glass="1"].dc-route--liquid .comment-list:not(.comment-list--replies) > .comment-list__item + .comment-list__item::before {
+  display: none;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media screen and (forced-colors: none) {
+    /* Inherited decoration blocks become independent Liquid Glass slabs */
+    .dc-surface[data-liquid-glass="1"] .dc-page .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"]))),
+    .dc-surface[data-liquid-glass="1"] .dc-page > .dc-actions,
+    .dc-surface[data-liquid-glass="1"] .dc-page .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-divider),
+    .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .page-state {
+      position: relative;
+      overflow: clip;
+      border: 0;
+      border-radius: var(--dc-lg-radius);
+      background: var(--dc-lg-surface);
+      box-shadow: var(--dc-lg-rim);
+      -webkit-backdrop-filter: blur(var(--dc-lg-blur)) saturate(120%);
+      backdrop-filter: blur(var(--dc-lg-blur)) saturate(120%);
+    }
+
+    .dc-surface[data-liquid-glass="1"] .dc-page :is(
+      .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"]))),
+      .dc-actions,
+      .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-divider),
+      .dc-block-post-list:not([data-material="solid"]) .page-state
+    )[data-lens] {
+      backdrop-filter: var(--lens) saturate(120%);
+    }
+
+    .dc-surface[data-liquid-glass="1"] .dc-page :is(
+      .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"]))),
+      .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-divider, .dc-block-cover)
+    )::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      border-radius: inherit;
+      padding: 1.5px;
+      pointer-events: none;
+      background: var(--dc-lg-bevel);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+    }
+
+    /* No glass-on-glass inside Liquid Glass intro, announcements, or sections */
+    .dc-surface[data-liquid-glass="1"] :is(
+      .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"]))) > .dc-block-cover,
+      .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"]))) > .dc-actions,
+      .dc-block-announcements:not([data-material="solid"]) > .community-announcements,
+      .dc-block-sections:not([data-material="solid"]) > .section-filter
+    ) {
+      border: 0;
+      box-shadow: none;
+      background: transparent;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    .dc-surface[data-liquid-glass="1"] .dc-block-cover:not([data-material="solid"]) .dc-cover:has(.dc-picture)::before {
+      background: linear-gradient(90deg, color-mix(in srgb, var(--bg-elevated) 72%, transparent), color-mix(in srgb, var(--bg-elevated) 44%, transparent) 54%, transparent 82%);
+    }
+
+    /* Independent per-post Liquid Glass cards */
+    .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card {
+      background: var(--dc-lg-card);
+      box-shadow: var(--dc-lg-rim);
+      -webkit-backdrop-filter: blur(var(--dc-lg-blur)) saturate(120%);
+      backdrop-filter: blur(var(--dc-lg-blur)) saturate(120%);
+      transition: transform 0.35s var(--spring), box-shadow 0.25s ease;
+    }
+
+    .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card[data-lens] {
+      backdrop-filter: var(--lens) saturate(122%);
+    }
+
+    html[data-svg-refraction="1"] .feed-shell .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card:not([data-lens]) {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      border-radius: inherit;
+      padding: 1.75px;
+      pointer-events: none;
+      background: var(--dc-lg-bevel);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+    }
+
+    @media (hover: hover) {
+      .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card:hover {
+        background: var(--dc-lg-card-hover);
+      }
+    }
+
+    .dc-surface[data-liquid-glass="1"] .special-preview {
+      background: var(--dc-lg-inset);
+    }
+
+    /* Subpage Liquid Glass for published Liquid Glass communities */
+    .dc-surface[data-liquid-glass="1"].dc-route--liquid :is(
+      .detail-topbar,
+      .publish-topbar,
+      .publish-footer,
+      .drive-page__header
+    ) {
+      border: 0;
+      border-radius: 22px;
+      background: var(--dc-lg-surface);
+      box-shadow: var(--dc-lg-rim);
+      -webkit-backdrop-filter: blur(var(--dc-lg-blur)) saturate(120%);
+      backdrop-filter: blur(var(--dc-lg-blur)) saturate(120%);
+    }
+
+    .dc-surface[data-liquid-glass="1"].dc-route--liquid :is(
+      .detail-article,
+      .live-special-panel,
+      .comment-editor,
+      .comment-list:not(.comment-list--replies) > .comment-list__item,
+      .publish-sheet,
+      .publish-side-card,
+      .community-rail,
+      .channel-sidebar,
+      .channel-pane,
+      .drive-sidebar,
+      .drive-content
+    ) {
+      position: relative;
+      overflow: clip;
+      border: 0;
+      border-radius: var(--dc-lg-radius);
+      background: var(--dc-lg-card);
+      box-shadow: var(--dc-lg-rim);
+      -webkit-backdrop-filter: blur(var(--dc-lg-blur)) saturate(120%);
+      backdrop-filter: blur(var(--dc-lg-blur)) saturate(120%);
+    }
+
+    .dc-surface[data-liquid-glass="1"].dc-route--liquid :is(
+      .detail-article,
+      .live-special-panel,
+      .comment-editor,
+      .comment-list:not(.comment-list--replies) > .comment-list__item,
+      .publish-sheet,
+      .publish-side-card,
+      .detail-topbar,
+      .publish-topbar,
+      .publish-footer
+    )[data-lens] {
+      backdrop-filter: var(--lens) saturate(120%);
+    }
+
+    .dc-surface[data-liquid-glass="1"].dc-route--liquid .detail-article {
+      padding: 28px 32px 30px;
+      border-bottom: 0;
+    }
+
+    .dc-surface[data-liquid-glass="1"].dc-route--liquid .comment-list:not(.comment-list--replies) > .comment-list__item {
+      padding: 18px 22px 14px;
+    }
+
+    .dc-surface[data-liquid-glass="1"].dc-route--liquid .post-interactions {
+      margin-top: 16px;
+      gap: 16px;
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dc-surface[data-liquid-glass="1"] .dc-page :is(.dc-intro, .dc-actions, .dc-block:not(.dc-block-post-list)),
+  .dc-surface[data-liquid-glass="1"] .dc-block-post-list .post-card {
+    background: var(--bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

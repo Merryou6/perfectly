@@ -41,6 +41,8 @@ export function themeStyles(theme: DecorationTheme, systemDark: boolean): CSSPro
     "--dc-tag-radius":radius[theme.tag], "--dc-width":theme.width+"px", "--dc-gap":theme.gap+"px",
     "--dc-border":theme.border+"px", "--dc-shadow":theme.shadow === defaults.shadow ? "var(--feed-shadow, " + shadow + ")" : shadow,
     "--dc-pad":({ compact: "10px",normal:"16px",relaxed:"24px" })[theme.density],
+    "--dc-theme-glass":Math.min(theme.glass, decorationRanges.glassBlur[1])+"px",
+    "--dc-theme-opacity":Math.min(92, Math.max(12, theme.opacity === 100 && theme.glass > 0 ? (dark ? 48 : 34) : theme.opacity))+"%",
     "--font-sans":theme.font === "serif" ? '"Songti SC", "SimSun", serif' : theme.font === "sans" ? '"Segoe UI", "Microsoft YaHei", sans-serif' : 'system-ui, sans-serif',
     colorScheme: dark ? "dark" : "light", fontFamily: "var(--font-sans)", fontWeight:theme.weight,
     fontSize:theme.fontSize+"px", lineHeight:theme.lineHeight, color: c.text,

@@ -3,9 +3,9 @@ import { useDidShow, useDidHide } from "@tarojs/taro";
 import type { DecorationAppearance } from "@perfectly/contracts";
 import { classicDecoration } from "@perfectly/contracts/decoration-policy";
 import { useAuthStore } from "@/store/auth";
-import { useWallpaperStore } from "@/store/wallpaper";
+import { isBuiltinWallpaper, useWallpaperStore } from "@/store/wallpaper";
 import { decorationApi } from "@/services/decoration";
-import { Surface, useMediaQuery } from "./Surface";
+import { isSharedWallpaperScene, Surface, useMediaQuery } from "./Surface";
 
 export function usePublishedAppearance(id?: number, section?: number, revision = 0) {
   const token = useAuthStore((state) => state.token);
@@ -46,20 +46,40 @@ export function CommunitySurface({ children, id, section, detail = false }: {
   const mobile = useMediaQuery("(max-width:640px)");
   const solid = useMediaQuery("(prefers-reduced-transparency: reduce), (forced-colors: active)");
   const wallpaper = useWallpaperStore((state) => state.wallpaper);
+  const setCommunityWallpaper = useWallpaperStore((state) => state.setCommunityWallpaper);
   const appearance = usePublishedAppearance(visible ? id : undefined, section);
-  // Published community decorations retain their own artwork and material choices.
+  // Published community decorations retain their own artwork and material choices,
+  // and enable Liquid Glass automatically when theme.glass > 0.
   const custom = Boolean(appearance && appearance.versionId !== null);
+  const customLiquid = custom && (appearance?.theme.glass ?? 0) > 0 && !solid;
+  const publishedBuiltin = custom && isBuiltinWallpaper(appearance?.background.media?.builtin)
+    ? appearance!.background.media!.builtin
+    : null;
+  const sharedWallpaper = Boolean(
+    visible && customLiquid && publishedBuiltin && wallpaper !== "plain" && appearance && isSharedWallpaperScene(appearance.background),
+  );
+  useEffect(() => {
+    if (!visible) return;
+    setCommunityWallpaper(sharedWallpaper ? publishedBuiltin : null);
+    return () => setCommunityWallpaper(null);
+  }, [visible, sharedWallpaper, publishedBuiltin, setCommunityWallpaper]);
   const glass = !custom && wallpaper !== "plain" && !solid;
   const resolved = appearance ?? defaults;
   const surfaceAppearance = glass
     ? { ...resolved, theme: { ...resolved.theme, mode: "LIGHT" as const } }
     : resolved;
+  const routeClass = custom
+    ? customLiquid
+      ? "dc-route dc-route--custom dc-route--liquid"
+      : "dc-route dc-route--custom"
+    : "dc-route dc-route--glass";
   return (
     <Surface
       appearance={surfaceAppearance}
       active={visible && custom}
       mobile={mobile}
-      extraClass={custom ? "dc-route dc-route--custom" : "dc-route dc-route--glass"}
+      sharedWallpaper={sharedWallpaper}
+      extraClass={routeClass}
     >
       <div {...(detail ? postTemplateProps(appearance, section) : {})}>{children}</div>
     </Surface>

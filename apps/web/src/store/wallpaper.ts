@@ -9,6 +9,11 @@ export const WALLPAPER_CHOICES = {
 } as const;
 
 export type Wallpaper = keyof typeof WALLPAPER_CHOICES;
+export type BuiltinWallpaper = Exclude<Wallpaper, "plain">;
+
+export function isBuiltinWallpaper(value: unknown): value is BuiltinWallpaper {
+  return value === "lake" || value === "tide" || value === "dune" || value === "ribbon";
+}
 
 const PREFERENCE_KEY = "perfectly.feed.wallpaper.v1";
 
@@ -26,11 +31,14 @@ function readInitialWallpaper(): Wallpaper {
 
 interface WallpaperStore {
   wallpaper: Wallpaper;
+  communityWallpaper: BuiltinWallpaper | null;
   setWallpaper: (next: Wallpaper) => void;
+  setCommunityWallpaper: (next: BuiltinWallpaper | null) => void;
 }
 
 export const useWallpaperStore = create<WallpaperStore>((set) => ({
   wallpaper: readInitialWallpaper(),
+  communityWallpaper: null,
   setWallpaper: (next) => {
     set({ wallpaper: next });
     try {
@@ -39,4 +47,6 @@ export const useWallpaperStore = create<WallpaperStore>((set) => ({
       /* Session only. */
     }
   },
+  setCommunityWallpaper: (next) =>
+    set((state) => (state.communityWallpaper === next ? state : { communityWallpaper: next })),
 }));

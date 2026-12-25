@@ -81,6 +81,12 @@ const FEED_CARD_SELECTOR = [
   ".feed-default .post-list > .post-card",
   ".feed-default .dc-media-entry > .post-card",
   ".feed-default .dc-block-post-list .page-state",
+  '.dc-surface[data-liquid-glass="1"] .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"])))',
+  '.dc-surface[data-liquid-glass="1"] .dc-page > .dc-actions',
+  '.dc-surface[data-liquid-glass="1"] .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-divider, .dc-block-cover)',
+  '.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-list > .post-card',
+  '.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .dc-media-entry > .post-card',
+  '.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .page-state',
 ].join(", ");
 const FEED_ALL_TARGETS_SELECTOR = `${FEED_PERSISTENT_SELECTOR}, ${FEED_CARD_SELECTOR}`;
 const FEED_HOVER_GLINT_SELECTOR = [
@@ -90,6 +96,9 @@ const FEED_HOVER_GLINT_SELECTOR = [
   ".feed-default .dc-block-shortcuts",
   ".feed-default .dc-block-sections",
   ".feed-default .feed-discussion__head",
+  '.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card',
+  '.dc-surface[data-liquid-glass="1"] .dc-intro',
+  '.dc-surface[data-liquid-glass="1"] .dc-block:not([data-material="solid"], [data-material="transparent"], .dc-block-post-list, .dc-block-divider)',
 ].join(", ");
 
 const SITE_TOPBAR_SELECTOR = [
@@ -97,6 +106,7 @@ const SITE_TOPBAR_SELECTOR = [
   ".publish-topbar",
   ".publish-footer",
   ".drive-page__header",
+  ".admin-bar",
   ".social-tabs",
   ".management-tabs",
 ].join(", ");
@@ -113,6 +123,7 @@ const SITE_POST_SELECTOR = [
   ".member-posts__pinned",
   ".comment-list:not(.comment-list--replies) > .comment-list__item",
   ".own-comments > li",
+  ".admin-page .management-list > li",
 ].join(", ");
 
 const SITE_CARD_SELECTOR = [
@@ -127,10 +138,19 @@ const SITE_CARD_SELECTOR = [
   ".profile-panel",
   ".profile-editor__form",
   ".social-panel",
-  ".management-panel:not(:has(> .own-comments))",
+  ".management-panel:not(.admin-page):not(:has(> .own-comments))",
   ".channel-pane",
   ".drive-content",
-  ".admin-main",
+  ".review-queue",
+  ".review-reading",
+  ".admin-page .statistics-filters",
+  ".admin-page .statistics-report > header",
+  ".admin-page .statistics-summary > div",
+  ".admin-page .statistics-chart",
+  ".admin-page .statistics-table",
+  ".admin-page .management-form:not(.management-list .management-form)",
+  ".admin-page .moderation-policy-column",
+  ".admin-page .hook-workspace > section",
   ".page-state",
 ].join(", ");
 
@@ -159,8 +179,18 @@ const SITE_HOVER_GLINT_SELECTOR = [
   ".profile-panel",
   ".profile-editor__form",
   ".social-panel",
-  ".management-panel:not(:has(> .own-comments))",
+  ".management-panel:not(.admin-page):not(:has(> .own-comments))",
   ".own-comments > li",
+  ".admin-bar",
+  ".admin-page .management-list > li",
+  ".admin-page .statistics-filters",
+  ".admin-page .statistics-report > header",
+  ".admin-page .statistics-summary > div",
+  ".admin-page .statistics-chart",
+  ".admin-page .statistics-table",
+  ".admin-page .management-form:not(.management-list .management-form)",
+  ".admin-page .moderation-policy-column",
+  ".admin-page .hook-workspace > section",
 ].join(", ");
 
 function feedRole(el: HTMLElement): LensRole {
@@ -476,9 +506,11 @@ export function useRefraction(root: RefObject<HTMLDivElement>, active: boolean, 
 }
 
 function isEligibleSiteTarget(el: HTMLElement) {
-  if (el.closest(".feed-shell, .dc-route--custom, .dc-editor, .dc-preview-shell")) return false;
+  if (el.closest(".feed-shell, .dc-editor, .dc-preview-shell")) return false;
+  if (el.closest(".dc-route--custom:not(.dc-route--liquid)")) return false;
   if (el.classList.contains("management-panel") && el.closest(".admin-frame")) return false;
-  if (el.classList.contains("page-state") && el.closest(".social-panel, .management-panel, .channel-pane, .drive-content, .admin-main, .publish-sheet")) return false;
+  if (el.classList.contains("management-form") && el.closest(".moderation-policy-column, .hook-workspace, .management-list")) return false;
+  if (el.classList.contains("page-state") && el.closest(".social-panel, .management-panel:not(.admin-page), .channel-pane, .drive-content, .review-queue, .review-reading, .publish-sheet")) return false;
   const page = el.closest(".taro_page");
   if (page) {
     if (!page.classList.contains("taro_page_show")) return false;
@@ -486,6 +518,26 @@ function isEligibleSiteTarget(el: HTMLElement) {
     if (shown.length > 1 && page !== shown[shown.length - 1]) return false;
   }
   return true;
+}
+
+export function useDecorationPreviewRefraction(
+  root: RefObject<HTMLDivElement>,
+  active: boolean,
+  layout: string,
+) {
+  const desktop = useMediaQuery("(min-width: 901px) and (pointer: fine)");
+
+  useEffect(() => {
+    const container = root.current;
+    if (!container || !active || !desktop || !supportsSvgBackdrop()) return;
+    return mountLensEngine({
+      observeRoot: container,
+      queryTargets: () => Array.from(container.querySelectorAll<HTMLElement>(FEED_CARD_SELECTOR)),
+      resolveRole: feedRole,
+      prefix: "dc-preview-lens",
+      maxArea: 2400000,
+    });
+  }, [root, active, desktop, layout]);
 }
 
 export function useSiteRefraction(active: boolean) {

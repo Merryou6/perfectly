@@ -103,3 +103,17 @@ test('局部配色和手动正文冲突时返回具体页面及字段',()=>{
   const [issue]=contrastIssues(doc.theme,doc.pages);
   assert.equal(issue.pageKey,'home');assert.equal(issue.path,'document.pages.0.colors');
 });
+
+test('内置壁纸素材通过校验且兼容既有内置素材与液态玻璃主题参数',()=>{
+  for(const builtin of ['map','film','sakura','tactical','paper','classic','lake','tide','dune','ribbon']){
+    const doc=classicDecoration();
+    doc.background.media={builtin,fit:'cover'};
+    doc.background.scroll='fixed';
+    doc.theme.glass=24;
+    doc.theme.opacity=34;
+    assert.deepEqual(decorationIssues(doc),[],builtin);
+  }
+  const invalid=classicDecoration();
+  invalid.background.media={builtin:'unknown'};
+  assert.equal(decorationIssues(invalid)[0].path,'document.background.media.builtin');
+});

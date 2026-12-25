@@ -6,9 +6,11 @@ import "@/styles/liquid-glass.css";
 
 export function LiquidGlassHost() {
   const wallpaper = useWallpaperStore((state) => state.wallpaper);
+  const communityWallpaper = useWallpaperStore((state) => state.communityWallpaper);
   const solid = useMediaQuery("(prefers-reduced-transparency: reduce), (forced-colors: active)");
-  const showWallpaper = wallpaper !== "plain" && !solid;
-  const activeWallpaper = showWallpaper ? wallpaper : "plain";
+  const resolved = wallpaper === "plain" ? "plain" : (communityWallpaper ?? wallpaper);
+  const showWallpaper = resolved !== "plain" && !solid;
+  const activeWallpaper = showWallpaper ? resolved : "plain";
 
   useEffect(() => {
     const root = document.documentElement;

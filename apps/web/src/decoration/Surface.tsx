@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AssetRef, DecorationAppearance, DecorationBackground, DecorationAssetSource } from "@perfectly/contracts";
 import { useCommunityFileUrl } from "@/components/media/useCommunityFileUrl";
-import { themeStyles } from "./theme";
+import { isBuiltinWallpaper } from "@/store/wallpaper";
+import lakeWallpaper from "@/pages/feed/wallpapers/lake.jpg";
+import tideWallpaper from "@/pages/feed/wallpapers/tide.svg";
+import duneWallpaper from "@/pages/feed/wallpapers/dune.svg";
+import ribbonWallpaper from "@/pages/feed/wallpapers/ribbon.svg";
+import { themeColors, themeStyles } from "./theme";
 import "./surface.css";
 
 function fadeMask(fade:DecorationBackground["fade"]) {
@@ -46,7 +51,13 @@ function artwork(art: string) {
     }).join('') : art === "film" ? '<rect width="960" height="260" fill="#292921"/><circle cx="761" cy="121" r="66" fill="#e7ad65"/><path d="M340 216l315-85 146 43 160-76v148H0" fill="#766556"/><path d="M0 230l480-65 127 46 353-70v119H0" fill="#3f4438"/>'+Array.from({length:39},(_,i)=>'<path stroke="#ddd4c4" stroke-width="13" d="M'+i*25+' 10v10 m0 220v10"/>').join('') : art === "tactical" ? '<rect width="960" height="260" fill="#111822"/>'+Array.from({length:50},(_,i)=>'<path stroke="'+(i===40?'#e99040':'#40516b')+'" stroke-width="'+(i%5?2:7)+'" d="M'+i*25+' 0l-180 260"/>').join('') : '<path stroke="'+color+'" opacity="0.18" stroke-width="1" d="'+Array.from({length:36},(_,i)=>'M0 '+i*14+'Q780 10 960 '+i*20).join(' ')+'"/>';
   return 'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" width="960" height="260">'+body+'</svg>');
 }
-const images = Object.fromEntries(["map","classic","paper","tactical","film","sakura"].map(k=>[k,artwork(k)]));
+const images: Record<string, string> = {
+  ...Object.fromEntries(["map","classic","paper","tactical","film","sakura"].map(k=>[k,artwork(k)])),
+  lake: lakeWallpaper,
+  tide: tideWallpaper,
+  dune: duneWallpaper,
+  ribbon: ribbonWallpaper,
+};
 export function useAsset(asset?: DecorationAssetSource | null, manage = false, attempt = 0) {
   const url = useCommunityFileUrl(asset?.fileId, manage, attempt);
   return asset?.builtin ? images[asset.builtin] : url;
@@ -128,20 +139,43 @@ function Particles({ bg }: { bg: DecorationBackground }) {
   },[density,strength,speed,effect]);
   return <canvas ref={ref} />;
 }
-export function Surface({ appearance, mobile, children, media, preview, active = true, extraClass = "" }: {
-  appearance: Pick<DecorationAppearance,"theme"|"background"|"template">; mobile:boolean; children:ReactNode; media?: AssetRef | null; preview?:boolean; active?:boolean; extraClass?:string;
+export function isSharedWallpaperScene(bg: DecorationBackground, media?: AssetRef | null) {
+  const effectiveMedia = media ?? bg.media;
+  if (!effectiveMedia || !isBuiltinWallpaper(effectiveMedia.builtin) || effectiveMedia.mobile !== undefined) return false;
+  if (effectiveMedia.fit && effectiveMedia.fit !== "cover") return false;
+  if ((effectiveMedia.x ?? 50) !== 50 || (effectiveMedia.y ?? 50) !== 50 || (effectiveMedia.offsetX ?? 0) !== 0 || (effectiveMedia.offsetY ?? 0) !== 0) return false;
+  return bg.fill === "solid" && bg.scroll === "fixed" && (!bg.fade || bg.fade === "none") &&
+    bg.maskOpacity === 0 && bg.presence === 100 && bg.blur === 0 && bg.brightness === 100 && bg.saturation === 100 &&
+    bg.effect === "none" && Object.values(bg.layers).every(layer => !layer);
+}
+
+export function Surface({ appearance, mobile, children, media, preview, active = true, extraClass = "", sharedWallpaper = false }: {
+  appearance: Pick<DecorationAppearance,"theme"|"background"|"template">; mobile:boolean; children:ReactNode; media?: AssetRef | null; preview?:boolean; active?:boolean; extraClass?:string; sharedWallpaper?:boolean;
 }) {
   const dark = useMediaQuery("(prefers-color-scheme: dark)");
   const forcedColors=useMediaQuery("(forced-colors: active)");
+  const reducedTransparency = useMediaQuery("(prefers-reduced-transparency: reduce)");
   const animate = useMotion(active && !forcedColors);
   const {theme,background:bg,template} = appearance;
+  const resolvedDark = themeColors(theme, dark).dark;
+  const liquidGlass = theme.glass > 0 && !forcedColors && !reducedTransparency;
+  const effectiveMedia = media ?? bg.media;
+  const wallpaperKey = effectiveMedia && isBuiltinWallpaper(effectiveMedia.builtin) ? effectiveMedia.builtin : undefined;
+  const reuseGlobalScene = sharedWallpaper && !preview && !!wallpaperKey && isSharedWallpaperScene(bg, media);
   const colors = bg.colors.join(",");
   const props = { mobile, manage:preview, animate, decorative:true };
-  const background = bg.fill === "solid" ? "var(--bg)" : bg.fill === "linear" ? "linear-gradient("+bg.angle+"deg,"+colors+")" : "radial-gradient("+colors+")";
-  return <div className={"dc-surface dc-"+template+" "+extraClass} style={{...themeStyles(theme,dark),background}} data-mobile={mobile}>
-    {active && !forcedColors && <div aria-hidden="true" className={"dc-scene dc-scroll-"+(animate ? bg.scroll : "scroll")}>
+  const background = reuseGlobalScene ? "transparent" : bg.fill === "solid" ? "var(--bg)" : bg.fill === "linear" ? "linear-gradient("+bg.angle+"deg,"+colors+")" : "radial-gradient("+colors+")";
+  return <div
+    className={"dc-surface dc-"+template+(reuseGlobalScene ? " dc-surface--shared-wallpaper" : "")+" "+extraClass}
+    style={{...themeStyles(theme,dark),background}}
+    data-mobile={mobile}
+    data-liquid-glass={liquidGlass ? "1" : undefined}
+    data-theme-mode={resolvedDark ? "dark" : "light"}
+    data-dc-wallpaper={wallpaperKey}
+  >
+    {active && !forcedColors && !reuseGlobalScene && <div aria-hidden="true" className={"dc-scene dc-scroll-"+(animate ? bg.scroll : "scroll")}>
       <div className="dc-back" style={{maskImage:fadeMask(bg.fade),opacity:bg.presence/100,filter:"blur("+bg.blur+"px) brightness("+bg.brightness+"%) saturate("+bg.saturation+"%)"}}>
-        <Picture {...props} asset={media ?? bg.media} samplePoster poster={bg.poster}/></div>
+        <Picture {...props} asset={effectiveMedia} samplePoster poster={bg.poster}/></div>
       <div className="dc-mask" style={{background:bg.mask,opacity:bg.maskOpacity/100}} />
       {Object.entries(bg.layers).map(([name,asset])=><div key={name} className={"dc-layer dc-layer-"+name}><Picture {...props} asset={asset}/></div>)}
       {animate && (bg.effect === "gradient" ? <div className="dc-wash" style={{opacity:bg.strength/100,animationDuration:12/Math.max(0.1,bg.speed)+"s"}}/> : bg.effect !== "none" && <Particles bg={bg}/>)}

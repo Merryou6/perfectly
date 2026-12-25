@@ -1,7 +1,8 @@
 import { effectiveBlock } from "@/decoration/model";
 import { DecorationPage } from "@/decoration/Page";
-import { Surface, useMediaQuery } from "@/decoration/Surface";
+import { isSharedWallpaperScene, Surface, useMediaQuery } from "@/decoration/Surface";
 import { pageTheme, useNavigationTint } from "@/decoration/useNavigationTint";
+import { isBuiltinWallpaper, useWallpaperStore } from "@/store/wallpaper";
 import { useCommunityPresence } from "@/services/presence";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
@@ -61,12 +62,30 @@ export default function FeedPage() {
     session:token,pending:pendingNav,discussion:feed.pageKey==="discussion",
   });
   const { wallpaper, picker } = useWallpaper();
+  const setCommunityWallpaper = useWallpaperStore((state) => state.setCommunityWallpaper);
   const solid = useMediaQuery("(prefers-reduced-transparency: reduce), (forced-colors: active)");
-  const showWallpaper = wallpaper !== "plain" && !solid;
-  // Published community layouts retain their own artwork and material choices.
+  const published = Boolean(feed.view && feed.view.versionId !== null && canRead && !feed.view.damaged);
+  const publishedMedia = feed.pageKey === "discussion" ? feed.view?.background.media : (feed.view?.page.background ?? feed.view?.background.media);
+  const publishedBuiltin = published && isBuiltinWallpaper(publishedMedia?.builtin) ? publishedMedia!.builtin : null;
+  const publishedGlass = published && (feed.view?.theme.glass ?? 0) > 0 && !solid;
+  const effectiveWallpaper = wallpaper === "plain" ? "plain" : (publishedBuiltin ?? wallpaper);
+  const showWallpaper = effectiveWallpaper !== "plain" && !solid;
+  const sharedPublishedWallpaper = Boolean(
+    visible && publishedGlass && publishedBuiltin && showWallpaper && feed.view &&
+    isSharedWallpaperScene(feed.view.background, feed.pageKey === "discussion" ? undefined : feed.view.page.background),
+  );
+  useEffect(() => {
+    if (!visible) return;
+    setCommunityWallpaper(publishedBuiltin && showWallpaper ? publishedBuiltin : null);
+    return () => setCommunityWallpaper(null);
+  }, [visible, publishedBuiltin, showWallpaper, setCommunityWallpaper]);
+  // Un-decorated communities inherit the personal Liquid Glass wallpaper;
+  // published communities with theme.glass > 0 render their own Liquid Glass decoration.
   const glass = showWallpaper && feed.view?.versionId === null;
-  useRefraction(navigationRef, visible && showWallpaper,
-    glass && canRead && !pendingNav ? community?.id + ":" + feed.pageKey + ":" + (sectionId ?? "") : "");
+  useRefraction(navigationRef, visible && (showWallpaper || publishedGlass),
+    (glass || publishedGlass) && canRead && !pendingNav
+      ? community?.id + ":" + feed.pageKey + ":" + (sectionId ?? "") + ":" + (feed.view?.versionNo ?? 0) + ":" + (feed.view?.theme.glass ?? 0)
+      : "");
   useCommunityPresence(canRead && !switching ? community?.id : undefined);
   const approved = membership.viewer?.membership?.status === "APPROVED";
   useEffect(() => {
@@ -271,7 +290,7 @@ export default function FeedPage() {
   </div>;
   return (
     <PageFrame className="feed-page-frame">
-      <div className="feed-shell" data-wallpaper={showWallpaper ? wallpaper : "plain"} ref={navigationRef}>
+      <div className="feed-shell" data-wallpaper={showWallpaper ? effectiveWallpaper : "plain"} ref={navigationRef}>
         <div className="feed-wallpaper" aria-hidden="true" />
         <AppHeader onPublish={canRead || pendingNav ? openPublish : undefined} active={visible} />
         <div className="feed-layout">
@@ -352,6 +371,7 @@ export default function FeedPage() {
               </div>
             ) : community && view ? (
               <Surface extraClass={glass ? "feed-default" : ""}
+                sharedWallpaper={sharedPublishedWallpaper}
                 appearance={{...view, theme:glass ? {...pageTheme(view,discussion), mode:"LIGHT"} : pageTheme(view,discussion)}} mobile={mobile} active={visible && !switching} media={discussion ? undefined : view.page.background}>
                 {feed.error && <PageState kind="error" title={feed.error.message} retry={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}
                 {discussion ? <div className="dc-page feed-discussion">{toolbar}<div className="dc-block feed-discussion__head"><h1 className="community-hero__title">{community.name}</h1>

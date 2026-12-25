@@ -7,6 +7,7 @@ import type { CommunityAdminDetail, DecorationBlock, DecorationBlockType, Decora
 import { classicDecoration, decorationChanges, decorationIssues } from "@perfectly/contracts/decoration-policy";
 import { decorationApi } from "@/services/decoration";
 import { ApiError } from "@/services/transport";
+import { useDecorationPreviewRefraction } from "@/pages/feed/useRefraction";
 import { DecorationPage } from "./Page";
 import { PostPreview } from "./PostPreview";
 import { pageTheme } from "./useNavigationTint";
@@ -270,7 +271,14 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   const scale=Math.min(1,(available||width)/width);
   const matchesPreview = projected?.document === shown && projected.pageKey === page.pageKey && projected.perspective === preview;
   const stage = readOnly ? (matchesPreview ? projected.view : undefined) : view;
-  const navigationStyle=navigationColors(stage ? pageTheme(stage) : undefined) as React.CSSProperties;
+  const stageTheme = stage ? pageTheme(stage) : undefined;
+  const stageLiquid = Boolean(stageTheme && stageTheme.glass > 0);
+  useDecorationPreviewRefraction(
+    viewport,
+    stageLiquid && !mobile,
+    `${page.pageKey}:${stageTheme?.glass ?? 0}:${stageTheme?.radius ?? 0}:${page.order.join(",")}:${width}`,
+  );
+  const navigationStyle=navigationColors(stageTheme) as React.CSSProperties;
   // Navigation tint is applied locally. Data blocks only need a new projection
   // when their input document changes beyond this display-only percentage.
   const previewKey=JSON.stringify(shown,(name,value)=>name==="navigationTintPercent"?undefined:value);
@@ -311,11 +319,11 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
         {readOnly && <button onClick={closePreview}>返回编辑</button>}
       </div><div ref={viewport} className="dc-viewport">
         <div className="dc-canvas" style={{width,zoom:Math.max(.1,scale),"--dc-preview-height":Math.ceil(viewportHeight/Math.max(.1,scale))+"px"} as React.CSSProperties}>
-          <div className="dc-preview-shell" data-horizontal={width<=900} data-detail-open={!!previewPost} style={navigationStyle}>
+          <div className="dc-preview-shell" data-horizontal={width<=900} data-detail-open={!!previewPost} data-liquid-glass={stageLiquid ? "1" : undefined} style={navigationStyle}>
           <div className="dc-preview-header" aria-hidden="true"><strong>Perfectly</strong>{!mobile && <span>搜索社区、帖子或标签</span>}
             {mobile ? <small>{preview==="guest"?"登录":"退出"}</small> : <b>{preview==="guest"?"登录":"发布帖子"}</b>}</div>
           <div className="dc-preview-side" aria-hidden="true"><span>浏览社区</span><strong>{community.name}</strong></div>
-          {stage ? <Surface appearance={{...stage,theme:pageTheme(stage)}} mobile={mobile} preview media={stage.page.background}>
+          {stage ? <Surface appearance={{...stage,theme:stageTheme!}} mobile={mobile} preview media={stage.page.background}>
             {previewPost && readOnly && preview==="member" && <PostPreview communityId={id} postId={previewPost} doc={shown} pageKey={stage.page.pageKey} back={returnToList}/>}
             <div hidden={!!previewPost}><DecorationPage key={stage.page.pageKey} active mobile={mobile} view={stage} community={community} refresh={0} preview={dataDocument} onTarget={previewTarget} wrap={readOnly?undefined:wrap}/></div>
           </Surface> : stage===null && preview!=="guest" ? <p className="dc-guest">当前账号无法预览该页面的成员内容</p> : stage===null ? <section className="dc-guest"><h1>{community.name}</h1><p>{community.description}</p><h2>你还没有加入社区</h2><button disabled>加入社区</button></section>:<p>正在读取预览</p>}
