@@ -7,11 +7,14 @@
   border-radius: 50%;
   color: var(--av-ink);
   background: var(--av);
+  box-shadow: inset 0 0 0 1px rgb(15 23 42 / 8%);
   font-weight: 600;
   letter-spacing: 0;
 }
 
-.avatar__image {
+.avatar__image,
+.avatar__identicon {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;

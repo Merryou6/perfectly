@@ -6,6 +6,7 @@ import Taro from "@tarojs/taro";
 import { ChevronDown, FolderPlus, Hash, House, Menu, MicOff, MoreHorizontal, Pencil, PhoneOff, Plus, Settings, Volume2, X } from "lucide-react";
 import type { ChannelDirectory, ChannelGroup, ChannelGroupInput, ChannelSummary, ChannelType, CreateChannelInput, UpdateChannelInput, VoiceRoster } from "@perfectly/contracts";
 import { Avatar } from "@/components/Avatar";
+import { CommunityIcon } from "@/components/CommunityIcon";
 import { DropdownSelect } from "@/components/DropdownSelect";
 import { useAdminRead, useAdminWrite } from "@/components/management/AdminUi";
 import { PageState } from "@/components/PageState";
@@ -158,7 +159,7 @@ export function ChannelWorkspace<T extends ChannelSummary>({ communityId, api, r
         title={name} aria-label={name} aria-current={id === communityId}
         onClick={() => {
           if (id !== communityId) void Taro.redirectTo({ url: `/pages/channels/index?communityId=${id}` });
-        }}>{Array.from(name).slice(0, 2).join("")}</button>)}
+        }}><CommunityIcon id={id} name={name} size={19} /></button>)}
     </nav>
     <aside className="channel-sidebar" id="channel-sidebar">
       <header className="channel-sidebar__header">
