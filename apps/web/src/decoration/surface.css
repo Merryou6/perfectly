@@ -3,6 +3,13 @@
 .dc-scene { user-select:none; pointer-events:none; position:absolute; z-index:-1; inset:0; overflow:clip; }
 .dc-scene > * { position:absolute; width:100%; height:100%; inset:0; }
 .dc-scroll-fixed,.dc-scroll-parallax { position:sticky; top:var(--topbar-h); height:calc(100dvh - var(--topbar-h)); margin-bottom:calc(var(--topbar-h) - 100dvh); }
+.dc-surface[data-liquid-glass="1"] > .dc-scene.dc-scroll-fixed {
+  top: 0;
+  height: 100dvh;
+  margin-bottom: -100dvh;
+  transform: translateZ(0);
+  contain: strict;
+}
 .dc-scroll-parallax .dc-back { animation:dc-parallax auto linear both; animation-timeline:scroll(); }
 @keyframes dc-parallax { from {transform:scale(1.16) translateY(5%)} to { transform:scale(1.16) translateY(-5%) } }
 .dc-layer.dc-layer-left,.dc-layer.dc-layer-right { width:min(28%,350px); inset:auto auto 0 0; height:75%; }

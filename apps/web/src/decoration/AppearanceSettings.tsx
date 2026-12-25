@@ -183,7 +183,7 @@ export function BackgroundSettings({id,doc,update}:EditProps) {
     {bg.fill==="solid" ? <Color label="页面底色" value={doc.theme.background} change={background=>update({...doc,theme:{...doc.theme,background}},"background")}/> : <>
       {bg.colors.map((value,i)=><Color key={i} label={"颜色"+(i+1)} value={value} change={v=>change({colors:bg.colors.map((c,j)=>i===j?v:c)},"color"+i)} reset={bg.colors.length>2?()=>change({colors:bg.colors.filter((_,j)=>i!==j)}):undefined}/>)}
       <button disabled={bg.colors.length>=8} onClick={()=>change({colors:[...bg.colors,doc.theme.primary]})}>添加渐变色</button></>}
-    <Asset id={id} label="背景图片或视频" value={bg.media} change={media=>change({media})}/><Asset id={id} imageOnly label="视频海报" value={bg.poster} change={poster=>change({poster})}/>
+    <Asset id={id} label="背景图片或视频" value={bg.media} change={media=>change(media && doc.theme.glass > 0 && bg.scroll === "scroll" ? {media, scroll:"fixed"} : {media})}/><Asset id={id} imageOnly label="视频海报" value={bg.poster} change={poster=>change({poster})}/>
     {select("背景渐隐",bg.fade??"none",{none:"无",top:"顶部",bottom:"底部",sides:"两侧",radial:"径向"},fade=>change({fade}))}
     {select("滚动方式",bg.scroll,{fixed:"固定",scroll:"随页滚动",parallax:"视差"},scroll=>change({scroll}))}
     <Section title="装饰图层">{keys(slots).map(k=><Asset key={k} id={id} label={slots[k]} value={bg.layers[k]} change={asset=>change({layers:{...bg.layers,[k]:asset}})}/>)}</Section>

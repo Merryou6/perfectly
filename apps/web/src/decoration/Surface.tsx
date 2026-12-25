@@ -169,6 +169,12 @@ export function Surface({ appearance, mobile, children, media, preview, active =
   const resolvedStyle = isLegacyDefaultGlass
     ? { ...themeStyles(theme, dark), "--dc-theme-glass": "20px", "--dc-theme-opacity": resolvedDark ? "56%" : "38%", background } as CSSProperties
     : { ...themeStyles(theme, dark), background };
+  const resolvedScroll = !animate
+    ? (bg.scroll === "parallax" ? "fixed" : bg.scroll)
+    : bg.scroll;
+  const effectiveScroll = (isLegacyDefaultGlass || (liquidGlass && !preview && !!wallpaperKey)) && resolvedScroll === "scroll"
+    ? "fixed"
+    : resolvedScroll;
   return <div
     className={"dc-surface dc-"+template+(reuseGlobalScene ? " dc-surface--shared-wallpaper" : "")+" "+extraClass}
     style={resolvedStyle}
@@ -177,7 +183,7 @@ export function Surface({ appearance, mobile, children, media, preview, active =
     data-theme-mode={resolvedDark ? "dark" : "light"}
     data-dc-wallpaper={wallpaperKey}
   >
-    {active && !forcedColors && !reuseGlobalScene && <div aria-hidden="true" className={"dc-scene dc-scroll-"+(animate ? bg.scroll : "scroll")}>
+    {active && !forcedColors && !reuseGlobalScene && <div aria-hidden="true" className={"dc-scene dc-scroll-"+effectiveScroll}>
       <div className="dc-back" style={{maskImage:fadeMask(bg.fade),opacity:bg.presence/100,filter:"blur("+bg.blur+"px) brightness("+bg.brightness+"%) saturate("+bg.saturation+"%)"}}>
         <Picture {...props} asset={effectiveMedia} samplePoster poster={bg.poster}/></div>
       <div className="dc-mask" style={{background:bg.mask,opacity:bg.maskOpacity/100}} />
