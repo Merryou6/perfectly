@@ -109,25 +109,35 @@ export function template(key: DecorationTemplate): Document {
   const gallery: Block = { id: "gallery", type: "gallery", variant: "grid", props: { media: "mixed", limit: 9 } };
   const add = (...blocks: Block[]) => blocks.forEach(block => insertBlock(page,block));
   if (key === "tactical") {
-    Object.assign(d.theme,{ density: "compact", radius: 4, gap: 8, button: "square" });
+    Object.assign(d.theme,{ density: "compact", radius: 16, gap: 14, glass: 22, opacity: 58, button: "square" });
+    d.background.scroll = "fixed";
     d.background.layers.texture = { builtin: "tactical" };
     d.postDefaults = { list: "compact", detail: "classic" };
     add(cover,news,tools,sections,feed,{...createBlock("leaderboard", "ranks"),enabled:false});
     page.mobile = { order: ["sections","feed","cover","news","tools","ranks"] };
   } else if (key === "city") {
+    Object.assign(d.theme,{ radius: 22, gap: 16, glass: 24, opacity: 34 });
+    d.background.scroll = "fixed";
+    d.background.media = { builtin: "lake", fit: "cover" };
     add(cover,tools,news,sections,feed);
     page.mobile = { overrides: { news: { variant: "single" } } };
     d.postDefaults.detail = "article";
   } else if (key === "film") {
-    Object.assign(d.theme,{ radius: 3, border: 0, gap: 12 });
+    Object.assign(d.theme,{ radius: 18, border: 0, gap: 14, glass: 20, opacity: 44 });
+    d.background.scroll = "fixed";
+    d.background.media = { builtin: "dune", fit: "cover" };
     d.postDefaults = { list: "grid", detail: "media" };
     add(cover,tools,gallery,sections,feed);
   } else if (key === "sakura") {
-    Object.assign(d.theme,{ radius: 18, glass: 12, opacity: 92, button: "pill" });
+    Object.assign(d.theme,{ radius: 22, gap: 16, glass: 22, opacity: 38, button: "pill" });
+    d.background.scroll = "fixed";
+    d.background.media = { builtin: "ribbon", fit: "cover" };
     d.background.effect = "sakura";
     add(cover,{...gallery,material:"glass"},sections,feed);
   } else {
-    Object.assign(d.theme,{ width: 780, font: "serif", fontSize: 17, density: "relaxed", lineHeight: 1.9, radius: 2, border: 0 });
+    Object.assign(d.theme,{ width: 780, font: "serif", fontSize: 17, density: "relaxed", lineHeight: 1.9, radius: 18, gap: 14, border: 0, glass: 18, opacity: 50 });
+    d.background.scroll = "fixed";
+    d.background.media = { builtin: "tide", fit: "cover" };
     d.postDefaults = { list: "summary", detail: "article" };
     add(cover,tools,sections,feed);
   }

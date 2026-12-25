@@ -149,8 +149,8 @@ export function isSharedWallpaperScene(bg: DecorationBackground, media?: AssetRe
     bg.effect === "none" && Object.values(bg.layers).every(layer => !layer);
 }
 
-export function Surface({ appearance, mobile, children, media, preview, active = true, extraClass = "", sharedWallpaper = false }: {
-  appearance: Pick<DecorationAppearance,"theme"|"background"|"template">; mobile:boolean; children:ReactNode; media?: AssetRef | null; preview?:boolean; active?:boolean; extraClass?:string; sharedWallpaper?:boolean;
+export function Surface({ appearance, mobile, children, media, preview, active = true, extraClass = "", sharedWallpaper = false, legacyLiquidGlass = false }: {
+  appearance: Pick<DecorationAppearance,"theme"|"background"|"template">; mobile:boolean; children:ReactNode; media?: AssetRef | null; preview?:boolean; active?:boolean; extraClass?:string; sharedWallpaper?:boolean; legacyLiquidGlass?:boolean;
 }) {
   const dark = useMediaQuery("(prefers-color-scheme: dark)");
   const forcedColors=useMediaQuery("(forced-colors: active)");
@@ -158,16 +158,20 @@ export function Surface({ appearance, mobile, children, media, preview, active =
   const animate = useMotion(active && !forcedColors);
   const {theme,background:bg,template} = appearance;
   const resolvedDark = themeColors(theme, dark).dark;
-  const liquidGlass = theme.glass > 0 && !forcedColors && !reducedTransparency;
+  const isLegacyDefaultGlass = legacyLiquidGlass && !preview && theme.glass === 0 && theme.opacity === 100;
+  const liquidGlass = (theme.glass > 0 || isLegacyDefaultGlass) && !forcedColors && !reducedTransparency;
   const effectiveMedia = media ?? bg.media;
   const wallpaperKey = effectiveMedia && isBuiltinWallpaper(effectiveMedia.builtin) ? effectiveMedia.builtin : undefined;
   const reuseGlobalScene = sharedWallpaper && !preview && !!wallpaperKey && isSharedWallpaperScene(bg, media);
   const colors = bg.colors.join(",");
   const props = { mobile, manage:preview, animate, decorative:true };
   const background = reuseGlobalScene ? "transparent" : bg.fill === "solid" ? "var(--bg)" : bg.fill === "linear" ? "linear-gradient("+bg.angle+"deg,"+colors+")" : "radial-gradient("+colors+")";
+  const resolvedStyle = isLegacyDefaultGlass
+    ? { ...themeStyles(theme, dark), "--dc-theme-glass": "20px", "--dc-theme-opacity": resolvedDark ? "56%" : "38%", background } as CSSProperties
+    : { ...themeStyles(theme, dark), background };
   return <div
     className={"dc-surface dc-"+template+(reuseGlobalScene ? " dc-surface--shared-wallpaper" : "")+" "+extraClass}
-    style={{...themeStyles(theme,dark),background}}
+    style={resolvedStyle}
     data-mobile={mobile}
     data-liquid-glass={liquidGlass ? "1" : undefined}
     data-theme-mode={resolvedDark ? "dark" : "light"}

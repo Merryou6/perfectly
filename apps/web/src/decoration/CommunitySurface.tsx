@@ -49,9 +49,10 @@ export function CommunitySurface({ children, id, section, detail = false }: {
   const setCommunityWallpaper = useWallpaperStore((state) => state.setCommunityWallpaper);
   const appearance = usePublishedAppearance(visible ? id : undefined, section);
   // Published community decorations retain their own artwork and material choices,
-  // and enable Liquid Glass automatically when theme.glass > 0.
+  // and enable Liquid Glass automatically when theme.glass > 0 or under legacy default in non-plain mode.
   const custom = Boolean(appearance && appearance.versionId !== null);
-  const customLiquid = custom && (appearance?.theme.glass ?? 0) > 0 && !solid;
+  const legacyLiquid = custom && wallpaper !== "plain" && !solid && appearance?.theme.glass === 0 && appearance?.theme.opacity === 100;
+  const customLiquid = custom && !solid && ((appearance?.theme.glass ?? 0) > 0 || legacyLiquid);
   const publishedBuiltin = custom && isBuiltinWallpaper(appearance?.background.media?.builtin)
     ? appearance!.background.media!.builtin
     : null;
@@ -79,6 +80,7 @@ export function CommunitySurface({ children, id, section, detail = false }: {
       active={visible && custom}
       mobile={mobile}
       sharedWallpaper={sharedWallpaper}
+      legacyLiquidGlass={legacyLiquid}
       extraClass={routeClass}
     >
       <div {...(detail ? postTemplateProps(appearance, section) : {})}>{children}</div>

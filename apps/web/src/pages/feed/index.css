@@ -46,8 +46,34 @@
     padding-right: calc(var(--feed-inset) - 24px);
   }
 
-  .feed-main > .dc-surface .dc-page {
-    padding: 24px 24px 90px;
+  /* Let .dc-surface span the entire viewport edge-to-edge behind the floating topbar & sidebar
+     so published community backgrounds never appear as a narrow cut-off rectangle. */
+  .feed-shell .feed-main:has(> .dc-surface) {
+    padding-top: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .feed-shell .feed-main > .dc-surface {
+    margin-top: 0;
+    min-height: 100dvh;
+  }
+
+  .feed-shell .feed-main > .dc-surface > .dc-body {
+    padding-top: var(--feed-top);
+    padding-left: calc(var(--feed-inset) + var(--sidebar-w) - 4px);
+    padding-right: calc(var(--feed-inset) - 24px);
+  }
+
+  .feed-shell .feed-main > .dc-surface > .dc-scene.dc-scroll-fixed,
+  .feed-shell .feed-main > .dc-surface > .dc-scene.dc-scroll-parallax {
+    top: 0;
+    height: 100dvh;
+    margin-bottom: -100dvh;
+  }
+
+  .feed-shell .feed-main > .dc-surface .dc-page {
+    padding: 0 24px 90px;
   }
 }
 
