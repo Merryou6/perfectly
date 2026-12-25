@@ -237,6 +237,12 @@
   --activity-tint: #f7f2ea;
 }
 
+[data-theme-mode="dark"] .post-interactions .activity-panel:has(.activity-heading--score),
+[data-theme-mode="dark"] .post-interactions .activity-panel:has(.activity-heading--lottery) {
+  --activity-ink: #e2b878;
+  --activity-tint: rgb(226 184 120 / 16%);
+}
+
 .post-interactions .activity-panel > :not(.activity-heading) {
   margin-inline: 26px;
 }
@@ -249,7 +255,7 @@
   gap: 14px 28px;
   padding: 22px 26px 20px;
   border-bottom: 1px solid var(--hairline, var(--sep));
-  background: #fbfbfa;
+  background: var(--bg-inset);
 }
 
 .poll-heading__main {
@@ -347,7 +353,7 @@
 .activity-note {
   padding: 12px 14px;
   border-radius: var(--r-field);
-  background: #fbfbfa;
+  background: var(--bg-inset);
   box-shadow: inset 0 0 0 1px var(--hairline, var(--sep));
   color: var(--label-body);
   font-size: 14px;
@@ -382,7 +388,7 @@
   padding: 14px 16px;
   border: 1px solid var(--sep);
   border-radius: var(--r-group);
-  background: var(--bg-elevated);
+  background: var(--poll-option-bg, var(--bg-elevated));
   cursor: pointer;
   transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
 }
@@ -507,7 +513,7 @@
   height: 6px;
   margin-left: 30px;
   border-radius: 999px;
-  background: #f0f0ee;
+  background: var(--fill-2);
 }
 
 .poll-option__track > span {
@@ -683,9 +689,16 @@
   padding: 22px 24px;
   border-radius: var(--r-group);
   background:
-    radial-gradient(120% 140% at 100% 0%, #f6efe3 0%, rgb(246 239 227 / 0%) 60%),
-    #fdfcfa;
-  box-shadow: inset 0 0 0 1px #ece4d6;
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--activity-ink) 14%, transparent) 0%, transparent 60%),
+    var(--bg-inset);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--activity-ink) 22%, var(--sep));
+}
+
+[data-theme-mode="dark"] .lottery-prize {
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgb(226 184 120 / 18%) 0%, rgb(226 184 120 / 0%) 62%),
+    var(--bg-inset);
+  box-shadow: inset 0 0 0 1px rgb(226 184 120 / 26%);
 }
 
 .lottery-prize__eyebrow {
@@ -784,7 +797,7 @@
 }
 
 .lottery-result[data-winner="true"] {
-  background: #f7f2ea;
+  background: var(--activity-tint);
   color: var(--activity-ink);
 }
 

@@ -18,6 +18,7 @@ import { communityAdminApi, communityManagementPath, managedCommunities, managem
 import { moderationApi } from "@/services/moderation";
 import { backOrHome, useSignedInRoute } from "@/services/navigation";
 import { useAuthStore } from "@/store/auth";
+import { useWallpaperStore } from "@/store/wallpaper";
 import { CustomizationAdmin, type BoardDraft } from "../customization/CustomizationAdmin";
 
 import { CommunitySettingsForm, SectionsPanel, TagsPanel } from "./SettingsPanels";
@@ -104,9 +105,12 @@ function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab,
   const [boardDraft, setBoardDraft] = useState<BoardDraft>();
   const [dirty, setDirty] = useState(false);
   const [revision, setRevision] = useState(0);
+  const siteWallpaper = useWallpaperStore((state) => state.wallpaper);
+  const solid = useMediaQuery("(prefers-reduced-transparency: reduce), (forced-colors: active)");
   const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
   const appearance = usePublishedAppearance(id, undefined, revision);
   const customAppearance = appearance && appearance.versionId !== null ? appearance : undefined;
+  const adminGlass = !solid && (siteWallpaper !== "plain" || Boolean(customAppearance && customAppearance.theme.glass > 0));
   const adminDark = customAppearance ? themeColors(customAppearance.theme, prefersDark).dark : false;
   const records = useCallback((query: { page?: number }, signal: AbortSignal) => communityAdminApi.records(id, query, signal), [id]);
   const requests = useAdminRead(signal => communityAdminApi.requests(id, { status: "PENDING", pageSize: 1 }, signal), [id, revision]);
@@ -166,12 +170,12 @@ function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab,
     })}
   </div>)}</nav>;
   const name = detail.data?.name ?? choice.name;
-  return <main className="admin-shell" data-admin-mode={adminDark ? "dark" : "light"} data-admin-decorated={customAppearance ? "1" : undefined}>
-    {customAppearance && <DecorationBackdrop appearance={customAppearance} active={tab !== "decoration"} />}
+  return <main className="admin-shell" data-admin-mode={adminGlass && adminDark ? "dark" : "light"} data-admin-glass={adminGlass ? "1" : undefined} data-admin-decorated={adminGlass && customAppearance ? "1" : undefined}>
+    {adminGlass && customAppearance && <DecorationBackdrop appearance={customAppearance} active={tab !== "decoration"} />}
     <aside className="admin-rail">
       <div className="admin-brand">Perfectly<h1>社区管理</h1></div>
       {navigation}
-      {user && <div className="admin-user"><Avatar name={user.displayName} src={user.avatarUrl} />
+      {user && <div className="admin-user"><Avatar name={user.displayName} src={user.avatarUrl} fileId={user.avatarFileId} />
         <div><strong>{user.displayName}</strong><small>{user.role === "ADMIN" ? "平台管理员" : "社区管理员"}</small></div></div>}
     </aside>
     <dialog className="admin-drawer" ref={drawer} aria-label="社区管理" onClick={event => {

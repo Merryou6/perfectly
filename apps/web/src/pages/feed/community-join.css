@@ -3,9 +3,9 @@
   align-items: center;
   min-height: min(520px, 62vh);
   width: 100%;
-  border: 1px solid var(--feed-line);
-  border-radius: var(--feed-radius);
-  box-shadow: var(--feed-shadow);
+  border: 1px solid var(--feed-line, var(--sep));
+  border-radius: var(--feed-radius, var(--r-card, 20px));
+  box-shadow: var(--feed-shadow, none);
   background: var(--bg-elevated);
 }
 

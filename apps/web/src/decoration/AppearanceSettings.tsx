@@ -67,7 +67,7 @@ export function ThemeSettings({id,doc,update}:EditProps) {
       {select("内容密度",t.density,densities,density=>change({density}))}
       {select("按钮",t.button,shapes,button=>change({button}))}{select("标签",t.tag,shapes,tag=>change({tag}))}
       {keys(themeRanges).map(k=><div key={k}>
-        {range(k,themeRanges[k],t[k],v=>change({[k]:v},k))}
+        {range(k,themeRanges[k],t[k],v=>k==="glass" && v===0 && t.opacity===100 ? change({glass:0,opacity:99},k) : change({[k]:v},k))}
         {k==="glass" && <small className="dc-glass-hint">大于 0 时启用液态玻璃与独立帖子玻璃卡片，可搭配背景壁纸、渐变或自定义图片使用；设为 0 恢复实体面板。</small>}
         {k==="tint" && <div className="dc-navigation-tint">
           {range("navigationTintPercent","导航染色比例",t.navigationTintPercent??42,

@@ -30,7 +30,7 @@ export function RequestsPanel({ id, onSaved, viewMember }: { viewMember: (userna
       {processed.approved && <button className="text-button" onClick={() => viewMember(processed.name)}>查看成员</button>}</div>}
     <AdminRead result={result}>{(data) => <>
       {data.items.length ? <ul className="management-list">{data.items.map((item) => <li key={item.id}>
-        <div className="admin-identity"><Avatar name={item.user.displayName} src={item.user.avatarUrl} />
+        <div className="admin-identity"><Avatar name={item.user.displayName} src={item.user.avatarUrl} fileId={item.user.avatarFileId} />
           <button type="button" className="text-button" onClick={() => openMemberProfile(item.user.id)}>{item.user.displayName} · @{item.user.username}</button>
         </div>
         <p>{statusText[item.status]} · {fullDate(item.createdAt)}</p>
@@ -88,7 +88,7 @@ export function MemberPanel({ id, onProfile, username = "" }: { username?: strin
     <AdminRead result={result}>{(data) => <>
       {opened !== undefined && <button className="text-button member-drill" autoFocus onClick={close}>返回成员列表</button>}
       {data.items.length ? <ul className="management-list">{data.items.map((item) => <li key={item.user.id} data-open={opened === item.user.id}>
-        <div className="admin-identity"><Avatar name={item.user.displayName} src={item.user.avatarUrl} />
+        <div className="admin-identity"><Avatar name={item.user.displayName} src={item.user.avatarUrl} fileId={item.user.avatarFileId} />
           <button type="button" className="text-button" onClick={() => openMemberProfile(item.user.id)}>{item.user.displayName} · @{item.user.username}</button>
         </div>
         <p>{item.role === "ADMIN" ? "社区管理员" : "普通成员"} · {statusText[item.status]}{item.postingRestricted ? " · 已限制发帖" : ""}</p>

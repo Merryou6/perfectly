@@ -605,9 +605,7 @@ body:has(.taro_page_show .profile-editor__layout) .mock-mode-banner {
 /* Keep fixed descendants outside filtered surfaces. */
 .raised-surface,
 .auth-form-wrap,
-.channel-compose__bar,
-.feed-toolbar .section-filter,
-.feed-toolbar .compose-prompt {
+.channel-compose__bar {
   background: var(--g-surface);
   -webkit-backdrop-filter: var(--g-blur);
   backdrop-filter: var(--g-blur);
@@ -644,8 +642,8 @@ body:has(.taro_page_show .profile-editor__layout) .mock-mode-banner {
    Post pages (detail, publish): white canvas. Surfaces separate
    by hairlines instead of grey-on-white contrast.
    ===================================================================== */
-.detail-page,
-.publish-page {
+.detail-page:not(.dc-route--custom *),
+.publish-page:not(.dc-route--custom *) {
   --bg: #ffffff;
   --bg-hover: #f9f9f8;
   --bg-inset: #f7f7f6;

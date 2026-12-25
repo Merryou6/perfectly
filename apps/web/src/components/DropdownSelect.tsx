@@ -29,6 +29,7 @@ export function DropdownSelect<const T extends readonly DropdownOption<string | 
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [portal, setPortal] = useState<HTMLElement>();
+  const [darkPortal, setDarkPortal] = useState(false);
   const [cursor, setCursor] = useState<number | null>(null);
   const [placement, setPlacement] = useState<{ above: boolean; style: CSSProperties }>();
   const selected = value === undefined ? -1 : options.findIndex((option) => String(option.value) === String(value));
@@ -41,7 +42,10 @@ export function DropdownSelect<const T extends readonly DropdownOption<string | 
   const active = cursor !== null && enabledOptions.includes(cursor) ? cursor : initial;
 
   useLayoutEffect(() => {
-    if (expanded) setPortal(trigger.current?.closest("dialog") ?? document.body);
+    if (expanded) {
+      setPortal(trigger.current?.closest("dialog") ?? document.body);
+      setDarkPortal(Boolean(trigger.current?.closest('[data-admin-mode="dark"], .dc-surface[data-theme-mode="dark"]')));
+    }
   }, [expanded]);
 
   useLayoutEffect(() => {
@@ -177,6 +181,7 @@ export function DropdownSelect<const T extends readonly DropdownOption<string | 
       aria-hidden={!expanded}
       data-open={expanded && Boolean(placement)}
       data-above={placement?.above}
+      data-dark-portal={darkPortal ? "1" : undefined}
       style={placement?.style}
       onMouseDown={(event) => event.preventDefault()}
     >

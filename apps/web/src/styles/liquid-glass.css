@@ -12,7 +12,14 @@ html[data-site-wallpaper="lake"] { --site-scene: url("../pages/feed/wallpapers/l
 html[data-site-wallpaper="tide"] { --site-scene: url("../pages/feed/wallpapers/tide.svg"); }
 html[data-site-wallpaper="dune"] { --site-scene: url("../pages/feed/wallpapers/dune.svg"); }
 
-html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) {
+[data-swatch="ribbon"] { --scene: url("../pages/feed/wallpapers/ribbon.svg"); }
+[data-swatch="lake"] { --scene: url("../pages/feed/wallpapers/lake.jpg"); }
+[data-swatch="tide"] { --scene: url("../pages/feed/wallpapers/tide.svg"); }
+[data-swatch="dune"] { --scene: url("../pages/feed/wallpapers/dune.svg"); }
+[data-swatch="plain"] { --scene: linear-gradient(#fff, #e5e7eb); }
+
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]),
+.admin-frame .admin-shell[data-admin-glass="1"] {
   --lg-rim: inset 1px 1px 0 rgb(255 255 255 / 92%), inset -1px -1px 0 rgb(255 255 255 / 48%),
     inset 0 3px 6px -4px #fff, inset 0 -4px 8px -6px rgb(44 51 68 / 30%),
     0 1px 2px rgb(32 45 64 / 9%), 0 10px 24px -12px rgb(32 45 64 / 22%);
@@ -63,7 +70,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) {
 
 /* Transparent canvases on non-custom pages so the single cached .site-wallpaper shines through everywhere */
 html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
-  .page-frame,
+  .page-frame:not(.dc-route--custom *),
   .auth-page,
   .dc-route--glass,
   .dc-route--glass .detail-page,
@@ -80,13 +87,19 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
   --accent-text: #004fab;
 }
 
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--liquid .page-frame,
+.page-frame.admin-frame:has(.admin-shell[data-admin-glass="1"]) {
+  background: transparent !important;
+}
+
 /* Prevent opacity animations on containers/cards from creating temporary Backdrop Roots */
 html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
   .page-frame,
   .auth-form-wrap,
   .comment-editor,
   .section-overview
-) {
+),
+.page-frame.admin-frame:has(.admin-shell[data-admin-glass="1"]) {
   animation: none;
 }
 
@@ -125,10 +138,13 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list
   border-top: 0;
 }
 
-html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list .post-card {
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list .post-card,
+html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .member-posts__pinned .post-card {
   padding: 22px 24px 20px;
+  border: 0;
   border-radius: inherit;
   background: transparent;
+  box-shadow: none;
 }
 
 html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .detail-layout {
@@ -171,12 +187,12 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   @media screen and (forced-colors: none) {
     /* Shared clear Liquid Glass pills / back buttons / floating bars */
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :not(.feed-shell):not(.dc-route--custom) :is(
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
       .raised-surface,
       .management-header > .icon-button,
       .member-topbar > .icon-button,
       .profile-editor__header > .icon-button
-    ) {
+    ):not(.feed-shell *):not(.dc-route--custom *) {
       border: 0;
       background: var(--lg-clear);
       box-shadow: var(--lg-rim);
@@ -184,12 +200,12 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(5px) saturate(120%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :not(.feed-shell):not(.dc-route--custom) :is(
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
       .raised-surface,
       .management-header > .icon-button,
       .member-topbar > .icon-button,
       .profile-editor__header > .icon-button
-    ):hover:not(:disabled) {
+    ):not(.feed-shell *):not(.dc-route--custom *):hover:not(:disabled) {
       background: var(--lg-card-hover);
     }
 
@@ -244,7 +260,8 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .social-tabs,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .management-tabs {
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .management-tabs:not(:is(.policy-header, .policy-surface) *),
+    .admin-frame .admin-shell[data-admin-glass="1"] .management-tabs:not(:is(.policy-header, .policy-surface) *) {
       position: relative;
       overflow-y: clip;
       border: 0;
@@ -255,14 +272,19 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(5px) saturate(118%);
     }
 
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .platform-workspace > .management-tabs {
+      border-radius: 20px;
+    }
+
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
       .dc-route--glass .detail-topbar,
       .dc-route--glass .publish-topbar,
       .dc-route--glass .publish-footer,
       .dc-route--glass .drive-page__header,
       .social-tabs,
-      .management-tabs
-    )[data-lens] {
+      .management-tabs:not(:is(.policy-header, .policy-surface) *)
+    )[data-lens],
+    .admin-frame .admin-shell[data-admin-glass="1"] .management-tabs:not(:is(.policy-header, .policy-surface) *)[data-lens] {
       backdrop-filter: blur(1.5px) saturate(118%) var(--lens);
     }
 
@@ -288,7 +310,8 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .management-tabs > button.secondary-button[aria-pressed="true"],
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .social-tabs > .secondary-button[aria-current="page"] {
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .social-tabs > .secondary-button[aria-current="page"],
+    .admin-frame .admin-shell[data-admin-glass="1"] .management-tabs > button.secondary-button[aria-pressed="true"] {
       background: #fffe;
       box-shadow: 0 1px 4px rgb(37 49 73 / 12%);
     }
@@ -366,7 +389,8 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     }
 
     @media (hover: hover) {
-      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list .post-card:hover {
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .post-results__list .post-card:hover,
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .member-posts__pinned .post-card:hover {
         background: transparent;
       }
 
@@ -383,6 +407,11 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       box-shadow: 0 2px 8px rgb(20 32 48 / 10%), 0 0 0 1px rgb(255 255 255 / 62%);
     }
 
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(.post-results__list, .member-posts__pinned) .special-preview:not(.dc-route--custom *) {
+      background: rgb(255 255 255 / 44%);
+      border-color: rgb(255 255 255 / 58%);
+    }
+
     /* Nested comment replies stay lightweight translucent (no glass-on-glass) */
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-list--replies {
       background: rgb(255 255 255 / 44%);
@@ -394,19 +423,21 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
        Post Detail Article / Activity / Comment Editor / Publish / Search /
        Login Hero / Profile / Profile Edit / Social / Management / PageState
        ================================================================= */
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :where(
       .dc-route--glass .detail-article,
       .dc-route--glass .live-special-panel,
-      .dc-route--glass .comment-editor,
+      .dc-route--glass .special-panel,
+      .dc-route--glass .comment-editor:not(:is(.live-special-panel, .special-panel) *),
       .dc-route--glass .publish-sheet,
       .dc-route--glass .publish-side-card,
+      .dc-route--glass .community-join,
       .post-search-form,
       .member-hero,
       .profile-panel,
       .profile-editor__form,
       .social-panel,
-      .management-panel:not(.admin-page):not(.review-article):not(:has(> .own-comments)),
-      .page-frame:not(.feed-page-frame) .page-state,
+      .management-panel:not(.admin-page):not(.review-article):not(:has(> .own-comments)):not(.dc-route--custom *):not(.management-panel .management-panel),
+      .page-frame:not(.feed-page-frame) .page-state:not(.dc-route--custom *),
       .dc-route--glass .page-state
     ) {
       position: relative;
@@ -419,36 +450,40 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(5.5px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :where(
       .dc-route--glass .detail-article,
       .dc-route--glass .live-special-panel,
-      .dc-route--glass .comment-editor,
+      .dc-route--glass .special-panel,
+      .dc-route--glass .comment-editor:not(:is(.live-special-panel, .special-panel) *),
       .dc-route--glass .publish-sheet,
       .dc-route--glass .publish-side-card,
+      .dc-route--glass .community-join,
       .post-search-form,
       .member-hero,
       .profile-panel,
       .profile-editor__form,
       .social-panel,
-      .management-panel:not(.admin-page):not(.review-article):not(:has(> .own-comments)),
-      .page-frame:not(.feed-page-frame) .page-state,
+      .management-panel:not(.admin-page):not(.review-article):not(:has(> .own-comments)):not(.dc-route--custom *):not(.management-panel .management-panel),
+      .page-frame:not(.feed-page-frame) .page-state:not(.dc-route--custom *),
       .dc-route--glass .page-state
     )[data-lens] {
       backdrop-filter: var(--lens) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :where(
       .dc-route--glass .detail-article,
       .dc-route--glass .live-special-panel,
-      .dc-route--glass .comment-editor,
+      .dc-route--glass .special-panel,
+      .dc-route--glass .comment-editor:not(:is(.live-special-panel, .special-panel) *),
       .dc-route--glass .publish-sheet,
       .dc-route--glass .publish-side-card,
+      .dc-route--glass .community-join,
       .post-search-form,
       .member-hero,
       .profile-panel,
       .profile-editor__form,
       .social-panel,
-      .management-panel:not(.admin-page):not(.review-article):not(:has(> .own-comments))
+      .management-panel:not(.admin-page):not(.review-article):not(:has(> .own-comments)):not(.dc-route--custom *):not(.management-panel .management-panel)
     )::after {
       content: "";
       position: absolute;
@@ -465,7 +500,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       mask-composite: exclude;
     }
 
-    /* Nested page states inside an already-glass panel stay transparent (no double cards) */
+    /* Nested page states and nested management panels stay transparent (no double cards) */
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(.page-frame:not(.feed-page-frame), .dc-route--glass) :is(
       .social-panel,
       .management-panel,
@@ -478,6 +513,18 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       box-shadow: none;
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .management-panel .management-panel {
+      background: transparent;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      border-radius: 0;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .management-panel .management-panel::after {
+      display: none;
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-loading {
@@ -506,22 +553,47 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       margin: 0 4px 14px;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-compose-trigger {
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-action-bar > .comment-compose-trigger {
       background: var(--lg-clear);
       box-shadow: var(--lg-rim);
       -webkit-backdrop-filter: blur(4px) saturate(118%);
       backdrop-filter: blur(4px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-compose-trigger:hover:not(:disabled) {
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-action-bar > .comment-compose-trigger:hover:not(:disabled) {
       background: var(--lg-card-hover);
+    }
+
+    @media (max-width: 640px) {
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-action-bar:not(.comment-action-bar--inline) > .comment-compose-trigger {
+        background: transparent;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .comment-action-bar:not(.comment-action-bar--inline) > .comment-compose-trigger:hover:not(:disabled) {
+        background: transparent;
+      }
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .poll-option {
+      --poll-option-bg: rgb(255 255 255 / 46%);
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .activity-heading,
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .activity-note,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .poll-option,
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .lottery-prize {
       background: rgb(255 255 255 / 46%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass :is(.live-special-panel, .special-panel) .comment-editor {
+      background: rgb(255 255 255 / 46%);
+      border: 1px solid rgb(255 255 255 / 62%);
+      border-radius: 16px;
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
 
     /* Login / Register Hero Liquid Glass Card */
@@ -578,8 +650,8 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       background: rgb(255 255 255 / 90%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .profile-field-list,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .ranking-table-wrap {
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .profile-field-list:not(.dc-route--custom *),
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .ranking-table-wrap:not(.dc-route--custom *) {
       background: rgb(255 255 255 / 44%);
       box-shadow: inset 0 0 0 1px rgb(255 255 255 / 55%);
     }
@@ -604,6 +676,9 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
         border: 0;
         border-radius: 22px;
         box-shadow: var(--lg-rim);
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass :is(.channel-sidebar, .channel-pane) {
         overflow: hidden;
       }
     }
@@ -721,17 +796,17 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     /* 3) Community Admin: centered layout + independent floating Liquid Glass cards
        (sidebar rail, floating top breadcrumb bar, and per-section / per-item glass cards
        with real wallpaper showing cleanly in the gaps, matching independent feed PostCards) */
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell {
+    .admin-frame .admin-shell[data-admin-glass="1"] {
       background: transparent;
     }
 
     @media (min-width: 1100px) {
-      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell {
+      .admin-frame .admin-shell[data-admin-glass="1"] {
         padding: 12px;
         gap: 14px;
       }
 
-      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-rail {
+      .admin-frame .admin-shell[data-admin-glass="1"] .admin-rail {
         border: 0;
         border-radius: 24px;
         box-shadow: var(--lg-rim);
@@ -739,27 +814,33 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       }
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-rail {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-rail {
       position: relative;
       background: var(--lg-clear);
       -webkit-backdrop-filter: blur(5px) saturate(118%);
       backdrop-filter: blur(5px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-rail[data-lens] {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-rail[data-lens] {
       backdrop-filter: blur(1.5px) saturate(118%) var(--lens);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-rail nav button:hover {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-rail nav button:hover {
       background: rgb(255 255 255 / 50%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-rail nav button[aria-current="page"] {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-rail nav button[aria-current="page"] {
       background: rgb(255 255 255 / 78%);
       box-shadow: 0 1px 4px rgb(37 49 73 / 12%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-drawer {
+      background: rgb(246 249 255 / 90%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      backdrop-filter: blur(18px) saturate(135%);
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-main {
       position: relative;
       background: transparent;
       box-shadow: none;
@@ -771,7 +852,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: none;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-bar {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-bar {
       position: absolute;
       top: 0;
       left: 0;
@@ -789,16 +870,16 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(5px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main > .review-notice {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-main > .review-notice {
       margin-top: calc(var(--admin-top) + 12px);
       border-radius: 16px;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-bar[data-lens] {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-bar[data-lens] {
       backdrop-filter: blur(1.5px) saturate(118%) var(--lens);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-bar::after {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-bar::after {
       content: "";
       position: absolute;
       inset: 0;
@@ -814,18 +895,18 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       mask-composite: exclude;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-body {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-body {
       padding: calc(var(--admin-top) + 14px) 2px 0;
       background: transparent;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main > .review-notice + .admin-body {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-main > .review-notice + .admin-body {
       padding-top: 12px;
     }
 
     /* Outer .admin-page is transparent and centered; inner sections & rows are independent glass cards */
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page > .management-panel {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page,
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page > .management-panel {
       margin: 0 auto;
       padding: 12px 16px max(60px, env(safe-area-inset-bottom));
       width: min(100%, 1040px);
@@ -838,21 +919,21 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       border-radius: 0;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page > .management-panel {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page > .management-panel {
       padding: 0;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page::after,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page > .management-panel::after {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page::after,
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page > .management-panel::after {
       display: none;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page > h2 {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page > h2 {
       margin: 2px 4px 18px;
       text-shadow: 0 1px 12px rgb(255 255 255 / 88%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-tabs {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .management-tabs {
       width: fit-content;
       padding: 4px;
       margin: 0 0 18px;
@@ -860,8 +941,15 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       border-radius: 999px;
     }
 
+    .admin-frame .admin-shell[data-admin-glass="1"] :is(.policy-header, .policy-surface) .management-tabs {
+      background: rgb(255 255 255 / 44%);
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 56%);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
     /* Independent Liquid Glass cards for admin lists (records, members, requests, sections, fields, boards) */
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-list {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .management-list {
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -869,20 +957,27 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       max-width: none;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-list > li,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-filters,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-report > header,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-summary > div,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-chart,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-table,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-form:not(.management-list .management-form),
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .moderation-policy-column,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .hook-workspace > section,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .admin-editor-heading,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .admin-resume,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .board-links,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .member-picker,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .admin-hint {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page :where(
+      .management-list > li:not(.policy-surface *),
+      .statistics-filters,
+      .statistics-report > header,
+      .statistics-summary > div,
+      .statistics-chart,
+      .statistics-table,
+      .management-form:not(.management-list .management-form, .policy-surface .management-form),
+      .policy-header,
+      .policy-flow,
+      .policy-surface,
+      .announcement-compose,
+      .community-announcements,
+      .section-order__list,
+      .hook-workspace > section,
+      .admin-editor-heading:not(.policy-surface *),
+      .admin-resume,
+      .board-links,
+      .member-picker,
+      .admin-hint:not(:is(.management-form, .hook-workspace > section, .policy-surface) *)
+    ) {
       position: relative;
       overflow: clip;
       contain: layout style;
@@ -898,39 +993,49 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       transition: box-shadow 0.25s ease;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page :is(
-      .management-list > li,
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page :where(
+      .management-list > li:not(.policy-surface *),
       .statistics-filters,
       .statistics-report > header,
       .statistics-summary > div,
       .statistics-chart,
       .statistics-table,
-      .management-form:not(.management-list .management-form),
-      .moderation-policy-column,
+      .management-form:not(.management-list .management-form, .policy-surface .management-form),
+      .policy-header,
+      .policy-flow,
+      .policy-surface,
+      .announcement-compose,
+      .community-announcements,
+      .section-order__list,
       .hook-workspace > section,
-      .admin-editor-heading,
+      .admin-editor-heading:not(.policy-surface *),
       .admin-resume,
       .board-links,
       .member-picker,
-      .admin-hint
+      .admin-hint:not(:is(.management-form, .hook-workspace > section, .policy-surface) *)
     )[data-lens] {
       backdrop-filter: var(--lens) saturate(120%);
     }
 
-    html[data-svg-refraction="1"][data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-list > li:not([data-lens]) {
+    html[data-svg-refraction="1"] .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .management-list > li:not([data-lens]) {
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page :is(
-      .management-list > li,
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page :where(
+      .management-list > li:not(.policy-surface *),
       .statistics-filters,
       .statistics-report > header,
       .statistics-summary > div,
       .statistics-chart,
       .statistics-table,
-      .management-form:not(.management-list .management-form),
-      .moderation-policy-column,
+      .management-form:not(.management-list .management-form, .policy-surface .management-form),
+      .policy-header,
+      .policy-flow,
+      .policy-surface,
+      .announcement-compose,
+      .community-announcements,
+      .section-order__list,
       .hook-workspace > section
     )::after {
       content: "";
@@ -949,64 +1054,90 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     }
 
     /* Clean spacing & padding on each independent admin glass card */
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-list > li {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .management-list > li {
       padding: 18px 22px;
       border-top: 0;
       border-bottom: 0;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-list > li:last-child {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .management-list > li:last-child {
       border-bottom: 0;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-form:not(.management-list .management-form) {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .management-form:not(.management-list .management-form, .policy-surface .management-form) {
       padding: 20px 24px;
       margin: 0 0 16px;
       max-width: none;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .moderation-policy-column,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .hook-workspace > section {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page :is(.policy-header, .policy-flow, .policy-surface),
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .hook-workspace > section {
       padding: 22px 24px;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .moderation-policy-column .management-form,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .hook-workspace .hook-editor {
-      background: rgb(255 255 255 / 40%);
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .announcement-compose {
+      padding: 20px 24px;
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .community-announcements {
+      padding: 18px 20px;
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .section-order__list {
+      padding: 14px 18px;
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .policy-surface .management-form {
+      background: transparent;
       box-shadow: none;
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
-      border-radius: 16px;
-      padding: 16px;
+      border-radius: 0;
+      padding: 0;
+      margin: 0;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .moderation-policy-column .management-form::after {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .policy-surface .management-form::after {
       display: none;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-list .management-form {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .policy-surface .management-list > li {
+      padding: 14px 18px;
+      border: 0;
+      border-radius: 14px;
+      background: rgb(255 255 255 / 44%);
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .policy-surface .admin-editor-heading {
+      padding: 0 0 12px;
+      margin-bottom: 12px;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .management-list .management-form {
       background: rgb(255 255 255 / 46%);
       border-radius: 16px;
     }
 
     /* Statistics tab: distinct glass cards for filters, header, KPI tiles, selectors, chart, and tables */
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-filters {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .statistics-filters {
       padding: 18px 22px;
       margin: 0 0 16px;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-report {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .statistics-report {
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-report > header {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .statistics-report > header {
       padding: 18px 22px;
       border-bottom: 0;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-report > p {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .statistics-report > p {
       margin: 0;
       padding: 10px 16px;
       border-radius: 16px;
@@ -1016,7 +1147,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(4px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-report > label.management-field {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .statistics-report > label.management-field {
       flex: none;
       margin: 0;
       padding: 14px 18px;
@@ -1028,45 +1159,44 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(5px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-summary {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .statistics-summary {
       gap: 12px;
       margin: 0;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-summary > div {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .statistics-summary > div {
       padding: 18px 20px;
       border-radius: 20px;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-chart {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .statistics-chart {
       margin: 0;
       padding: 20px 24px;
       border-radius: 24px;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .statistics-table {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .statistics-table {
       margin: 0;
       padding: 18px 24px;
       border-top: 0;
       border-radius: 24px;
+      overflow-x: auto;
+      overflow-y: hidden;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .admin-editor-heading,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .admin-resume,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .board-links,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .member-picker,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .admin-hint {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .admin-editor-heading,
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .admin-resume,
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .board-links,
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .member-picker,
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .admin-hint:not(:is(.management-form, .hook-workspace > section, .policy-surface) *) {
       padding: 14px 18px;
       margin-bottom: 14px;
       max-width: none;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .admin-search {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .admin-search:not(.member-picker .admin-search) {
       position: relative;
       overflow: clip;
-      display: flex;
-      align-items: flex-end;
-      gap: 12px;
       padding: 16px 20px;
       margin: 0 0 16px;
       max-width: 540px;
@@ -1077,7 +1207,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(5.5px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-actions:not(.admin-search):not([data-single-page="true"]) {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .management-actions[data-single-page="false"]:not(:is(.management-list > li, .management-form, .hook-workspace > section, .policy-surface) *) {
       width: fit-content;
       margin: 16px auto 0;
       padding: 8px 14px;
@@ -1088,7 +1218,7 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(5px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .management-list > li .management-actions {
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .management-list > li .management-actions {
       width: auto;
       margin: 10px 0 0;
       padding: 0;
@@ -1098,24 +1228,24 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       -webkit-backdrop-filter: none;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell .management-field .text-input,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page .dropdown-select__trigger,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell .secondary-button {
+    .admin-frame .admin-shell[data-admin-glass="1"] .management-field .text-input,
+    .admin-frame .admin-shell[data-admin-glass="1"] .admin-page .dropdown-select__trigger,
+    .admin-frame .admin-shell[data-admin-glass="1"] .secondary-button:not(.management-tabs > button) {
       background: rgb(255 255 255 / 66%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell .secondary-button:hover:not(:disabled) {
+    .admin-frame .admin-shell[data-admin-glass="1"] .secondary-button:not(.management-tabs > button):hover:not(:disabled) {
       background: rgb(255 255 255 / 88%);
     }
 
     /* Content review two-pane Liquid Glass split */
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .review-workspace {
+    .admin-frame .admin-shell[data-admin-glass="1"] .review-workspace {
       gap: 12px;
       background: transparent;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .review-queue,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .review-reading {
+    .admin-frame .admin-shell[data-admin-glass="1"] .review-queue,
+    .admin-frame .admin-shell[data-admin-glass="1"] .review-reading {
       position: relative;
       overflow: hidden;
       border: 0;
@@ -1126,19 +1256,19 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: blur(5.5px) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame :is(.review-queue, .review-reading)[data-lens] {
+    .admin-frame .admin-shell[data-admin-glass="1"] :is(.review-queue, .review-reading)[data-lens] {
       backdrop-filter: var(--lens) saturate(118%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .review-results li button:hover {
+    .admin-frame .admin-shell[data-admin-glass="1"] .review-results li button:hover {
       background: rgb(255 255 255 / 48%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .review-advice {
+    .admin-frame .admin-shell[data-admin-glass="1"] .review-advice {
       background: rgb(255 255 255 / 52%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .review-article {
+    .admin-frame .admin-shell[data-admin-glass="1"] .review-article {
       background: transparent;
       box-shadow: none;
       border-radius: 0;
@@ -1146,19 +1276,21 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       backdrop-filter: none;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .review-article::after {
+    .admin-frame .admin-shell[data-admin-glass="1"] .review-article::after {
       display: none;
     }
 
     /* Unified Dark Liquid Glass for Community Admin when the managed community uses a dark theme */
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] {
       --label: #eef3fb;
       --label-body: #dce5f2;
       --label-2: #a8b6cc;
       --label-3: #8c9cb5;
       --sep: rgb(255 255 255 / 14%);
+      --sep-strong: rgb(255 255 255 / 24%);
       --fill: rgb(255 255 255 / 11%);
       --fill-2: rgb(255 255 255 / 15%);
+      --bg-hover: rgb(255 255 255 / 8%);
       --bg-inset: rgb(255 255 255 / 10%);
       --bg-elevated: rgb(24 32 46 / 82%);
       --accent: #4c8dff;
@@ -1178,23 +1310,28 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       color: var(--label);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .admin-bar {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .admin-bar {
       background:
         radial-gradient(ellipse 90px 8px at 78% 100%, rgb(255 255 255 / 38%), transparent),
         radial-gradient(ellipse 120px 8px at 18% 0%, rgb(255 255 255 / 44%), transparent),
         var(--lg-clear);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .admin-bar::after,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .admin-page :is(
-      .management-list > li,
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .admin-bar::after,
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .admin-page :where(
+      .management-list > li:not(.policy-surface *),
       .statistics-filters,
       .statistics-report > header,
       .statistics-summary > div,
       .statistics-chart,
       .statistics-table,
-      .management-form:not(.management-list .management-form),
-      .moderation-policy-column,
+      .management-form:not(.management-list .management-form, .policy-surface .management-form),
+      .policy-header,
+      .policy-flow,
+      .policy-surface,
+      .announcement-compose,
+      .community-announcements,
+      .section-order__list,
       .hook-workspace > section
     )::after {
       background:
@@ -1202,41 +1339,73 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
         linear-gradient(140deg, rgb(255 255 255 / 52%) 0%, rgb(160 218 255 / 14%) 26%, transparent 58%, rgb(255 204 238 / 16%) 84%, rgb(255 255 255 / 36%) 100%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .admin-rail nav button {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .admin-drawer {
+      background: rgb(20 28 42 / 92%);
+      color: var(--label);
+      border-right-color: rgb(255 255 255 / 14%);
+      box-shadow: 16px 0 44px rgb(0 0 0 / 50%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      backdrop-filter: blur(18px) saturate(135%);
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] :is(.admin-rail, .admin-drawer) .admin-brand {
+      color: var(--label);
+      border-bottom-color: var(--sep);
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] :is(.admin-rail, .admin-drawer) .admin-group {
+      color: var(--label-2);
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] :is(.admin-rail, .admin-drawer) .icon-button {
       color: #d4deec;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .admin-rail nav button:hover {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] :is(.admin-rail, .admin-drawer) .icon-button:hover:not(:disabled) {
       background: rgb(255 255 255 / 12%);
       color: #fff;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .admin-rail nav button[aria-current="page"] {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] :is(.admin-rail, .admin-drawer) nav button {
+      color: #d4deec;
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] :is(.admin-rail, .admin-drawer) nav button:hover {
+      background: rgb(255 255 255 / 12%);
+      color: #fff;
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] :is(.admin-rail, .admin-drawer) nav button[aria-current="page"] {
       background: rgb(255 255 255 / 18%);
       color: #fff;
       box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .admin-page > h2 {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .admin-page > h2 {
       color: #fff;
       text-shadow: 0 2px 14px rgb(0 0 0 / 60%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .admin-page :is(
-      .management-list > li,
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .admin-page :where(
+      .management-list > li:not(.policy-surface *),
       .statistics-filters,
       .statistics-report > header,
       .statistics-summary > div,
       .statistics-chart,
       .statistics-table,
-      .management-form:not(.management-list .management-form),
-      .moderation-policy-column,
+      .management-form:not(.management-list .management-form, .policy-surface .management-form),
+      .policy-header,
+      .policy-flow,
+      .policy-surface,
+      .announcement-compose,
+      .community-announcements,
+      .section-order__list,
       .hook-workspace > section,
-      .admin-editor-heading,
+      .admin-editor-heading:not(.policy-surface *),
       .admin-resume,
       .board-links,
       .member-picker,
-      .admin-hint
+      .admin-hint:not(:is(.management-form, .hook-workspace > section, .policy-surface) *)
     ) {
       background:
         radial-gradient(ellipse 120px 10px at 78% 100%, rgb(255 255 255 / 26%), transparent 86%),
@@ -1244,58 +1413,105 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
         var(--lg-card);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .management-field .text-input,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .dropdown-select__trigger,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .secondary-button {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .management-field .text-input,
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .dropdown-select__trigger,
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .secondary-button:not(.management-tabs > button) {
       background: rgb(255 255 255 / 11%);
       color: #eef3fb;
       box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .secondary-button:hover:not(:disabled) {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .secondary-button:not(.management-tabs > button):hover:not(:disabled) {
       background: rgb(255 255 255 / 20%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .review-results li button:hover {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] :is(.policy-header, .policy-surface) .management-tabs {
+      background: rgb(255 255 255 / 8%);
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .management-tabs > button {
+      background: transparent;
+      color: #d4deec;
+      box-shadow: none;
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .management-tabs > button:hover:not(:disabled) {
+      background: rgb(255 255 255 / 12%);
+      color: #fff;
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .management-tabs > button[aria-pressed="true"] {
+      background: rgb(255 255 255 / 22%);
+      color: #fff;
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%), 0 2px 8px rgb(0 0 0 / 28%);
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .review-results li button:hover {
       background: rgb(255 255 255 / 10%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .review-results li button[aria-pressed="true"] {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .review-results li button[aria-pressed="true"] {
       background: rgb(76 141 255 / 22%);
       color: #cfe3ff;
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .review-advice,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .management-list .management-form,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .moderation-policy-column .management-form,
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .hook-workspace .hook-editor {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .review-meta > span[data-pending="true"],
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .review-advice b {
+      color: #f7c26b;
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .review-advice,
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .management-list .management-form {
       background: rgb(255 255 255 / 8%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .admin-page .statistics-report > p {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .policy-surface .management-form {
+      background: transparent;
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .admin-page .policy-surface .management-list > li {
+      background: rgb(255 255 255 / 7%);
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .announcement-dialog {
+      background: rgb(20 28 42 / 92%);
+      border-color: rgb(255 255 255 / 16%);
+      color: var(--label);
+      box-shadow: 0 20px 56px rgb(0 0 0 / 56%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      backdrop-filter: blur(18px) saturate(135%);
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .announcement-dialog__header {
+      background: rgb(255 255 255 / 6%);
+      border-bottom-color: rgb(255 255 255 / 14%);
+    }
+
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .admin-page .statistics-report > p {
       box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
     }
 
-    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-shell[data-admin-mode="dark"] .admin-danger {
+    .admin-frame .admin-shell[data-admin-glass="1"][data-admin-mode="dark"] .admin-danger {
       color: #ff8b82;
     }
 
     @media (max-width: 1099px) {
-      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main {
+      .admin-frame .admin-shell[data-admin-glass="1"] .admin-main {
         padding: 0;
       }
 
-      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-bar {
+      .admin-frame .admin-shell[data-admin-glass="1"] .admin-bar {
         top: 10px;
         left: 10px;
         right: 10px;
       }
 
-      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-body {
+      .admin-frame .admin-shell[data-admin-glass="1"] .admin-body {
         padding: calc(var(--admin-top) + 22px) 10px 0;
       }
 
-      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page {
+      .admin-frame .admin-shell[data-admin-glass="1"] .admin-page {
         padding: 10px 6px max(60px, env(safe-area-inset-bottom));
       }
     }
@@ -1348,4 +1564,51 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       }
     }
   }
+}
+
+/* Dark-mode Portal overlays (DropdownSelect & confirmDiscard dialog) */
+.dropdown-select__list[data-dark-portal="1"] {
+  --label: #eef3fb;
+  --label-2: #a8b6cc;
+  --label-3: #8c9cb5;
+  --sep: rgb(255 255 255 / 16%);
+  --fill: rgb(255 255 255 / 12%);
+  --accent-tint: rgb(76 141 255 / 24%);
+  --accent-text: #8ec0ff;
+  background: rgb(20 28 42 / 90%);
+  border-color: rgb(255 255 255 / 16%);
+  color: #eef3fb;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 50%), inset 0 1px 0 rgb(255 255 255 / 14%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+  color-scheme: dark;
+}
+
+.dropdown-select__list[data-dark-portal="1"] .dropdown-select__option:hover:not([aria-disabled="true"]) {
+  background: rgb(255 255 255 / 10%);
+}
+
+dialog.admin-discard[data-dark-portal="1"] {
+  --label: #eef3fb;
+  --label-2: #a8b6cc;
+  --sep: rgb(255 255 255 / 16%);
+  --fill: rgb(255 255 255 / 12%);
+  --danger: #ff8b82;
+  background: rgb(20 28 42 / 92%);
+  border: 1px solid rgb(255 255 255 / 16%);
+  color: #eef3fb;
+  box-shadow: 0 20px 56px rgb(0 0 0 / 56%), inset 0 1px 0 rgb(255 255 255 / 14%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+  color-scheme: dark;
+}
+
+dialog.admin-discard[data-dark-portal="1"] .secondary-button {
+  background: rgb(255 255 255 / 12%);
+  color: #eef3fb;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
+}
+
+dialog.admin-discard[data-dark-portal="1"] .secondary-button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 20%);
 }

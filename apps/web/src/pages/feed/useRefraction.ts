@@ -81,12 +81,12 @@ const FEED_CARD_SELECTOR = [
   ".feed-default .post-list > .post-card",
   ".feed-default .dc-media-entry > .post-card",
   ".feed-default .dc-block-post-list .page-state",
-  '.dc-surface[data-liquid-glass="1"] .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"])))',
+  '.dc-surface[data-liquid-glass="1"] .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"], [data-material="glass"])))',
   '.dc-surface[data-liquid-glass="1"] .dc-page > .dc-actions',
   '.dc-surface[data-liquid-glass="1"] .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post, .dc-block-divider, .dc-block-cover)',
-  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list > .post-card',
-  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .dc-media-entry',
-  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .page-state',
+  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):is(:not([data-material]), [data-material="inherit"]) .post-list > .post-card',
+  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):is(:not([data-material]), [data-material="inherit"]) .dc-media-entry',
+  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):is(:not([data-material]), [data-material="inherit"]) .page-state',
 ].join(", ");
 const FEED_ALL_TARGETS_SELECTOR = `${FEED_PERSISTENT_SELECTOR}, ${FEED_CARD_SELECTOR}`;
 const FEED_HOVER_GLINT_SELECTOR = [
@@ -96,8 +96,8 @@ const FEED_HOVER_GLINT_SELECTOR = [
   ".feed-default .dc-block-shortcuts",
   ".feed-default .dc-block-sections",
   ".feed-default .feed-discussion__head",
-  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list > .post-card',
-  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .dc-media-entry',
+  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):is(:not([data-material]), [data-material="inherit"]) .post-list > .post-card',
+  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):is(:not([data-material]), [data-material="inherit"]) .dc-media-entry',
   '.dc-surface[data-liquid-glass="1"] .dc-intro',
   '.dc-surface[data-liquid-glass="1"] .dc-block:not([data-material="solid"], [data-material="transparent"], .dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post, .dc-block-divider)',
 ].join(", ");
@@ -131,15 +131,17 @@ const SITE_CARD_SELECTOR = [
   ".auth-form-wrap",
   ".detail-article",
   ".live-special-panel",
+  ".special-panel",
   ".comment-editor",
   ".publish-sheet",
   ".publish-side-card",
+  ".community-join",
   ".post-search-form",
   ".member-hero",
   ".profile-panel",
   ".profile-editor__form",
   ".social-panel",
-  ".management-panel:not(.admin-page):not(.review-article):not(:has(> .own-comments))",
+  ".management-panel:not(.admin-page):not(.review-article):not(:has(> .own-comments)):not(.management-panel .management-panel)",
   ".channel-pane",
   ".drive-content",
   ".review-queue",
@@ -150,7 +152,12 @@ const SITE_CARD_SELECTOR = [
   ".admin-page .statistics-chart",
   ".admin-page .statistics-table",
   ".admin-page .management-form:not(.management-list .management-form)",
-  ".admin-page .moderation-policy-column",
+  ".admin-page .policy-header",
+  ".admin-page .policy-flow",
+  ".admin-page .policy-surface",
+  ".admin-page .announcement-compose",
+  ".admin-page .community-announcements",
+  ".admin-page .section-order__list",
   ".admin-page .hook-workspace > section",
   ".page-state",
 ].join(", ");
@@ -167,11 +174,13 @@ const SITE_HOVER_GLINT_SELECTOR = [
   ".detail-topbar",
   ".detail-article",
   ".live-special-panel",
+  ".special-panel",
   ".comment-editor",
   ".comment-list:not(.comment-list--replies) > .comment-list__item",
   ".publish-topbar",
   ".publish-sheet",
   ".publish-side-card",
+  ".community-join",
   ".publish-footer",
   ".post-search-form",
   ".post-results__list > li",
@@ -180,7 +189,7 @@ const SITE_HOVER_GLINT_SELECTOR = [
   ".profile-panel",
   ".profile-editor__form",
   ".social-panel",
-  ".management-panel:not(.admin-page):not(.review-article):not(:has(> .own-comments))",
+  ".management-panel:not(.admin-page):not(.review-article):not(:has(> .own-comments)):not(.management-panel .management-panel)",
   ".own-comments > li",
   ".admin-bar",
   ".admin-page .management-list > li",
@@ -190,7 +199,12 @@ const SITE_HOVER_GLINT_SELECTOR = [
   ".admin-page .statistics-chart",
   ".admin-page .statistics-table",
   ".admin-page .management-form:not(.management-list .management-form)",
-  ".admin-page .moderation-policy-column",
+  ".admin-page .policy-header",
+  ".admin-page .policy-flow",
+  ".admin-page .policy-surface",
+  ".admin-page .announcement-compose",
+  ".admin-page .community-announcements",
+  ".admin-page .section-order__list",
   ".admin-page .hook-workspace > section",
 ].join(", ");
 
@@ -305,7 +319,7 @@ interface LensEngineOptions {
   resolveRole: (el: HTMLElement) => LensRole;
   prefix: string;
   maxArea?: number;
-  watchAttributes?: boolean;
+  attributeFilter?: string[];
 }
 
 function mountLensEngine({
@@ -314,7 +328,7 @@ function mountLensEngine({
   resolveRole,
   prefix,
   maxArea = 2800000,
-  watchAttributes = false,
+  attributeFilter = ["data-material"],
 }: LensEngineOptions) {
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("width", "0");
@@ -420,7 +434,8 @@ function mountLensEngine({
   mutationObserver.observe(observeRoot, {
     childList: true,
     subtree: true,
-    ...(watchAttributes ? { attributes: true, attributeFilter: ["class"] } : {}),
+    attributes: true,
+    attributeFilter,
   });
 
   return () => {
@@ -509,9 +524,12 @@ export function useRefraction(root: RefObject<HTMLDivElement>, active: boolean, 
 function isEligibleSiteTarget(el: HTMLElement) {
   if (el.closest(".feed-shell, .dc-editor, .dc-preview-shell")) return false;
   if (el.closest(".dc-route--custom:not(.dc-route--liquid)")) return false;
-  if (el.classList.contains("management-panel") && el.closest(".admin-frame")) return false;
-  if (el.classList.contains("management-form") && el.closest(".moderation-policy-column, .hook-workspace, .management-list")) return false;
-  if (el.classList.contains("page-state") && el.closest(".social-panel, .management-panel:not(.admin-page), .channel-pane, .drive-content, .review-queue, .review-reading, .publish-sheet")) return false;
+  if (el.classList.contains("management-panel") && (el.closest(".admin-frame") || el.parentElement?.closest(".management-panel"))) return false;
+  if (el.classList.contains("comment-editor") && el.closest(".live-special-panel, .special-panel")) return false;
+  const policyCard = el.closest(".policy-surface, .policy-header");
+  if (policyCard && policyCard !== el) return false;
+  if (el.classList.contains("management-form") && el.closest(".policy-surface, .hook-workspace, .management-list")) return false;
+  if (el.classList.contains("page-state") && el.closest(".social-panel, .management-panel, .channel-pane, .drive-content, .admin-main, .review-queue, .review-reading, .publish-sheet")) return false;
   const page = el.closest(".taro_page");
   if (page) {
     if (!page.classList.contains("taro_page_show")) return false;
@@ -600,7 +618,7 @@ export function useSiteRefraction(active: boolean) {
       resolveRole: siteRole,
       prefix: "site-lens",
       maxArea: 3200000,
-      watchAttributes: true,
+      attributeFilter: ["class"],
     });
   }, [active, desktop]);
 }
