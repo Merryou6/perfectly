@@ -136,7 +136,7 @@
 .dc-classic .dc-cover { padding:18px 22px; }
 .dc-classic .dc-cover-copy h1 { font-size:1.75em; }
 .dc-tactical .dc-cover { border-inline-start:6px solid var(--accent); }
-.dc-film .dc-block-gallery { color:#f5f5f5; background:#24241f; border:8px solid #24241f; --label:#fff; --label-body:#f5f5f5; --label-2:#d6d3cb; --label-3:#cbc9be; --accent-text:#edc893; --bg-elevated:#24241f; --bg-hover:#38372d; }
+.dc-film:not([data-liquid-glass="1"]) .dc-block-gallery { color:#f5f5f5; background:#24241f; border:8px solid #24241f; --label:#fff; --label-body:#f5f5f5; --label-2:#d6d3cb; --label-3:#cbc9be; --accent-text:#edc893; --bg-elevated:#24241f; --bg-hover:#38372d; }
 .dc-reading .dc-page { gap:6px; }
 .dc-reading .post-card { padding:22px 10px; }
 .dc-stats,.dc-links,.dc-actions,.dc-slide-controls,.dc-rows li { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
@@ -337,26 +337,33 @@
   --dc-lg-inset: rgb(255 255 255 / 10%);
 }
 
-/* Independent per-post card spacing in Liquid Glass decorations (including non-backdrop fallback) */
+/* Independent per-post & per-media card spacing in Liquid Glass decorations (including non-backdrop fallback) */
 .dc-surface[data-liquid-glass="1"] .dc-page {
   animation: none;
 }
 
-.dc-surface[data-liquid-glass="1"] .dc-page .dc-block-post-list:not([data-material="solid"]) {
+.dc-surface[data-liquid-glass="1"] .dc-page :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) {
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  text-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
-.dc-surface[data-liquid-glass="1"] .dc-page .dc-block-post-list:not([data-material="solid"]) > h2 {
-  padding-top: 0;
+.dc-surface[data-liquid-glass="1"] .dc-page :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"])::after {
+  display: none;
 }
 
-.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-list {
+.dc-surface[data-liquid-glass="1"] .dc-page :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) > h2 {
+  padding-top: 0;
+  margin: 0 4px 12px;
+  text-shadow: 0 1px 10px color-mix(in srgb, var(--bg-elevated) 85%, transparent);
+}
+
+.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list {
   display: flex;
   flex-direction: column;
   gap: var(--dc-lg-gap);
@@ -364,12 +371,15 @@
   background: transparent;
 }
 
-.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-list.dc-list-grid {
+.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list.dc-list-grid {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  align-items: stretch;
   gap: var(--dc-lg-gap);
 }
 
-.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card {
+.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list > .post-card,
+.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .dc-media-entry {
   position: relative;
   overflow: clip;
   contain: layout style;
@@ -380,11 +390,52 @@
   box-shadow: var(--dc-lg-rim);
 }
 
+.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .dc-media-entry {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 18px 20px 16px;
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-media-entry > .dc-list-media {
+  border-radius: 14px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  flex: none;
+}
+
+/* Avoid showing a duplicate thumbnail inside PostCard when ListMedia already renders the post's video/media */
+.dc-surface .dc-media-entry:has(> .dc-list-media) .post-card__media {
+  display: none;
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-media-entry > .post-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-media-entry > .post-card::after {
+  display: none;
+}
+
+.dc-surface[data-liquid-glass="1"] .dc-media-entry > .post-card .post-card__footer {
+  margin-top: auto;
+  padding-top: 10px;
+}
+
 .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .dc-list-compact .post-card {
   padding: 14px 20px;
 }
 
-.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card + .post-card {
+.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-card + .post-card {
   border-top: 0;
 }
 
@@ -410,8 +461,8 @@
     /* Inherited decoration blocks become independent Liquid Glass slabs */
     .dc-surface[data-liquid-glass="1"] .dc-page .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"]))),
     .dc-surface[data-liquid-glass="1"] .dc-page > .dc-actions,
-    .dc-surface[data-liquid-glass="1"] .dc-page .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-divider),
-    .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .page-state {
+    .dc-surface[data-liquid-glass="1"] .dc-page .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post, .dc-block-divider),
+    .dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .page-state {
       position: relative;
       overflow: clip;
       border: 0;
@@ -425,15 +476,15 @@
     .dc-surface[data-liquid-glass="1"] .dc-page :is(
       .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"]))),
       .dc-actions,
-      .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-divider),
-      .dc-block-post-list:not([data-material="solid"]) .page-state
+      .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post, .dc-block-divider),
+      :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .page-state
     )[data-lens] {
       backdrop-filter: var(--lens) saturate(120%);
     }
 
     .dc-surface[data-liquid-glass="1"] .dc-page :is(
       .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"]))),
-      .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-divider, .dc-block-cover)
+      .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post, .dc-block-divider, .dc-block-cover)
     )::after {
       content: "";
       position: absolute;
@@ -466,8 +517,9 @@
       background: linear-gradient(90deg, color-mix(in srgb, var(--bg-elevated) 72%, transparent), color-mix(in srgb, var(--bg-elevated) 44%, transparent) 54%, transparent 82%);
     }
 
-    /* Independent per-post Liquid Glass cards */
-    .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card {
+    /* Independent per-post & per-media Liquid Glass cards */
+    .dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list > .post-card,
+    .dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .dc-media-entry {
       background: var(--dc-lg-card);
       box-shadow: var(--dc-lg-rim);
       -webkit-backdrop-filter: blur(var(--dc-lg-blur)) saturate(120%);
@@ -475,16 +527,18 @@
       transition: transform 0.35s var(--spring), box-shadow 0.25s ease;
     }
 
-    .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card[data-lens] {
+    .dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list > .post-card[data-lens],
+    .dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .dc-media-entry[data-lens] {
       backdrop-filter: var(--lens) saturate(122%);
     }
 
-    html[data-svg-refraction="1"] .feed-shell .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card:not([data-lens]) {
+    html[data-svg-refraction="1"] .feed-shell .dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) :is(.post-list > .post-card, .dc-media-entry):not([data-lens]) {
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
 
-    .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card::after {
+    .dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list > .post-card::after,
+    .dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .dc-media-entry::after {
       content: "";
       position: absolute;
       inset: 0;
@@ -499,8 +553,13 @@
     }
 
     @media (hover: hover) {
-      .dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card:hover {
+      .dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list > .post-card:hover,
+      .dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .dc-media-entry:hover {
         background: var(--dc-lg-card-hover);
+      }
+
+      .dc-surface[data-liquid-glass="1"] .dc-media-entry > .post-card:hover {
+        background: transparent;
       }
     }
 

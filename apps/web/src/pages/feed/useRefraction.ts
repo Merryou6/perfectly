@@ -83,10 +83,10 @@ const FEED_CARD_SELECTOR = [
   ".feed-default .dc-block-post-list .page-state",
   '.dc-surface[data-liquid-glass="1"] .dc-intro:not(:has(> .dc-block-cover:is([data-material="solid"], [data-material="transparent"])))',
   '.dc-surface[data-liquid-glass="1"] .dc-page > .dc-actions',
-  '.dc-surface[data-liquid-glass="1"] .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-divider, .dc-block-cover)',
-  '.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-list > .post-card',
-  '.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .dc-media-entry > .post-card',
-  '.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .page-state',
+  '.dc-surface[data-liquid-glass="1"] .dc-block:not([data-material="solid"], [data-material="transparent"], [data-material="glass"], .dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post, .dc-block-divider, .dc-block-cover)',
+  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list > .post-card',
+  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .dc-media-entry',
+  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .page-state',
 ].join(", ");
 const FEED_ALL_TARGETS_SELECTOR = `${FEED_PERSISTENT_SELECTOR}, ${FEED_CARD_SELECTOR}`;
 const FEED_HOVER_GLINT_SELECTOR = [
@@ -96,9 +96,10 @@ const FEED_HOVER_GLINT_SELECTOR = [
   ".feed-default .dc-block-shortcuts",
   ".feed-default .dc-block-sections",
   ".feed-default .feed-discussion__head",
-  '.dc-surface[data-liquid-glass="1"] .dc-block-post-list:not([data-material="solid"]) .post-card',
+  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .post-list > .post-card',
+  '.dc-surface[data-liquid-glass="1"] :is(.dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post):not([data-material="solid"]) .dc-media-entry',
   '.dc-surface[data-liquid-glass="1"] .dc-intro',
-  '.dc-surface[data-liquid-glass="1"] .dc-block:not([data-material="solid"], [data-material="transparent"], .dc-block-post-list, .dc-block-divider)',
+  '.dc-surface[data-liquid-glass="1"] .dc-block:not([data-material="solid"], [data-material="transparent"], .dc-block-post-list, .dc-block-gallery, .dc-block-videos, .dc-block-post, .dc-block-divider)',
 ].join(", ");
 
 const SITE_TOPBAR_SELECTOR = [
@@ -196,7 +197,7 @@ const SITE_HOVER_GLINT_SELECTOR = [
 function feedRole(el: HTMLElement): LensRole {
   if (el.classList.contains("app-header__topbar")) return "topbar";
   if (el.classList.contains("feed-sidebar")) return "sidebar";
-  if (el.classList.contains("post-card")) return "post";
+  if (el.classList.contains("post-card") || el.classList.contains("dc-media-entry")) return "post";
   return "card";
 }
 

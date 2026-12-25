@@ -133,7 +133,7 @@ export function template(key: DecorationTemplate): Document {
     d.background.scroll = "fixed";
     d.background.media = { builtin: "ribbon", fit: "cover" };
     d.background.effect = "sakura";
-    add(cover,{...gallery,material:"glass"},sections,feed);
+    add(cover,gallery,sections,feed);
   } else {
     Object.assign(d.theme,{ width: 780, font: "serif", fontSize: 17, density: "relaxed", lineHeight: 1.9, radius: 18, gap: 14, border: 0, glass: 18, opacity: 50 });
     d.background.scroll = "fixed";
