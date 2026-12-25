@@ -760,18 +760,23 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main {
+      position: relative;
       background: transparent;
       box-shadow: none;
       border: 0;
       border-radius: 0;
       overflow: visible;
-      gap: 12px;
+      gap: 0;
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-bar {
-      position: relative;
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
       overflow: clip;
       border: 0;
       border-radius: 22px;
@@ -782,6 +787,11 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
       box-shadow: var(--lg-rim);
       -webkit-backdrop-filter: blur(5px) saturate(118%);
       backdrop-filter: blur(5px) saturate(118%);
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main > .review-notice {
+      margin-top: calc(var(--admin-top) + 12px);
+      border-radius: 16px;
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-bar[data-lens] {
@@ -805,8 +815,12 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
     }
 
     html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-body {
-      padding: 4px 2px 0;
+      padding: calc(var(--admin-top) + 14px) 2px 0;
       background: transparent;
+    }
+
+    html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main > .review-notice + .admin-body {
+      padding-top: 12px;
     }
 
     /* Outer .admin-page is transparent and centered; inner sections & rows are independent glass cards */
@@ -1126,7 +1140,17 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
 
     @media (max-width: 1099px) {
       html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-main {
-        padding: 10px 10px 0;
+        padding: 0;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-bar {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+      }
+
+      html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-body {
+        padding: calc(var(--admin-top) + 22px) 10px 0;
       }
 
       html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .admin-frame .admin-page {
