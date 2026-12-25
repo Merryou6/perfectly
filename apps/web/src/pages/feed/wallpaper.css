@@ -463,17 +463,18 @@
     }
 
     .feed-shell[data-surface-mode="dark"]:not([data-wallpaper="plain"]) .app-header__search-input,
-    .feed-shell[data-surface-mode="dark"]:not([data-wallpaper="plain"]) .app-header__search-submit {
+    .feed-shell[data-surface-mode="dark"]:not([data-wallpaper="plain"]) .app-header__search {
       color: #eef3fb;
     }
 
-    .feed-shell[data-surface-mode="dark"]:not([data-wallpaper="plain"]) .app-header__search-submit {
+    .feed-shell[data-surface-mode="dark"]:not([data-wallpaper="plain"]) .app-header__search {
       background: rgb(255 255 255 / 16%);
       box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
     }
 
-    .feed-shell[data-surface-mode="dark"]:not([data-wallpaper="plain"]) .app-header__search-submit:hover {
+    .feed-shell[data-surface-mode="dark"]:not([data-wallpaper="plain"]) .app-header__search:hover {
       background: rgb(255 255 255 / 26%);
+      color: #fff;
     }
 
     .feed-shell[data-surface-mode="dark"]:not([data-wallpaper="plain"]) .app-header__search-input::placeholder {

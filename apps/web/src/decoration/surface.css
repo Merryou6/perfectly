@@ -2,6 +2,18 @@
 .dc-surface { position:relative; isolation:isolate; min-width:0; overflow:clip; container-type:inline-size; }
 .dc-scene { user-select:none; pointer-events:none; position:absolute; z-index:-1; inset:0; overflow:clip; }
 .dc-scene > * { position:absolute; width:100%; height:100%; inset:0; }
+.dc-admin-backdrop {
+  user-select: none;
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  transform: translateZ(0);
+  contain: strict;
+}
+.dc-admin-backdrop > * { position: absolute; width: 100%; height: 100%; inset: 0; }
+.admin-shell[data-admin-decorated="1"] > :not(.dc-admin-backdrop) { position: relative; z-index: 1; }
 .dc-scroll-fixed,.dc-scroll-parallax { position:sticky; top:var(--topbar-h); height:calc(100dvh - var(--topbar-h)); margin-bottom:calc(var(--topbar-h) - 100dvh); }
 .dc-surface[data-liquid-glass="1"] > .dc-scene.dc-scroll-fixed {
   top: 0;

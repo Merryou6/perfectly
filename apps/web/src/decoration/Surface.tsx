@@ -149,6 +149,42 @@ export function isSharedWallpaperScene(bg: DecorationBackground, media?: AssetRe
     bg.effect === "none" && Object.values(bg.layers).every(layer => !layer);
 }
 
+export function DecorationBackdrop({ appearance, active = true }: {
+  appearance: Pick<DecorationAppearance, "theme" | "background" | "template">;
+  active?: boolean;
+}) {
+  const dark = useMediaQuery("(prefers-color-scheme: dark)");
+  const mobile = useMediaQuery("(max-width:640px)");
+  const forcedColors = useMediaQuery("(forced-colors: active)");
+  const animate = useMotion(active && !forcedColors);
+  if (!active || forcedColors) return null;
+  const { theme, background: bg } = appearance;
+  const { background: themeBg } = themeColors(theme, dark);
+  const colors = bg.colors.join(",");
+  const background = bg.fill === "solid" ? themeBg : bg.fill === "linear" ? "linear-gradient(" + bg.angle + "deg," + colors + ")" : "radial-gradient(" + colors + ")";
+  const props = { mobile, animate, decorative: true };
+  return (
+    <div aria-hidden="true" className="dc-admin-backdrop" style={{ background }}>
+      <div
+        className="dc-back"
+        style={{
+          maskImage: fadeMask(bg.fade),
+          opacity: bg.presence / 100,
+          filter: "blur(" + bg.blur + "px) brightness(" + bg.brightness + "%) saturate(" + bg.saturation + "%)",
+        }}
+      >
+        <Picture {...props} asset={bg.media} samplePoster poster={bg.poster} />
+      </div>
+      <div className="dc-mask" style={{ background: bg.mask, opacity: bg.maskOpacity / 100 }} />
+      {Object.entries(bg.layers).map(([name, asset]) => (
+        <div key={name} className={"dc-layer dc-layer-" + name}>
+          <Picture {...props} asset={asset} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Surface({ appearance, mobile, children, media, preview, active = true, extraClass = "", sharedWallpaper = false, legacyLiquidGlass = false }: {
   appearance: Pick<DecorationAppearance,"theme"|"background"|"template">; mobile:boolean; children:ReactNode; media?: AssetRef | null; preview?:boolean; active?:boolean; extraClass?:string; sharedWallpaper?:boolean; legacyLiquidGlass?:boolean;
 }) {
@@ -158,7 +194,7 @@ export function Surface({ appearance, mobile, children, media, preview, active =
   const animate = useMotion(active && !forcedColors);
   const {theme,background:bg,template} = appearance;
   const resolvedDark = themeColors(theme, dark).dark;
-  const isLegacyDefaultGlass = legacyLiquidGlass && !preview && theme.glass === 0 && theme.opacity === 100;
+  const isLegacyDefaultGlass = legacyLiquidGlass && theme.glass === 0 && theme.opacity === 100;
   const liquidGlass = (theme.glass > 0 || isLegacyDefaultGlass) && !forcedColors && !reducedTransparency;
   const effectiveMedia = media ?? bg.media;
   const wallpaperKey = effectiveMedia && isBuiltinWallpaper(effectiveMedia.builtin) ? effectiveMedia.builtin : undefined;
@@ -172,7 +208,7 @@ export function Surface({ appearance, mobile, children, media, preview, active =
   const resolvedScroll = !animate
     ? (bg.scroll === "parallax" ? "fixed" : bg.scroll)
     : bg.scroll;
-  const effectiveScroll = (isLegacyDefaultGlass || (liquidGlass && !preview && !!wallpaperKey)) && resolvedScroll === "scroll"
+  const effectiveScroll = (isLegacyDefaultGlass || (liquidGlass && !!wallpaperKey)) && resolvedScroll === "scroll"
     ? "fixed"
     : resolvedScroll;
   return <div

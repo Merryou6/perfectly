@@ -11,6 +11,9 @@ import { StatisticsPanel } from "@/components/management/StatisticsPanel";
 import { PageFrame } from "@/components/PageFrame";
 import { PageState } from "@/components/PageState";
 import { SessionState } from "@/components/SessionState";
+import { usePublishedAppearance } from "@/decoration/CommunitySurface";
+import { DecorationBackdrop, useMediaQuery } from "@/decoration/Surface";
+import { themeColors } from "@/decoration/theme";
 import { communityAdminApi, communityManagementPath, managedCommunities, managementAvailable } from "@/services/management";
 import { moderationApi } from "@/services/moderation";
 import { backOrHome, useSignedInRoute } from "@/services/navigation";
@@ -101,6 +104,10 @@ function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab,
   const [boardDraft, setBoardDraft] = useState<BoardDraft>();
   const [dirty, setDirty] = useState(false);
   const [revision, setRevision] = useState(0);
+  const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const appearance = usePublishedAppearance(id, undefined, revision);
+  const customAppearance = appearance && appearance.versionId !== null ? appearance : undefined;
+  const adminDark = customAppearance ? themeColors(customAppearance.theme, prefersDark).dark : false;
   const records = useCallback((query: { page?: number }, signal: AbortSignal) => communityAdminApi.records(id, query, signal), [id]);
   const requests = useAdminRead(signal => communityAdminApi.requests(id, { status: "PENDING", pageSize: 1 }, signal), [id, revision]);
   const [pending, setPending] = useState<number>();
@@ -159,7 +166,8 @@ function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab,
     })}
   </div>)}</nav>;
   const name = detail.data?.name ?? choice.name;
-  return <main className="admin-shell">
+  return <main className="admin-shell" data-admin-mode={adminDark ? "dark" : "light"} data-admin-decorated={customAppearance ? "1" : undefined}>
+    {customAppearance && <DecorationBackdrop appearance={customAppearance} active={tab !== "decoration"} />}
     <aside className="admin-rail">
       <div className="admin-brand">Perfectly<h1>社区管理</h1></div>
       {navigation}
@@ -188,7 +196,7 @@ function Workspace({ choice, choices, switchCommunity, initialTab: requestedTab,
         <AdminRead result={detail}>{data => tab === "moderation" ? <ReviewWorkspace community={data} memory={review.current}
           onCount={setPending} onSaved={() => setRevision(n => n + 1)} requests={requests.data?.total} navigate={navigate} /> :
           tab === "decoration" ? active && <Suspense fallback={<PageState kind="loading" message="正在准备装修编辑器" />}>
-            <DecorationEditor community={data} onDirty={setDirty} onExit={()=>{setDirty(false);setTab("settings");}} />
+            <DecorationEditor community={data} onDirty={setDirty} onExit={()=>{setDirty(false);setRevision(n=>n+1);setTab("settings");}} />
           </Suspense> :
           <section key={tab} className={`management-panel admin-page admin-${tab}`} aria-label={label}>
             <h2>{label}</h2>

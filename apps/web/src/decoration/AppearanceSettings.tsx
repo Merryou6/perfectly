@@ -41,6 +41,7 @@ export function ThemeSettings({id,doc,update}:EditProps) {
     change({[mode]:values},v===undefined ? undefined : token);
   };
   return <div className="dc-fields">
+    <small className="dc-glass-hint">控制全社区的明暗模式、配色、字号间距、圆角与玻璃强度；社区管理页与首页同步遵循这里的明暗主题。</small>
     <Section title="基础配色" open>
       {select("明暗策略",t.mode,{SYSTEM:"跟随系统",LIGHT:"浅色",DARK:"深色"},mode=>change({mode}))}
       {keys(baseColors).map(k=><Color key={k} label={baseColors[k]} value={t[k]} change={v=>change({[k]:v},k)}/>)}
@@ -91,7 +92,8 @@ export function BackgroundSettings({id,doc,update}:EditProps) {
   const bg=doc.background;
   const change=(values:Partial<DecorationBackground>,group?:string)=>update({...doc,background:{...bg,...values}},group);
   const activeBuiltin = isBuiltinWallpaper(bg.media?.builtin) ? bg.media.builtin : null;
-  const glassEnabled = doc.theme.glass > 0;
+  const legacyDefaultGlass = doc.theme.glass === 0 && doc.theme.opacity === 100;
+  const glassEnabled = doc.theme.glass > 0 || legacyDefaultGlass;
   const applyWallpaper = (choice: BuiltinWallpaper | "plain") => {
     if (choice === "plain") {
       update({
@@ -105,7 +107,7 @@ export function BackgroundSettings({id,doc,update}:EditProps) {
       ? {
           ...doc.theme,
           glass: 24,
-          opacity: doc.theme.opacity === 100 ? (doc.theme.mode === "DARK" ? 46 : 34) : doc.theme.opacity,
+          opacity: doc.theme.opacity >= 99 ? (doc.theme.mode === "DARK" ? 56 : 34) : doc.theme.opacity,
           radius: Math.max(doc.theme.radius, 22),
           gap: Math.max(doc.theme.gap, 16),
         }
@@ -135,7 +137,7 @@ export function BackgroundSettings({id,doc,update}:EditProps) {
         theme: {
           ...doc.theme,
           glass: doc.theme.glass > 0 ? doc.theme.glass : 24,
-          opacity: doc.theme.opacity === 100 ? (dark ? 58 : 34) : doc.theme.opacity,
+          opacity: doc.theme.opacity >= 99 ? (dark ? 58 : 34) : doc.theme.opacity,
           radius: Math.max(doc.theme.radius, 22),
           gap: Math.max(doc.theme.gap, 16),
         },
@@ -144,11 +146,12 @@ export function BackgroundSettings({id,doc,update}:EditProps) {
     } else {
       update({
         ...doc,
-        theme: { ...doc.theme, glass: 0, opacity: 100 },
+        theme: { ...doc.theme, glass: 0, opacity: 99 },
       });
     }
   };
   return <div className="dc-fields">
+    <small className="dc-glass-hint">控制玻璃卡片背后的整页背景（壁纸、渐变、自定义图/视频、遮罩与动效），首页与社区管理页同步展示。</small>
     <Section title="液态玻璃与壁纸预设" open>
       {check("启用液态玻璃与独立帖子卡片", glassEnabled, toggleLiquidGlass)}
       <div className="dc-wallpaper-grid" role="group" aria-label="内置壁纸预设">

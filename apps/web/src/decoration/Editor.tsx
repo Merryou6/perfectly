@@ -272,11 +272,13 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
   const matchesPreview = projected?.document === shown && projected.pageKey === page.pageKey && projected.perspective === preview;
   const stage = readOnly ? (matchesPreview ? projected.view : undefined) : view;
   const stageTheme = stage ? pageTheme(stage) : undefined;
-  const stageLiquid = Boolean(stageTheme && stageTheme.glass > 0);
+  const solidPreview = useMediaQuery("(prefers-reduced-transparency: reduce), (forced-colors: active)");
+  const stageLegacyGlass = Boolean(!solidPreview && stageTheme && stageTheme.glass === 0 && stageTheme.opacity === 100);
+  const stageLiquid = Boolean(!solidPreview && stageTheme && (stageTheme.glass > 0 || stageLegacyGlass));
   useDecorationPreviewRefraction(
     viewport,
     stageLiquid && !mobile,
-    `${page.pageKey}:${stageTheme?.glass ?? 0}:${stageTheme?.radius ?? 0}:${page.order.join(",")}:${width}`,
+    `${page.pageKey}:${stageTheme?.glass ?? 0}:${stageTheme?.opacity ?? 100}:${stageTheme?.radius ?? 0}:${page.order.join(",")}:${width}`,
   );
   const navigationStyle=navigationColors(stageTheme) as React.CSSProperties;
   // Navigation tint is applied locally. Data blocks only need a new projection
@@ -323,7 +325,7 @@ function Editor({community,saved,setSaved,onDirty,onExit}:{community:CommunityAd
           <div className="dc-preview-header" aria-hidden="true"><strong>Perfectly</strong>{!mobile && <span>搜索社区、帖子或标签</span>}
             {mobile ? <small>{preview==="guest"?"登录":"退出"}</small> : <b>{preview==="guest"?"登录":"发布帖子"}</b>}</div>
           <div className="dc-preview-side" aria-hidden="true"><span>浏览社区</span><strong>{community.name}</strong></div>
-          {stage ? <Surface appearance={{...stage,theme:stageTheme!}} mobile={mobile} preview media={stage.page.background}>
+          {stage ? <Surface appearance={{...stage,theme:stageTheme!}} mobile={mobile} preview legacyLiquidGlass={stageLegacyGlass} media={stage.page.background}>
             {previewPost && readOnly && preview==="member" && <PostPreview communityId={id} postId={previewPost} doc={shown} pageKey={stage.page.pageKey} back={returnToList}/>}
             <div hidden={!!previewPost}><DecorationPage key={stage.page.pageKey} active mobile={mobile} view={stage} community={community} refresh={0} preview={dataDocument} onTarget={previewTarget} wrap={readOnly?undefined:wrap}/></div>
           </Surface> : stage===null && preview!=="guest" ? <p className="dc-guest">当前账号无法预览该页面的成员内容</p> : stage===null ? <section className="dc-guest"><h1>{community.name}</h1><p>{community.description}</p><h2>你还没有加入社区</h2><button disabled>加入社区</button></section>:<p>正在读取预览</p>}
