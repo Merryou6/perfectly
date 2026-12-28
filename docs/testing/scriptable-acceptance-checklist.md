@@ -223,8 +223,26 @@
 
 ## 四、未纳入本次自动化清单的部分（CUA / 目标环境）
 
-以下属于此前 B 清单的 CUA 跳转测试或真实环境验收项，不包含在本次脚本化通过结论中。**2026-12-20 更新**：本机 Chrome 与 macOS Safari 人工验收已完成（登记 `BUG-001`～`BUG-005`），详见 [CUA 验收测试清单](cua-acceptance-checklist.md) 与 [测试计划第 11 节](test-plan.md#11-本机人工验收与缺陷清单2026-12-20)；以下仍未完成项继续保留：
+以下属于 CUA 人工视觉、真机硬件或真实生产大模型验收项，不包含在脚本化通过结论中：
 
-- 真实生产模型（非夹具）审核准确率、卡片/回调生成质量、语音转写质量（本机 `.env` 未配置 `AI_BASE_URL` 与密钥）
-- iOS Safari 真机触控/录音/音视频验证
-- 公网 HTTPS / 跨网络 TURN / 真实用户与部署验收
+- **2026-12-20 首轮**：本机 Chrome 与 macOS Safari 人工验收完成（登记并闭环 `BUG-001`～`BUG-005`）。
+- **2026-12-28 终版**：在 `main` @ `865d4b0` 上完成全部终版人工清单 `M-01`～`M-11` 中的 **10 / 11 项**（含 iOS Safari 真机 `M-03`/`CUA-27`、公网 HTTPS 与跨网 TURN `M-10`/`CUA-29`），详见 [CUA 验收测试清单](cua-acceptance-checklist.md) 与 [测试计划第 12 节](test-plan.md#12-最终全量自动化回归与人工验收结论2026-12-28)。
+- **当前唯一仍未执行项**：真实生产模型（非夹具）视觉图片审核、语音转写审核及中文生成质量（`M-07` / `CUA-28`）。
+
+## 五、终版全量自动化复跑与契约对齐记录（2026-12-28，`main` @ `865d4b0`）
+
+| 编号 | 套件 / 检查项 | 结果 | 摘要 |
+| --- | --- | --- | --- |
+| S-01 | 类型检查 + 契约 + 前后端单测 + 生产构建 | **通过** | `pnpm typecheck` 通过、`packages/contracts` 9/9、`pnpm test:web` 49/49、`apps/server` 54 通过（1 实库跳过项独立运行 1/1）、`TARO_APP_API_BASE=/api/v1 pnpm build` 通过（`check-frontend-architecture.mjs` 缺 `feature_list.json` 跳过） |
+| S-02 | 全量 Mock H5 E2E（25 套件 155 项） | **通过** | 含新增 `liquid-glass-visuals.spec.ts`（4/4）；修复 4 项回归缺陷后受影响 6 套件 36/36 全绿 |
+| S-03 | 生产构建真实传输契约（3 套件） | **5/5 通过** | 修复并重新构建 `apps/web` 后全绿 |
+| S-04 | 装修编辑器 & 导航玻璃切换（Mock） | **2/2 通过** | `decoration-editor-mock.cjs` 与 `decoration-glass-switch.cjs`（含 `prefers-reduced-transparency: reduce`）通过 |
+| S-05 | V1.3 核心实库（11 组） + 特殊帖冒烟 | **11/11 + 5/5 通过** | 修复 macOS `ControlOrMeta+a` 后全部通过 |
+| S-06 | 全站跨页连续操作实库（`ux-journeys.cjs`） | **通过** | 375 / 768 / 1440 三档视口 J01–J05/J09/J12 全绿 |
+| S-07 | 社区装修实库（服务端 6 + 浏览器 4） | **10/10 通过** | 含并发原子回滚、AI 60s 超时、独立素材上传与视频转码、6 模板零溢出、城市路线 |
+| S-08 | JS 回调实库（归档 + E01–E18 + 编辑器） | **全套通过** | `hook-legacy-live`、`hook-lifecycle-live`（含 302s 在线超时 5/5）、`hook-editor-state`、`hook-editor-live`（三档）全绿 |
+| S-09 | 云盘与联动实库（6 脚本 + 4 子套件） | **全套通过** | 含 10GiB 并发边界、三档 E18、选择器上限与目录权限 |
+| S-10 | 媒体弃稿清理 & Nginx HTTPS 静态站 | **通过** | `upload-retention-live.spec.ts` 1/1；修复 `nginx.cjs` 路由拦截过滤后 HTTPS/WSS/三档共享会话全绿 |
+| G-01 | 新增：自定义标签实库（`apps/server/tests/custom-tags-live.cjs`） | **通过** | 覆盖游客 `401`、空白/超长 `400`、空白归一、重名幂等、`CREATE_CUSTOM_TAG` 审计、停用 `400`、发帖检索回读 |
+| G-02~G-05 | 新增：新视觉特性 E2E（`apps/web/tests/e2e/liquid-glass-visuals.spec.ts`） | **4/4 通过** | 覆盖 Identicon 对称/确定性/回退、CommunityIcon SVG 明暗可见、4 套壁纸持久化/固定/减动效、自定义装修保护与暗色管理端 |
+| G-06 | 对齐并复跑 `scripts/verify-scriptable-acceptance.mjs` | **19/19 通过** | 已对齐成员读权限、旧卡片 `410` + 新装修、QuickJS 回调、云盘成员限制、分组频道与音频时长契约 |
