@@ -62,7 +62,7 @@ const role = (page, name) => page.getByRole("button", { name, exact: true });
     await page.getByLabel("回调名称", { exact: true }).fill(name);
     await chooseDropdown(page.getByRole("combobox", { name: "触发事件" }), "AFTER_POST_PUBLISH");
     await page.locator(".cm-content").click();
-    await page.keyboard.press("Control+a");
+    await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.insertText("community.publishAnnouncement(" + JSON.stringify(announcement) + ")");
     assert(!(await api(`/communities/${id}/announcements`, { token: owner.token })).items.some(({ text }) => text === announcement));
     await role(page, "保存回调").click();

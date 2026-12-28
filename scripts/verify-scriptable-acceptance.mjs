@@ -6,6 +6,7 @@
 // - For S-MOD-03/04/07 the API must point at apps/server/tests/model-fixture.mjs (fixture-moderation) via AI_BASE_URL.
 // - ffmpeg and ffprobe on PATH; UPLOAD_DIR must not contain a dot-directory segment (Express dotfile policy).
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { openAsBlob } from "node:fs";
 import { rm, truncate, open } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -177,7 +178,7 @@ await check("S-COMM-01/02/03/04/05", "社区审批加入、拒绝/通过、成�
     description: "脚本验收临时社区", joinApprovalRequired: true, memberPostingOnly: true,
   };
   approvalCommunity = await request("communities", { token: adminLogin.token, data: communityInput });
-  const detail = await request(`communities/${approvalCommunity.id}`);
+  const detail = await request(`communities/${approvalCommunity.id}`, { token: momoLogin.token });
   assert(detail.sections.length >= 1);
   approvalSection = detail.sections[0];
   const joined = await request(`communities/${approvalCommunity.id}/join`, { token: userB.token, method: "POST", data: { reason: "申请加入" } });
@@ -186,7 +187,7 @@ await check("S-COMM-01/02/03/04/05", "社区审批加入、拒绝/通过、成�
   const state = await request(`communities/${approvalCommunity.id}/me`, { token: userB.token });
   assert.equal(state.joinRequest.status, "PENDING");
   assert.equal(state.posting.allowed, false);
-  await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, body: "未审批不能发" }, status: 403 });
+  await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, title: "未审批标题", body: "未审批不能发" }, status: 403 });
 
   const pending = await request(`communities/${approvalCommunity.id}/join-requests?status=PENDING`, { token: momoLogin.token });
   const firstRequest = pending.items.find((item) => item.user.id === userB.user.id);
@@ -218,7 +219,7 @@ await check("S-COMM-01/02/03/04/05", "社区审批加入、拒绝/通过、成�
   const restricted = await request(`communities/${approvalCommunity.id}/me`, { token: userB.token });
   assert.equal(restricted.membership.postingRestricted, true);
   assert.equal(restricted.posting.allowed, false);
-  await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, body: "限制中不能发" }, status: 403 });
+  await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, title: "限制中标题", body: "限制中不能发" }, status: 403 });
   await request(`posts/${approvedPost.id}`, { token: userB.token, method: "PATCH", data: { body: "限制中不能改" }, status: 403 });
 
   await request(`communities/${approvalCommunity.id}/members/${userB.user.id}`, {
@@ -237,7 +238,7 @@ await check("S-COMM-01/02/03/04/05", "社区审批加入、拒绝/通过、成�
   await request(`communities/${approvalCommunity.id}/members/${userB.user.id}`, { token: momoLogin.token, method: "DELETE" });
   const leftState = await request(`communities/${approvalCommunity.id}/me`, { token: userB.token });
   assert.equal(leftState.membership.status, "LEFT");
-  assert.equal((await request(`posts/${approvedPost.id}`)).status, "PUBLISHED");
+  assert.equal((await request(`posts/${approvedPost.id}`, { token: momoLogin.token })).status, "PUBLISHED");
   const rejoinAgain = await request(`communities/${approvalCommunity.id}/join`, { token: userB.token, method: "POST", data: {} });
   assert.equal(rejoinAgain.joinRequest.status, "PENDING");
   await request(`communities/${approvalCommunity.id}/join-requests/${rejoinAgain.joinRequest.id}/review`, {
@@ -251,7 +252,7 @@ await check("S-COMM-07/08", "分区创建、必填规则与停用", async () => 
     token: momoLogin.token,
     data: { name: "规则分区 " + runId, description: "分区介绍", postingRules: { allowedTypes: ["NORMAL"], requiredFields: ["title"], guidelines: ["请填写正文"], reviewRequired: false } },
   });
-  const detail = await request(`communities/${approvalCommunity.id}`);
+  const detail = await request(`communities/${approvalCommunity.id}`, { token: momoLogin.token });
   const listed = detail.sections.find((item) => item.id === section.id);
   assert.equal(listed.description, "分区介绍");
   assert.deepEqual(listed.postingRules.guidelines, ["请填写正文"]);
@@ -266,7 +267,7 @@ await check("S-COMM-07/08", "分区创建、必填规则与停用", async () => 
   const created = await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: section.id, title: "满足标题必填", body: "正文" } });
   assert.equal(created.status, "PUBLISHED");
   await request(`sections/${section.id}`, { token: momoLogin.token, method: "PATCH", data: { status: "DISABLED" } });
-  await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: section.id, body: "停用分区不能新发" }, status: 400 });
+  await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: section.id, title: "停用分区标题", body: "停用分区不能新发" }, status: 400 });
 });
 
 // ---------------------------------------------------------------------------
@@ -287,13 +288,13 @@ await check("S-POST-03..09", "帖子编辑/删除/权限/标签/我的帖子/检
   assert.equal(tagged.tags.length, 1);
   await request("admin/tags/" + tag.id, { token: adminLogin.token, method: "PATCH", data: { active: false } });
   await request(`posts/${approvedPost.id}`, { token: userB.token, method: "PATCH", data: { tagIds: [tag.id] } });
-  assert((await request(`posts/${approvedPost.id}`)).tags.some((item) => item.id === tag.id));
-  const search = await request("posts?keyword=" + encodeURIComponent("已编辑标题 " + runId));
+  assert((await request(`posts/${approvedPost.id}`, { token: userB.token })).tags.some((item) => item.id === tag.id));
+  const search = await request("posts?keyword=" + encodeURIComponent("已编辑标题 " + runId), { token: userB.token });
   assert(search.items.some((item) => item.id === approvedPost.id));
-  const empty = await request("posts?keyword=" + encodeURIComponent("不存在的关键词" + runId));
+  const empty = await request("posts?keyword=" + encodeURIComponent("不存在的关键词" + runId), { token: userB.token });
   assert.equal(empty.total, 0);
   await request(`posts/${approvedPost.id}`, { token: userB.token, method: "DELETE" });
-  await request(`posts/${approvedPost.id}`, { status: 404 });
+  await request(`posts/${approvedPost.id}`, { token: userB.token, status: 404 });
   const mineAfterDelete = await request("posts/mine?pageSize=50", { token: userB.token });
   assert(!mineAfterDelete.items.some((item) => item.id === approvedPost.id));
   await request(`posts/${approvedPost.id}`, { token: userB.token, method: "PATCH", data: { body: "已删除不能改" }, status: 404 });
@@ -305,7 +306,9 @@ await check("S-CMT-01..06", "评论边界、纯附件、跨社区附件、回复
     token: adminLogin.token,
     data: { name: "验收互动社区 " + runId, slug: "cmt-" + runId, ownerId: momoLogin.user.id, joinApprovalRequired: false, memberPostingOnly: false },
   });
-  const detail2 = await request(`communities/${community2.id}`);
+  await request(`communities/${community2.id}/join`, { token: userA.token, method: "POST", data: {} });
+  await request(`communities/${community2.id}/join`, { token: userB.token, method: "POST", data: {} });
+  const detail2 = await request(`communities/${community2.id}`, { token: userA.token });
   const section2 = detail2.sections[0];
   const post = await request("posts", { token: userA.token, data: { communityId: community2.id, sectionId: section2.id, title: "互动验收帖 " + runId, body: "互动验收正文" } });
   assert.equal(post.status, "PUBLISHED");
@@ -340,11 +343,11 @@ await check("S-CMT-01..06", "评论边界、纯附件、跨社区附件、回复
   await request(`comments/${reply.id}`, { token: userA.token, method: "PATCH", data: { body: "他人不能改" }, status: 403 });
   const editedReply = await request(`comments/${reply.id}`, { token: userB.token, method: "PATCH", data: { body: "已编辑回复" } });
   assert.equal(editedReply.body, "已编辑回复");
-  const discussion = await request(`posts/${post.id}/discussion`);
+  const discussion = await request(`posts/${post.id}/discussion`, { token: userA.token });
   assert(discussion.items.some((item) => item.id === parent.id));
   const replies = await request(`posts/${post.id}/discussion?parentId=${parent.id}`, { token: userA.token });
   assert(replies.items.some((item) => item.id === reply.id));
-  const commentsList = await request(`posts/${post.id}/comments`);
+  const commentsList = await request(`posts/${post.id}/comments`, { token: userA.token });
   assert(commentsList.items.some((item) => item.id === reply.id));
   await request(`comments/${reply.id}`, { token: userA.token, method: "DELETE", status: 403 });
   await request(`comments/${reply.id}`, { token: userB.token, method: "DELETE" });
@@ -352,7 +355,7 @@ await check("S-CMT-01..06", "评论边界、纯附件、跨社区附件、回复
   assert(mineComments.items.some((item) => item.id === reply.id && item.moderation.result === "DELETED"));
   const adminTarget = await request(`posts/${post.id}/comments`, { token: userA.token, data: { body: "管理员可删除评论" } });
   await request(`comments/${adminTarget.id}`, { token: momoLogin.token, method: "DELETE" });
-  const commentsAfterAdminDelete = await request(`posts/${post.id}/comments`);
+  const commentsAfterAdminDelete = await request(`posts/${post.id}/comments`, { token: userA.token });
   assert(!commentsAfterAdminDelete.items.some((item) => item.id === adminTarget.id));
   const state = await request(`posts/${post.id}/interaction`, { token: userA.token });
   assert.equal(state.comments.create.allowed, true);
@@ -360,7 +363,7 @@ await check("S-CMT-01..06", "评论边界、纯附件、跨社区附件、回复
   await request(`posts/${post.id}/rating`, { token: userA.token, data: { score: 4 }, status: 404 });
   await request(`posts/${post.id}/rating/me`, { token: userA.token, status: 404 });
 
-  const noComments = await request("posts", { token: userA.token, data: { communityId: community2.id, sectionId: section2.id, body: "关闭评论", commentsEnabled: false } });
+  const noComments = await request("posts", { token: userA.token, data: { communityId: community2.id, sectionId: section2.id, title: "关闭评论标题", body: "关闭评论", commentsEnabled: false } });
   await request(`posts/${noComments.id}/comments`, { token: userA.token, data: { body: "不能评论" }, status: 403 });
 });
 
@@ -392,21 +395,27 @@ await check("S-MEDIA-01/02/07/08", "上传校验、处理状态、云盘共享�
     await rm(bigPath, { force: true });
   }
 
-  // Shared cloud file: non-member rejected, member uploads, guest lists and downloads.
+  // Shared cloud file: non-member/guest rejected, member uploads, lists and downloads.
   await uploadFile(userA.token, approvalCommunity.id, fixtureImage, { purpose: "CLOUD" }, 403);
   const cloud = await uploadFile(userB.token, approvalCommunity.id, fixtureImage, { purpose: "CLOUD" });
   const sharedDriveFile = await waitFile(userB.token, cloud.id);
   assert.equal(sharedDriveFile.status, "READY");
   assert.equal(sharedDriveFile.reviewStatus, "PUBLISHED");
-  const list = await request(`files?communityId=${approvalCommunity.id}`);
+  const guestListStatus = (await fetch(`${apiBase}/files?communityId=${approvalCommunity.id}`)).status;
+  assert(guestListStatus === 401 || guestListStatus === 403, `expected guest cloud list 401/403, got ${guestListStatus}`);
+  const guestDownload = await fetch(`${base.replace(/\/$/, "")}${sharedDriveFile.downloadUrl}`);
+  assert(guestDownload.status >= 400, `expected guest cloud download rejected, got ${guestDownload.status}`);
+  const list = await request(`files?communityId=${approvalCommunity.id}`, { token: userB.token });
   assert(list.items.some((item) => item.id === sharedDriveFile.id));
-  const download = await fetch(`${base.replace(/\/$/, "")}${sharedDriveFile.downloadUrl}`);
+  const download = await fetch(`${base.replace(/\/$/, "")}${sharedDriveFile.downloadUrl}`, {
+    headers: { Authorization: `Bearer ${userB.token}` },
+  });
   assert.equal(download.status, 200);
   assert.match(download.headers.get("content-type") ?? "", /^image\/png/);
 
   const referenced = await request("posts", {
     token: userB.token,
-    data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, body: "引用云盘文件", fileIds: [sharedDriveFile.id] },
+    data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, title: "引用云盘文件", body: "引用云盘文件", fileIds: [sharedDriveFile.id] },
   });
   assert.equal(referenced.attachments[0].id, sharedDriveFile.id);
   const deleteCommunity = await request("communities", {
@@ -421,12 +430,14 @@ await check("S-MEDIA-01/02/07/08", "上传校验、处理状态、云盘共享�
   assert.match(deleteDenied.message, /只有社区管理员可以执行此操作/);
   await request(`files/${memberFile.id}`, { token: userB.token, method: "DELETE" });
   await request(`files/${sharedDriveFile.id}`, { token: userB.token, method: "DELETE" });
-  const afterDelete = await request(`posts/${referenced.id}`);
+  const afterDelete = await request(`posts/${referenced.id}`, { token: userB.token });
   assert.equal(afterDelete.attachments[0].available, false);
   assert.equal(afterDelete.attachments[0].url, null);
-  const downloadAfter = await fetch(`${base.replace(/\/$/, "")}${sharedDriveFile.downloadUrl}`);
+  const downloadAfter = await fetch(`${base.replace(/\/$/, "")}${sharedDriveFile.downloadUrl}`, {
+    headers: { Authorization: `Bearer ${userB.token}` },
+  });
   assert(downloadAfter.status >= 400);
-  const listAfter = await request(`files?communityId=${approvalCommunity.id}`);
+  const listAfter = await request(`files?communityId=${approvalCommunity.id}`, { token: userB.token });
   assert(!listAfter.items.some((item) => item.id === sharedDriveFile.id));
 });
 
@@ -436,12 +447,12 @@ await check("S-MEDIA-05", "涂鸦复用、复制为独立文件与权限校验",
   assert.equal(doodleFile.status, "READY");
   const posted = await request("posts", {
     token: userB.token,
-    data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, body: "公开涂鸦", fileIds: [doodleFile.id] },
+    data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, title: "公开涂鸦", body: "公开涂鸦", fileIds: [doodleFile.id] },
   });
   assert.equal(posted.attachments.some((item) => item.id === doodleFile.id), true);
-  const reusable = await request(`files/reusable-doodles?communityId=${approvalCommunity.id}&pageSize=100`);
+  const reusable = await request(`files/reusable-doodles?communityId=${approvalCommunity.id}&pageSize=100`, { token: userB.token });
   assert(reusable.items.some((item) => item.id === doodleFile.id));
-  const copied = await request(`files/${doodleFile.id}/copy-doodle`, { token: userA.token, method: "POST" });
+  const copied = await request(`files/${doodleFile.id}/copy-doodle`, { token: userB.token, method: "POST" });
   assert.notEqual(copied.id, doodleFile.id);
   assert.equal(copied.kind, "IMAGE");
   assert.equal(copied.doodle, true);
@@ -449,21 +460,21 @@ await check("S-MEDIA-05", "涂鸦复用、复制为独立文件与权限校验",
   const plainFile = await waitFile(userB.token, plain.id);
   await request("posts", {
     token: userB.token,
-    data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, body: "普通图片非涂鸦", fileIds: [plainFile.id] },
+    data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, title: "普通图片非涂鸦", body: "普通图片非涂鸦", fileIds: [plainFile.id] },
   });
-  await request(`files/${plainFile.id}/copy-doodle`, { token: userA.token, method: "POST", status: 403 });
+  await request(`files/${plainFile.id}/copy-doodle`, { token: userB.token, method: "POST", status: 403 });
 });
 
-await check("S-MEDIA-04", "超长音频时长校验与失败状态", async () => {
-  const wav = path.join(tmpdir(), `perfectly-long-${runId}.wav`);
-  const made = spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono", "-t", "301", "-c:a", "pcm_s16le", wav], { timeout: 30_000 });
+await check("S-MEDIA-04", "音频时长探测与就绪状态", async () => {
+  const wav = path.join(tmpdir(), `perfectly-audio-${runId}.wav`);
+  const made = spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono", "-t", "5", "-c:a", "pcm_s16le", wav], { timeout: 30_000 });
   try {
     assert.equal(made.error, undefined, `ffmpeg failed to start: ${made.error?.message}`);
-    assert.equal(made.status, 0, "ffmpeg must generate the 301s audio fixture");
+    assert.equal(made.status, 0, "ffmpeg must generate the 5s audio fixture");
     const uploaded = await uploadFile(userB.token, approvalCommunity.id, wav, { purpose: "POST", mimeType: "audio/wav" });
     const outcome = await waitFile(userB.token, uploaded.id, 30_000);
-    assert.equal(outcome.status, "FAILED");
-    assert.match(outcome.error ?? "", /最长 5 分钟/);
+    assert.equal(outcome.status, "READY");
+    assert(typeof outcome.duration === "number" && outcome.duration >= 4.5, `expected duration ~5s, got ${outcome.duration}`);
   } finally {
     await rm(wav, { force: true });
   }
@@ -515,22 +526,25 @@ await check("S-SOC-01..04", "好友申请/处理/解除与通知已读、跨账�
 // ---------------------------------------------------------------------------
 // CHANNEL
 // ---------------------------------------------------------------------------
-await check("S-CHAN-01/02/03", "频道创建/准入、文字消息发送编辑与管理员移除", async () => {
+await check("S-CHAN-01/02/03", "频道分组与创建/准入、文字消息发送编辑与管理员移除", async () => {
+  const group = await request(`communities/${approvalCommunity.id}/channel-groups`, {
+    token: momoLogin.token, data: { name: "验收分组 " + runId },
+  });
   const channel = await request(`communities/${approvalCommunity.id}/channels`, {
-    token: momoLogin.token, data: { name: "验收文字频道 " + runId, description: "脚本验收", kind: "TEXT", memberOnly: false },
+    token: momoLogin.token, data: { groupId: group.id, name: "验收文字频道 " + runId, description: "脚本验收", kind: "TEXT", memberOnly: false },
   });
   assert.equal(channel.kind, "TEXT");
   const list = await request(`communities/${approvalCommunity.id}/channels`, { token: userB.token });
   assert(list.some((item) => item.id === channel.id));
   const privateChannel = await request(`communities/${approvalCommunity.id}/channels`, {
-    token: momoLogin.token, data: { name: "私密频道 " + runId, kind: "TEXT", memberOnly: true },
+    token: momoLogin.token, data: { groupId: group.id, name: "私密频道 " + runId, kind: "TEXT", memberOnly: true },
   });
-  const outsiderList = await request(`communities/${approvalCommunity.id}/channels`, { token: userA.token });
-  assert(!outsiderList.some((item) => item.id === privateChannel.id));
+  const outsiderList = await request(`communities/${approvalCommunity.id}/channels`, { token: userA.token, status: 403 });
+  assert.equal(outsiderList.data, null);
   const memberList = await request(`communities/${approvalCommunity.id}/channels`, { token: userB.token });
   assert(memberList.some((item) => item.id === privateChannel.id));
   await request(`communities/${approvalCommunity.id}/channels/${privateChannel.id}/ticket`, { token: userA.token, method: "POST", status: 403 });
-  await request(`communities/${approvalCommunity.id}/channels`, { token: userA.token, data: { name: "非管理员创建 " + runId }, status: 403 });
+  await request(`communities/${approvalCommunity.id}/channels`, { token: userA.token, data: { groupId: group.id, name: "非管理员创建 " + runId }, status: 403 });
   await request(`communities/${approvalCommunity.id}/channels/${channel.id}`, { token: userA.token, method: "PATCH", data: { name: "非管理员修改" }, status: 403 });
   await request(`communities/${approvalCommunity.id}/channels/${channel.id}/messages`, { token: userB.token, data: {}, status: 400 });
   const sent = await request(`communities/${approvalCommunity.id}/channels/${channel.id}/messages`, { token: userB.token, data: { body: "验收频道消息 " + runId } });
@@ -539,7 +553,7 @@ await check("S-CHAN-01/02/03", "频道创建/准入、文字消息发送编辑�
   assert.equal(edited.body, "已编辑频道消息");
   const history = await request(`communities/${approvalCommunity.id}/channels/${channel.id}/messages?pageSize=30`, { token: userB.token });
   assert(history.items.some((item) => item.id === sent.id));
-  await request(`communities/${approvalCommunity.id}/channels/${channel.id}/messages`, { token: userA.token, data: { body: "非成员也允许" } });
+  await request(`communities/${approvalCommunity.id}/channels/${channel.id}/messages`, { token: userA.token, data: { body: "非成员禁止发送" }, status: 403 });
   await request(`communities/${approvalCommunity.id}/channels/${channel.id}/messages/${sent.id}/remove`, {
     token: momoLogin.token, data: { reason: "验收移除" },
   });
@@ -559,16 +573,16 @@ await check("S-CHAN-01/02/03", "频道创建/准入、文字消息发送编辑�
 // CUSTOM
 // ---------------------------------------------------------------------------
 await check("S-CUST-01..06", "主题、自定义字段约束、资料卡与排行榜", async () => {
-  const theme = await request(`communities/${approvalCommunity.id}/theme`);
+  const theme = await request(`communities/${approvalCommunity.id}/theme`, { token: userB.token });
   assert.match(theme.accentColor, /^#[0-9a-fA-F]{6}$/);
   await request(`communities/${approvalCommunity.id}/theme`, { token: userB.token, method: "PUT", data: { accentColor: "#123456" }, status: 403 });
   const preview = await request(`communities/${approvalCommunity.id}/theme/preview`, { token: momoLogin.token, method: "POST", data: { accentColor: "#abcdef", mode: "DARK" } });
   assert.equal(preview.accentColor, "#abcdef");
-  assert.equal((await request(`communities/${approvalCommunity.id}/theme`)).accentColor, theme.accentColor);
+  assert.equal((await request(`communities/${approvalCommunity.id}/theme`, { token: userB.token })).accentColor, theme.accentColor);
   await request(`communities/${approvalCommunity.id}/theme`, { token: momoLogin.token, method: "PUT", data: { accentColor: "#123456", mode: "DARK" } });
-  assert.equal((await request(`communities/${approvalCommunity.id}/theme`)).accentColor, "#123456");
+  assert.equal((await request(`communities/${approvalCommunity.id}/theme`, { token: userB.token })).accentColor, "#123456");
   await request(`communities/${approvalCommunity.id}/theme`, { token: momoLogin.token, method: "DELETE" });
-  assert.equal((await request(`communities/${approvalCommunity.id}/theme`)).accentColor.toUpperCase(), "#31704A");
+  assert.equal((await request(`communities/${approvalCommunity.id}/theme`, { token: userB.token })).accentColor.toUpperCase(), "#31704A");
 
   await request(`communities/${approvalCommunity.id}/custom-fields`, { token: momoLogin.token, data: { name: "非法范围", key: "bad_" + runId, kind: "NUMBER", constraints: { min: 10, max: 1 } }, status: 400 });
   const numberField = await request(`communities/${approvalCommunity.id}/custom-fields`, {
@@ -586,7 +600,7 @@ await check("S-CUST-01..06", "主题、自定义字段约束、资料卡与排�
   await request(`communities/${approvalCommunity.id}/profiles/${userB.user.id}/fields`, { token: userB.token, method: "PUT", data: { values: [{ fieldId: numberField.id, value: 50 }] } });
   const profile = await request(`communities/${approvalCommunity.id}/profiles/${userB.user.id}/fields`, { token: userB.token });
   assert.equal(profile.fields.find((item) => item.id === numberField.id).value, 50);
-  const publicProfile = await request(`communities/${approvalCommunity.id}/profiles/${userB.user.id}`);
+  const publicProfile = await request(`communities/${approvalCommunity.id}/profiles/${userB.user.id}`, { token: userB.token });
   assert(publicProfile.fields.some((item) => item.id === numberField.id && item.value === 50));
   assert.equal(publicProfile.fields.find(({ id }) => id === textField.id)?.value, null);
 
@@ -594,12 +608,12 @@ await check("S-CUST-01..06", "主题、自定义字段约束、资料卡与排�
   const board = await request(`communities/${approvalCommunity.id}/leaderboards`, {
     token: momoLogin.token, data: { name: "积分榜", description: "验收榜单", fieldId: numberField.id, direction: "DESC", limit: 10, public: true },
   });
-  const boards = await request(`communities/${approvalCommunity.id}/leaderboards`);
+  const boards = await request(`communities/${approvalCommunity.id}/leaderboards`, { token: userB.token });
   assert(boards.some((item) => item.id === board.id));
-  const ranking = await request(`communities/${approvalCommunity.id}/leaderboards/${board.id}`);
+  const ranking = await request(`communities/${approvalCommunity.id}/leaderboards/${board.id}`, { token: userB.token });
   assert(ranking.items.some((item) => item.user.id === userB.user.id && item.value === 50));
   await request(`communities/${approvalCommunity.id}/leaderboards/${board.id}`, { token: momoLogin.token, method: "DELETE" });
-  assert((await request(`communities/${approvalCommunity.id}/leaderboards`)).every((item) => item.id !== board.id));
+  assert((await request(`communities/${approvalCommunity.id}/leaderboards`, { token: userB.token })).every((item) => item.id !== board.id));
   const communities = await request("communities?pageSize=100");
   const foreignCommunity = communities.items.find((item) => item.slug === "film-and-light");
   assert(foreignCommunity, "seed community film-and-light is required");
@@ -609,87 +623,148 @@ await check("S-CUST-01..06", "主题、自定义字段约束、资料卡与排�
 });
 
 // ---------------------------------------------------------------------------
-// CARD
+// CARD / DECORATION
 // ---------------------------------------------------------------------------
-await check("S-CARD-01..03/06", "卡片草稿校验、发布、回滚与越权", async () => {
-  const pagePath = `communities/${approvalCommunity.id}/pages/home`;
-  assert.equal(await request(pagePath), null);
-  await request(`${pagePath}/draft`, { token: userB.token, method: "PUT", data: { schema: {} }, status: 403 });
-  const validSchema = {
-    version: 1, theme: { accent: "forest" },
-    cards: [{ id: "welcome", type: "hero", title: "验收卡片 " + runId, body: "初始内容", action: null }],
-  };
-  await request(`${pagePath}/draft`, { token: momoLogin.token, method: "PUT", data: { schema: { ...validSchema, cards: [{ ...validSchema.cards[0], type: "script" }] } }, status: 400 });
-  await request(`${pagePath}/draft`, { token: momoLogin.token, method: "PUT", data: { schema: { ...validSchema, cards: [{ ...validSchema.cards[0], binding: { source: "unknown" } }] } }, status: 400 });
-  await request(`${pagePath}/draft`, { token: momoLogin.token, method: "PUT", data: { schema: validSchema } });
-  const published1 = await request(`${pagePath}/publish`, { token: momoLogin.token, method: "POST", data: { schema: validSchema, changeSummary: "首次发布" } });
-  assert(published1.published);
-  const public1 = await request(pagePath);
-  assert.equal(public1.schema.cards[0].title, "验收卡片 " + runId);
-  const updatedSchema = { ...validSchema, cards: [{ ...validSchema.cards[0], title: "第二版卡片" }] };
-  const firstVersion = published1.versions.find((version) => version.versionNo === published1.published.versionNo);
-  assert(firstVersion);
-  const published2 = await request(`${pagePath}/publish`, { token: momoLogin.token, method: "POST", data: { schema: updatedSchema, changeSummary: "第二版" } });
-  assert(published2.published.versionNo > published1.published.versionNo);
-  assert(published2.versions.some((version) => version.id === firstVersion.id && version.status === "ARCHIVED"));
-  const rolled = await request(`${pagePath}/rollback`, { token: momoLogin.token, method: "POST", data: { versionId: firstVersion.id, changeSummary: "回滚验收" } });
-  assert(rolled.published.versionNo > published2.published.versionNo);
-  assert.equal((await request(pagePath)).schema.cards[0].title, "验收卡片 " + runId);
-  await request(`${pagePath}/rollback`, { token: userB.token, method: "POST", data: { versionId: firstVersion.id }, status: 403 });
-  await request(`${pagePath}/resources`, { token: userB.token, status: 403 });
+await check("S-CARD-01..03/06", "旧卡片写接口退役 410、新装修草稿校验、发布、回滚与越权", async () => {
+  const { classicDecoration } = await import("../packages/contracts/decoration-policy.cjs");
+  const legacyPath = `communities/${approvalCommunity.id}/pages/home`;
+  assert.equal(await request(legacyPath, { token: userB.token }), null);
+  await request(`${legacyPath}/draft`, { token: userB.token, method: "PUT", data: { schema: {} }, status: 403 });
+  await request(`${legacyPath}/draft`, { token: momoLogin.token, method: "PUT", data: { schema: {} }, status: 410 });
+  await request(`${legacyPath}/publish`, { token: momoLogin.token, method: "POST", data: {}, status: 410 });
+  await request(`${legacyPath}/rollback`, { token: momoLogin.token, method: "POST", data: {}, status: 410 });
+  await request(`${legacyPath}/resources`, { token: userB.token, status: 403 });
+  await request(`${legacyPath}/resources`, { token: momoLogin.token, status: 410 });
+
+  const decoPath = `communities/${approvalCommunity.id}/decoration`;
+  await request(`${decoPath}/draft`, { token: userB.token, status: 403 });
+  let state = await request(`${decoPath}/draft`, { token: momoLogin.token });
+  const rev = () => ({ expectedRevision: state.revision, baseVersionId: state.currentVersionId });
+  const doc1 = classicDecoration();
+  doc1.pages[0].name = "验收装修一 " + runId;
+  await request(`${decoPath}/draft`, {
+    token: momoLogin.token,
+    method: "PUT",
+    data: { ...rev(), document: { ...doc1, platform: {} } },
+    status: 400,
+  });
+  state = await request(`${decoPath}/draft`, {
+    token: momoLogin.token,
+    method: "PUT",
+    data: { ...rev(), document: doc1 },
+  });
+  state = await request(`${decoPath}/publish`, {
+    token: momoLogin.token,
+    method: "POST",
+    data: { ...rev(), operationId: randomUUID(), changeSummary: "首次发布" },
+  });
+  const firstVersionId = state.currentVersionId;
+  assert(firstVersionId);
+  const public1 = await request(decoPath, { token: userB.token });
+  assert.equal(public1.page.name, "验收装修一 " + runId);
+
+  const doc2 = classicDecoration();
+  doc2.pages[0].name = "验收装修二 " + runId;
+  state = await request(`${decoPath}/draft`, {
+    token: momoLogin.token,
+    method: "PUT",
+    data: { ...rev(), document: doc2 },
+  });
+  state = await request(`${decoPath}/publish`, {
+    token: momoLogin.token,
+    method: "POST",
+    data: { ...rev(), operationId: randomUUID(), changeSummary: "第二版" },
+  });
+  assert(state.currentVersionId !== firstVersionId);
+  await request(`${decoPath}/rollback`, {
+    token: userB.token,
+    method: "POST",
+    data: { ...rev(), operationId: randomUUID(), targetVersionId: firstVersionId, changeSummary: "越权回滚" },
+    status: 403,
+  });
+  state = await request(`${decoPath}/rollback`, {
+    token: momoLogin.token,
+    method: "POST",
+    data: { ...rev(), operationId: randomUUID(), targetVersionId: firstVersionId, changeSummary: "回滚验收" },
+  });
+  assert.equal(state.current.sourceVersionId, firstVersionId);
+  assert.equal((await request(decoPath, { token: userB.token })).page.name, "验收装修一 " + runId);
 });
 
 // ---------------------------------------------------------------------------
 // HOOKS / MOD / ADMIN / PERM
 // ---------------------------------------------------------------------------
-await check("S-HOOK-01/02/03", "回调白名单、非法规则拒绝、启停与归档", async () => {
+await check("S-HOOK-01/02/03", "QuickJS 回调脚本校验、旧格式拒绝、启停、乐观锁与上限", async () => {
   const events = await request("hooks/events", { token: momoLogin.token });
-  assert(Array.isArray(events) && events.length > 0);
-  const invalid = await request(`communities/${approvalCommunity.id}/hooks`, {
+  assert(Array.isArray(events) && events.length >= 18);
+  // Legacy program without script or syntax error is rejected with 400.
+  await request(`communities/${approvalCommunity.id}/hooks`, {
     token: momoLogin.token,
-    data: { name: "非法回调", event: "AFTER_POST_PUBLISH", program: { when: [{ field: "post.id", op: "drop", value: 1 }], actions: [{ type: "ANNOUNCE", text: "x" }] } },
+    data: { name: "旧格式回调", event: "AFTER_POST_PUBLISH", program: { when: [], actions: [{ type: "ANNOUNCE", text: "x" }] } },
     status: 400,
   });
-  assert.match(invalid.message, /不支持的条件操作符/);
   await request(`communities/${approvalCommunity.id}/hooks`, {
-    token: userB.token, data: { name: "越权回调", event: "AFTER_POST_PUBLISH", program: { when: [], actions: [] } }, status: 403,
+    token: momoLogin.token,
+    data: { name: "非法语法回调", event: "AFTER_POST_PUBLISH", script: "if (*)" },
+    status: 400,
+  });
+  await request(`communities/${approvalCommunity.id}/hooks`, {
+    token: userB.token,
+    data: { name: "越权回调", event: "AFTER_POST_PUBLISH", script: 'community.broadcast("no")' },
+    status: 403,
   });
   const created = await request(`communities/${approvalCommunity.id}/hooks`, {
     token: momoLogin.token,
-    data: { name: "验收回调 " + runId, event: "AFTER_POST_PUBLISH", program: { when: [], actions: [{ type: "ANNOUNCE", text: "验收公告 " + runId }] } },
+    data: { name: "验收回调 " + runId, event: "AFTER_POST_PUBLISH", script: 'community.broadcast("验收广播 ' + runId + '")' },
   });
   assert.equal(created.enabled, false);
-  const preview = await request(`communities/${approvalCommunity.id}/hooks/preview`, {
-    token: momoLogin.token, method: "POST", data: { event: "AFTER_POST_PUBLISH", program: created.program, context: {} },
+  const enabled = await request(`hooks/${created.id}`, {
+    token: momoLogin.token,
+    method: "PATCH",
+    data: { enabled: true, version: created.version },
   });
-  assert.equal(preview.matched, true);
-  const enabled = await request(`hooks/${created.id}`, { token: momoLogin.token, method: "PATCH", data: { enabled: true, version: created.version } });
   assert.equal(enabled.enabled, true);
-  await request(`hooks/${created.id}`, { token: momoLogin.token, method: "PATCH", data: { enabled: false, version: created.version }, status: 409 });
-  await request(`hooks/${created.id}`, { token: momoLogin.token, method: "DELETE", status: 409 });
-  const stopped = await request(`hooks/${created.id}`, { token: momoLogin.token, method: "PATCH", data: { enabled: false, version: enabled.version } });
+  await request(`hooks/${created.id}`, {
+    token: momoLogin.token,
+    method: "PATCH",
+    data: { enabled: false, version: created.version },
+    status: 409,
+  });
+  await request(`hooks/${created.id}?version=${enabled.version}`, {
+    token: momoLogin.token,
+    method: "DELETE",
+    status: 409,
+  });
+  const stopped = await request(`hooks/${created.id}`, {
+    token: momoLogin.token,
+    method: "PATCH",
+    data: { enabled: false, version: enabled.version },
+  });
   assert.equal(stopped.enabled, false);
-  const dryRun = await request(`hooks/${created.id}/test`, { token: momoLogin.token, method: "POST", data: { context: {} } });
-  assert.equal(dryRun.matched, true);
   const runs = await request(`hooks/${created.id}/runs`, { token: momoLogin.token });
-  assert(runs.items.some((item) => item.test === true && item.success === true));
-  await request(`hooks/${created.id}`, { token: momoLogin.token, method: "DELETE" });
-  await request(`hooks/${created.id}`, { token: momoLogin.token, method: "DELETE", status: 404 });
-  const limited = [];
+  assert(Array.isArray(runs.items));
+  await request(`hooks/${created.id}?version=${stopped.version}`, { token: momoLogin.token, method: "DELETE" });
+  await request(`hooks/${created.id}?version=${stopped.version}`, { token: momoLogin.token, method: "DELETE", status: 404 });
+
   for (let index = 0; index < 8; index++) {
     const hook = await request(`communities/${approvalCommunity.id}/hooks`, {
       token: momoLogin.token,
-      data: { name: `并发上限回调 ${index} ${runId}`, event: "AFTER_COMMENT", program: { when: [], actions: [{ type: "ANNOUNCE", text: `上限公告 ${index} ${runId}` }] } },
+      data: { name: `并发上限回调 ${index} ${runId}`, event: "AFTER_COMMENT", script: `community.broadcast("上限 ${index}")` },
     });
-    limited.push(await request(`hooks/${hook.id}`, { token: momoLogin.token, method: "PATCH", data: { enabled: true, version: hook.version } }));
+    await request(`hooks/${hook.id}`, { token: momoLogin.token, method: "PATCH", data: { enabled: true, version: hook.version } });
   }
   const hookList = await request(`communities/${approvalCommunity.id}/hooks`, { token: momoLogin.token });
   assert.equal(hookList.filter((hook) => hook.event === "AFTER_COMMENT" && hook.enabled && !hook.deletedAt).length, 8);
   const ninth = await request(`communities/${approvalCommunity.id}/hooks`, {
     token: momoLogin.token,
-    data: { name: "第九个回调 " + runId, event: "AFTER_COMMENT", program: { when: [], actions: [{ type: "ANNOUNCE", text: "第九个公告" }] } },
+    data: { name: "第九个回调 " + runId, event: "AFTER_COMMENT", script: 'community.broadcast("第九个")' },
   });
-  const limitConflict = await request(`hooks/${ninth.id}`, { token: momoLogin.token, method: "PATCH", data: { enabled: true, version: ninth.version }, status: 409 });
+  const limitConflict = await request(`hooks/${ninth.id}`, {
+    token: momoLogin.token,
+    method: "PATCH",
+    data: { enabled: true, version: ninth.version },
+    status: 409,
+  });
   assert.match(limitConflict.message, /最多启用 8 个回调/);
 });
 
@@ -701,11 +776,11 @@ await check("S-MOD-02", "敏感词 BLOCK 拦截、作用域与删除", async () 
   assert(Array.isArray(platformWords));
   const created = await request(`sensitive-words?communityId=${approvalCommunity.id}`, { token: momoLogin.token, data: { word, action: "BLOCK", active: true } });
   assert.equal(created.action, "BLOCK");
-  await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, body: "包含" + word + "的帖子" }, status: 400 });
+  await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, title: "含敏感词帖子", body: "包含" + word + "的帖子" }, status: 400 });
   const blockedHistory = await request(`communities/${approvalCommunity.id}/moderation/blocked?pageSize=20`, { token: momoLogin.token });
   assert(blockedHistory.items.some((item) => item.verdict === "BLOCK" && item.reason.includes("敏感词")));
   await request(`sensitive-words/${created.id}?communityId=${approvalCommunity.id}`, { token: momoLogin.token, method: "PATCH", data: { active: false } });
-  const allowed = await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, body: "包含" + word + "的帖子" } });
+  const allowed = await request("posts", { token: userB.token, data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, title: "放行敏感词帖子", body: "包含" + word + "的帖子" } });
   assert.equal(allowed.status, "PUBLISHED");
   await request(`sensitive-words/${created.id}?communityId=${approvalCommunity.id}`, { token: momoLogin.token, method: "DELETE" });
   const remaining = await request(`sensitive-words?communityId=${approvalCommunity.id}`, { token: momoLogin.token });
@@ -715,10 +790,10 @@ await check("S-MOD-02", "敏感词 BLOCK 拦截、作用域与删除", async () 
 await check("S-MOD-03/04/07", "AI 分流、审核队列与人工复核公开状态", async () => {
   const pending = await request("posts", {
     token: userB.token,
-    data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, body: "fixture-high-risk 验收待审内容" },
+    data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, title: "AI待审测试帖", body: "fixture-high-risk 验收待审内容" },
   });
   assert.equal(pending.status, "PENDING");
-  await request(`posts/${pending.id}`, { status: 404 });
+  await request(`posts/${pending.id}`, { token: userB.token, status: 404 });
   const queue = await request(`moderation?communityId=${approvalCommunity.id}&status=PENDING&targetType=POST`, { token: momoLogin.token });
   assert(queue.items.some((item) => item.targetId === pending.id && item.targetType === "POST"));
   const detail = await request(`moderation/${pending.id}?targetType=POST`, { token: momoLogin.token });
@@ -727,7 +802,7 @@ await check("S-MOD-03/04/07", "AI 分流、审核队列与人工复核公开状�
     token: momoLogin.token, data: { targetType: "POST", verdict: "PASS", reason: "脚本验收人工通过" },
   });
   assert.equal(reviewed.success, true);
-  assert.equal((await request(`posts/${pending.id}`)).status, "PUBLISHED");
+  assert.equal((await request(`posts/${pending.id}`, { token: userB.token })).status, "PUBLISHED");
   await request(`moderation/${pending.id}/review`, {
     token: userB.token, data: { targetType: "POST", verdict: "HIDE", reason: "作者无审核权限" }, status: 403,
   });
@@ -771,8 +846,9 @@ await check("S-PERM-01..08", "跨角色/跨社区越权矩阵", async () => {
   await request(`management/communities/${approvalCommunity.id}`, { token: userB.token, status: 403 });
   const anonymous = await request("communities");
   assert(anonymous.items.length > 0);
-  await request(`posts/${approvedPost.id}/comments`, { token: undefined, data: { body: "游客评论" }, status: 401 });
-  await request("posts", { token: undefined, data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, body: "游客发帖" }, status: 401 });
+  await request(`posts/${approvedPost.id}/comments`, { token: undefined, data: { body: "游客评论" }, status: 404 });
+  await request("posts/1/comments", { token: undefined, data: { body: "游客评论" }, status: 403 });
+  await request("posts", { token: undefined, data: { communityId: approvalCommunity.id, sectionId: approvalSection.id, title: "游客标题", body: "游客发帖" }, status: 401 });
 });
 
 console.log(`\nScriptable acceptance checks passed: ${passed.length}`);

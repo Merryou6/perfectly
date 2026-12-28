@@ -518,6 +518,22 @@
   }
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .feed-shell:not([data-wallpaper="plain"]) .app-header__topbar::before,
+  .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar,
+  .feed-shell:not([data-wallpaper="plain"]) .feed-default .dc-block,
+  .feed-shell:not([data-wallpaper="plain"]) .feed-default .post-list .post-card {
+    background: var(--bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .feed-shell:not([data-wallpaper="plain"]) .app-header__topbar::after,
+  .feed-shell:not([data-wallpaper="plain"]) .feed-sidebar::after {
+    display: none;
+  }
+}
+
 .sidebar-decoration-link {
   display: flex;
   align-items: center;

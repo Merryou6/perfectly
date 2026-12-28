@@ -1605,6 +1605,16 @@ html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .own-comments > li 
         border-radius: 22px;
       }
 
+      @media (max-width: 420px) {
+        html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-layout {
+          width: calc(100% - 12px);
+        }
+
+        html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-sheet {
+          padding: 16px 12px 18px;
+        }
+      }
+
       html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) .dc-route--glass .publish-side {
         padding: 0;
       }
@@ -1671,4 +1681,28 @@ dialog.admin-discard[data-dark-portal="1"] .secondary-button {
 
 dialog.admin-discard[data-dark-portal="1"] .secondary-button:hover:not(:disabled) {
   background: rgb(255 255 255 / 20%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-site-wallpaper]:not([data-site-wallpaper="plain"]) :is(
+    .raised-surface,
+    .management-header > .icon-button,
+    .member-topbar > .icon-button,
+    .profile-editor__header > .icon-button,
+    .detail-topbar,
+    .publish-topbar,
+    .publish-footer,
+    .publish-sheet,
+    .publish-side-card,
+    .detail-article,
+    .post-results__list > li,
+    .comment-list__item,
+    .own-comments > li,
+    .admin-topbar,
+    .admin-sidebar,
+    .admin-page :where(.management-list > li, .management-form, .section-order__list, .hook-workspace > section)
+  ) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }

@@ -29,7 +29,9 @@ test.beforeEach(async ({ page }) => {
     const url = new URL(request.url());
     if (url.protocol === "blob:") return;
     if (url.pathname.startsWith("/api/") || url.port === "3000" ||
-        (["fetch", "xhr", "image", "media"].includes(request.resourceType()) && !url.pathname.endsWith(".hot-update.json"))) {
+        (["fetch", "xhr", "image", "media"].includes(request.resourceType()) &&
+          !url.pathname.endsWith(".hot-update.json") &&
+          !url.pathname.startsWith("/static/images/pages/feed/wallpapers/"))) {
       issues.push(request.url());
     }
   });
@@ -185,6 +187,7 @@ test("avatar upload and isolated media failures", async ({ page }) => {
   await page.getByLabel("上传封面", { exact: true }).setInputFiles(image);
   await page.getByRole("button", { name: "应用裁剪" }).click();
   await page.getByRole("button", { name: "保存资料", exact: true }).click();
+  await expect(page.getByRole("button", { name: "编辑主页" })).toBeVisible();
   await expect(page.locator(".member-hero__avatar img")).toHaveAttribute("src", /^blob:/);
   await expect(page.locator(".member-hero__cover img")).toHaveAttribute("src", /^blob:/);
   await page.reload();

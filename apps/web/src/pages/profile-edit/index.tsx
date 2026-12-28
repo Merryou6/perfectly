@@ -58,7 +58,8 @@ function ProfileForm({ profile }: { profile: OwnMemberProfile }) {
   const [interests, setInterests] = useState(profile.interests);
   const [interest, setInterest] = useState("");
   const [pictures, setPictures] = useState<Partial<Record<ImageKind, File | null>>>({});
-  const [crop, setCrop] = useState<{ kind: ImageKind; file: File }>();
+  const [crop, setCrop] = useState<{ id: number; kind: ImageKind; file: File }>();
+  const cropSeq = useRef(0);
   const [pending, setPending] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [error, setError] = useState("");
@@ -93,7 +94,7 @@ function ProfileForm({ profile }: { profile: OwnMemberProfile }) {
     }
     setError("");
     setPictureError("");
-    setCrop({ kind, file });
+    setCrop({ id: ++cropSeq.current, kind, file });
   };
 
   const addInterest = () => {
@@ -213,10 +214,12 @@ function ProfileForm({ profile }: { profile: OwnMemberProfile }) {
         </div>
       </fieldset>
     </form>
-    {crop ? <ProfileImageCrop kind={crop.kind} file={crop.file} onCancel={() => setCrop(undefined)} onApply={(image) => {
-      setPictures((current) => ({ ...current, [crop.kind]: image }));
+    {crop ? <ProfileImageCrop key={crop.id} kind={crop.kind} file={crop.file} onCancel={() => setCrop((current) => current?.id === crop.id ? undefined : current)} onApply={(image) => {
+      const activeId = crop.id;
+      const activeKind = crop.kind;
+      setPictures((current) => ({ ...current, [activeKind]: image }));
       setPreviewOpen(true);
-      setCrop(undefined);
+      setCrop((current) => current?.id === activeId ? undefined : current);
     }} /> : null}
   </div></>;
 }
