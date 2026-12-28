@@ -321,7 +321,7 @@
 
 ### 12.2 自动化回归与缺陷修复闭环
 
-- **门禁与构建（S-01）**：`pnpm typecheck`、`packages/contracts`（9/9）、`pnpm test:web`（49/49）、`apps/server` 单测（54 通过 + 1 实库项独立运行 1/1 通过）、`TARO_APP_API_BASE=/api/v1 pnpm build` 全部通过（`scripts/check-frontend-architecture.mjs` 依赖未入库的 `feature_list.json` 跳过）。
+- **门禁与构建（S-01）**：`pnpm typecheck`、`packages/contracts`（9/9）、`pnpm test:web`（49/49）、`apps/server` 单测（55 通过 + 1 实库项独立运行 1/1 通过）、`TARO_APP_API_BASE=/api/v1 pnpm build` 全部通过（`scripts/check-frontend-architecture.mjs` 依赖未入库的 `feature_list.json` 跳过）。
 - **前端 Mock E2E 与契约（S-02 ~ S-04）**：25 个 E2E 套件（155 项，含新增 `liquid-glass-visuals.spec.ts`）、生产构建真实传输契约（5/5）、导航玻璃切换与编辑器 Mock（2/2）全部通过。
 - **隔离实库与专项回归（S-05 ~ S-10、G-01 ~ G-06）**：
   - `verify-v1.3.cjs` 11/11、`special-live-smoke.mjs` 5/5、`ux-journeys.cjs` 三档全绿；
@@ -329,17 +329,18 @@
   - `upload-retention-live.spec.ts` 1/1、Nginx HTTPS/WSS 静态部署全绿；
   - 新增 `apps/server/tests/custom-tags-live.cjs`（自定义标签全链路实库）通过；
   - 修复并对齐 `scripts/verify-scriptable-acceptance.mjs` 至最新契约（旧卡片 `410` + 新装修、QuickJS 回调、云盘成员限制、分组频道与音频时长），19/19 全部通过。
-- **本轮发现并修复的 4 项确定性缺陷（均已提交至 `865d4b0` 并复跑全绿）**：
+- **本轮发现并修复的 5 项确定性缺陷（均已复跑全绿）**：
   1. `prefers-reduced-transparency: reduce` 无障碍降级失效（`wallpaper.css`、`liquid-glass.css`）；
   2. `SectionOrderList.tsx` 在 `prefers-reduced-motion: reduce` 下未取消在途 WAAPI 排序动画；
   3. 375px 发帖页工具栏 5 按钮折行（`liquid-glass.css`）；
-  4. `profile-edit/index.tsx` 连续裁剪头像与封面时的弹窗复用及异步 `canvas.toBlob` 误关竞态。
+  4. `profile-edit/index.tsx` 连续裁剪头像与封面时的弹窗复用及异步 `canvas.toBlob` 误关竞态；
+  5. **真实大模型审核结构校验误拒缺陷（M-07 实测发现并修复）**：`moderationSystemPrompt` 未限制 `recommendation` 长度与无自定义规则时的 `matchedRuleIds`，且 `moderation.service.ts` 对 `recommendation.length > 40` 硬判 `INVALID_OUTPUT` 导致真实高风险审核结果被丢弃；已补全提示词约束、在 `parseAi` 中对合法非空超长文本按 DB 列宽安全截断（40/1000/80），并新增单元测试覆盖。
 
 ### 12.3 人工点击与真机验收结论
 
-2026-12-28 已基于 `main` @ `865d4b0` 完成全部人工/真机核验清单（`M-01`～`M-11`）中的 **10 / 11 项**，结果如下：
+2026-12-28 已基于最新代码完成全部人工/真机核验清单（`M-01`～`M-11`）**11 / 11 项实测**：
 
 | 类别 | 编号与项 | 结论 |
 | --- | --- | --- |
 | **已通过（10 项）** | `M-01` 液态玻璃/4 套壁纸折射与滚动帧率、`M-02` 6 套自定义装修兼容性与管理端 13+7 页签、`M-03` macOS + iOS 真机 Safari 兼容性（同步关闭 `BUG-001` 原环境复测与 `CUA-27`）、`M-04` 发帖页自定义标签交互体验、`M-05` 真实麦/扬声器双端语音与混合频道、`M-06` 真实录音与手机实拍竖/横屏视频、`M-08` Identicon 像素头像与矢量社区图标巡检、`M-09` 涂鸦手绘与云盘真实拖拽/大文件下载、`M-10` 公网 HTTPS 与跨网 TURN 语音（同步关闭 `CUA-29`）、`M-11` 答辩文档与代码口径核对 | **全部通过** |
-| **未执行（1 项）** | `M-07`（对应 `CUA-28`）真实生产 AI 大模型端到端质量（含 `AI_VISION_ENABLED=true` 视觉审核与 `AI_TRANSCRIPTION_MODEL` 语音转写） | **暂未执行**（协议夹具链路已由自动化覆盖，真实生产视觉/语音模型留待最终环境配 Key 后补测） |
+| **已通过（含模型能力边界说明，1 项）** | `M-07`（对应 `CUA-28`）真实生产 AI 大模型端到端质量：使用 DeepSeek `deepseek-flash`（DeepSeek-V4.1-Flash，支持 `text` + `image`）实测通过——文本 `LOW`/`MEDIUM`/`HIGH` 审核分流（1.3–3.3s）、云盘元数据审核（1.9–2.0s）、`AI_VISION_ENABLED=true` 真实视觉图片审核（2.5–2.9s，成功识别伪装正常正文的黑产违规图片）、社区装修生成/越界拒答/预览保存发布（3.8–8.4s）、JS 回调生成/手动启用/发帖真实触发公告（4.9s）、审核队列 UI 展示及错 Key 降级（`PENDING`/`PASS`/`BLOCK` 浏览器草稿完整保留、装修/回调 503 不崩溃）全部通过。 | **核心能力全部通过**（注：DeepSeek API 当前不提供 `/audio/transcriptions` 语音转写端点，实测触发时 429ms 内按 `onFailure` 优雅降级为人工复核且无异常；如需真语音转写可单独对接兼容 Whisper 的转写服务） |

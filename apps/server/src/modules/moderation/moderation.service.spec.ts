@@ -94,6 +94,30 @@ test("文本已命中规则时跳过外部语音转写", async () => {
   assert.equal(transcribe.mock.callCount(), 0);
 });
 
+test("模型返回较长处置建议或判断理由时安全截断而不误判为 INVALID_OUTPUT", async () => {
+  const prisma = {
+    moderationPolicy: { findUnique: async () => ({ mode: "MODEL", modelRules: [], aiEnabled: true, lowRisk: "PASS", mediumRisk: "PENDING", onFailure: "PENDING" }) },
+    sensitiveWord: { findMany: async () => [] },
+  } as unknown as PrismaService;
+  const service = new ModerationService(prisma, {} as PermissionService, {
+    metadata: () => ({ provider: "deepseek", modelName: "deepseek-flash" }),
+    transcribe: mock.fn(() => ""),
+    generate: mock.fn(async () => ({
+      riskLevel: "HIGH",
+      labels: ["违法黑产", "诈骗引流"],
+      recommendation: "立即拦截并删除该内容，冻结或限制发帖账号权限，移交人工复核并留存违法黑产线索备查",
+      rationale: "理由".repeat(600),
+      matchedRuleIds: [],
+    })),
+  } as unknown as AiService, {} as FileService, {} as HookService);
+  const decision = await service.evaluate(ref, { body: "高风险测试正文" });
+  assert.equal(decision.verdict, "PENDING");
+  assert.equal(decision.ai?.status, "SUCCESS");
+  assert.equal(decision.ai?.riskLevel, "HIGH");
+  assert.equal(Array.from(decision.ai?.recommendation ?? "").length, 40);
+  assert.equal(Array.from(decision.ai?.rationale ?? "").length, 1000);
+});
+
 test("活动文案同时进入文本规则和 AI 审核输入", async () => {
   const { service, generate } = setup(() => "");
   const post = { ...ref, targetType: "POST" } as const;
