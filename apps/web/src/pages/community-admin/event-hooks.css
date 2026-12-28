@@ -113,6 +113,22 @@
 .hook-source .cm-content { padding-block: 10px; }
 .hook-source .cm-line { padding-inline: 10px; }
 .hook-source .cm-gutters { background: #f3f6f9; color: #5d6f80; }
+[data-admin-mode="dark"] .hook-source { border-color: rgb(255 255 255 / 16%); background: rgb(14 20 30 / 82%); color: #e6eef9; }
+[data-admin-mode="dark"] .hook-source .cm-editor { background: transparent; color: #e6eef9; }
+[data-admin-mode="dark"] .hook-source .cm-gutters { background: rgb(255 255 255 / 6%); color: #8c9cb5; border-right: 1px solid rgb(255 255 255 / 10%); }
+[data-admin-mode="dark"] .hook-source .cm-activeLine { background: rgb(255 255 255 / 7%); }
+[data-admin-mode="dark"] .hook-source .cm-activeLineGutter { background: rgb(255 255 255 / 10%); color: #eef3fb; }
+[data-admin-mode="dark"] .hook-source .cm-cursor { border-left-color: #eef3fb; }
+[data-admin-mode="dark"] .hook-source .cm-line span { color: inherit; }
+[data-admin-mode="dark"] .hook-source .cm-line :is(.tok-keyword, .tok-operator) { color: #e2b3ff; }
+[data-admin-mode="dark"] .hook-source .cm-line :is(.tok-atom, .tok-bool, .tok-number, .tok-literal) { color: #ffca91; }
+[data-admin-mode="dark"] .hook-source .cm-line :is(.tok-string, .tok-string2) { color: #a5ebbd; }
+[data-admin-mode="dark"] .hook-source .cm-line :is(.tok-definition, .tok-propertyName, .tok-typeName) { color: #94d1ff; }
+[data-admin-mode="dark"] .hook-source .cm-line .tok-comment { color: #acbad1; }
+[data-admin-mode="dark"] .hook-source .cm-tooltip { color: #e6eef9; background: #1c293e; border-color: #52637c; }
+[data-admin-mode="dark"] .hook-source .cm-tooltip-autocomplete ul li[aria-selected] { color: white; background: #37588a; }
+[data-admin-mode="dark"] .hook-source .cm-editor .cm-scroller .cm-selectionLayer .cm-selectionBackground { background: #334d70; }
+
 .hook-editor .management-field { min-width: 0; }
 .hook-reference dl > div { display: flex; gap: 10px; margin-bottom: 6px; }
 .hook-reference dt { flex: 0 0 92px; font-weight: 600; }

@@ -1,11 +1,13 @@
 import { effectiveBlock } from "@/decoration/model";
 import { DecorationPage } from "@/decoration/Page";
-import { Surface, useMediaQuery } from "@/decoration/Surface";
+import { isSharedWallpaperScene, Surface, useMediaQuery } from "@/decoration/Surface";
+import { themeColors } from "@/decoration/theme";
 import { pageTheme, useNavigationTint } from "@/decoration/useNavigationTint";
+import { isBuiltinWallpaper, useWallpaperStore } from "@/store/wallpaper";
 import { useCommunityPresence } from "@/services/presence";
 import { useEffect, useRef, useState } from "react";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
-import { FileText, HardDrive, LoaderCircle, MessageSquare, MessagesSquare, PenLine, RotateCcw, Settings2, Trophy, Users } from "lucide-react";
+import { FileText, HardDrive, LoaderCircle, MessageSquare, MessagesSquare, Palette, PenLine, RotateCcw, Settings2, Trophy, Users } from "lucide-react";
 import type { DecorationTarget, CommunitySummary, Post } from "@perfectly/contracts";
 import { AppHeader } from "@/components/AppHeader";
 import { PostCard } from "@/components/PostCard";
@@ -21,6 +23,8 @@ import { CommunityJoinGate } from "./CommunityJoinGate";
 import { useCommunityFeed } from "./useCommunityFeed";
 import { useCommunityMembership } from "./useCommunityMembership";
 import "./index.css";
+import { useWallpaper } from "./Wallpaper";
+import { useRefraction } from "./useRefraction";
 
 function routeId(value: string | undefined) {
   if (value === undefined) return null;
@@ -58,6 +62,36 @@ export default function FeedPage() {
   const navigationRef = useNavigationTint(authorized && !pendingNav ? feed.view : undefined, {
     session:token,pending:pendingNav,discussion:feed.pageKey==="discussion",
   });
+  const { wallpaper, picker } = useWallpaper();
+  const setCommunityWallpaper = useWallpaperStore((state) => state.setCommunityWallpaper);
+  const solid = useMediaQuery("(prefers-reduced-transparency: reduce), (forced-colors: active)");
+  const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const published = Boolean(feed.view && feed.view.versionId !== null && canRead && !feed.view.damaged);
+  const publishedMedia = feed.pageKey === "discussion" ? feed.view?.background.media : (feed.view?.page.background ?? feed.view?.background.media);
+  const publishedBuiltin = published && isBuiltinWallpaper(publishedMedia?.builtin) ? publishedMedia!.builtin : null;
+  const legacyPublishedGlass = published && wallpaper !== "plain" && !solid && feed.view?.theme.glass === 0 && feed.view?.theme.opacity === 100;
+  const publishedGlass = published && !solid && ((feed.view?.theme.glass ?? 0) > 0 || legacyPublishedGlass);
+  const effectiveWallpaper = wallpaper === "plain" ? "plain" : (publishedBuiltin ?? wallpaper);
+  const showWallpaper = effectiveWallpaper !== "plain" && !solid;
+  const surfaceDark = published && feed.view
+    ? themeColors(pageTheme(feed.view, feed.pageKey === "discussion" || feed.view.damaged), prefersDark).dark
+    : false;
+  const sharedPublishedWallpaper = Boolean(
+    visible && publishedGlass && publishedBuiltin && showWallpaper && feed.view &&
+    isSharedWallpaperScene(feed.view.background, feed.pageKey === "discussion" ? undefined : feed.view.page.background),
+  );
+  useEffect(() => {
+    if (!visible) return;
+    setCommunityWallpaper(publishedBuiltin && showWallpaper ? publishedBuiltin : null);
+    return () => setCommunityWallpaper(null);
+  }, [visible, publishedBuiltin, showWallpaper, setCommunityWallpaper]);
+  // Un-decorated communities inherit the personal Liquid Glass wallpaper;
+  // published communities render their own full-bleed background and Liquid Glass cards.
+  const glass = showWallpaper && feed.view?.versionId === null;
+  useRefraction(navigationRef, visible && (showWallpaper || publishedGlass),
+    (glass || publishedGlass) && canRead && !pendingNav
+      ? community?.id + ":" + feed.pageKey + ":" + (sectionId ?? "") + ":" + (feed.view?.versionNo ?? 0) + ":" + (feed.view?.theme.glass ?? 0)
+      : "");
   useCommunityPresence(canRead && !switching ? community?.id : undefined);
   const approved = membership.viewer?.membership?.status === "APPROVED";
   useEffect(() => {
@@ -262,7 +296,13 @@ export default function FeedPage() {
   </div>;
   return (
     <PageFrame className="feed-page-frame">
-      <div className="feed-shell" ref={navigationRef}>
+      <div
+        className="feed-shell"
+        data-wallpaper={showWallpaper ? effectiveWallpaper : "plain"}
+        data-surface-mode={surfaceDark ? "dark" : "light"}
+        ref={navigationRef}
+      >
+        <div className="feed-wallpaper" aria-hidden="true" />
         <AppHeader onPublish={canRead || pendingNav ? openPublish : undefined} active={visible} />
         <div className="feed-layout">
           <aside className="feed-sidebar">
@@ -304,6 +344,18 @@ export default function FeedPage() {
               onSelect={selectCommunity}
               footer={<DirectoryFooter directory={directory} onLoad={(page) => void loadDirectory(page)} />}
             />
+            {published ? (
+              managementAvailable && canManageCards && community ? (
+                <button
+                  type="button"
+                  className="sidebar-decoration-link"
+                  onClick={() => void Taro.navigateTo({ url: `${communityManagementPath}?communityId=${community.id}&tab=decoration` })}
+                >
+                  <Palette size={15} aria-hidden="true" />
+                  <span>社区装修 · 壁纸与风格</span>
+                </button>
+              ) : null
+            ) : picker}
           </aside>
 
           <main className="feed-main" aria-busy={switching} ref={el=>{if(el)el.inert=switching;}}>
@@ -340,9 +392,12 @@ export default function FeedPage() {
                   : <CommunityJoinGate key={community.id} community={community} signedIn={Boolean(user)} membership={membership} />}
               </div>
             ) : community && view ? (
-              <Surface appearance={{...view,theme:pageTheme(view,discussion)}} mobile={mobile} active={visible && !switching} media={discussion ? undefined : view.page.background}>
+              <Surface extraClass={glass ? "feed-default" : ""}
+                sharedWallpaper={sharedPublishedWallpaper}
+                legacyLiquidGlass={legacyPublishedGlass}
+                appearance={{...view, theme:glass ? {...pageTheme(view,discussion), mode:"LIGHT"} : pageTheme(view,discussion)}} mobile={mobile} active={visible && !switching} media={discussion ? undefined : view.page.background}>
                 {feed.error && <PageState kind="error" title={feed.error.message} retry={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}
-                {discussion ? <div className="dc-page feed-discussion">{toolbar}<div className="dc-block"><h1 className="community-hero__title">{community.name}</h1>
+                {discussion ? <div className="dc-page feed-discussion">{toolbar}<div className="dc-block feed-discussion__head"><h1 className="community-hero__title">{community.name}</h1>
                 <div className="feed-toolbar">
                       <nav className="section-filter" aria-label="社区分区">
                         <button type="button" className="section-filter__item" aria-current={sectionId === null ? "true" : undefined}
@@ -369,21 +424,16 @@ export default function FeedPage() {
                     {feed.sectionUnavailable ? (
                       <PageState kind="error" title="分区不存在或已停用"
                         action={{ label: "返回社区主页", run: () => showPage(community.id) }} />
-                    ) : (
-                      <>
-                        {currentSection ? (
-                          <section className="section-overview" aria-label="分区介绍和发帖规则">
-                            <h2>{community.name} / {currentSection.name}</h2>
-                            {currentSection.description ? <p>{currentSection.description}</p> : null}
-                            {currentSection.postingRules?.guidelines.length ? (
-                              <ul>{currentSection.postingRules.guidelines.map((rule, index) => <li key={index}>{rule}</li>)}</ul>
-                            ) : null}
-                          </section>
+                    ) : currentSection ? (
+                      <section className="section-overview" aria-label="分区介绍和发帖规则">
+                        <h2>{community.name} / {currentSection.name}</h2>
+                        {currentSection.description ? <p>{currentSection.description}</p> : null}
+                        {currentSection.postingRules?.guidelines.length ? (
+                          <ul>{currentSection.postingRules.guidelines.map((rule, index) => <li key={index}>{rule}</li>)}</ul>
                         ) : null}
-                        {list}
-                      </>
-                    )}
-                </div></div> : <DecorationPage key={community.id+":"+view.page.pageKey+":"+view.versionNo} community={community} view={view}
+                      </section>
+                    ) : null}
+                </div>{!feed.sectionUnavailable ? <section className="dc-block dc-block-post-list">{list}</section> : null}</div> : <DecorationPage key={community.id+":"+view.page.pageKey+":"+view.versionNo} community={community} view={view}
                   mobile={mobile} active={visible && !switching} refresh={returnCount} actions={toolbar} onTarget={onTarget}
                   onSection={showSection} section={sectionId} defaultList={view.versionId===null ? list : undefined}
                   onExpired={()=>void feed.loadCommunity(community.id,sectionId,true)}/>}

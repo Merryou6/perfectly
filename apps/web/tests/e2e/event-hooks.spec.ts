@@ -30,7 +30,7 @@ for (const width of [375, 768, 1440]) {
     await editor.getByRole("button", { name: "生成候选脚本" }).click();
     await expect(editor.locator("pre")).toContainText("user.fields.level");
     await editor.getByText("用AI生成脚本").click();
-    await script.click(); await page.keyboard.press("Control+a"); await page.keyboard.insertText("return false");
+    await script.click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText("return false");
     await editor.getByRole("button", { name: "保存回调" }).click();
     await expect(editor.getByText("版本 1 · 已停用")).toBeVisible();
     await editor.getByRole("button", { name: "启用回调" }).click();

@@ -345,7 +345,6 @@
   padding: 4px 6px;
   min-height: 48px;
   border-radius: var(--r-group);
-  background: var(--bg-inset);
 }
 .channel-compose__bar:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
 .channel-compose__bar textarea {

@@ -73,7 +73,7 @@ async function main() {
   const code = editor.locator(".cm-content");
   const edit = async value => {
     await code.click();
-    await page.keyboard.press("Control+a");
+    await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.insertText(value);
   };
   const select = event => chooseDropdown(editor.getByRole("combobox", { name: "触发事件" }), event);
@@ -106,7 +106,7 @@ async function main() {
     for (const { event, parameters, methods } of catalog) {
       await select(event);
       await code.click();
-      await page.keyboard.press("Control+a");
+      await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.press("Backspace");
       await page.keyboard.press("Control+Space");
       const options = page.locator(".cm-tooltip-autocomplete .cm-completionLabel");

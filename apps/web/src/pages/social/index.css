@@ -32,12 +32,11 @@
 }
 
 .social-back.raised-surface {
-  background: var(--bg-elevated);
   color: var(--label);
 }
 
 .social-back.raised-surface:hover:not(:disabled) {
-  background: var(--fill);
+  background: var(--g-light);
 }
 
 .social-tabs {

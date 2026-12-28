@@ -4,7 +4,7 @@ import { classicDecoration } from "@perfectly/contracts/decoration-policy";
 
 test.use({viewport:{width:1440,height:900}});
 
-test("导航染色只改两栏，一次拖动可撤销，三种模板操作都保留零值",async({page})=>{
+test("导航染色只改社区图标，一次拖动可撤销，三种模板操作都保留零值",async({page})=>{
   await loginEditor(page);
   const tools=page.locator(".dc-tools");
   const shell=page.locator(".dc-preview-shell");
@@ -63,7 +63,7 @@ test("导航染色只改两栏，一次拖动可撤销，三种模板操作都�
   await expect(slider).toHaveCount(0);
 });
 
-test("两栏实色单边线，100%匹配发布主色，切换及退出时更新",async({page})=>{
+test("纯色模式下顶部玻璃和白色侧栏保持中性，社区图标随选中项切换",async({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");
   await page.getByRole("button",{name:"登录",exact:true}).click();
@@ -71,6 +71,7 @@ test("两栏实色单边线，100%匹配发布主色，切换及退出时更新"
   await page.getByLabel("密码",{exact:true}).fill("demo12345");
   await page.locator(".auth-submit").click();
   await page.locator(".community-hero__title").waitFor();
+  await page.getByRole("button",{name:"纯色",exact:true}).click();
   const d=classicDecoration();
   await page.evaluate(doc=>{
     const key="perfectly_mock_data_v1";
@@ -90,34 +91,46 @@ test("两栏实色单边线，100%匹配发布主色，切换及退出时更新"
   },d);
   await page.reload();
   const shell=page.locator(".feed-shell");
-  const top=page.locator(".app-header__topbar");
   const side=page.locator(".feed-sidebar");
-  const readTop=()=>top.evaluate(el=>{
+  const tint=()=>shell.evaluate(el=>el.style.getPropertyValue("--dc-nav-surface"));
+  const face=(selector:string)=>page.locator(selector).evaluate(el=>{
     const css=getComputedStyle(el,"::before");
-    return {color:css.backgroundColor,image:css.backgroundImage,filter:css.backdropFilter,shadow:css.boxShadow,border:css.borderBottomWidth};
+    return {color:css.backgroundColor,filter:css.backdropFilter,shadow:css.boxShadow};
   });
   await expect(page.locator(".community-hero__title")).toHaveText("城市漫游");
-  await expect.poll(readTop).toEqual({color:"rgb(22, 71, 96)",image:"none",filter:"none",shadow:"none",border:"1px"});
-  await expect(side).toHaveCSS("background-color","rgb(22, 71, 96)");
-  await expect(side).toHaveCSS("border-right-width","1px");
-  await expect(side).toHaveCSS("border-bottom-width","0px");
+  await expect.poll(tint).toBe("#164760");
+  const header=await face(".app-header__topbar");
+  expect(header.filter).toContain("blur(");
+  expect(header.shadow).toContain("inset");
+  expect(header.color).toMatch(/^rgba\(255, 255, 255, 0\./);
+  const mark=page.locator(".community-nav__item--active .community-nav__mark");
+  await expect(mark).toHaveCSS("background-color","rgb(22, 71, 96)");
+  await expect(side).toHaveCSS("background-color","rgb(255, 255, 255)");
+  await expect(side).toHaveCSS("backdrop-filter","none");
+  const panel=page.locator(".dc-intro");
+  await expect(panel).toBeVisible();
+  expect((await side.boundingBox())!.y).toBeCloseTo((await panel.boundingBox())!.y,0);
+  await expect(side).toHaveCSS("box-shadow",await panel.evaluate(el=>getComputedStyle(el).boxShadow));
   const choose=async(name:string)=>{
     await page.locator(".community-nav__item").filter({hasText:name}).click();
     await expect(page.locator(".community-hero__title")).toHaveText(name);
   };
   await page.setViewportSize({width:768,height:900});
-  await expect(side).toHaveCSS("border-bottom-width","1px");
-  await expect(side).toHaveCSS("border-right-width","0px");
-  await expect.poll(async()=>(await readTop()).color).toBe("rgb(22, 71, 96)");
+  await expect(side).toHaveCSS("position","static");
+  expect(await face(".app-header__topbar")).toEqual(header);
   await page.setViewportSize({width:375,height:812});
-  await expect(side).toHaveCSS("border-bottom-width","1px");
-  await expect(side).toHaveCSS("border-right-width","0px");
+  const brand=page.locator(".brand");
+  await expect(brand).toHaveCSS("background-color",header.color);
+  await expect(brand).toHaveCSS("backdrop-filter",/blur\(/);
+  await expect(page.locator(".app-header__mob-dock")).toHaveCSS("backdrop-filter",/blur\(/);
   const dock=page.locator(".app-header__publish");
-  await expect(dock).toHaveCSS("background-color","rgb(36, 93, 168)");
+  await expect(dock).toHaveCSS("backdrop-filter",/blur\(/);
   const buttonColor=await dock.evaluate(el=>getComputedStyle(el).backgroundColor);
   await choose("胶片俱乐部");
-  await expect.poll(async()=>(await readTop()).color).toBe("rgb(167, 46, 84)");
-  await expect(side).toHaveCSS("background-color","rgb(167, 46, 84)");
+  await expect.poll(tint).toBe("#a72e54");
+  await expect(mark).toHaveCSS("background-color","rgb(167, 46, 84)");
+  await expect(brand).toHaveCSS("background-color",header.color);
+  await expect(side).toHaveCSS("background-color","rgb(255, 255, 255)");
   expect(await dock.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(buttonColor);
   await page.locator(".app-header__logout").click();
   await expect.poll(()=>shell.evaluate(el=>el.style.getPropertyValue("--dc-nav-surface"))).toBe("#f8fafc");
@@ -152,4 +165,55 @@ test("未选中社区的描述随悬停展开和收起，减少动态效果时�
   await item.hover();
   await expect(meta).toHaveCSS("opacity","1");
   await expect(meta).toHaveCSS("transition-property","none");
+});
+
+test("壁纸切换与记忆、桌面折射、移动布局及减少透明度",async({page})=>{
+  await page.goto("/");
+  const shell=page.locator(".feed-shell");
+  const choose=(name:string)=>page.getByRole("group",{name:"社区壁纸"}).getByRole("button",{name,exact:true}).click();
+  await expect(shell).toHaveAttribute("data-wallpaper","lake");
+  await choose("沙丘");
+  await expect(shell).toHaveAttribute("data-wallpaper","dune");
+  await choose("潮汐");
+  await page.reload();
+  await expect(shell).toHaveAttribute("data-wallpaper","tide");
+  await page.getByRole("button",{name:"登录",exact:true}).click();
+  await page.getByLabel("用户名",{exact:true}).fill("demo");
+  await page.getByLabel("密码",{exact:true}).fill("demo12345");
+  await page.locator(".auth-submit").click();
+  const posts=page.locator(".feed-default .dc-block-post-list");
+  await expect(posts).toHaveCSS("backdrop-filter","none");
+  await expect(posts.locator(".post-list")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
+  await expect(posts.locator(".post-list")).toHaveCSS("row-gap","16px");
+  const firstPost=posts.locator(".post-list > .post-card").first();
+  await expect(firstPost).toHaveCSS("border-radius","24px");
+  await expect(firstPost).toHaveAttribute("data-lens",/^feed-lens-/);
+  const postBackdrop=await firstPost.evaluate(el=>getComputedStyle(el).backdropFilter);
+  expect(postBackdrop).toContain("url(");
+  const bar=page.locator(".app-header__topbar");
+  await expect(bar).toHaveAttribute("data-lens",/^feed-lens-/);
+  await choose("流光");
+  await expect(shell).toHaveAttribute("data-wallpaper","ribbon");
+  const lens=await bar.getAttribute("data-lens");
+  await expect(page.locator("#"+lens+" feDisplacementMap")).toHaveCount(3);
+  const postLens=await firstPost.getAttribute("data-lens");
+  await expect(page.locator("#"+postLens+" feDisplacementMap")).toHaveCount(1);
+  await page.mouse.move(330,32);
+  await expect.poll(()=>bar.evaluate(el=>el.style.getPropertyValue("--glint-x"))).not.toBe("");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect.poll(()=>bar.evaluate(el=>el.style.getPropertyValue("--glint-x"))).toBe("");
+  await choose("纯色");
+  await expect(page.locator(".feed-wallpaper")).toBeHidden();
+  await expect(bar).not.toHaveAttribute("data-lens",/^feed-lens-/);
+  await choose("晓湖");
+  await page.setViewportSize({width:375,height:812});
+  await expect(page.locator(".feed-sidebar")).toHaveCSS("backdrop-filter",/blur\(/);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375);
+  const picker=await page.getByRole("group",{name:"社区壁纸"}).boundingBox();
+  const intro=await page.locator(".dc-intro").boundingBox();
+  expect(picker!.y+picker!.height).toBeLessThanOrEqual(intro!.y);
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-transparency",value:"reduce"}]});
+  await expect(page.locator(".feed-wallpaper")).toBeHidden();
+  await expect(page.locator(".feed-sidebar")).toHaveCSS("backdrop-filter","none");
 });

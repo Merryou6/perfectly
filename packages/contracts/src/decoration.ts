@@ -13,7 +13,7 @@ export interface DecorationTheme {
   density: 'compact' | 'normal' | 'relaxed'; width: number; gap: number; button: 'round' | 'square' | 'pill';
   tag: 'round' | 'square' | 'pill'; radius: number; border: number; shadow: number; opacity: number; glass: number;
 }
-export type DecorationAssetSource = { builtin: 'map' | 'film' | 'sakura' | 'tactical' | 'paper' | 'classic'; fileId?: never } |
+export type DecorationAssetSource = { builtin: 'map' | 'film' | 'sakura' | 'tactical' | 'paper' | 'classic' | 'lake' | 'tide' | 'dune' | 'ribbon'; fileId?: never } |
   { fileId: string; kind: 'IMAGE' | 'VIDEO'; builtin?: never };
 export interface DecorationUpload {
   id: string;

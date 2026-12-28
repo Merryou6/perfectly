@@ -27,6 +27,7 @@ async function checkSharedSession(browser, width) {
 
     const held = new Promise((resolve) => { release = resolve; });
     await first.route("**/api/v1/users/me/profile", async (route) => {
+      if (route.request().method() !== "PATCH") return route.continue();
       await held;
       await route.fulfill({ json: envelope({ ...users["first-tab"], displayName: "上一个账号的编辑" }) }).catch((error) => {
         if (!/abort|interception/i.test(String(error))) throw error;

@@ -52,7 +52,7 @@ async function main() {
         await chooseDropdown(page.getByRole("combobox", { name: "触发事件" }), "BEFORE_POST_VIEW");
         const edit = async text => {
           await page.locator(".cm-content").click();
-          await page.keyboard.press("Control+a");
+          await page.keyboard.press("ControlOrMeta+a");
           await page.keyboard.insertText(text);
         };
         await edit('alert("禁止访问");\nif (*)');

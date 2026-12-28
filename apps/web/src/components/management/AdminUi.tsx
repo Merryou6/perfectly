@@ -10,6 +10,13 @@ import "./management.css";
 export function confirmDiscard(): Promise<boolean> {
   const dialog = document.createElement("dialog");
   dialog.className = "admin-discard";
+  const activePages = typeof document.querySelectorAll === "function"
+    ? document.querySelectorAll(".taro_router > .taro_page.taro_page_show")
+    : [];
+  const scope: ParentNode = activePages.length > 0 ? activePages[activePages.length - 1]! : document;
+  if (scope.querySelector('.admin-shell[data-admin-mode="dark"]')) {
+    dialog.dataset.darkPortal = "1";
+  }
   const title = document.createElement("h3");
   title.textContent = "放弃未保存的更改？";
   dialog.setAttribute("aria-label", title.textContent);

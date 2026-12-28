@@ -339,6 +339,56 @@ test("tags, author visibility and content restrictions survive post reads and wr
   await assert.rejects(request({ path: `/posts/${post.id}` }), { statusCode: 404 });
 });
 
+test("custom tag creation requires auth, validates input, reuses active tags case-insensitively, and attaches to posts", async () => {
+  const mock = client();
+  const { request } = mock;
+  const createTag = (communityId: number, name: string, auth = true) =>
+    request<{ id: number; name: string; status: string }>({
+      path: `/communities/${communityId}/tags`,
+      method: "POST",
+      auth,
+      data: { name },
+    });
+
+  await assert.rejects(createTag(1, "夜跑", false), { statusCode: 401 });
+  await mock.login("demo");
+  await assert.rejects(createTag(999, "夜跑"), { statusCode: 404 });
+  await assert.rejects(createTag(1, "   \t\r\n  "), { statusCode: 400, message: "标签名称不能为空" });
+  await assert.rejects(createTag(1, "长".repeat(41)), { statusCode: 400, message: "标签名称不能超过 40 个字符" });
+  await assert.rejects(createTag(1, "旧城"), { statusCode: 400, message: "该标签已被停用，无法使用" });
+
+  // Creating a new custom tag trims/normalizes whitespace and does not collide with community 2's tag IDs
+  const created = await createTag(1, "  \tNight\r\nWalk  ");
+  assert.equal(created.name, "Night Walk");
+  assert.equal(created.status, "ACTIVE");
+  assert.notEqual(created.id, 8);
+
+  // Reuses existing active tag case-insensitively without creating a duplicate
+  const reused = await createTag(1, "  night walk ");
+  assert.deepEqual(reused, created);
+  const reusedFixture = await createTag(1, " 街巷 ");
+  assert.equal(reusedFixture.id, 1);
+
+  // Appears in community tag list and can be attached when publishing a post
+  const options = await request<{ items: Array<{ id: number; name: string }>; maxTagsPerPost: number }>({
+    path: "/communities/1/tags",
+  });
+  assert.equal(options.items.filter((item) => item.name.toLowerCase() === "night walk").length, 1);
+
+  const post = await request<Post>({
+    path: "/posts",
+    method: "POST",
+    auth: true,
+    data: { communityId: 1, sectionId: 1, title: "自定义标签帖子", body: "带自定义标签发布", tagIds: [1, created.id] },
+  });
+  assert.deepEqual(post.tags?.map(({ id, name }) => ({ id, name })), [
+    { id: 1, name: "街巷" },
+    { id: created.id, name: "Night Walk" },
+  ]);
+  const readBack = await request<Post>({ path: `/posts/${post.id}`, auth: true });
+  assert.deepEqual(readBack.tags?.map(({ name }) => name), ["街巷", "Night Walk"]);
+});
+
 test("credentials and late 401 cannot clear a newer session", async () => {
   const mock = client();
   const { request } = mock;

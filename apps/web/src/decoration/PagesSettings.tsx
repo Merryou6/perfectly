@@ -77,7 +77,7 @@ export function Templates({doc,update,choose,pageKey}:EditProps&{pageKey:string;
     if (!confirm("整套应用「"+templateNames[key]+"」？\n"+differences.join("、")+"\n会替换已编辑的页面、手动配色和资源引用。可撤销。"))return;
     update(next);choose(next.homePageKey);
   };
-  return <div className="dc-fields">{(Object.keys(templateNames) as DecorationTemplate[]).map(key=>{
+  return <div className="dc-fields"><small className="dc-glass-hint">模板是一键预设（打包了主题配色、背景壁纸与页面组件编排）；套用后可在「主题」和「背景装饰」中单独微调。</small>{(Object.keys(templateNames) as DecorationTemplate[]).map(key=>{
     const {theme}=template(key);
     return <section key={key} className="dc-template">
       <div style={{background:theme.panel,color:theme.text}}><Picture asset={{builtin:key==="city"?"map":key==="reading"?"paper":key}} mobile={false}/><strong>{templateNames[key]}</strong></div>

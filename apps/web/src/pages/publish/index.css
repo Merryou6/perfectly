@@ -26,7 +26,9 @@
   width: 100%;
   min-height: 64px;
   padding: 8px 24px;
-  background: var(--bg-elevated);
+  background: var(--g-surface);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
   pointer-events: none;
   border-bottom: 1px solid var(--sep);
 }
@@ -472,6 +474,184 @@ taro-input-core.text-input.publish-title:focus-within {
   cursor: not-allowed;
 }
 
+/* Etched translucent capsule button for adding a custom tag */
+.publish-tag-add__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 13px 0 11px;
+  border: 1px dashed color-mix(in srgb, var(--label-2) 44%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-elevated) 54%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 65%);
+  color: var(--label-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.4s var(--spring);
+}
+
+.publish-tag-add__trigger:hover:not(:disabled),
+.publish-tag-add__trigger:focus-visible:not(:disabled) {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--accent-text) 46%, transparent);
+  background: color-mix(in srgb, var(--accent-tint) 68%, var(--bg-elevated));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 78%),
+    0 3px 10px -5px color-mix(in srgb, var(--accent-text) 34%, transparent);
+  color: var(--accent-text);
+  outline: none;
+}
+
+.publish-tag-add__trigger:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.publish-tag-add__trigger.is-open {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--accent-text) 42%, transparent);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.publish-tag-add__trigger:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.publish-tag-add__plus {
+  flex: none;
+  transition: transform 0.32s var(--spring);
+}
+
+.publish-tag-add__trigger.is-open .publish-tag-add__plus {
+  transform: rotate(45deg);
+}
+
+.publish-tag-add__panel {
+  margin-top: 10px;
+  animation: publishTagExpand 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes publishTagExpand {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.publish-tag-add__composer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 3px 4px 3px 13px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-elevated) 84%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--sep-strong) 80%, transparent),
+    inset 0 1px 2px rgb(15 23 42 / 5%),
+    0 1px 0 rgb(255 255 255 / 72%);
+  transition: box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.publish-tag-add__composer:focus-within {
+  background: var(--bg-elevated);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 56%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--accent-text) 14%, transparent);
+}
+
+.publish-tag-add__input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: 13.5px;
+  line-height: 1.4;
+  outline: none;
+}
+
+.publish-tag-add__input::placeholder {
+  color: var(--label-3);
+}
+
+.publish-tag-add__confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 32%), 0 2px 6px -2px color-mix(in srgb, var(--accent) 45%, transparent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.18s ease, transform 0.35s var(--spring), filter 0.18s ease;
+}
+
+.publish-tag-add__confirm:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.publish-tag-add__confirm:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.publish-tag-add__confirm:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.publish-tag-add__cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--label-2);
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.publish-tag-add__cancel:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--label);
+}
+
+.publish-tag-add__error {
+  margin: 6px 0 0 10px;
+  color: var(--red, #b91c1c);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .publish-rules {
   margin: 0;
   font-size: 13px;
@@ -618,7 +798,8 @@ taro-input-core.text-input.publish-title:focus-within {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin {
+  .spin,
+  .publish-tag-add__panel {
     animation: none;
   }
 }

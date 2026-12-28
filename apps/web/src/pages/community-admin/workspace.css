@@ -69,7 +69,7 @@
 .admin-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #d5dee8 transparent; }
 .admin-body:has(> .review-workspace) { overflow: hidden; }
 .admin-shell .admin-page, .admin-page > .management-panel {
-  margin: 0; padding: 28px var(--admin-pad) max(60px,env(safe-area-inset-bottom)); border-radius: 0; max-width: 1080px;
+  margin: 0 auto; padding: 28px var(--admin-pad) max(60px,env(safe-area-inset-bottom)); border-radius: 0; width: 100%; max-width: 1040px;
 }
 .admin-page > .management-panel { padding: 0; }
 .admin-shell .admin-page > h2 { font-size: 24px; font-weight: 700; margin-bottom: 22px; }

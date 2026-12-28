@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, LoaderCircle } from "lucide-react";
 import type { CommunitySummary, PageResult } from "@perfectly/contracts";
+import { CommunityIcon } from "@/components/CommunityIcon";
 import { communitiesApi } from "@/services/api";
 import { hasNextPage, mergePages } from "@/utils/pagination";
 
@@ -93,7 +94,9 @@ export function CommunityDirectory({ items, selectedId, onSelect, footer }: Dire
             aria-current={item.id === selectedId ? "true" : undefined}
             onClick={() => onSelect(item.id)}
           >
-            <span className="community-nav__mark" aria-hidden="true">{Array.from(item.name.trim())[0] || "#"}</span>
+            <span className="community-nav__mark" aria-hidden="true">
+              <CommunityIcon id={item.id} name={item.name} size={15} />
+            </span>
             <span className="community-nav__copy">
               <span className="community-nav__name">{item.name}</span>
               <span className="community-nav__meta">{item.description || `${item.memberCount} 位成员`}</span>

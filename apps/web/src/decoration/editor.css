@@ -141,3 +141,17 @@ body:has(> .dc-editor[open]) > .taro_router { overflow:clip; }
 .dc-scope small { color:#754508; }
 .dc-history section { padding:12px 0; border-top:1px solid #dce2eb; }
 .dc-history section p { margin:6px 0; }
+.dc-glass-hint { margin-top:4px; font-size:12px; line-height:1.5; color:#53647a; }
+.dc-wallpaper-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.dc-editor .dc-panel button.dc-wallpaper-card {
+  display:flex; flex-direction:column; align-items:stretch; gap:5px; padding:5px;
+  border-radius:10px; border:1px solid #d5dfe9; background:#f8fafc; text-align:center; font-size:12px;
+}
+.dc-editor .dc-panel button.dc-wallpaper-card[aria-pressed=true] {
+  border-color:#215cbb; background:#edf4ff; color:#124c98; box-shadow:0 0 0 1px #215cbb;
+}
+.dc-wallpaper-card__preview {
+  display:block; width:100%; height:44px; border-radius:6px;
+  background:var(--scene) center / cover no-repeat;
+  box-shadow:inset 0 0 0 1px rgb(16 24 40 / 8%);
+}

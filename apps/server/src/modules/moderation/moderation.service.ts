@@ -48,19 +48,27 @@ function normalize(value: string) {
   return value.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{Z}\p{Cf}\s]+/gu, "");
 }
 
+function clampChars(value: string, max: number) {
+  const trimmed = value.trim();
+  return Array.from(trimmed).slice(0, max).join("");
+}
+
 function parseAi(value: unknown, active: MatchedModerationRule[]) {
   const data = value as Partial<{ riskLevel: ModerationRisk; labels: unknown[]; recommendation: string; rationale: string; matchedRuleIds: unknown }> | null;
   if (!data || !data.riskLevel || !["LOW", "MEDIUM", "HIGH"].includes(data.riskLevel)
-    || !Array.isArray(data.labels) || data.labels.length > 20 || !data.labels.every((v) => typeof v === "string" && v.length <= 80)
-    || typeof data.recommendation !== "string" || !data.recommendation.trim() || data.recommendation.length > 40
-    || typeof data.rationale !== "string" || !data.rationale.trim() || data.rationale.length > 1000) {
+    || !Array.isArray(data.labels) || !data.labels.every((v) => typeof v === "string")
+    || typeof data.recommendation !== "string" || !data.recommendation.trim()
+    || typeof data.rationale !== "string" || !data.rationale.trim()) {
     throw new AiRequestError("INVALID_OUTPUT", "模型输出未通过审核结构校验");
   }
   const ids = data.matchedRuleIds === undefined && !active.length ? [] : data.matchedRuleIds;
   if (!Array.isArray(ids) || ids.length > active.length || ids.some(id => !active.some(rule => rule.id === id))) {
     throw new AiRequestError("INVALID_OUTPUT", "模型返回了无效的审核规则编号");
   }
-  return { riskLevel: data.riskLevel, labels: data.labels as string[], recommendation: data.recommendation, rationale: data.rationale,
+  const labels = (data.labels as string[]).map((v) => clampChars(v, 80)).filter(Boolean).slice(0, 20);
+  const recommendation = clampChars(data.recommendation, 40);
+  const rationale = clampChars(data.rationale, 1000);
+  return { riskLevel: data.riskLevel, labels, recommendation, rationale,
     matchedRules: active.filter(({ id }) => ids.includes(id)) };
 }
 

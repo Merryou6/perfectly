@@ -2,7 +2,7 @@ import type {
   AuthSession, BrowserSessionInput, ChangePasswordInput, CommunityDetail,
   Comment, CommentWriteResult, CommunitySummary, CommunityViewerState, CreateCommentInput, CreatePostInput, JoinCommunityInput,
   JoinCommunityResult, LeaveCommunityResult, ListCommentsQuery, ListPostsQuery, LoginInput, PageResult, PaginationQuery,
-  Post, PostInteractionState, PostTagOptions, RegisterInput,
+  Post, PostInteractionState, PostTag, PostTagOptions, RegisterInput,
   OwnCommentStatus, UpdateCommentInput,
   Tag, UpdatePostInput, UpdateProfileInput, User,
 } from "@perfectly/contracts";
@@ -99,6 +99,13 @@ export const postExtensionsApi = {
       request<PageResult<Tag>>({ path: `/tags?page=${index + 2}&pageSize=100` }),
     ));
     return { items: [first, ...pages].flatMap(({ items }) => items.map(fromLiveTag)), maxTagsPerPost: 5 };
+  },
+  createTag: async (communityId: number, name: string): Promise<PostTag> => {
+    if (__MOCK_MODE__) {
+      return postExtension<PostTag>({ path: `/communities/${communityId}/tags`, method: "POST", data: { name }, auth: true });
+    }
+    const tag = await request<Tag>({ path: "/tags", method: "POST", data: { name }, auth: true });
+    return fromLiveTag(tag);
   },
   search: (query: ListPostsQuery) =>
     postPage(`/posts${queryString(__MOCK_MODE__ ? query : toLiveSearch(query))}`, true),

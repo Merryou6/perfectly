@@ -54,7 +54,7 @@ const template = choice('classic tactical city film sakura reading');
 const theme = object({navigationTintPercent:optional(value=>Number.isInteger(value) && value>=0 && value<=100),mode:choice('LIGHT DARK SYSTEM'), ...named('primary secondary background panel text',color),
   light:palette,dark:palette,font:choice('system sans serif'),density,button:shape,tag:shape,
   ...numbers('intensity tint fontSize weight lineHeight width gap radius border shadow opacity glass')});
-const source = value=>Object.hasOwn(value,'builtin')?{builtin:choice('map film sakura tactical paper classic')}:
+const source = value=>Object.hasOwn(value,'builtin')?{builtin:choice('map film sakura tactical paper classic lake tide dune ribbon')}:
   {fileId:v=>typeof v==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(v),kind:choice('IMAGE VIDEO')};
 const asset = {select:v=>object({...source(v),...optFields({alt:text(200),fit:choice('cover contain original scale tile'),
   ...numbers('x y offsetX offsetY scale'),mobile:nullable({select:m=>object(source(m))})})})};

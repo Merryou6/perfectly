@@ -20,10 +20,28 @@ export function SectionOrderList({ sections, disabled, onMove, children }: {
   const animations = useRef(new WeakMap<HTMLElement, Animation>());
   const sortable = sections.length > 1;
 
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const cancelAnimations = () => {
+    if (!list.current) return;
+    for (const row of list.current.children) animations.current.get(row as HTMLElement)?.cancel();
+  };
+
+  useEffect(() => {
+    const query = matchMedia("(prefers-reduced-motion: reduce)");
+    const stop = () => { if (query.matches) cancelAnimations(); };
+    query.addEventListener?.("change", stop);
+    return () => {
+      query.removeEventListener?.("change", stop);
+      cancelAnimationFrame(frame.current);
+    };
+  }, []);
 
   const rememberPositions = () => {
-    if (!list.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!list.current) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      cancelAnimations();
+      positions.current = undefined;
+      return;
+    }
     const top = list.current.getBoundingClientRect().top + list.current.clientTop;
     positions.current = new Map(Array.from(list.current.children, child => {
       const row = child as HTMLElement;

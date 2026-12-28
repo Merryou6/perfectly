@@ -16,12 +16,11 @@
 }
 
 .profile-back.raised-surface {
-  background: var(--bg-elevated);
   color: var(--label);
 }
 
 .profile-back.raised-surface:hover:not(:disabled) {
-  background: var(--fill);
+  background: var(--g-light);
 }
 
 .profile-topbar h1,

@@ -1,4 +1,5 @@
 import { useEffect, type PropsWithChildren } from "react";
+import { LiquidGlassHost } from "./components/LiquidGlassHost";
 import "./components/draftHistory";
 import "./app.css";
 import "./components/DropdownSelect.css";
@@ -23,12 +24,18 @@ function App({ children }: PropsWithChildren) {
   if (__MOCK_MODE__) {
     return (
       <>
+        <LiquidGlassHost />
         <div className="mock-mode-banner">模拟模式</div>
         {children}
       </>
     );
   }
-  return children;
+  return (
+    <>
+      <LiquidGlassHost />
+      {children}
+    </>
+  );
 }
 
 export default App;

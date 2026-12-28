@@ -218,6 +218,7 @@ test("手机成员详情可以返回列表并直达本人字段", async ({ page 
   await openAdminPage(page, "成员管理");
   const member = page.getByRole("button", { name: "管理成员 demo" });
   await member.click();
+  await expect(page.getByLabel("用户名或昵称")).toBeHidden();
   await expect(page.getByRole("button", { name: "限制发帖" })).toBeVisible();
   await page.getByRole("button", { name: "返回成员列表" }).click();
   await expect(member).toBeFocused();

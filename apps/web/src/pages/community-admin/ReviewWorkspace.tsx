@@ -245,7 +245,7 @@ function ReviewDetail({ item, communityName, section, visible, memory, onSaved }
             <button className="icon-button" aria-label="重新读取内容" disabled={write.pending} onClick={() => { setStale(false); write.clearError(); result.retry(); }}><RefreshCw size={15} /></button>
           </div>
           <h2>{detail.title || `${reviewTypes[item.type]}详情`}</h2>
-          <div className="review-author"><Avatar name={detail.author.displayName} src={detail.author.avatarUrl} />
+          <div className="review-author"><Avatar name={detail.author.displayName} src={detail.author.avatarUrl} fileId={detail.author.avatarFileId} />
             <strong>{detail.author.displayName}</strong><span>@{detail.author.username}</span><time>{beijingTime.format(new Date(detail.createdAt))}</time></div>
           {detail.body && <p className="management-content">{detail.body}</p>}
           <ReviewMedia item={detail} visible={visible} />
