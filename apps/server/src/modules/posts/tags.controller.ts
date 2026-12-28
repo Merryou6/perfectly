@@ -28,6 +28,33 @@ export class TagsController {
     return this.query(query, true);
   }
 
+  @Post("tags")
+  @UseGuards(JwtAuthGuard)
+  async createCustom(@CurrentUser() user: AuthUser, @Body() dto: TagDto) {
+    const name = dto.name?.replace(/[\r\n\t]+/g, " ").trim();
+    if (!name) throw new BadRequestException("标签名称不能为空");
+    if (name.length > 40) throw new BadRequestException("标签名称不能超过 40 个字符");
+    const existing = await this.prisma.tag.findUnique({ where: { name } });
+    if (existing) {
+      if (!existing.active) throw new BadRequestException("该标签已被停用，无法使用");
+      return existing;
+    }
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const tag = await tx.tag.create({ data: { name, active: true } });
+        await tx.auditLog.create({ data: { actorId: user.sub, action: "CREATE_CUSTOM_TAG", targetId: tag.id } });
+        return tag;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const concurrent = await this.prisma.tag.findUnique({ where: { name } });
+        if (concurrent?.active) return concurrent;
+        throw new BadRequestException("该标签已被停用，无法使用");
+      }
+      throw error;
+    }
+  }
+
   @Get("admin/tags")
   @UseGuards(JwtAuthGuard)
   all(@CurrentUser() user: AuthUser, @Query() query: SearchQueryDto) {

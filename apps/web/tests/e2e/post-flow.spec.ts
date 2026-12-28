@@ -292,6 +292,86 @@ for (const width of [375, 768, 1440]) {
       await page.goto(publicUrl);
       await expect(page.getByText("帖子不可访问")).toBeVisible();
     });
+
+    test("publish custom tag composer lifecycle, validation, dedupe, cap and persistence", async ({ page }) => {
+      await signIn(page);
+      await page.locator(".compose-prompt").click();
+      const composer = page.locator(".publish-page");
+      const tagsFieldset = composer.locator("fieldset.publish-tags");
+      const count = tagsFieldset.locator(".publish-side-count");
+      const addTrigger = tagsFieldset.getByRole("button", { name: "自定义标签", exact: true });
+      const tagInput = tagsFieldset.getByRole("textbox", { name: "自定义标签名称", exact: true });
+      const confirmAdd = tagsFieldset.getByRole("button", { name: "确认添加标签", exact: true });
+      const tagChip = (name: string) => tagsFieldset.getByRole("button", { name, exact: true });
+
+      // 1. Trigger renders inline in tags section and Escape closes cleanly
+      await expect(addTrigger).toBeVisible();
+      await expect(addTrigger).toHaveAttribute("aria-expanded", "false");
+      await expect(count).toHaveText("0 / 5");
+      await addTrigger.click();
+      await expect(addTrigger).toHaveAttribute("aria-expanded", "true");
+      await expect(tagInput).toBeFocused();
+      await assertViewport(page, width);
+      await page.keyboard.press("Escape");
+      await expect(tagInput).toHaveCount(0);
+      await expect(addTrigger).toHaveAttribute("aria-expanded", "false");
+
+      // 2. Submitting empty shows inline error without closing
+      await addTrigger.click();
+      await expect(confirmAdd).toBeDisabled();
+      await tagInput.fill("   ");
+      await expect(confirmAdd).toBeDisabled();
+      await tagInput.press("Enter");
+      await expect(tagsFieldset.locator(".publish-tag-add__error")).toHaveText("请输入标签名称");
+      await expect(tagInput).toBeVisible();
+
+      // 3. Creating a new custom tag adds chip, auto-selects it, and increments counter (1 / 5)
+      await tagInput.fill("河畔夜跑");
+      await expect(confirmAdd).toBeEnabled();
+      await confirmAdd.click();
+      await expect(tagInput).toHaveCount(0);
+      await expect(tagChip("河畔夜跑")).toHaveAttribute("aria-pressed", "true");
+      await expect(count).toHaveText("1 / 5");
+
+      // 4. Entering an already-existing tag selects it without duplicating
+      const walkingCountBefore = await tagChip("步行").count();
+      expect(walkingCountBefore).toBe(1);
+      await addTrigger.click();
+      await tagInput.fill(" 步行 ");
+      await tagInput.press("Enter");
+      await expect(tagInput).toHaveCount(0);
+      await expect(tagChip("步行")).toHaveCount(1);
+      await expect(tagChip("步行")).toHaveAttribute("aria-pressed", "true");
+      await expect(count).toHaveText("2 / 5");
+
+      // Entering an already-selected tag warns without duplicating
+      await addTrigger.click();
+      await tagInput.fill("河畔夜跑");
+      await tagInput.press("Enter");
+      await expect(tagsFieldset.locator(".publish-tag-add__error")).toHaveText("该标签已选中");
+      await expect(tagChip("河畔夜跑")).toHaveCount(1);
+      await page.keyboard.press("Escape");
+
+      // 5. Reaching 5 / 5 disables the + 自定义标签 button
+      for (const name of ["街巷", "建筑", "交通"]) await tagChip(name).click();
+      await expect(count).toHaveText("5 / 5");
+      await expect(addTrigger).toBeDisabled();
+
+      // Deselecting one tag re-enables + 自定义标签
+      await tagChip("交通").click();
+      await expect(count).toHaveText("4 / 5");
+      await expect(addTrigger).toBeEnabled();
+
+      // 6. Publishing a post with the custom tag persists and displays it on post detail
+      await composer.locator('input[placeholder="给帖子一个清楚的标题"]').fill("自定义标签联调帖");
+      await composer.locator("textarea").fill("验证自定义标签创建后随帖子持久化展示。");
+      await assertViewport(page, width);
+      await composer.getByRole("button", { name: "发布帖子", exact: true }).click();
+      const detail = page.locator(".taro_page_show.taro_page_stationed .detail-page");
+      await expect(detail.locator(".detail-title")).toHaveText("自定义标签联调帖");
+      await expect(detail.getByRole("listitem")).toHaveText(["河畔夜跑", "步行", "街巷", "建筑"]);
+      await assertViewport(page, width);
+    });
   });
 }
 
