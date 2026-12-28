@@ -127,6 +127,25 @@ function moderationText(title: string | null, text: string, special?: SpecialPos
 
 export const postRoutes: MockRoute[] = [
   ["GET", /^\/communities\/(\d+)\/tags$/, ({ state, params }) => postTagOptions(state, positiveInt(params[1]))],
+  ["POST", /^\/communities\/(\d+)\/tags$/, (context) => {
+    const { state, params } = context;
+    sessionAccount(context);
+    const communityId = positiveInt(params[1]);
+    communityById(state, communityId);
+    const { name: raw } = readFields<{ name?: string }>(context, ["name"]);
+    const name = typeof raw === "string" ? raw.replace(/[\r\n\t]+/g, " ").trim() : "";
+    if (!name) throw new MockError(400, "标签名称不能为空");
+    if (name.length > 40) throw new MockError(400, "标签名称不能超过 40 个字符");
+    const list = tagsIn(state, communityId);
+    const existing = list.find((item) => item.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      if (existing.status !== "ACTIVE") throw new MockError(400, "该标签已被停用，无法使用");
+      return existing;
+    }
+    const created: PostTag = { id: state.nextId++, name, status: "ACTIVE" };
+    state.tags = { ...(state.tags ?? {}), [communityId]: [...list, created] };
+    return created;
+  }],
   ["GET", /^\/posts$/, (context) => {
     const { state, query } = context;
     const viewer = optionalViewer(context);

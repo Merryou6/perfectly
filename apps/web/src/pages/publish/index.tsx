@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import Taro, { useRouter } from "@tarojs/taro";
 import { Input, Text, View } from "@tarojs/components";
 import {
+  Check,
   LoaderCircle,
+  Plus,
   Send,
   ShieldAlert,
   X,
@@ -68,6 +70,11 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   const [tagOptions, setTagOptions] = useState<PostTagOptions | null>(null);
   const [originalTags, setOriginalTags] = useState<PostTag[]>([]);
   const [tagIds, setTagIds] = useState<number[]>([]);
+  const [addingTag, setAddingTag] = useState(false);
+  const [customTagName, setCustomTagName] = useState("");
+  const [creatingTag, setCreatingTag] = useState(false);
+  const [tagFeedback, setTagFeedback] = useState("");
+  const customTagInputRef = useRef<HTMLInputElement>(null);
   const uploads = useUploads("POST");
   const liveMedia = useLivePostMedia(communityId);
   const submittingRef = useRef(false);
@@ -88,6 +95,11 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
     errorRef.current.focus({ preventScroll: true });
     errorRef.current.scrollIntoView({ block: "center" });
   }, [error]);
+  useEffect(() => {
+    if (!addingTag || !customTagInputRef.current) return;
+    customTagInputRef.current.focus();
+    customTagInputRef.current.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [addingTag]);
   const feedback = error ? <p className="form-error publish-error" tabIndex={-1} ref={errorRef} role="alert">{error.message}</p> : null;
 
   useEffect(() => {
@@ -180,6 +192,9 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
     setCanPost(allowed);
     setPermissionError(permissionMessage);
     setTagOptions(tags);
+    setAddingTag(false);
+    setCustomTagName("");
+    setTagFeedback("");
     if (!nextSectionId) {
       setError(editing ? "原帖分区已不存在或停用，无法编辑。" :
         preferredSectionId ? "分区不存在或已停用，请选择可用分区。" : "这个社区还没有可用分区。");
@@ -219,6 +234,59 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
   };
 
   const activeSection = community?.sections.find(({ id }) => id === sectionId);
+
+  const submitCustomTag = async () => {
+    if (!tagOptions || !communityId || creatingTag || submitting || !canPost) return;
+    const normalized = customTagName.replace(/[\r\n\t]+/g, " ").trim();
+    if (!normalized) {
+      setTagFeedback("请输入标签名称");
+      customTagInputRef.current?.focus();
+      return;
+    }
+    if (normalized.length > 40) {
+      setTagFeedback("标签名称不能超过 40 个字符");
+      return;
+    }
+    const localMatch = tagOptions.items.find((item) => item.name.toLowerCase() === normalized.toLowerCase());
+    if (localMatch) {
+      if (tagIds.includes(localMatch.id)) {
+        setTagFeedback("该标签已选中");
+        return;
+      }
+      if (tagIds.length >= tagOptions.maxTagsPerPost) {
+        setTagFeedback(`最多选择 ${tagOptions.maxTagsPerPost} 个标签`);
+        return;
+      }
+      setTagIds((current) => [...current, localMatch.id]);
+      setCustomTagName("");
+      setTagFeedback("");
+      setAddingTag(false);
+      return;
+    }
+    if (tagIds.length >= tagOptions.maxTagsPerPost) {
+      setTagFeedback(`最多选择 ${tagOptions.maxTagsPerPost} 个标签`);
+      return;
+    }
+    setCreatingTag(true);
+    setTagFeedback("");
+    try {
+      const created = await postExtensionsApi.createTag(communityId, normalized);
+      if (token !== useAuthStore.getState().token) return;
+      setTagOptions((current) => current ? {
+        ...current,
+        items: current.items.some((item) => item.id === created.id) ? current.items : [...current.items, created],
+      } : current);
+      setTagIds((current) => current.includes(created.id) || current.length >= tagOptions.maxTagsPerPost
+        ? current : [...current, created.id]);
+      setCustomTagName("");
+      setAddingTag(false);
+    } catch (err) {
+      if (token !== useAuthStore.getState().token) return;
+      setTagFeedback(err instanceof Error ? err.message : "添加标签失败，请稍后重试");
+    } finally {
+      setCreatingTag(false);
+    }
+  };
 
   const publish = async () => {
     if (token !== useAuthStore.getState().token || submittingRef.current || loading || uploads.uploading || liveMedia.phase || loadError) return;
@@ -478,7 +546,83 @@ function PublishEditor({ router }: { router: ReturnType<typeof useRouter> }) {
                           <span className="publish-side-card__title">标签</span>
                           <span className="publish-side-count">{tagIds.length} / {tagOptions.maxTagsPerPost}</span>
                         </legend>
-                        <TagChoices options={tagChoices} selected={tagIds} limit={tagOptions.maxTagsPerPost} onChange={setTagIds} />
+                        <TagChoices
+                          options={tagChoices}
+                          selected={tagIds}
+                          limit={tagOptions.maxTagsPerPost}
+                          onChange={setTagIds}
+                          footer={
+                            <button
+                              type="button"
+                              className={`publish-tag-add__trigger${addingTag ? " is-open" : ""}`}
+                              aria-expanded={addingTag}
+                              aria-label="自定义标签"
+                              title={tagIds.length >= tagOptions.maxTagsPerPost ? `最多选择 ${tagOptions.maxTagsPerPost} 个标签` : "添加自定义标签"}
+                              disabled={submitting || !canPost || creatingTag || (!addingTag && tagIds.length >= tagOptions.maxTagsPerPost)}
+                              onClick={() => {
+                                setTagFeedback("");
+                                setAddingTag((open) => !open);
+                              }}
+                            >
+                              <Plus size={14} strokeWidth={2.2} className="publish-tag-add__plus" aria-hidden="true" />
+                              <span>自定义标签</span>
+                            </button>
+                          }
+                        />
+                        {addingTag ? (
+                          <div className="publish-tag-add__panel">
+                            <div className="publish-tag-add__composer">
+                              <input
+                                ref={customTagInputRef}
+                                type="text"
+                                className="publish-tag-add__input"
+                                aria-label="自定义标签名称"
+                                placeholder="输入新标签，回车添加"
+                                maxLength={40}
+                                value={customTagName}
+                                disabled={creatingTag || submitting || !canPost}
+                                onChange={(event) => {
+                                  setCustomTagName(event.currentTarget.value);
+                                  if (tagFeedback) setTagFeedback("");
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.nativeEvent.isComposing) return;
+                                  if (event.key === "Enter") {
+                                    event.preventDefault();
+                                    void submitCustomTag();
+                                  } else if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    setAddingTag(false);
+                                    setTagFeedback("");
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="publish-tag-add__confirm"
+                                disabled={creatingTag || submitting || !canPost || !customTagName.trim()}
+                                onClick={() => void submitCustomTag()}
+                                aria-label="确认添加标签"
+                              >
+                                {creatingTag ? <LoaderCircle className="spin" size={13} aria-hidden="true" /> : <Check size={13} strokeWidth={2.4} aria-hidden="true" />}
+                                <span>添加</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="publish-tag-add__cancel"
+                                disabled={creatingTag}
+                                onClick={() => {
+                                  setAddingTag(false);
+                                  setTagFeedback("");
+                                }}
+                                aria-label="取消添加标签"
+                              >
+                                <X size={13} strokeWidth={2.2} aria-hidden="true" />
+                              </button>
+                            </div>
+                            {tagFeedback ? <p className="publish-tag-add__error" role="alert">{tagFeedback}</p> : null}
+                          </div>
+                        ) : null}
                       </fieldset>
                     </View>
                   ) : null}

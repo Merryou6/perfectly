@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PostTag } from "@perfectly/contracts";
 import "./PostTags.css";
 
@@ -14,13 +15,14 @@ export function PostTags({ tags }: { tags: PostTag[] }) {
   );
 }
 
-export function TagChoices({ options, selected, limit, onChange }: {
+export function TagChoices({ options, selected, limit, onChange, footer }: {
   options: PostTag[];
   selected: number[];
   limit?: number;
   onChange: (ids: number[]) => void;
+  footer?: ReactNode;
 }) {
-  if (!options.length) return <p className="post-tags-hint">这个社区暂无可选标签。</p>;
+  if (!options.length && !footer) return <p className="post-tags-hint">这个社区暂无可选标签。</p>;
   return (
     <div className="post-tags">
       {options.map(({ id, name, status }) => {
@@ -33,6 +35,7 @@ export function TagChoices({ options, selected, limit, onChange }: {
           </button>
         );
       })}
+      {footer}
     </div>
   );
 }
